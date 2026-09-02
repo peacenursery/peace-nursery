@@ -1,0 +1,346 @@
+"use server";
+
+import { prisma } from "@/lib/prisma";
+import { auth } from "@/lib/auth";
+import { revalidatePath } from "next/cache";
+import type { PaginationParams, PaginatedResult } from "@/lib/types";
+import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
+import {
+  calculateCheckout,
+  decimalToPaise,
+  redeemCoupon,
+} from "@/lib/commerce";
+import type { CommerceContext, CartItemContext } from "@/lib/commerce";
+
+function generateOrderNumber(): string {
+  const prefix = "PN";
+  const timestamp = Date.now().toString(36).toUpperCase();
+  const random = Math.random().toString(36).substring(2, 6).toUpperCase();
+  return `${prefix}${timestamp}${random}`;
+}
+
+export async function getOrders(
+  params: PaginationParams & { status?: string; userId?: string; commerceMode?: string } = {}
+) {
+  const { page = 1, limit = ADMIN_ITEMS_PER_PAGE, search, status, userId, commerceMode } = params;
+
+  const where: Record<string, unknown> = {};
+  if (status) where.status = status;
+  if (userId) where.userId = userId;
+  if (commerceMode) where.commerceMode = commerceMode;
+  if (search) {
+    where.OR = [
+      { orderNumber: { contains: search, mode: "insensitive" } },
+      { user: { name: { contains: search, mode: "insensitive" } } },
+      { user: { email: { contains: search, mode: "insensitive" } } },
+    ];
+  }
+
+  const [data, total] = await Promise.all([
+    prisma.order.findMany({
+      where,
+      include: {
+        user: { select: { id: true, name: true, email: true, image: true } },
+        items: { include: { variant: true } },
+        payments: true,
+        _count: { select: { items: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+    prisma.order.count({ where }),
+  ]);
+
+  return {
+    data,
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+  } satisfies PaginatedResult<typeof data[number]>;
+}
+
+export async function getOrderById(id: string) {
+  return prisma.order.findUnique({
+    where: { id },
+    include: {
+      user: true,
+      address: true,
+      items: {
+        include: {
+          variant: {
+            include: { product: { include: { media: { take: 1 } } } },
+          },
+        },
+      },
+      payments: true,
+      coupon: true,
+    },
+  });
+}
+
+export async function getUserOrders() {
+  const session = await auth();
+  if (!session?.user?.id) return [];
+
+  return prisma.order.findMany({
+    where: { userId: session.user.id },
+    include: {
+      items: {
+        include: {
+          variant: {
+            include: { product: { include: { media: { take: 1 } } } },
+          },
+        },
+      },
+      payments: true,
+    },
+    orderBy: { createdAt: "desc" },
+  });
+}
+
+export async function createOrder(data: {
+  addressId: string;
+  commerceMode?: string;
+  couponCode?: string;
+}) {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error("Not authenticated");
+
+  const cart = await prisma.cart.findUnique({
+    where: { userId: session.user.id },
+    include: {
+      items: {
+        include: {
+          variant: {
+            include: {
+              product: {
+                include: {
+                  categories: { include: { category: true } },
+                  collectionProducts: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!cart || cart.items.length === 0) throw new Error("Cart is empty");
+
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    include: { _count: { select: { orders: true } } },
+  });
+
+  const address = await prisma.address.findUnique({
+    where: { id: data.addressId },
+  });
+
+  let serviceZone = null;
+  if (address?.pincode) {
+    serviceZone = await prisma.serviceZone.findFirst({
+      where: { pincodes: { has: address.pincode }, isActive: true },
+    });
+  }
+
+  const commerceMode = data.commerceMode ?? cart.commerceMode;
+
+  const cartItems: CartItemContext[] = cart.items.map((item) => ({
+    variantId: item.variantId,
+    productId: item.variant.productId,
+    categoryIds: item.variant.product.categories.map((c) => c.categoryId),
+    collectionIds: item.variant.product.collectionProducts.map((cp) => cp.collectionId),
+    quantity: item.quantity,
+    basePrice: decimalToPaise(item.variant.price),
+    quickPrice: item.variant.quickPrice
+      ? decimalToPaise(item.variant.quickPrice)
+      : undefined,
+    weight: item.variant.weight ? Number(item.variant.weight) : undefined,
+    sku: item.variant.sku,
+    productName: item.variant.product.name,
+    variantName: item.variant.name,
+  }));
+
+  const rawSubtotal = cartItems.reduce(
+    (sum, item) => sum + item.basePrice * item.quantity,
+    0
+  );
+
+  const context: CommerceContext = {
+    user: user
+      ? {
+          id: user.id,
+          isNew: user._count.orders === 0,
+          orderCount: user._count.orders,
+          isFirstOrder: user._count.orders === 0,
+          segments: [],
+        }
+      : undefined,
+    cart: {
+      items: cartItems,
+      subtotal: rawSubtotal,
+      totalQuantity: cartItems.reduce((sum, i) => sum + i.quantity, 0),
+      commerceMode,
+    },
+    location: address
+      ? {
+          city: address.city,
+          state: address.state,
+          pincode: address.pincode,
+          serviceZoneId: serviceZone?.id,
+          fulfilmentLocationId: serviceZone?.fulfilmentLocationId ?? undefined,
+        }
+      : undefined,
+    commerceMode,
+    dateTime: new Date(),
+    couponCode: data.couponCode,
+  };
+
+  const checkout = await calculateCheckout(context);
+
+  const itemPricingMap = new Map(
+    checkout.items.map((ip) => [ip.variantId, ip])
+  );
+
+  const order = await prisma.order.create({
+    data: {
+      orderNumber: generateOrderNumber(),
+      userId: session.user.id,
+      addressId: data.addressId,
+      commerceMode,
+      subtotal: checkout.subtotal / 100,
+      deliveryFee: checkout.deliveryFee / 100,
+      promotionDiscount: checkout.promotionDiscount / 100,
+      couponDiscount: checkout.couponDiscount / 100,
+      deliveryDiscount: checkout.deliveryDiscount / 100,
+      tax: checkout.tax / 100,
+      total: checkout.grandTotal / 100,
+      couponCode: checkout.couponCode ?? null,
+      items: {
+        create: cart.items.map((item) => {
+          const pricing = itemPricingMap.get(item.variantId);
+          const effectivePrice = pricing
+            ? pricing.effectivePrice / 100
+            : Number(item.variant.price);
+          const unitDiscount = pricing ? pricing.discount / 100 : 0;
+          return {
+            variantId: item.variantId,
+            name: `${item.variant.product.name} — ${item.variant.name}`,
+            sku: item.variant.sku,
+            price: item.variant.price,
+            effectivePrice,
+            unitDiscount,
+            quantity: item.quantity,
+            total: effectivePrice * item.quantity,
+          };
+        }),
+      },
+      ruleSnapshots: {
+        create: checkout.appliedRules.map((rule) => ({
+          ruleId: rule.ruleId,
+          ruleName: rule.ruleName,
+          ruleType: rule.ruleType,
+          discountAmount: rule.discountAmount / 100,
+          details: JSON.parse(JSON.stringify({
+            action: rule.action,
+            reason: rule.reason,
+          })),
+        })),
+      },
+    },
+    include: { items: true, ruleSnapshots: true },
+  });
+
+  if (checkout.couponCode) {
+    await redeemCoupon(
+      checkout.couponCode,
+      session.user.id,
+      order.id,
+      checkout.couponDiscount
+    );
+  }
+
+  await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+
+  revalidatePath("/cart");
+  revalidatePath("/account/orders");
+  revalidatePath("/admin/orders");
+  return order;
+}
+
+export async function updateOrderStatus(id: string, status: string) {
+  const order = await prisma.order.update({
+    where: { id },
+    data: { status },
+  });
+  revalidatePath("/admin/orders");
+  revalidatePath("/account/orders");
+  return order;
+}
+
+export async function getOrderCount() {
+  return prisma.order.count();
+}
+
+export async function getOrderByIdForCustomer(id: string) {
+  const session = await auth();
+  if (!session?.user?.id) return null;
+
+  return prisma.order.findFirst({
+    where: { id, userId: session.user.id },
+    include: {
+      address: true,
+      items: {
+        include: {
+          variant: {
+            include: { product: { include: { media: { take: 1 } } } },
+          },
+        },
+      },
+      payments: true,
+      returnRequests: true,
+    },
+  });
+}
+
+export async function cancelOrder(orderId: string, reason: string) {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error("Not authenticated");
+
+  const order = await prisma.order.findFirst({
+    where: { id: orderId, userId: session.user.id },
+  });
+
+  if (!order) throw new Error("Order not found");
+  if (!["PENDING", "CONFIRMED"].includes(order.status)) {
+    throw new Error("Order cannot be cancelled at this stage");
+  }
+
+  const updated = await prisma.order.update({
+    where: { id: orderId },
+    data: {
+      status: "CANCELLED",
+      cancelledAt: new Date(),
+      cancellationReason: reason,
+    },
+  });
+
+  revalidatePath("/account/orders");
+  revalidatePath(`/account/orders/${orderId}`);
+  return updated;
+}
+
+export async function getRecentOrders(limit = 5) {
+  return prisma.order.findMany({
+    include: {
+      user: { select: { name: true, email: true } },
+      _count: { select: { items: true } },
+    },
+    orderBy: { createdAt: "desc" },
+    take: limit,
+  });
+}
+

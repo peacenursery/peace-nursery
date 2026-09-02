@@ -1,0 +1,251 @@
+"use server";
+
+import { prisma } from "@/lib/prisma";
+import { revalidatePath } from "next/cache";
+import type { PaginationParams, PaginatedResult } from "@/lib/types";
+import { ITEMS_PER_PAGE } from "@/lib/constants";
+
+export async function getProducts(params: PaginationParams & {
+  category?: string;
+  type?: string;
+  status?: string;
+  commerceMode?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  featured?: boolean;
+} = {}) {
+  const {
+    page = 1,
+    limit = ITEMS_PER_PAGE,
+    search,
+    sort = "createdAt",
+    order = "desc",
+    category,
+    type,
+    status,
+    commerceMode,
+    minPrice,
+    maxPrice,
+    featured,
+  } = params;
+
+  const where: Record<string, unknown> = {};
+
+  if (search) {
+    where.OR = [
+      { name: { contains: search, mode: "insensitive" } },
+      { description: { contains: search, mode: "insensitive" } },
+    ];
+  }
+
+  if (status) where.status = status;
+  if (featured) where.isFeatured = true;
+  if (type) where.productType = { slug: type };
+
+  if (commerceMode === "QUICK") where.quickEnabled = true;
+  if (commerceMode === "STANDARD") where.standardEnabled = true;
+
+  if (category) {
+    where.categories = {
+      some: { category: { slug: category } },
+    };
+  }
+
+  if (minPrice || maxPrice) {
+    where.variants = {
+      some: {
+        price: {
+          ...(minPrice ? { gte: minPrice } : {}),
+          ...(maxPrice ? { lte: maxPrice } : {}),
+        },
+      },
+    };
+  }
+
+  const [data, total] = await Promise.all([
+    prisma.product.findMany({
+      where,
+      include: {
+        variants: { orderBy: { sortOrder: "asc" } },
+        media: { orderBy: { sortOrder: "asc" } },
+        categories: { include: { category: true } },
+        productType: true,
+      },
+      orderBy: { [sort]: order },
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+    prisma.product.count({ where }),
+  ]);
+
+  return {
+    data,
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+  } satisfies PaginatedResult<typeof data[number]>;
+}
+
+export async function getProductBySlug(slug: string) {
+  return prisma.product.findUnique({
+    where: { slug },
+    include: {
+      variants: { orderBy: { sortOrder: "asc" } },
+      media: { orderBy: { sortOrder: "asc" } },
+      categories: { include: { category: true } },
+      productType: true,
+      reviews: {
+        where: { isApproved: true },
+        include: { user: { select: { name: true, image: true } } },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+      },
+    },
+  });
+}
+
+export async function getProductById(id: string) {
+  return prisma.product.findUnique({
+    where: { id },
+    include: {
+      variants: { orderBy: { sortOrder: "asc" } },
+      media: { orderBy: { sortOrder: "asc" } },
+      categories: { include: { category: true } },
+      productType: true,
+    },
+  });
+}
+
+export async function createProduct(data: {
+  name: string;
+  slug: string;
+  description?: string;
+  shortDescription?: string;
+  careGuide?: string;
+  productTypeId?: string;
+  standardEnabled?: boolean;
+  quickEnabled?: boolean;
+  isFeatured?: boolean;
+  seoTitle?: string;
+  seoDescription?: string;
+  categoryIds?: string[];
+}) {
+  const { categoryIds, ...productData } = data;
+
+  const product = await prisma.product.create({
+    data: {
+      ...productData,
+      categories: categoryIds
+        ? {
+            create: categoryIds.map((categoryId, i) => ({
+              categoryId,
+              isPrimary: i === 0,
+            })),
+          }
+        : undefined,
+    },
+    include: {
+      variants: true,
+      media: true,
+      categories: { include: { category: true } },
+    },
+  });
+
+  revalidatePath("/admin/products");
+  revalidatePath("/shop");
+  return product;
+}
+
+export async function updateProduct(
+  id: string,
+  data: {
+    name?: string;
+    slug?: string;
+    description?: string;
+    shortDescription?: string;
+    careGuide?: string;
+    status?: string;
+    productTypeId?: string;
+    standardEnabled?: boolean;
+    quickEnabled?: boolean;
+    isFeatured?: boolean;
+    seoTitle?: string;
+    seoDescription?: string;
+  }
+) {
+  const product = await prisma.product.update({
+    where: { id },
+    data,
+    include: {
+      variants: true,
+      media: true,
+      categories: { include: { category: true } },
+    },
+  });
+
+  revalidatePath("/admin/products");
+  revalidatePath("/shop");
+  revalidatePath(`/shop/${product.slug}`);
+  return product;
+}
+
+export async function deleteProduct(id: string) {
+  await prisma.product.update({
+    where: { id },
+    data: { status: "ARCHIVED" },
+  });
+  revalidatePath("/admin/products");
+  revalidatePath("/shop");
+}
+
+export async function createVariant(data: {
+  productId: string;
+  name: string;
+  sku: string;
+  price: number;
+  comparePrice?: number;
+  quickPrice?: number;
+  costPrice?: number;
+  weight?: number;
+}) {
+  const variant = await prisma.productVariant.create({ data });
+  revalidatePath("/admin/products");
+  return variant;
+}
+
+export async function addProductMedia(data: {
+  productId: string;
+  url: string;
+  storageKey?: string;
+  type?: string;
+  alt?: string;
+  isPrimary?: boolean;
+}) {
+  if (data.isPrimary) {
+    await prisma.productMedia.updateMany({
+      where: { productId: data.productId },
+      data: { isPrimary: false },
+    });
+  }
+
+  const media = await prisma.productMedia.create({ data });
+  revalidatePath("/admin/products");
+  return media;
+}
+
+export async function getFeaturedProducts(limit = 8) {
+  return prisma.product.findMany({
+    where: { status: "PUBLISHED", isFeatured: true },
+    include: {
+      variants: { orderBy: { price: "asc" }, take: 1 },
+      media: { where: { isPrimary: true }, take: 1 },
+    },
+    orderBy: { createdAt: "desc" },
+    take: limit,
+  });
+}
+
+export async function getProductCount() {
+  return prisma.product.count();
+}

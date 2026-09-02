@@ -1,0 +1,230 @@
+"use client"
+
+import { useState, useRef, useCallback } from "react"
+import { useRouter } from "next/navigation"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Upload, X, Star, Loader2, ImageIcon } from "lucide-react"
+import { toast } from "sonner"
+
+interface MediaItem {
+  id: string
+  url: string
+  alt: string | null
+  isPrimary: boolean
+  sortOrder: number
+}
+
+interface MediaUploaderProps {
+  productId: string
+  existingMedia?: MediaItem[]
+}
+
+type UploadState = "idle" | "uploading" | "done" | "error"
+
+interface PendingUpload {
+  file: File
+  preview: string
+  state: UploadState
+}
+
+export function MediaUploader({ productId, existingMedia = [] }: MediaUploaderProps) {
+  const [media, setMedia] = useState<MediaItem[]>(existingMedia)
+  const [pending, setPending] = useState<PendingUpload[]>([])
+  const inputRef = useRef<HTMLInputElement>(null)
+  const router = useRouter()
+
+  const handleFiles = useCallback(
+    async (files: FileList | File[]) => {
+      const newFiles = Array.from(files).filter((f) =>
+        f.type.startsWith("image/") || f.type.startsWith("video/")
+      )
+      if (newFiles.length === 0) return
+
+      const uploads: PendingUpload[] = newFiles.map((file) => ({
+        file,
+        preview: URL.createObjectURL(file),
+        state: "uploading" as UploadState,
+      }))
+      setPending((prev) => [...prev, ...uploads])
+
+      for (let i = 0; i < newFiles.length; i++) {
+        const file = newFiles[i]
+        try {
+          const presignRes = await fetch("/api/upload", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              filename: file.name,
+              contentType: file.type,
+              productId,
+            }),
+          })
+          if (!presignRes.ok) throw new Error("Failed to get upload URL")
+          const { uploadUrl, publicUrl, mediaId } = await presignRes.json()
+
+          await fetch(uploadUrl, {
+            method: "PUT",
+            body: file,
+            headers: { "Content-Type": file.type },
+          })
+
+          setMedia((prev) => [
+            ...prev,
+            { id: mediaId, url: publicUrl, alt: file.name, isPrimary: prev.length === 0, sortOrder: prev.length },
+          ])
+
+          setPending((prev) =>
+            prev.map((p) =>
+              p.file === file ? { ...p, state: "done" as UploadState } : p
+            )
+          )
+        } catch {
+          setPending((prev) =>
+            prev.map((p) =>
+              p.file === file ? { ...p, state: "error" as UploadState } : p
+            )
+          )
+          toast.error(`Failed to upload ${file.name}`)
+        }
+      }
+
+      setTimeout(() => {
+        setPending((prev) => prev.filter((p) => p.state !== "done"))
+        router.refresh()
+      }, 1000)
+    },
+    [productId, router]
+  )
+
+  function handleDrop(e: React.DragEvent) {
+    e.preventDefault()
+    handleFiles(e.dataTransfer.files)
+  }
+
+  async function handleDelete(mediaId: string) {
+    try {
+      await fetch(`/api/upload?mediaId=${mediaId}`, { method: "DELETE" })
+      setMedia((prev) => prev.filter((m) => m.id !== mediaId))
+      router.refresh()
+      toast.success("Media removed")
+    } catch {
+      toast.error("Failed to remove media")
+    }
+  }
+
+  async function handleSetPrimary(mediaId: string) {
+    try {
+      await fetch(`/api/upload/primary`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mediaId, productId }),
+      })
+      setMedia((prev) =>
+        prev.map((m) => ({ ...m, isPrimary: m.id === mediaId }))
+      )
+      router.refresh()
+      toast.success("Primary image updated")
+    } catch {
+      toast.error("Failed to set primary")
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div
+        className="flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-muted-foreground/25 p-8 text-center cursor-pointer transition-colors hover:border-muted-foreground/50"
+        onClick={() => inputRef.current?.click()}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={handleDrop}
+      >
+        <Upload className="h-8 w-8 text-muted-foreground" />
+        <p className="text-sm text-muted-foreground">
+          Drag & drop images or videos, or click to browse
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Accepts image/* and video/*
+        </p>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/*,video/*"
+          multiple
+          className="hidden"
+          onChange={(e) => e.target.files && handleFiles(e.target.files)}
+        />
+      </div>
+
+      {(media.length > 0 || pending.length > 0) && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+          {media.map((item) => (
+            <Card key={item.id} className="relative group overflow-hidden">
+              <CardContent className="p-0">
+                <div className="relative aspect-square bg-muted">
+                  {item.url ? (
+                    <img
+                      src={item.url}
+                      alt={item.alt ?? ""}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full items-center justify-center">
+                      <ImageIcon className="h-8 w-8 text-muted-foreground" />
+                    </div>
+                  )}
+                  {item.isPrimary && (
+                    <Badge className="absolute top-1 left-1 text-[10px]">Primary</Badge>
+                  )}
+                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                    {!item.isPrimary && (
+                      <Button
+                        size="icon-sm"
+                        variant="secondary"
+                        onClick={() => handleSetPrimary(item.id)}
+                      >
+                        <Star className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                    <Button
+                      size="icon-sm"
+                      variant="destructive"
+                      onClick={() => handleDelete(item.id)}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+          {pending
+            .filter((p) => p.state !== "done")
+            .map((p, idx) => (
+              <Card key={`pending-${idx}`} className="overflow-hidden">
+                <CardContent className="p-0">
+                  <div className="relative aspect-square bg-muted">
+                    <img
+                      src={p.preview}
+                      alt="uploading"
+                      className="h-full w-full object-cover opacity-50"
+                    />
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      {p.state === "uploading" && (
+                        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                      )}
+                      {p.state === "error" && (
+                        <span className="text-xs text-destructive font-medium">
+                          Failed
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+        </div>
+      )}
+    </div>
+  )
+}

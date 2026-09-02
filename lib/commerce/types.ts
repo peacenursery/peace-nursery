@@ -1,0 +1,234 @@
+import type { CommerceRule, RuleScope, CouponCode } from "@/generated/prisma/client";
+
+// ─── Condition System ────────────────────────
+
+export type ConditionOperator =
+  | "EQUALS"
+  | "NOT_EQUALS"
+  | "GREATER_THAN"
+  | "GREATER_THAN_OR_EQUAL"
+  | "LESS_THAN"
+  | "LESS_THAN_OR_EQUAL"
+  | "IN"
+  | "NOT_IN"
+  | "CONTAINS"
+  | "NOT_CONTAINS"
+  | "BETWEEN"
+  | "BEFORE"
+  | "AFTER"
+  | "STARTS_WITH";
+
+export type LogicalOperator = "AND" | "OR" | "NOT";
+
+export interface RuleCondition {
+  field: string;
+  operator: ConditionOperator;
+  value: unknown;
+}
+
+export interface ConditionGroup {
+  operator: LogicalOperator;
+  rules: (RuleCondition | ConditionGroup)[];
+}
+
+export function isConditionGroup(
+  item: RuleCondition | ConditionGroup
+): item is ConditionGroup {
+  return "rules" in item && "operator" in item && Array.isArray((item as ConditionGroup).rules);
+}
+
+// ─── Action System ───────────────────────────
+
+export type PriceActionType =
+  | "SET_PRICE"
+  | "ADJUST_PRICE"
+  | "PERCENT_PRICE_DISCOUNT"
+  | "FLAT_PRICE_DISCOUNT";
+
+export type DeliveryActionType =
+  | "SET_DELIVERY_FEE"
+  | "ADD_DELIVERY_FEE"
+  | "REMOVE_DELIVERY_FEE"
+  | "FREE_DELIVERY";
+
+export type PromotionActionType =
+  | "PERCENT_DISCOUNT"
+  | "FLAT_DISCOUNT"
+  | "BUY_X_GET_Y"
+  | "FREE_ITEM"
+  | "BUNDLE_PRICE"
+  | "FREE_DELIVERY"
+  | "FIXED_PRICE";
+
+export type ActionType = PriceActionType | DeliveryActionType | PromotionActionType;
+
+export interface RuleAction {
+  type: ActionType;
+  value: number;
+  maximumDiscount?: number;
+  buyQuantity?: number;
+  getQuantity?: number;
+}
+
+// ─── Rule Types ──────────────────────────────
+
+export type RuleType = "PRICE_RULE" | "DELIVERY_RULE" | "PROMOTION_RULE" | "COUPON_RULE";
+
+export type RuleStatus = "DRAFT" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "EXPIRED" | "ARCHIVED";
+
+export type StackingStrategy = "OVERRIDE" | "STACK" | "STOP";
+
+export type RuleVisibility = "VISIBLE" | "HIDDEN" | "AUTO_APPLIED" | "COUPON_REQUIRED";
+
+export type ScopeType =
+  | "PRODUCT"
+  | "VARIANT"
+  | "CATEGORY"
+  | "COLLECTION"
+  | "SERVICE_ZONE"
+  | "PINCODE"
+  | "CITY"
+  | "REGION"
+  | "FULFILMENT_LOCATION";
+
+// ─── Commerce Context ────────────────────────
+
+export interface CartItemContext {
+  variantId: string;
+  productId: string;
+  categoryIds: string[];
+  collectionIds: string[];
+  quantity: number;
+  basePrice: number; // in paise
+  quickPrice?: number; // in paise
+  weight?: number;
+  sku: string;
+  productName: string;
+  variantName: string;
+}
+
+export interface LocationContext {
+  city?: string;
+  state?: string;
+  region?: string;
+  pincode?: string;
+  serviceZoneId?: string;
+  fulfilmentLocationId?: string;
+  latitude?: number;
+  longitude?: number;
+}
+
+export interface UserContext {
+  id: string;
+  isNew: boolean;
+  orderCount: number;
+  isFirstOrder: boolean;
+  segments: string[];
+}
+
+export interface CommerceContext {
+  user?: UserContext;
+  cart: {
+    items: CartItemContext[];
+    subtotal: number; // in paise
+    totalQuantity: number;
+    commerceMode: string;
+  };
+  location?: LocationContext;
+  commerceMode: string;
+  dateTime: Date;
+  couponCode?: string;
+}
+
+// ─── Rule with Relations ─────────────────────
+
+export type RuleWithScopes = CommerceRule & {
+  scopes: RuleScope[];
+  couponCode?: CouponCode | null;
+};
+
+// ─── Applied/Evaluated Rule ──────────────────
+
+export interface AppliedRule {
+  ruleId: string;
+  ruleName: string;
+  ruleType: RuleType;
+  action: RuleAction;
+  discountAmount: number; // in paise
+  reason: string;
+}
+
+export interface RejectedRule {
+  ruleId: string;
+  ruleName: string;
+  ruleType: RuleType;
+  reason: string;
+}
+
+export interface EvaluatedRule {
+  rule: RuleWithScopes;
+  matched: boolean;
+  reason: string;
+}
+
+// ─── Engine Results ──────────────────────────
+
+export interface PricingResult {
+  variantId: string;
+  basePrice: number;
+  effectivePrice: number;
+  discount: number;
+  appliedRules: AppliedRule[];
+}
+
+export interface ItemPricingResult extends PricingResult {
+  quantity: number;
+  lineTotal: number;
+}
+
+export interface DeliveryResult {
+  baseDeliveryFee: number;
+  finalDeliveryFee: number;
+  freeDelivery: boolean;
+  deliveryDiscount: number;
+  appliedRules: AppliedRule[];
+  freeDeliveryThreshold?: number;
+  amountToFreeDelivery?: number;
+}
+
+export interface PromotionResult {
+  itemDiscounts: Array<{
+    variantId: string;
+    discount: number;
+    appliedRule: AppliedRule;
+  }>;
+  cartDiscount: number;
+  freeDelivery: boolean;
+  appliedRules: AppliedRule[];
+}
+
+export interface CouponResult {
+  valid: boolean;
+  discount: number;
+  error?: string;
+  couponCode?: string;
+  appliedRule?: AppliedRule;
+}
+
+export interface CheckoutResult {
+  currency: string;
+  items: ItemPricingResult[];
+  subtotal: number;
+  promotionDiscount: number;
+  couponDiscount: number;
+  deliveryFee: number;
+  deliveryDiscount: number;
+  tax: number;
+  grandTotal: number;
+  freeDelivery: boolean;
+  freeDeliveryThreshold?: number;
+  amountToFreeDelivery?: number;
+  appliedRules: AppliedRule[];
+  rejectedRules: RejectedRule[];
+  couponCode?: string;
+}

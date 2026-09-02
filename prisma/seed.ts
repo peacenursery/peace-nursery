@@ -1,0 +1,719 @@
+import "dotenv/config";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../generated/prisma/client";
+
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
+const prisma = new PrismaClient({ adapter });
+
+async function main() {
+  console.log("Seeding database...");
+
+  // ── Roles ──
+  const roles = await Promise.all(
+    [
+      { name: "Super Admin", slug: "SUPER_ADMIN", description: "Full system access" },
+      { name: "Admin", slug: "ADMIN", description: "Administrative access" },
+      { name: "Catalogue Manager", slug: "CATALOGUE_MANAGER", description: "Manage products and categories" },
+      { name: "Inventory Manager", slug: "INVENTORY_MANAGER", description: "Manage stock and fulfilment" },
+      { name: "Order Manager", slug: "ORDER_MANAGER", description: "Manage orders and fulfilment" },
+      { name: "Quick Operations", slug: "QUICK_OPERATIONS", description: "Quick commerce operations" },
+      { name: "Delivery Manager", slug: "DELIVERY_MANAGER", description: "Manage delivery and riders" },
+      { name: "Customer Support", slug: "CUSTOMER_SUPPORT", description: "Handle support tickets and chat" },
+      { name: "Marketing Manager", slug: "MARKETING_MANAGER", description: "Coupons, promotions, campaigns" },
+      { name: "Content Manager", slug: "CONTENT_MANAGER", description: "CMS and content management" },
+      { name: "Finance Manager", slug: "FINANCE_MANAGER", description: "Payments, refunds, reconciliation" },
+      { name: "Analyst", slug: "ANALYST", description: "Read-only analytics access" },
+      { name: "Customer", slug: "CUSTOMER", description: "Default customer role" },
+    ].map((role) =>
+      prisma.role.upsert({
+        where: { slug: role.slug },
+        update: {},
+        create: role,
+      })
+    )
+  );
+  console.log(`  Seeded ${roles.length} roles`);
+
+  // ── Permissions ──
+  const permissionDefs = [
+    { resource: "product", action: "create" },
+    { resource: "product", action: "read" },
+    { resource: "product", action: "update" },
+    { resource: "product", action: "delete" },
+    { resource: "product", action: "publish" },
+    { resource: "category", action: "create" },
+    { resource: "category", action: "read" },
+    { resource: "category", action: "update" },
+    { resource: "category", action: "delete" },
+    { resource: "inventory", action: "read" },
+    { resource: "inventory", action: "update" },
+    { resource: "inventory", action: "adjust" },
+    { resource: "inventory", action: "transfer" },
+    { resource: "order", action: "read" },
+    { resource: "order", action: "update" },
+    { resource: "order", action: "cancel" },
+    { resource: "order", action: "refund" },
+    { resource: "coupon", action: "create" },
+    { resource: "coupon", action: "update" },
+    { resource: "coupon", action: "delete" },
+    { resource: "user", action: "read" },
+    { resource: "user", action: "update" },
+    { resource: "user", action: "suspend" },
+    { resource: "quick", action: "zone_create" },
+    { resource: "quick", action: "zone_update" },
+    { resource: "quick", action: "inventory_update" },
+    { resource: "support", action: "read" },
+    { resource: "support", action: "reply" },
+    { resource: "analytics", action: "read" },
+    { resource: "settings", action: "read" },
+    { resource: "settings", action: "update" },
+  ];
+
+  const permissions = await Promise.all(
+    permissionDefs.map((p) =>
+      prisma.permission.upsert({
+        where: { resource_action: { resource: p.resource, action: p.action } },
+        update: {},
+        create: { ...p, description: `${p.action} ${p.resource}` },
+      })
+    )
+  );
+  console.log(`  Seeded ${permissions.length} permissions`);
+
+  // ── Role-Permission mappings (Super Admin gets all) ──
+  const superAdminRole = roles.find((r) => r.slug === "SUPER_ADMIN")!;
+  for (const perm of permissions) {
+    await prisma.rolePermission.upsert({
+      where: { roleId_permissionId: { roleId: superAdminRole.id, permissionId: perm.id } },
+      update: {},
+      create: { roleId: superAdminRole.id, permissionId: perm.id },
+    });
+  }
+  console.log(`  Mapped all permissions to SUPER_ADMIN`);
+
+  // ── Product Types ──
+  const productTypes = await Promise.all(
+    [
+      { name: "Plant", slug: "plant", icon: "🌿", sortOrder: 1 },
+      { name: "Pot & Planter", slug: "pot", icon: "🪴", sortOrder: 2 },
+      { name: "Gardening Supply", slug: "gardening-supply", icon: "🧑‍🌾", sortOrder: 3 },
+      { name: "Plant Care", slug: "plant-care", icon: "💧", sortOrder: 4 },
+      { name: "Decor", slug: "decor", icon: "🏡", sortOrder: 5 },
+      { name: "Gift", slug: "gift", icon: "🎁", sortOrder: 6 },
+      { name: "Bundle", slug: "bundle", icon: "📦", sortOrder: 7 },
+      { name: "Service", slug: "service", icon: "🔧", sortOrder: 8 },
+    ].map((pt) =>
+      prisma.productType.upsert({
+        where: { slug: pt.slug },
+        update: {},
+        create: pt,
+      })
+    )
+  );
+  console.log(`  Seeded ${productTypes.length} product types`);
+
+  // ── Categories ──
+  const plants = await prisma.category.upsert({
+    where: { slug: "plants" },
+    update: {},
+    create: { name: "Plants", slug: "plants", sortOrder: 1 },
+  });
+
+  const indoorPlants = await prisma.category.upsert({
+    where: { slug: "indoor-plants" },
+    update: {},
+    create: { name: "Indoor Plants", slug: "indoor-plants", parentId: plants.id, sortOrder: 1 },
+  });
+
+  const outdoorPlants = await prisma.category.upsert({
+    where: { slug: "outdoor-plants" },
+    update: {},
+    create: { name: "Outdoor Plants", slug: "outdoor-plants", parentId: plants.id, sortOrder: 2 },
+  });
+
+  const floweringPlants = await prisma.category.upsert({
+    where: { slug: "flowering-plants" },
+    update: {},
+    create: { name: "Flowering Plants", slug: "flowering-plants", parentId: plants.id, sortOrder: 3 },
+  });
+
+  const succulents = await prisma.category.upsert({
+    where: { slug: "succulents" },
+    update: {},
+    create: { name: "Succulents & Cacti", slug: "succulents", parentId: plants.id, sortOrder: 4 },
+  });
+
+  const pots = await prisma.category.upsert({
+    where: { slug: "pots-planters" },
+    update: {},
+    create: { name: "Pots & Planters", slug: "pots-planters", sortOrder: 2 },
+  });
+
+  const ceramicPots = await prisma.category.upsert({
+    where: { slug: "ceramic-pots" },
+    update: {},
+    create: { name: "Ceramic Pots", slug: "ceramic-pots", parentId: pots.id, sortOrder: 1 },
+  });
+
+  const plasticPots = await prisma.category.upsert({
+    where: { slug: "plastic-pots" },
+    update: {},
+    create: { name: "Plastic Pots", slug: "plastic-pots", parentId: pots.id, sortOrder: 2 },
+  });
+
+  const gardeningSup = await prisma.category.upsert({
+    where: { slug: "gardening-supplies" },
+    update: {},
+    create: { name: "Gardening Supplies", slug: "gardening-supplies", sortOrder: 3 },
+  });
+
+  const plantCare = await prisma.category.upsert({
+    where: { slug: "plant-care" },
+    update: {},
+    create: { name: "Plant Care", slug: "plant-care", sortOrder: 4 },
+  });
+
+  console.log("  Seeded categories");
+
+  // ── Fulfilment Location ──
+  const location = await prisma.fulfilmentLocation.upsert({
+    where: { id: "peace-nursery-hzb" },
+    update: {},
+    create: {
+      id: "peace-nursery-hzb",
+      name: "Peace Nursery — Hazaribagh",
+      type: "NURSERY",
+      addressLine1: "Near Canary Hill",
+      city: "Hazaribagh",
+      state: "Jharkhand",
+      pincode: "825301",
+      latitude: 23.9925,
+      longitude: 85.3637,
+      operatingHours: "9:00 AM - 7:00 PM",
+      isActive: true,
+    },
+  });
+  console.log("  Seeded fulfilment location");
+
+  // ── Service Zone ──
+  await prisma.serviceZone.upsert({
+    where: { id: "hzb-zone-a" },
+    update: {},
+    create: {
+      id: "hzb-zone-a",
+      name: "Hazaribagh Zone A",
+      city: "Hazaribagh",
+      region: "Jharkhand",
+      pincodes: ["825301", "825302", "825303"],
+      radius: 10,
+      isActive: true,
+      operatingHours: "9:00 AM - 7:00 PM",
+      minimumOrder: 199,
+      deliveryFee: 29,
+      freeDeliveryAbove: 299,
+      quickEnabled: true,
+      fulfilmentLocationId: location.id,
+    },
+  });
+  console.log("  Seeded service zone");
+
+  // ── Products ──
+  const plantType = productTypes.find((pt) => pt.slug === "plant")!;
+  const potType = productTypes.find((pt) => pt.slug === "pot")!;
+  const careType = productTypes.find((pt) => pt.slug === "plant-care")!;
+
+  const products = [
+    {
+      name: "Snake Plant",
+      slug: "snake-plant",
+      description: "One of the most popular and hardy indoor plants. The Snake Plant (Sansevieria) is known for its striking vertical leaves and air-purifying qualities. Perfect for beginners and experienced plant parents alike.",
+      shortDescription: "Hardy air-purifying indoor plant",
+      careGuide: "Light: Low to bright indirect light\nWater: Every 2-3 weeks, let soil dry completely\nTemperature: 15-30°C\nHumidity: Average household humidity",
+      status: "PUBLISHED",
+      productTypeId: plantType.id,
+      standardEnabled: true,
+      quickEnabled: true,
+      isFeatured: true,
+      variants: [
+        { name: "Small (4 inch)", sku: "SNK-PLT-4", price: 299, quickPrice: 349 },
+        { name: "Medium (6 inch)", sku: "SNK-PLT-6", price: 499, quickPrice: 549 },
+        { name: "Large (8 inch)", sku: "SNK-PLT-8", price: 799, quickPrice: 899 },
+      ],
+      categoryId: indoorPlants.id,
+    },
+    {
+      name: "Money Plant Golden",
+      slug: "money-plant-golden",
+      description: "The Money Plant (Epipremnum aureum) is a fast-growing vine with heart-shaped leaves. Its golden-green foliage brings warmth to any space. Believed to bring prosperity and good fortune.",
+      shortDescription: "Golden trailing vine for prosperity",
+      careGuide: "Light: Indirect light to low light\nWater: Weekly, keep soil moist\nTemperature: 15-30°C\nHumidity: Average to high",
+      status: "PUBLISHED",
+      productTypeId: plantType.id,
+      standardEnabled: true,
+      quickEnabled: true,
+      isFeatured: true,
+      variants: [
+        { name: "Small (4 inch)", sku: "MNY-PLT-4", price: 199, quickPrice: 229 },
+        { name: "Medium (6 inch)", sku: "MNY-PLT-6", price: 349, quickPrice: 399 },
+      ],
+      categoryId: indoorPlants.id,
+    },
+    {
+      name: "Peace Lily",
+      slug: "peace-lily",
+      description: "The Peace Lily (Spathiphyllum) is an elegant indoor plant with glossy dark green leaves and beautiful white blooms. One of the best air-purifying plants recommended by NASA.",
+      shortDescription: "Elegant blooming air purifier",
+      careGuide: "Light: Low to medium indirect light\nWater: Keep soil consistently moist\nTemperature: 18-27°C\nHumidity: High humidity preferred",
+      status: "PUBLISHED",
+      productTypeId: plantType.id,
+      standardEnabled: true,
+      quickEnabled: true,
+      isFeatured: true,
+      variants: [
+        { name: "Medium (6 inch)", sku: "PCE-LLY-6", price: 449, quickPrice: 499 },
+        { name: "Large (8 inch)", sku: "PCE-LLY-8", price: 699, quickPrice: 799 },
+      ],
+      categoryId: indoorPlants.id,
+    },
+    {
+      name: "ZZ Plant",
+      slug: "zz-plant",
+      description: "The ZZ Plant (Zamioculcas zamiifolia) is virtually indestructible with its thick, waxy dark green leaves. Perfect for low-light offices and rooms where other plants struggle.",
+      shortDescription: "Low-maintenance office plant",
+      careGuide: "Light: Low to bright indirect light\nWater: Every 2-3 weeks\nTemperature: 15-28°C\nHumidity: Tolerates dry air",
+      status: "PUBLISHED",
+      productTypeId: plantType.id,
+      standardEnabled: true,
+      quickEnabled: false,
+      isFeatured: false,
+      variants: [
+        { name: "Medium (6 inch)", sku: "ZZ-PLT-6", price: 599, quickPrice: null },
+      ],
+      categoryId: indoorPlants.id,
+    },
+    {
+      name: "Jade Plant",
+      slug: "jade-plant",
+      description: "The Jade Plant (Crassula ovata) is a beautiful succulent with thick, fleshy, oval-shaped leaves. Often called the 'money tree' or 'lucky plant', it symbolizes growth and renewal.",
+      shortDescription: "Lucky succulent for your desk",
+      careGuide: "Light: Bright direct or indirect light\nWater: Every 2-3 weeks, let soil dry\nTemperature: 15-25°C\nHumidity: Low to average",
+      status: "PUBLISHED",
+      productTypeId: plantType.id,
+      standardEnabled: true,
+      quickEnabled: true,
+      isFeatured: false,
+      variants: [
+        { name: "Small (4 inch)", sku: "JDE-PLT-4", price: 249, quickPrice: 299 },
+        { name: "Medium (6 inch)", sku: "JDE-PLT-6", price: 449, quickPrice: 499 },
+      ],
+      categoryId: succulents.id,
+    },
+    {
+      name: "Hibiscus",
+      slug: "hibiscus",
+      description: "The Hibiscus plant produces stunning trumpet-shaped flowers in vibrant colours. A popular outdoor plant that attracts butterflies and hummingbirds to your garden.",
+      shortDescription: "Vibrant flowering garden plant",
+      careGuide: "Light: Full sun (6+ hours)\nWater: Regular watering, keep soil moist\nTemperature: 20-35°C\nHumidity: High humidity preferred",
+      status: "PUBLISHED",
+      productTypeId: plantType.id,
+      standardEnabled: true,
+      quickEnabled: false,
+      isFeatured: false,
+      variants: [
+        { name: "Red (6 inch)", sku: "HBS-RED-6", price: 349, quickPrice: null },
+        { name: "Pink (6 inch)", sku: "HBS-PNK-6", price: 349, quickPrice: null },
+        { name: "Yellow (6 inch)", sku: "HBS-YLW-6", price: 399, quickPrice: null },
+      ],
+      categoryId: floweringPlants.id,
+    },
+    {
+      name: "Ceramic Planter — Botanical Green",
+      slug: "ceramic-planter-botanical-green",
+      description: "A handcrafted ceramic planter in our signature Botanical Green colour. Features a drainage hole and matching saucer. Perfect for showcasing your favourite plants.",
+      shortDescription: "Handcrafted planter in brand green",
+      status: "PUBLISHED",
+      productTypeId: potType.id,
+      standardEnabled: true,
+      quickEnabled: true,
+      isFeatured: true,
+      variants: [
+        { name: "Small (4 inch)", sku: "CER-GRN-4", price: 399, quickPrice: 449 },
+        { name: "Medium (6 inch)", sku: "CER-GRN-6", price: 599, quickPrice: 699 },
+        { name: "Large (8 inch)", sku: "CER-GRN-8", price: 899, quickPrice: 999 },
+      ],
+      categoryId: ceramicPots.id,
+    },
+    {
+      name: "Cocopeat Block",
+      slug: "cocopeat-block",
+      description: "Premium compressed cocopeat block that expands to 7-8 litres of growing medium. Excellent water retention, good aeration, and naturally antifungal.",
+      shortDescription: "Premium growing medium",
+      careGuide: "Soak in water for 30 minutes to expand. Mix with perlite for best results.",
+      status: "PUBLISHED",
+      productTypeId: careType.id,
+      standardEnabled: true,
+      quickEnabled: true,
+      isFeatured: false,
+      variants: [
+        { name: "1 Block (650g)", sku: "COCO-1", price: 99, quickPrice: 119 },
+        { name: "5 Blocks", sku: "COCO-5", price: 449, quickPrice: 499 },
+      ],
+      categoryId: plantCare.id,
+    },
+    {
+      name: "Neem Cake Fertilizer",
+      slug: "neem-cake-fertilizer",
+      description: "Organic neem cake fertilizer enriches soil with essential nutrients and acts as a natural pest repellent. Perfect for all types of plants.",
+      shortDescription: "Organic fertilizer & pest repellent",
+      status: "PUBLISHED",
+      productTypeId: careType.id,
+      standardEnabled: true,
+      quickEnabled: true,
+      isFeatured: false,
+      variants: [
+        { name: "500g", sku: "NEEM-500", price: 149, quickPrice: 179 },
+        { name: "1kg", sku: "NEEM-1K", price: 249, quickPrice: 299 },
+      ],
+      categoryId: plantCare.id,
+    },
+    {
+      name: "Bougainvillea",
+      slug: "bougainvillea",
+      description: "The Bougainvillea is a showstopper outdoor plant known for cascades of colourful papery bracts. Drought-tolerant and perfect for Indian gardens and balconies.",
+      shortDescription: "Colourful cascading outdoor beauty",
+      careGuide: "Light: Full sun (6+ hours)\nWater: Moderate, drought-tolerant once established\nTemperature: 20-35°C\nSoil: Well-draining",
+      status: "PUBLISHED",
+      productTypeId: plantType.id,
+      standardEnabled: true,
+      quickEnabled: false,
+      isFeatured: false,
+      variants: [
+        { name: "Pink (8 inch)", sku: "BOU-PNK-8", price: 499, quickPrice: null },
+        { name: "Purple (8 inch)", sku: "BOU-PRP-8", price: 499, quickPrice: null },
+        { name: "Orange (8 inch)", sku: "BOU-ORG-8", price: 549, quickPrice: null },
+      ],
+      categoryId: outdoorPlants.id,
+    },
+  ];
+
+  for (const productData of products) {
+    const { variants, categoryId, ...data } = productData;
+
+    const product = await prisma.product.upsert({
+      where: { slug: data.slug },
+      update: {},
+      create: data,
+    });
+
+    // Create category mapping
+    await prisma.productCategory.upsert({
+      where: { productId_categoryId: { productId: product.id, categoryId } },
+      update: {},
+      create: { productId: product.id, categoryId, isPrimary: true },
+    });
+
+    // Create variants + inventory
+    for (const v of variants) {
+      const variant = await prisma.productVariant.upsert({
+        where: { sku: v.sku },
+        update: {},
+        create: {
+          productId: product.id,
+          name: v.name,
+          sku: v.sku,
+          price: v.price,
+          quickPrice: v.quickPrice ?? null,
+          comparePrice: Math.round(v.price * 1.2),
+        },
+      });
+
+      await prisma.inventory.upsert({
+        where: {
+          variantId_fulfilmentLocationId: {
+            variantId: variant.id,
+            fulfilmentLocationId: location.id,
+          },
+        },
+        update: {},
+        create: {
+          variantId: variant.id,
+          fulfilmentLocationId: location.id,
+          available: Math.floor(Math.random() * 50) + 5,
+          lowStockThreshold: 5,
+        },
+      });
+    }
+  }
+  console.log(`  Seeded ${products.length} products with variants and inventory`);
+
+  // ── Collections ──
+  const bedroomPlants = await prisma.collection.upsert({
+    where: { slug: "bedroom-plants" },
+    update: {},
+    create: {
+      name: "Bedroom Plants",
+      slug: "bedroom-plants",
+      description: "Plants perfect for your bedroom — air purifying and low maintenance.",
+      sortOrder: 1,
+      commerceMode: "BOTH",
+    },
+  });
+
+  const beginnerPicks = await prisma.collection.upsert({
+    where: { slug: "beginner-picks" },
+    update: {},
+    create: {
+      name: "Beginner Picks",
+      slug: "beginner-picks",
+      description: "Easy-to-care-for plants perfect for first-time plant parents.",
+      sortOrder: 2,
+      commerceMode: "BOTH",
+    },
+  });
+
+  const under500 = await prisma.collection.upsert({
+    where: { slug: "under-500" },
+    update: {},
+    create: {
+      name: "Plants Under ₹500",
+      slug: "under-500",
+      description: "Beautiful plants that don't break the bank.",
+      sortOrder: 3,
+      commerceMode: "BOTH",
+    },
+  });
+  console.log("  Seeded collections");
+
+  // ── Coupons ──
+  await prisma.coupon.upsert({
+    where: { code: "WELCOME10" },
+    update: {},
+    create: {
+      code: "WELCOME10",
+      type: "PERCENTAGE",
+      value: 10,
+      maxDiscount: 200,
+      minCartValue: 499,
+      commerceMode: "BOTH",
+      usageLimit: 1000,
+      perUserLimit: 1,
+      isActive: true,
+    },
+  });
+
+  await prisma.coupon.upsert({
+    where: { code: "QUICK50" },
+    update: {},
+    create: {
+      code: "QUICK50",
+      type: "FLAT",
+      value: 50,
+      minCartValue: 299,
+      commerceMode: "QUICK",
+      usageLimit: 500,
+      perUserLimit: 2,
+      isActive: true,
+    },
+  });
+  console.log("  Seeded coupons");
+
+  // ── Commerce Rules ──
+
+  // PRICE_RULE: Quick Price Premium
+  await prisma.commerceRule.upsert({
+    where: { slug: "quick-price-premium" },
+    update: {},
+    create: {
+      name: "Quick Price Premium",
+      slug: "quick-price-premium",
+      description: "Add ₹50 premium for Quick commerce in Hazaribagh",
+      type: "PRICE_RULE",
+      status: "ACTIVE",
+      conditions: {
+        all: [
+          { field: "commerceMode", operator: "EQUALS", value: "QUICK" },
+          { field: "location.city", operator: "EQUALS", value: "Hazaribagh" },
+        ],
+      },
+      actions: { type: "ADJUST_PRICE", amount: 5000 },
+      priority: 50,
+      stackingStrategy: "STACK",
+      commerceMode: "QUICK",
+      visibility: "HIDDEN",
+      createdBy: "seed",
+      updatedBy: "seed",
+    },
+  });
+
+  // DELIVERY_RULE: Hazaribagh Quick Free Delivery
+  await prisma.commerceRule.upsert({
+    where: { slug: "hazaribagh-quick-free-delivery" },
+    update: {},
+    create: {
+      name: "Hazaribagh Quick Free Delivery",
+      slug: "hazaribagh-quick-free-delivery",
+      description: "Free delivery for Quick orders ≥ ₹299 in Hazaribagh Zone A",
+      type: "DELIVERY_RULE",
+      status: "ACTIVE",
+      conditions: {
+        all: [
+          { field: "commerceMode", operator: "EQUALS", value: "QUICK" },
+          { field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: 29900 },
+        ],
+      },
+      actions: { type: "FREE_DELIVERY" },
+      priority: 80,
+      stackingStrategy: "OVERRIDE",
+      commerceMode: "QUICK",
+      visibility: "AUTO_APPLIED",
+      createdBy: "seed",
+      updatedBy: "seed",
+      scopes: {
+        create: [
+          { scopeType: "SERVICE_ZONE", scopeId: "hzb-zone-a" },
+        ],
+      },
+    },
+  });
+
+  // DELIVERY_RULE: Standard Free Delivery 499
+  await prisma.commerceRule.upsert({
+    where: { slug: "standard-free-delivery-499" },
+    update: {},
+    create: {
+      name: "Standard Free Delivery 499",
+      slug: "standard-free-delivery-499",
+      description: "Free delivery on orders ≥ ₹499",
+      type: "DELIVERY_RULE",
+      status: "ACTIVE",
+      conditions: {
+        all: [
+          { field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: 49900 },
+        ],
+      },
+      actions: { type: "FREE_DELIVERY" },
+      priority: 60,
+      stackingStrategy: "OVERRIDE",
+      visibility: "AUTO_APPLIED",
+      createdBy: "seed",
+      updatedBy: "seed",
+    },
+  });
+
+  // PROMOTION_RULE: Plant Care 15% Off Quick
+  await prisma.commerceRule.upsert({
+    where: { slug: "plant-care-15-off-quick" },
+    update: {},
+    create: {
+      name: "Plant Care 15% Off Quick",
+      slug: "plant-care-15-off-quick",
+      description: "15% off Plant Care products on Quick orders (max ₹150)",
+      type: "PROMOTION_RULE",
+      status: "ACTIVE",
+      conditions: {
+        all: [
+          { field: "commerceMode", operator: "EQUALS", value: "QUICK" },
+        ],
+      },
+      actions: { type: "PERCENT_DISCOUNT", percent: 15, maxDiscount: 15000 },
+      priority: 70,
+      stackingStrategy: "STACK",
+      commerceMode: "QUICK",
+      visibility: "VISIBLE",
+      maximumDiscount: 150,
+      createdBy: "seed",
+      updatedBy: "seed",
+      scopes: {
+        create: [
+          { scopeType: "CATEGORY", scopeId: plantCare.id },
+        ],
+      },
+    },
+  });
+
+  // COUPON_RULE: Welcome Offer
+  const welcomeRule = await prisma.commerceRule.upsert({
+    where: { slug: "welcome-offer" },
+    update: {},
+    create: {
+      name: "Welcome Offer",
+      slug: "welcome-offer",
+      description: "10% off for new customers (max ₹200), min cart ₹499",
+      type: "COUPON_RULE",
+      status: "ACTIVE",
+      conditions: {
+        all: [
+          { field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: 49900 },
+        ],
+      },
+      actions: { type: "PERCENT_DISCOUNT", percent: 10, maxDiscount: 20000 },
+      priority: 50,
+      stackingStrategy: "STACK",
+      visibility: "COUPON_REQUIRED",
+      maximumDiscount: 200,
+      usageLimit: 1000,
+      perUserLimit: 1,
+      createdBy: "seed",
+      updatedBy: "seed",
+    },
+  });
+  await prisma.couponCode.upsert({
+    where: { code: "WELCOME10" },
+    update: {},
+    create: {
+      code: "WELCOME10",
+      ruleId: welcomeRule.id,
+      caseInsensitive: true,
+    },
+  });
+
+  // COUPON_RULE: Quick 50 Off
+  const quick50Rule = await prisma.commerceRule.upsert({
+    where: { slug: "quick-50-off" },
+    update: {},
+    create: {
+      name: "Quick 50 Off",
+      slug: "quick-50-off",
+      description: "Flat ₹50 off on Quick orders ≥ ₹299",
+      type: "COUPON_RULE",
+      status: "ACTIVE",
+      conditions: {
+        all: [
+          { field: "commerceMode", operator: "EQUALS", value: "QUICK" },
+          { field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: 29900 },
+        ],
+      },
+      actions: { type: "FLAT_DISCOUNT", amount: 5000 },
+      priority: 50,
+      stackingStrategy: "STACK",
+      commerceMode: "QUICK",
+      visibility: "COUPON_REQUIRED",
+      usageLimit: 500,
+      perUserLimit: 2,
+      createdBy: "seed",
+      updatedBy: "seed",
+    },
+  });
+  await prisma.couponCode.upsert({
+    where: { code: "QUICK50" },
+    update: {},
+    create: {
+      code: "QUICK50",
+      ruleId: quick50Rule.id,
+      caseInsensitive: true,
+    },
+  });
+
+  console.log("  Seeded commerce rules");
+
+  console.log("Database seeded successfully!");
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

@@ -1,0 +1,193 @@
+import type {
+  CommerceContext,
+  CheckoutResult,
+  AppliedRule,
+  RejectedRule,
+  ItemPricingResult,
+} from "./types";
+import { calculateCartPrices } from "./pricing";
+import { evaluatePromotions } from "./promotion";
+import { validateCoupon } from "./coupon";
+import { calculateDelivery } from "./delivery";
+import { clampNonNegative, toRupees } from "./money";
+
+/**
+ * The single authoritative checkout calculation pipeline.
+ * Used by: cart display, checkout page, order creation.
+ *
+ * Pipeline:
+ * 1. Calculate item prices (PricingEngine per variant)
+ * 2. Calculate subtotal
+ * 3. Apply product/item promotions (PromotionEngine)
+ * 4. Apply cart-level promotions
+ * 5. Validate and apply coupon (CouponEngine)
+ * 6. Calculate delivery fee (DeliveryFeeEngine)
+ * 7. Apply free-delivery promotions
+ * 8. Calculate tax (placeholder)
+ * 9. Calculate grand total
+ * 10. Return full CheckoutResult with applied rules
+ */
+export async function calculateCheckout(
+  context: CommerceContext
+): Promise<CheckoutResult> {
+  const allApplied: AppliedRule[] = [];
+  const allRejected: RejectedRule[] = [];
+
+  // Step 1-2: Calculate item prices + subtotal
+  const pricingResult = await calculateCartPrices(context);
+  allApplied.push(...pricingResult.appliedRules);
+  allRejected.push(...pricingResult.rejectedRules);
+
+  let subtotal = pricingResult.subtotal;
+
+  // Step 3-4: Evaluate promotions (item-level + cart-level)
+  const promotionResult = await evaluatePromotions(
+    { ...context, cart: { ...context.cart, subtotal } },
+    pricingResult.items.map((item) => {
+      const cartItem = context.cart.items.find(
+        (ci) => ci.variantId === item.variantId
+      )!;
+      return {
+        variantId: item.variantId,
+        productId: cartItem.productId,
+        categoryIds: cartItem.categoryIds,
+        collectionIds: cartItem.collectionIds,
+        sku: cartItem.sku,
+        effectivePricePaise: item.effectivePrice,
+        quantity: item.quantity,
+      };
+    })
+  );
+  allApplied.push(...promotionResult.appliedRules);
+  allRejected.push(...promotionResult.rejectedRules);
+
+  const totalItemPromotionDiscount = promotionResult.itemDiscounts.reduce(
+    (sum, d) => sum + d.discount,
+    0
+  );
+  const promotionDiscount = totalItemPromotionDiscount + promotionResult.cartDiscount;
+  subtotal = clampNonNegative(subtotal - promotionDiscount);
+
+  // Step 5: Validate coupon
+  let couponDiscount = 0;
+  let couponCode: string | undefined;
+
+  if (context.couponCode) {
+    const couponResult = await validateCoupon(
+      context.couponCode,
+      { ...context, cart: { ...context.cart, subtotal } },
+      subtotal
+    );
+    if (couponResult.valid) {
+      couponDiscount = couponResult.discount;
+      couponCode = couponResult.couponCode;
+      if (couponResult.appliedRule) {
+        allApplied.push(couponResult.appliedRule);
+      }
+    } else {
+      allRejected.push({
+        ruleId: "",
+        ruleName: `Coupon ${context.couponCode}`,
+        ruleType: "COUPON_RULE",
+        reason: couponResult.error || "Invalid coupon",
+      });
+    }
+  }
+
+  const afterCouponSubtotal = clampNonNegative(subtotal - couponDiscount);
+
+  // Step 6-7: Calculate delivery fee
+  const deliveryResult = await calculateDelivery(
+    { ...context, cart: { ...context.cart, subtotal: afterCouponSubtotal } },
+    afterCouponSubtotal
+  );
+  allApplied.push(...deliveryResult.appliedRules);
+  allRejected.push(...deliveryResult.rejectedRules);
+
+  let finalDeliveryFee = deliveryResult.finalDeliveryFee;
+  if (promotionResult.freeDelivery) {
+    finalDeliveryFee = 0;
+  }
+
+  // Step 8: Tax (placeholder -- India typically inclusive or 0 for plants)
+  const tax = 0;
+
+  // Step 9: Grand total
+  const grandTotal = clampNonNegative(afterCouponSubtotal + finalDeliveryFee + tax);
+
+  // Build items result
+  const items: ItemPricingResult[] = pricingResult.items.map((item) => {
+    const itemPromoDiscount = promotionResult.itemDiscounts
+      .filter((d) => d.variantId === item.variantId)
+      .reduce((sum, d) => sum + d.discount, 0);
+
+    const adjustedEffective = clampNonNegative(
+      item.effectivePrice * item.quantity - itemPromoDiscount
+    );
+
+    return {
+      variantId: item.variantId,
+      basePrice: item.basePrice,
+      effectivePrice: item.effectivePrice,
+      discount: item.discount + Math.round(itemPromoDiscount / item.quantity),
+      quantity: item.quantity,
+      lineTotal: adjustedEffective,
+      appliedRules: item.appliedRules,
+    };
+  });
+
+  return {
+    currency: "INR",
+    items,
+    subtotal: pricingResult.subtotal,
+    promotionDiscount,
+    couponDiscount,
+    deliveryFee: deliveryResult.baseDeliveryFee,
+    deliveryDiscount: deliveryResult.deliveryDiscount + (promotionResult.freeDelivery ? deliveryResult.finalDeliveryFee : 0),
+    tax,
+    grandTotal,
+    freeDelivery: finalDeliveryFee === 0,
+    freeDeliveryThreshold: deliveryResult.freeDeliveryThreshold,
+    amountToFreeDelivery: deliveryResult.amountToFreeDelivery,
+    appliedRules: allApplied,
+    rejectedRules: allRejected,
+    couponCode,
+  };
+}
+
+/**
+ * Helper to convert a CheckoutResult from paise to rupees for API/UI consumption.
+ */
+export function checkoutResultToRupees(result: CheckoutResult): CheckoutResult {
+  return {
+    ...result,
+    subtotal: toRupees(result.subtotal),
+    promotionDiscount: toRupees(result.promotionDiscount),
+    couponDiscount: toRupees(result.couponDiscount),
+    deliveryFee: toRupees(result.deliveryFee),
+    deliveryDiscount: toRupees(result.deliveryDiscount),
+    tax: toRupees(result.tax),
+    grandTotal: toRupees(result.grandTotal),
+    freeDeliveryThreshold: result.freeDeliveryThreshold
+      ? toRupees(result.freeDeliveryThreshold)
+      : undefined,
+    amountToFreeDelivery: result.amountToFreeDelivery
+      ? toRupees(result.amountToFreeDelivery)
+      : undefined,
+    items: result.items.map((item) => ({
+      ...item,
+      basePrice: toRupees(item.basePrice),
+      effectivePrice: toRupees(item.effectivePrice),
+      discount: toRupees(item.discount),
+      lineTotal: toRupees(item.lineTotal),
+      appliedRules: item.appliedRules.map((r) => ({
+        ...r,
+        discountAmount: toRupees(r.discountAmount),
+      })),
+    })),
+    appliedRules: result.appliedRules.map((r) => ({
+      ...r,
+      discountAmount: toRupees(r.discountAmount),
+    })),
+  };
+}

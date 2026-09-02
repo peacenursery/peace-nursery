@@ -1,35 +1,6 @@
-/* @import "tailwindcss";
-
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-} */
-
-
-
-@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -48,11 +19,6 @@ body {
  *   Ivory          #FFFDF8
  *   Forest Pine    #14502D
  *   Charcoal       #202722
- *
- * IMPORTANT:
- * Keep shadcn semantic tokens below as the source of truth for UI.
- * Prefer bg-primary, text-foreground, border-border, etc.
- * over hard-coded colors in components.
  */
 
 :root {
@@ -114,7 +80,7 @@ body {
   --pn-neutral-900: #202722;
 
   /* ---------------------------------------------------------
-     SHADCN SEMANTIC TOKENS — LIGHT MODE
+     SHADCN SEMANTIC TOKENS — LIGHT MODE (Peace Nursery Brand)
      --------------------------------------------------------- */
 
   --background: var(--pn-cream);
@@ -183,10 +149,6 @@ body {
 }
 
 .dark {
-  /*
-   * Dark mode is intentionally restrained.
-   * Peace Nursery is primarily a light editorial brand.
-   */
   --background: #122019;
   --foreground: #f8f5ed;
 
@@ -232,8 +194,8 @@ body {
 }
 
 @theme inline {
-  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
   --font-mono: "SFMono-Regular", Consolas, monospace;
 
   --color-background: var(--background);
@@ -273,6 +235,12 @@ body {
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
   --color-pn-botanical-green: var(--pn-botanical-green);
   --color-pn-sage: var(--pn-sage);
   --color-pn-marigold: var(--pn-marigold);
@@ -285,6 +253,11 @@ body {
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  --font-heading: var(--font-display);
 }
 
 /* ---------------------------------------------------------
@@ -312,8 +285,6 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
-  background: var(--background);
-  color: var(--foreground);
   font-family: var(--font-sans);
   font-size: 16px;
   line-height: 1.5;
@@ -470,5 +441,17 @@ h6 {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
   }
 }

@@ -1,0 +1,154 @@
+"use server";
+
+import { prisma } from "@/lib/prisma";
+import { auth } from "@/lib/auth";
+import { revalidatePath } from "next/cache";
+
+export async function createReview(data: {
+  productId: string;
+  rating: number;
+  title?: string;
+  comment?: string;
+  images?: string[];
+}) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) throw new Error("Not authenticated");
+
+    const hasOrdered = await prisma.orderItem.findFirst({
+      where: {
+        order: {
+          userId: session.user.id,
+          status: { in: ["DELIVERED", "COMPLETED"] },
+        },
+        variant: { productId: data.productId },
+      },
+    });
+
+    const review = await prisma.review.create({
+      data: {
+        productId: data.productId,
+        userId: session.user.id,
+        rating: data.rating,
+        title: data.title,
+        comment: data.comment,
+        images: data.images ?? [],
+        isVerified: !!hasOrdered,
+      },
+    });
+
+    revalidatePath(`/products`);
+    return { success: true, review };
+  } catch (error) {
+    return { success: false, error: (error as Error).message };
+  }
+}
+
+export async function getProductReviews(
+  productId: string,
+  page = 1,
+  limit = 10
+) {
+  const [data, total] = await Promise.all([
+    prisma.review.findMany({
+      where: { productId, isApproved: true },
+      include: {
+        user: { select: { id: true, name: true, image: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+    prisma.review.count({ where: { productId, isApproved: true } }),
+  ]);
+
+  return {
+    data,
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+  };
+}
+
+export async function getProductRating(productId: string) {
+  const reviews = await prisma.review.findMany({
+    where: { productId, isApproved: true },
+    select: { rating: true },
+  });
+
+  const count = reviews.length;
+  if (count === 0) {
+    return { average: 0, count: 0, distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } };
+  }
+
+  const sum = reviews.reduce((acc, r) => acc + r.rating, 0);
+  const distribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  for (const r of reviews) {
+    distribution[r.rating] = (distribution[r.rating] ?? 0) + 1;
+  }
+
+  return {
+    average: Math.round((sum / count) * 10) / 10,
+    count,
+    distribution,
+  };
+}
+
+export async function getUserReviews() {
+  const session = await auth();
+  if (!session?.user?.id) return [];
+
+  return prisma.review.findMany({
+    where: { userId: session.user.id },
+    include: {
+      product: {
+        include: {
+          media: { where: { isPrimary: true }, take: 1 },
+        },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+}
+
+export async function moderateReview(reviewId: string, approved: boolean) {
+  try {
+    const review = await prisma.review.update({
+      where: { id: reviewId },
+      data: { isApproved: approved },
+    });
+
+    revalidatePath("/admin/reviews");
+    revalidatePath(`/products`);
+    return { success: true, review };
+  } catch (error) {
+    return { success: false, error: (error as Error).message };
+  }
+}
+
+export async function getPendingReviews(page = 1, limit = 20) {
+  const [data, total] = await Promise.all([
+    prisma.review.findMany({
+      where: { isApproved: false },
+      include: {
+        user: { select: { id: true, name: true, email: true, image: true } },
+        product: {
+          include: { media: { where: { isPrimary: true }, take: 1 } },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+    prisma.review.count({ where: { isApproved: false } }),
+  ]);
+
+  return {
+    data,
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+  };
+}

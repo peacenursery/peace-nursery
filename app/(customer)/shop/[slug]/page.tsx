@@ -1,0 +1,179 @@
+export const dynamic = "force-dynamic";
+
+import { notFound } from "next/navigation";
+import Image from "next/image";
+import { getProductBySlug } from "@/lib/actions/products";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { ProductActions } from "@/components/customer/product-actions";
+
+export async function generateMetadata(props: { params: Promise<{ slug: string }> }) {
+  const { slug } = await props.params;
+  const product = await getProductBySlug(slug);
+  if (!product) return { title: "Product Not Found" };
+  return {
+    title: product.seoTitle || product.name,
+    description: product.seoDescription || product.shortDescription,
+  };
+}
+
+export default async function ProductPage(
+  props: { params: Promise<{ slug: string }> }
+) {
+  const { slug } = await props.params;
+  const product = await getProductBySlug(slug);
+
+  if (!product) notFound();
+
+  const primaryImage = product.media.find((m) => m.isPrimary) ?? product.media[0];
+
+  return (
+    <section className="py-8">
+      <div className="pn-container">
+        <div className="grid gap-8 md:grid-cols-2">
+          {/* Image gallery */}
+          <div>
+            <div className="relative aspect-square overflow-hidden rounded-xl bg-muted">
+              {primaryImage ? (
+                <Image
+                  src={primaryImage.url}
+                  alt={primaryImage.alt || product.name}
+                  fill
+                  className="object-cover"
+                  sizes="(max-width: 768px) 100vw, 50vw"
+                  priority
+                />
+              ) : (
+                <div className="flex h-full items-center justify-center text-muted-foreground">
+                  No image available
+                </div>
+              )}
+            </div>
+            {product.media.length > 1 && (
+              <div className="mt-3 flex gap-2 overflow-x-auto">
+                {product.media.map((m) => (
+                  <div
+                    key={m.id}
+                    className="relative size-20 shrink-0 overflow-hidden rounded-lg border"
+                  >
+                    <Image
+                      src={m.url}
+                      alt={m.alt || product.name}
+                      fill
+                      className="object-cover"
+                      sizes="80px"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Product info */}
+          <div>
+            <div className="flex flex-wrap gap-2">
+              {product.quickEnabled && (
+                <Badge
+                  variant="secondary"
+                  className="bg-pn-marigold text-pn-charcoal"
+                >
+                  Quick ⚡
+                </Badge>
+              )}
+              {product.isFeatured && <Badge>Featured</Badge>}
+              {product.categories.map((pc) => (
+                <Badge key={pc.category.id} variant="outline">
+                  {pc.category.name}
+                </Badge>
+              ))}
+            </div>
+
+            <h1 className="font-display mt-3 text-3xl font-semibold md:text-4xl">
+              {product.name}
+            </h1>
+
+            {product.shortDescription && (
+              <p className="mt-2 text-muted-foreground">
+                {product.shortDescription}
+              </p>
+            )}
+
+            <Separator className="my-6" />
+
+            <ProductActions
+              variants={product.variants.map((v) => ({
+                id: v.id,
+                name: v.name,
+                price: v.price,
+                comparePrice: v.comparePrice,
+                sku: v.sku,
+              }))}
+            />
+
+            <Separator className="my-6" />
+
+            <Tabs defaultValue="description">
+              <TabsList>
+                <TabsTrigger value="description">Description</TabsTrigger>
+                <TabsTrigger value="care">Care Guide</TabsTrigger>
+                <TabsTrigger value="reviews">
+                  Reviews ({product.reviews?.length ?? 0})
+                </TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="description" className="mt-4 leading-relaxed">
+                {product.description ? (
+                  <div className="prose prose-sm max-w-none whitespace-pre-line">
+                    {product.description}
+                  </div>
+                ) : (
+                  <p className="text-muted-foreground">
+                    No description available.
+                  </p>
+                )}
+              </TabsContent>
+
+              <TabsContent value="care" className="mt-4 leading-relaxed">
+                {product.careGuide ? (
+                  <div className="prose prose-sm max-w-none whitespace-pre-line">
+                    {product.careGuide}
+                  </div>
+                ) : (
+                  <p className="text-muted-foreground">
+                    No care guide available.
+                  </p>
+                )}
+              </TabsContent>
+
+              <TabsContent value="reviews" className="mt-4">
+                {product.reviews && product.reviews.length > 0 ? (
+                  <div className="space-y-4">
+                    {product.reviews.map((review) => (
+                      <div key={review.id} className="rounded-lg border p-4">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium">
+                            {review.user.name ?? "Anonymous"}
+                          </span>
+                          <span className="text-sm text-muted-foreground">
+                            {"★".repeat(review.rating)}
+                            {"☆".repeat(5 - review.rating)}
+                          </span>
+                        </div>
+                        {review.comment && (
+                          <p className="mt-1 text-sm">{review.comment}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-muted-foreground">No reviews yet.</p>
+                )}
+              </TabsContent>
+            </Tabs>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

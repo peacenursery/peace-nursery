@@ -1,0 +1,93 @@
+"use client"
+
+import { useRouter } from "next/navigation"
+import {
+  deleteContentBlock,
+  toggleContentBlock,
+} from "@/lib/actions/content"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { ContentForm } from "@/components/admin/content-form"
+import { Pencil, Trash2 } from "lucide-react"
+import { toast } from "sonner"
+
+interface ContentActionsProps {
+  blockId: string
+  isActive: boolean
+  block: any
+  mode?: "toggle" | "actions"
+}
+
+export function ContentActions({
+  blockId,
+  isActive,
+  block,
+  mode = "toggle",
+}: ContentActionsProps) {
+  const router = useRouter()
+
+  async function handleToggle() {
+    try {
+      await toggleContentBlock(blockId)
+      router.refresh()
+    } catch {
+      toast.error("Failed to toggle content block")
+    }
+  }
+
+  async function handleDelete() {
+    if (!confirm("Delete this content block?")) return
+    try {
+      await deleteContentBlock(blockId)
+      router.refresh()
+      toast.success("Content block deleted")
+    } catch {
+      toast.error("Failed to delete content block")
+    }
+  }
+
+  if (mode === "toggle") {
+    return (
+      <Checkbox
+        checked={isActive}
+        onCheckedChange={handleToggle}
+      />
+    )
+  }
+
+  return (
+    <div className="flex items-center gap-1">
+      <ContentForm
+        initialData={{
+          id: block.id,
+          type: block.type,
+          title: block.title,
+          subtitle: block.subtitle,
+          image: block.image,
+          link: block.link,
+          page: block.page,
+          sortOrder: block.sortOrder,
+          isActive: block.isActive,
+          startDate: block.startDate
+            ? new Date(block.startDate).toISOString().slice(0, 16)
+            : null,
+          endDate: block.endDate
+            ? new Date(block.endDate).toISOString().slice(0, 16)
+            : null,
+        }}
+        trigger={
+          <Button variant="ghost" size="icon-sm">
+            <Pencil className="h-4 w-4" />
+          </Button>
+        }
+      />
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={handleDelete}
+      >
+        <Trash2 className="h-4 w-4 text-destructive" />
+      </Button>
+    </div>
+  )
+}

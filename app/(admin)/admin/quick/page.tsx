@@ -1,0 +1,82 @@
+export const dynamic = "force-dynamic";
+
+import { getOrders } from "@/lib/actions/orders";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { QuickOrderCard } from "@/components/admin/quick-order-card";
+import { Zap } from "lucide-react";
+
+const QUEUE_STATUSES = ["CONFIRMED", "PROCESSING", "PACKED"] as const;
+
+const QUEUE_LABELS: Record<string, string> = {
+  CONFIRMED: "Picking",
+  PROCESSING: "Packing",
+  PACKED: "Ready for Dispatch",
+};
+
+export default async function QuickOpsPage() {
+  const result = await getOrders({ commerceMode: "QUICK", limit: 100 });
+
+  const activeOrders = result.data.filter((o: any) =>
+    QUEUE_STATUSES.includes(o.status as any)
+  );
+
+  const grouped = QUEUE_STATUSES.reduce(
+    (acc, status) => {
+      acc[status] = activeOrders.filter((o: any) => o.status === status);
+      return acc;
+    },
+    {} as Record<string, any[]>
+  );
+
+  const totalActive = activeOrders.length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-3">
+        <Zap className="h-6 w-6 text-amber-500" />
+        <h2 className="font-display text-2xl font-semibold">Quick Commerce Ops</h2>
+        <Badge variant="outline" className="ml-2">
+          {totalActive} active
+        </Badge>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        {QUEUE_STATUSES.map((status) => (
+          <div key={status} className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+                {QUEUE_LABELS[status]}
+              </h3>
+              <Badge variant="secondary" className="text-xs">
+                {grouped[status].length}
+              </Badge>
+            </div>
+
+            {grouped[status].length === 0 ? (
+              <Card>
+                <CardContent className="py-8 text-center text-sm text-muted-foreground">
+                  No orders
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-3">
+                {grouped[status].map((order: any) => (
+                  <QuickOrderCard
+                    key={order.id}
+                    orderId={order.id}
+                    orderNumber={order.orderNumber}
+                    itemsCount={order._count?.items ?? 0}
+                    customerName={order.user?.name ?? "Customer"}
+                    status={order.status}
+                    createdAt={order.createdAt}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
