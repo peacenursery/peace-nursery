@@ -128,3 +128,22 @@ export const SCOPE_TYPES = {
   CITY: "CITY",
   REGION: "REGION",
 } as const;
+
+/**
+ * Quick ETA components, in minutes unless named otherwise.
+ * Features_V2 §60: picking + packing + rider assignment + travel + buffer.
+ * These live here so they are one edit from becoming admin settings.
+ */
+export const QUICK_ETA = {
+  PICK_SECONDS_PER_ITEM: 45,
+  PACK_MINUTES: 4,
+  RIDER_ASSIGN_MINUTES: 6,
+  BUFFER_MINUTES: 8,
+  /** Used when Distance Matrix is unavailable. Presented as an estimate. */
+  FALLBACK_TRAVEL_MINUTES: 15,
+} as const;
+
+/** Standard delivery day range when no service zone matched. */
+export const STANDARD_ETA_DAYS = { MIN: 3, MAX: 6 } as const;
+
+export const DELIVERY_TIMEZONE = "Asia/Kolkata";
