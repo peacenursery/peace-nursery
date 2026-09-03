@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client";
+import { cellsCoveringDisk, DEFAULT_H3_RESOLUTION } from "../lib/h3";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
 const prisma = new PrismaClient({ adapter });
@@ -198,7 +199,14 @@ async function main() {
   // ── Service Zone ──
   await prisma.serviceZone.upsert({
     where: { id: "hzb-zone-a" },
-    update: {},
+    update: {
+      centerLat: 23.9925,
+      centerLng: 85.3637,
+      h3Resolution: DEFAULT_H3_RESOLUTION,
+      h3Cells: cellsCoveringDisk(23.9925, 85.3637, 10),
+      standardEtaDaysMin: 2,
+      standardEtaDaysMax: 4,
+    },
     create: {
       id: "hzb-zone-a",
       name: "Hazaribagh Zone A",
@@ -213,6 +221,12 @@ async function main() {
       freeDeliveryAbove: 299,
       quickEnabled: true,
       fulfilmentLocationId: location.id,
+      centerLat: 23.9925,
+      centerLng: 85.3637,
+      h3Resolution: DEFAULT_H3_RESOLUTION,
+      h3Cells: cellsCoveringDisk(23.9925, 85.3637, 10),
+      standardEtaDaysMin: 2,
+      standardEtaDaysMax: 4,
     },
   });
   console.log("  Seeded service zone");
