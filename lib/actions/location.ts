@@ -8,6 +8,8 @@ import {
   getPincodeGeo,
   resolveServiceZone,
 } from "@/lib/location";
+import { checkDeliveryAvailability } from "@/lib/delivery-availability";
+import type { DeliveryAvailability } from "@/lib/delivery-availability";
 
 const NINETY_DAYS = 60 * 60 * 24 * 90;
 
@@ -60,4 +62,11 @@ export async function clearLocation(): Promise<void> {
   const store = await cookies();
   store.delete(LOCATION_COOKIE);
   revalidatePath("/", "layout");
+}
+
+export async function checkDeliveryAvailabilityAction(
+  productId: string,
+  pincode: string
+): Promise<DeliveryAvailability> {
+  return checkDeliveryAvailability(productId, pincode);
 }

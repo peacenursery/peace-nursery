@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
+import { DeliveryPromise } from "@/components/customer/delivery-promise";
 import { auth } from "@/lib/auth";
 import { getCartItemCount } from "@/lib/actions/cart";
 import { APP_NAME } from "@/lib/constants";
@@ -31,6 +32,8 @@ export default async function CustomerLayout({
               <Link href="/shop?commerceMode=QUICK">Quick</Link>
             </Button>
           </nav>
+
+          <DeliveryPromise />
 
           <form action="/shop" method="GET" className="ml-auto hidden max-w-xs flex-1 md:block">
             <div className="relative">

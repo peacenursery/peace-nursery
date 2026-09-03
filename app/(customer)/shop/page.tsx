@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getProducts } from "@/lib/actions/products";
 import { getCategories } from "@/lib/actions/categories";
+import { resolveCustomerLocation, resolveServiceZone } from "@/lib/location";
 import { ITEMS_PER_PAGE } from "@/lib/constants";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -14,8 +15,10 @@ export const metadata = { title: "Shop" };
 
 async function ProductGrid({
   searchParams,
+  quickLive,
 }: {
   searchParams: Record<string, string | string[] | undefined>;
+  quickLive: boolean;
 }) {
   const category =
     typeof searchParams.category === "string"
@@ -57,7 +60,11 @@ async function ProductGrid({
     <>
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         {products.map((product) => (
-          <ProductCard key={product.id} product={product} />
+          <ProductCard
+            key={product.id}
+            product={product}
+            quickAvailable={quickLive}
+          />
         ))}
       </div>
 
@@ -118,6 +125,12 @@ export default async function ShopPage(
   const searchParams = await props.searchParams;
   const categories = await getCategories();
 
+  const location = await resolveCustomerLocation();
+  const zone = location
+    ? await resolveServiceZone(location.pincode, location.lat, location.lng)
+    : null;
+  const quickLive = Boolean(zone?.quickEnabled);
+
   const activeCategory =
     typeof searchParams.category === "string"
       ? searchParams.category
@@ -162,7 +175,7 @@ export default async function ShopPage(
           {/* Product grid */}
           <div className="flex-1">
             <Suspense fallback={<ProductGridSkeleton />}>
-              <ProductGrid searchParams={searchParams} />
+              <ProductGrid searchParams={searchParams} quickLive={quickLive} />
             </Suspense>
           </div>
         </div>

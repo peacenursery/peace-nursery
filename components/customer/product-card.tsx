@@ -15,9 +15,11 @@ interface ProductCardProps {
     media: { url: string; alt?: string | null }[];
   };
   className?: string;
+  /** Resolved for the visitor's location. Undefined means "location unknown". */
+  quickAvailable?: boolean;
 }
 
-export function ProductCard({ product, className }: ProductCardProps) {
+export function ProductCard({ product, quickAvailable, className }: ProductCardProps) {
   const firstVariant = product.variants[0];
   const primaryImage = product.media[0];
   const price = firstVariant ? Number(firstVariant.price) : 0;
@@ -43,7 +45,7 @@ export function ProductCard({ product, className }: ProductCardProps) {
             </div>
           )}
           <div className="absolute top-2 left-2 flex gap-1">
-            {product.quickEnabled && (
+            {product.quickEnabled && quickAvailable && (
               <Badge variant="secondary" className="bg-pn-marigold text-pn-charcoal">
                 Quick ⚡
               </Badge>
