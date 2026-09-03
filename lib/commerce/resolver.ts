@@ -52,7 +52,7 @@ export function resolveRules(
     }
 
     const conditions = rule.conditions as unknown as ConditionGroup;
-    if (conditions?.rules?.length > 0 && !evaluateConditions(conditions, context)) {
+    if (!evaluateConditions(conditions, context)) {
       rejected.push({
         ruleId: rule.id,
         ruleName: rule.name,
@@ -132,7 +132,6 @@ export function resolveItemRules(
 
     const conditions = rule.conditions as unknown as ConditionGroup;
     if (
-      conditions?.rules?.length > 0 &&
       !evaluateItemConditions(conditions, context, {
         productId: item.productId,
         variantId: item.variantId,

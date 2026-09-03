@@ -78,7 +78,6 @@ export async function evaluatePromotions(
       }
 
       if (
-        conditions?.rules?.length > 0 &&
         !evaluateItemConditions(conditions, context, {
           productId: item.productId,
           variantId: item.variantId,
@@ -155,7 +154,7 @@ export async function evaluatePromotions(
     }
 
     const conditions = rule.conditions as unknown as ConditionGroup;
-    if (conditions?.rules?.length > 0 && !evaluateConditions(conditions, context)) {
+    if (!evaluateConditions(conditions, context)) {
       rejectedRules.push({
         ruleId: rule.id,
         ruleName: rule.name,

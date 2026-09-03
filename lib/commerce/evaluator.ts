@@ -7,15 +7,20 @@ import type {
 import { isConditionGroup } from "./types";
 
 export function evaluateConditions(
-  group: ConditionGroup,
+  group: ConditionGroup | null | undefined,
   context: CommerceContext
 ): boolean {
+  // null/undefined (no conditions object at all) or {} (no keys) both mean
+  // "no conditions, always applies" — a real, used pattern (e.g. the global
+  // default delivery rule). Call sites no longer pre-guard on `.rules.length`
+  // before calling in, so this function alone decides "always applies" vs.
+  // "malformed, fail closed".
+  if (group == null) return true;
+
   if (!group.rules) {
-    // An empty object ({}) legitimately means "no conditions, always applies" —
-    // that is a real, used pattern (e.g. the global default delivery rule).
     // Anything else missing a usable `rules` array is malformed data, and must
     // fail closed rather than silently matching every cart.
-    const keys = Object.keys(group ?? {});
+    const keys = Object.keys(group);
     if (keys.length > 0) {
       console.warn(
         `[evaluator] malformed condition group — expected { operator, rules }, got keys: ${keys.join(", ")}`
@@ -180,7 +185,7 @@ function compare(
  * by injecting item context into the field resolver.
  */
 export function evaluateItemConditions(
-  group: ConditionGroup,
+  group: ConditionGroup | null | undefined,
   context: CommerceContext,
   item: {
     productId: string;
@@ -214,8 +219,19 @@ export function evaluateItemConditions(
     return evaluateCondition(rule, context);
   }
 
-  function evalGroup(g: ConditionGroup): boolean {
-    if (!g.rules || g.rules.length === 0) return true;
+  function evalGroup(g: ConditionGroup | null | undefined): boolean {
+    if (g == null) return true;
+    if (!g.rules) {
+      const keys = Object.keys(g);
+      if (keys.length > 0) {
+        console.warn(
+          `[evaluator] malformed item condition group — expected { operator, rules }, got keys: ${keys.join(", ")}`
+        );
+        return false;
+      }
+      return true;
+    }
+    if (g.rules.length === 0) return true;
     if (g.operator === "NOT") return !g.rules.every(evalSingle);
     if (g.operator === "AND") return g.rules.every(evalSingle);
     if (g.operator === "OR") return g.rules.some(evalSingle);

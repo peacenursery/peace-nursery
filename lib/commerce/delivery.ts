@@ -22,13 +22,16 @@ async function resolveBaseDeliveryFee(context: CommerceContext): Promise<number>
       type: "DELIVERY_RULE",
       status: "ACTIVE",
       scopes: { none: {} },
+      actions: { path: ["type"], equals: "SET_DELIVERY_FEE" },
       OR: [
         { commerceMode: null },
         { commerceMode: "BOTH" },
         { commerceMode: context.commerceMode },
       ],
     },
-    orderBy: { priority: "asc" },
+    // Highest priority first, same convention as loadCandidateRules; break ties
+    // deterministically on id rather than leaving the pick unspecified.
+    orderBy: [{ priority: "desc" }, { id: "asc" }],
   });
 
   const action = globalRule?.actions as { type?: string; value?: number } | undefined;
@@ -105,7 +108,9 @@ export async function calculateDelivery(
           (c) => c.field === "cart.subtotal" || c.field === "cart.total"
         );
         if (!subtotalCondition) return null;
-        const threshold = toPaise(Number(subtotalCondition.value));
+        // cart.subtotal conditions are compared directly against ctx.cart.subtotal
+        // (already paise) — the condition value is stored in paise too, not rupees.
+        const threshold = Number(subtotalCondition.value);
         return Number.isFinite(threshold) ? threshold : null;
       })
       .filter((t): t is number => t !== null);
