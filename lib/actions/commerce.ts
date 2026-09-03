@@ -11,6 +11,7 @@ import {
   decimalToPaise,
 } from "@/lib/commerce";
 import type { CommerceContext, CartItemContext, CheckoutResult } from "@/lib/commerce";
+import { resolveCustomerLocation, resolveServiceZone } from "@/lib/location";
 
 async function buildCommerceContext(
   couponCode?: string
@@ -45,16 +46,10 @@ async function buildCommerceContext(
     include: { _count: { select: { orders: true } } },
   });
 
-  const defaultAddress = await prisma.address.findFirst({
-    where: { userId: session.user.id, isDefault: true },
-  });
-
-  let serviceZone = null;
-  if (defaultAddress?.pincode) {
-    serviceZone = await prisma.serviceZone.findFirst({
-      where: { pincodes: { has: defaultAddress.pincode }, isActive: true },
-    });
-  }
+  const resolved = await resolveCustomerLocation();
+  const serviceZone = resolved
+    ? await resolveServiceZone(resolved.pincode, resolved.lat, resolved.lng)
+    : null;
 
   const cartItems: CartItemContext[] = cart.items.map((item) => ({
     variantId: item.variantId,
@@ -93,15 +88,15 @@ async function buildCommerceContext(
       totalQuantity: cartItems.reduce((sum, i) => sum + i.quantity, 0),
       commerceMode: cart.commerceMode,
     },
-    location: defaultAddress
+    location: resolved
       ? {
-          city: defaultAddress.city,
-          state: defaultAddress.state,
-          pincode: defaultAddress.pincode,
+          city: serviceZone?.city,
+          region: serviceZone?.region ?? undefined,
+          pincode: resolved.pincode,
           serviceZoneId: serviceZone?.id,
           fulfilmentLocationId: serviceZone?.fulfilmentLocationId ?? undefined,
-          latitude: defaultAddress.latitude ?? undefined,
-          longitude: defaultAddress.longitude ?? undefined,
+          latitude: resolved.lat,
+          longitude: resolved.lng,
         }
       : undefined,
     commerceMode: cart.commerceMode,

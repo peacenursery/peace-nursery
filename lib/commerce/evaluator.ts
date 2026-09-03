@@ -10,7 +10,21 @@ export function evaluateConditions(
   group: ConditionGroup,
   context: CommerceContext
 ): boolean {
-  if (!group.rules || group.rules.length === 0) return true;
+  if (!group.rules) {
+    // An empty object ({}) legitimately means "no conditions, always applies" —
+    // that is a real, used pattern (e.g. the global default delivery rule).
+    // Anything else missing a usable `rules` array is malformed data, and must
+    // fail closed rather than silently matching every cart.
+    const keys = Object.keys(group ?? {});
+    if (keys.length > 0) {
+      console.warn(
+        `[evaluator] malformed condition group — expected { operator, rules }, got keys: ${keys.join(", ")}`
+      );
+      return false;
+    }
+    return true;
+  }
+  if (group.rules.length === 0) return true;
 
   if (group.operator === "NOT") {
     return !group.rules.every((rule) => evaluateSingle(rule, context));

@@ -4,11 +4,43 @@ import type {
   AppliedRule,
   RejectedRule,
 } from "./types";
-import { loadCandidateRules } from "./loader";
+import { loadCandidateRules, matchesScope } from "./loader";
 import { resolveRules } from "./resolver";
 import { toPaise, clampNonNegative } from "./money";
+import { prisma } from "@/lib/prisma";
 
-const DEFAULT_DELIVERY_FEE_PAISE = toPaise(49);
+/** Last-resort fee when no global DELIVERY_RULE exists. Logged when hit. */
+const FALLBACK_DELIVERY_FEE_PAISE = toPaise(49);
+
+/**
+ * The base fee before any rule fires: an ACTIVE, unscoped SET_DELIVERY_FEE
+ * rule acts as the configurable global default.
+ */
+async function resolveBaseDeliveryFee(context: CommerceContext): Promise<number> {
+  const globalRule = await prisma.commerceRule.findFirst({
+    where: {
+      type: "DELIVERY_RULE",
+      status: "ACTIVE",
+      scopes: { none: {} },
+      OR: [
+        { commerceMode: null },
+        { commerceMode: "BOTH" },
+        { commerceMode: context.commerceMode },
+      ],
+    },
+    orderBy: { priority: "asc" },
+  });
+
+  const action = globalRule?.actions as { type?: string; value?: number } | undefined;
+  if (action?.type === "SET_DELIVERY_FEE" && typeof action.value === "number") {
+    return toPaise(action.value);
+  }
+
+  console.warn(
+    "[delivery] no global DELIVERY_RULE found — falling back to the built-in default fee"
+  );
+  return FALLBACK_DELIVERY_FEE_PAISE;
+}
 
 /**
  * Calculate the delivery fee for the current cart + context.
@@ -18,7 +50,7 @@ export async function calculateDelivery(
   context: CommerceContext,
   subtotalPaise: number
 ): Promise<DeliveryResult & { rejectedRules: RejectedRule[] }> {
-  let baseDeliveryFee = DEFAULT_DELIVERY_FEE_PAISE;
+  const baseDeliveryFee = await resolveBaseDeliveryFee(context);
   const allApplied: AppliedRule[] = [];
   const allRejected: RejectedRule[] = [];
 
@@ -56,27 +88,34 @@ export async function calculateDelivery(
   finalFee = clampNonNegative(finalFee);
 
   if (!freeDelivery) {
-    const thresholdRule = candidates.find((r) => {
-      const action = r.actions as { type: string; value?: number };
-      return (
-        (action.type === "FREE_DELIVERY" || action.type === "REMOVE_DELIVERY_FEE") &&
-        !applied.some((a) => a.ruleId === r.id)
-      );
-    });
-
-    if (thresholdRule) {
-      const conditions = thresholdRule.conditions as {
-        rules?: Array<{ field: string; value: unknown }>;
-      };
-      const subtotalCondition = conditions?.rules?.find(
-        (c) => "field" in c && (c.field === "cart.subtotal" || c.field === "cart.total")
-      );
-      if (subtotalCondition) {
-        const threshold = toPaise(Number(subtotalCondition.value));
-        freeDeliveryThreshold = threshold;
-        if (subtotalPaise < threshold) {
-          amountToFreeDelivery = threshold - subtotalPaise;
+    // Only rules whose scope matches this context may set the threshold —
+    // otherwise a Ranchi rule can quote its threshold to a Hazaribagh customer.
+    const thresholds = candidates
+      .filter((r) => !applied.some((a) => a.ruleId === r.id))
+      .filter((r) => matchesScope(r, context))
+      .map((r) => {
+        const action = r.actions as { type?: string };
+        if (action?.type !== "FREE_DELIVERY" && action?.type !== "REMOVE_DELIVERY_FEE") {
+          return null;
         }
+        const conditions = r.conditions as {
+          rules?: Array<{ field?: string; value?: unknown }>;
+        };
+        const subtotalCondition = conditions?.rules?.find(
+          (c) => c.field === "cart.subtotal" || c.field === "cart.total"
+        );
+        if (!subtotalCondition) return null;
+        const threshold = toPaise(Number(subtotalCondition.value));
+        return Number.isFinite(threshold) ? threshold : null;
+      })
+      .filter((t): t is number => t !== null);
+
+    if (thresholds.length > 0) {
+      // The lowest reachable threshold is the one worth telling the customer about.
+      const threshold = Math.min(...thresholds);
+      freeDeliveryThreshold = threshold;
+      if (subtotalPaise < threshold) {
+        amountToFreeDelivery = threshold - subtotalPaise;
       }
     }
   }
