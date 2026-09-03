@@ -68,6 +68,7 @@ export async function adjustInventory(
   });
 
   revalidatePath("/admin/products");
+  revalidatePath("/admin/stock");
   return updated;
 }
 
