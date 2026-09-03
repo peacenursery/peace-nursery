@@ -17,13 +17,16 @@ export function evaluateConditions(
   // "malformed, fail closed".
   if (group == null) return true;
 
-  if (!group.rules) {
-    // Anything else missing a usable `rules` array is malformed data, and must
-    // fail closed rather than silently matching every cart.
+  if (!group.rules || !Array.isArray(group.rules)) {
+    // {} (no keys at all) is the legitimate "no conditions" pattern. Anything
+    // else — missing `rules`, or `rules` present but not an array (a truthy
+    // non-array like `{}`, a string, a number) — is malformed data, and must
+    // fail closed rather than silently matching every cart or throwing when
+    // `.every`/`.length` is called on a non-array below.
     const keys = Object.keys(group);
     if (keys.length > 0) {
       console.warn(
-        `[evaluator] malformed condition group — expected { operator, rules }, got keys: ${keys.join(", ")}`
+        `[evaluator] malformed condition group — expected { operator, rules: [] }, got keys: ${keys.join(", ")}`
       );
       return false;
     }
@@ -221,11 +224,11 @@ export function evaluateItemConditions(
 
   function evalGroup(g: ConditionGroup | null | undefined): boolean {
     if (g == null) return true;
-    if (!g.rules) {
+    if (!g.rules || !Array.isArray(g.rules)) {
       const keys = Object.keys(g);
       if (keys.length > 0) {
         console.warn(
-          `[evaluator] malformed item condition group — expected { operator, rules }, got keys: ${keys.join(", ")}`
+          `[evaluator] malformed item condition group — expected { operator, rules: [] }, got keys: ${keys.join(", ")}`
         );
         return false;
       }

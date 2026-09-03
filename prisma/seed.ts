@@ -643,6 +643,36 @@ async function main() {
     },
   });
 
+  // DELIVERY_RULE: Global Default Delivery Fee
+  // Unscoped, unconditional SET_DELIVERY_FEE — the configurable base fee
+  // resolveBaseDeliveryFee() looks up in lib/commerce/delivery.ts. Priority is
+  // deliberately lower than every other seeded DELIVERY_RULE (60, 80) so any
+  // more specific rule (a free-delivery threshold, a zone premium, etc.)
+  // always outranks it in loadCandidateRules' priority-desc ordering and, for
+  // an OVERRIDE rule that actually matches, stops the pipeline before this
+  // one is even evaluated.
+  await prisma.commerceRule.upsert({
+    where: { slug: "global-default-delivery-fee" },
+    update: {
+      conditions: {},
+      actions: { type: "SET_DELIVERY_FEE", value: 49 },
+    },
+    create: {
+      name: "Global Default Delivery Fee",
+      slug: "global-default-delivery-fee",
+      description: "Base delivery fee (₹49) applied when no more specific DELIVERY_RULE matches",
+      type: "DELIVERY_RULE",
+      status: "ACTIVE",
+      conditions: {},
+      actions: { type: "SET_DELIVERY_FEE", value: 49 },
+      priority: 10,
+      stackingStrategy: "STACK",
+      visibility: "HIDDEN",
+      createdBy: "seed",
+      updatedBy: "seed",
+    },
+  });
+
   // PROMOTION_RULE: Plant Care 15% Off Quick
   await prisma.commerceRule.upsert({
     where: { slug: "plant-care-15-off-quick" },
