@@ -2,7 +2,10 @@
 
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth-guard";
 
+// getCategories (active only) and getCategoryBySlug back the public shop
+// nav/pages — deliberately NOT guarded.
 export async function getCategories() {
   return prisma.category.findMany({
     where: { isActive: true, parentId: null },
@@ -23,7 +26,9 @@ export async function getCategories() {
   });
 }
 
+// Admin-only: includes inactive categories.
 export async function getAllCategories() {
+  await requireAdmin();
   return prisma.category.findMany({
     include: {
       parent: true,
@@ -55,6 +60,7 @@ export async function createCategory(data: {
   seoTitle?: string;
   seoDescription?: string;
 }) {
+  await requireAdmin();
   const category = await prisma.category.create({ data });
   revalidatePath("/admin/categories");
   revalidatePath("/shop");
@@ -76,6 +82,7 @@ export async function updateCategory(
     seoDescription?: string;
   }
 ) {
+  await requireAdmin();
   const category = await prisma.category.update({ where: { id }, data });
   revalidatePath("/admin/categories");
   revalidatePath("/shop");
@@ -83,6 +90,7 @@ export async function updateCategory(
 }
 
 export async function deleteCategory(id: string) {
+  await requireAdmin();
   const hasChildren = await prisma.category.count({ where: { parentId: id } });
   const hasProducts = await prisma.productCategory.count({ where: { categoryId: id } });
 

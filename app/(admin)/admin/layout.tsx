@@ -5,8 +5,14 @@ import {
 } from "@/components/ui/sidebar"
 import { AdminSidebar } from "@/components/admin/admin-sidebar"
 import { Separator } from "@/components/ui/separator"
+import { requireAdminOrRedirect } from "@/lib/auth-guard"
 
-export default function AdminLayout({ children }: LayoutProps<"/admin">) {
+export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
+  // Server-side role check. proxy.ts only confirms the visitor is signed
+  // in; this is the layer that genuinely blocks a signed-in non-admin from
+  // rendering anything under /admin.
+  await requireAdminOrRedirect()
+
   return (
     <SidebarProvider>
       <AdminSidebar />

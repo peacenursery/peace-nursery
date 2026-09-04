@@ -4,6 +4,14 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { ITEMS_PER_PAGE } from "@/lib/constants";
+import { requireAdmin } from "@/lib/auth-guard";
+
+// getProducts, getProductBySlug, getProductById, getFeaturedProducts and
+// getProductCount are shared with the public shop/search pages — they are
+// deliberately NOT guarded here. Callers that need admin-only fields
+// (e.g. draft/archived products) already filter by status themselves; this
+// module does not expose anything beyond what the public product listing
+// already returns.
 
 export async function getProducts(params: PaginationParams & {
   category?: string;
@@ -131,6 +139,7 @@ export async function createProduct(data: {
   seoDescription?: string;
   categoryIds?: string[];
 }) {
+  await requireAdmin();
   const { categoryIds, ...productData } = data;
 
   const product = await prisma.product.create({
@@ -174,6 +183,7 @@ export async function updateProduct(
     seoDescription?: string;
   }
 ) {
+  await requireAdmin();
   const product = await prisma.product.update({
     where: { id },
     data,
@@ -191,6 +201,7 @@ export async function updateProduct(
 }
 
 export async function deleteProduct(id: string) {
+  await requireAdmin();
   await prisma.product.update({
     where: { id },
     data: { status: "ARCHIVED" },
@@ -209,6 +220,7 @@ export async function createVariant(data: {
   costPrice?: number;
   weight?: number;
 }) {
+  await requireAdmin();
   const variant = await prisma.productVariant.create({ data });
   revalidatePath("/admin/products");
   return variant;
@@ -222,6 +234,7 @@ export async function addProductMedia(data: {
   alt?: string;
   isPrimary?: boolean;
 }) {
+  await requireAdmin();
   if (data.isPrimary) {
     await prisma.productMedia.updateMany({
       where: { productId: data.productId },

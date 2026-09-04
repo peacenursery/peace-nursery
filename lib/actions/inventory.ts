@@ -3,8 +3,10 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { cellsCoveringDisk, DEFAULT_H3_RESOLUTION } from "@/lib/h3";
+import { requireAdmin } from "@/lib/auth-guard";
 
 export async function getInventory(locationId?: string) {
+  await requireAdmin();
   const where: Record<string, unknown> = {};
   if (locationId) where.fulfilmentLocationId = locationId;
 
@@ -25,6 +27,7 @@ export async function getInventory(locationId?: string) {
 }
 
 export async function getLowStockItems(threshold?: number) {
+  await requireAdmin();
   return prisma.inventory.findMany({
     where: {
       available: { lte: threshold ?? prisma.inventory.fields.lowStockThreshold as unknown as number },
@@ -42,6 +45,7 @@ export async function getLowStockItems(threshold?: number) {
 }
 
 export async function getLowStockCount() {
+  await requireAdmin();
   return prisma.$queryRaw<[{ count: bigint }]>`
     SELECT COUNT(*) as count FROM "Inventory" WHERE available <= "lowStockThreshold"
   `.then((result) => Number(result[0]?.count ?? 0));
@@ -53,6 +57,7 @@ export async function adjustInventory(
   adjustment: number,
   reason?: string
 ) {
+  await requireAdmin();
   const inventory = await prisma.inventory.findUnique({
     where: { variantId_fulfilmentLocationId: { variantId, fulfilmentLocationId } },
   });
@@ -73,6 +78,7 @@ export async function adjustInventory(
 }
 
 export async function getFulfilmentLocations() {
+  await requireAdmin();
   return prisma.fulfilmentLocation.findMany({
     where: { isActive: true },
     include: { _count: { select: { inventory: true } } },
@@ -81,6 +87,7 @@ export async function getFulfilmentLocations() {
 }
 
 export async function getServiceZones() {
+  await requireAdmin();
   return prisma.serviceZone.findMany({
     include: { fulfilmentLocation: { select: { name: true } } },
     orderBy: { name: "asc" },
@@ -95,6 +102,7 @@ export async function getServiceZones() {
 export async function regenerateZoneCoverage(
   zoneId: string
 ): Promise<{ ok: boolean; cells: number; error?: string }> {
+  await requireAdmin();
   const zone = await prisma.serviceZone.findUnique({
     where: { id: zoneId },
     include: { fulfilmentLocation: { select: { latitude: true, longitude: true } } },
