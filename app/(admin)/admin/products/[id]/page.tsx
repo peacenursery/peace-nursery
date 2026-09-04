@@ -4,6 +4,7 @@ import { notFound } from "next/navigation"
 import { prisma } from "@/lib/prisma"
 import { getProductById } from "@/lib/actions/products"
 import { getAllCategories } from "@/lib/actions/categories"
+import { getQuickZonesForAssortment } from "@/lib/actions/inventory"
 import { ProductForm } from "@/components/admin/product-form"
 
 export default async function EditProductPage(
@@ -11,10 +12,11 @@ export default async function EditProductPage(
 ) {
   const { id } = await props.params
 
-  const [product, productTypes, categories] = await Promise.all([
+  const [product, productTypes, categories, quickZones] = await Promise.all([
     getProductById(id),
     prisma.productType.findMany({ orderBy: { name: "asc" } }),
     getAllCategories(),
+    getQuickZonesForAssortment(),
   ])
 
   if (!product) notFound()
@@ -26,6 +28,7 @@ export default async function EditProductPage(
         initialData={product}
         productTypes={productTypes}
         categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+        quickZones={quickZones}
       />
     </div>
   )

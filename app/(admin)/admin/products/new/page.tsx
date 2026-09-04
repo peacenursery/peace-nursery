@@ -1,11 +1,13 @@
 import { prisma } from "@/lib/prisma"
 import { getAllCategories } from "@/lib/actions/categories"
+import { getQuickZonesForAssortment } from "@/lib/actions/inventory"
 import { ProductForm } from "@/components/admin/product-form"
 
 export default async function NewProductPage() {
-  const [productTypes, categories] = await Promise.all([
+  const [productTypes, categories, quickZones] = await Promise.all([
     prisma.productType.findMany({ orderBy: { name: "asc" } }),
     getAllCategories(),
+    getQuickZonesForAssortment(),
   ])
 
   return (
@@ -14,6 +16,7 @@ export default async function NewProductPage() {
       <ProductForm
         productTypes={productTypes}
         categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+        quickZones={quickZones}
       />
     </div>
   )

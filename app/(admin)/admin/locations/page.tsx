@@ -1,5 +1,7 @@
 export const dynamic = "force-dynamic";
 
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { getFulfilmentLocations, getServiceZones } from "@/lib/actions/inventory";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -148,6 +150,11 @@ export default async function LocationsPage() {
                         </TableCell>
                         <TableCell>
                           <div className="flex justify-end gap-2">
+                            <Button variant="outline" size="sm" asChild>
+                              <Link href={`/admin/locations/${zone.id}`}>
+                                Edit coverage
+                              </Link>
+                            </Button>
                             <ZoneDeliveryForm
                               zoneId={zone.id}
                               zoneName={zone.name}

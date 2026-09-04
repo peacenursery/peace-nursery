@@ -218,6 +218,26 @@ model Product {
   collectionProducts CollectionProduct[]
   reviews            Review[]
   wishlistItems      WishlistItem[]
+  quickZones         ProductQuickZone[]
+}
+
+/// Which Quick zones a product is actually stocked for (Features_V2.md §41).
+///
+/// Product.quickEnabled is the master switch — "sell this via Quick at all" —
+/// and these rows say where. Before this existed, quickEnabled alone meant a
+/// product was Quick in EVERY Quick zone, with no way to run a different
+/// assortment per area.
+model ProductQuickZone {
+  id            String   @id @default(cuid())
+  productId     String
+  serviceZoneId String
+  createdAt     DateTime @default(now())
+
+  product     Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  serviceZone ServiceZone @relation(fields: [serviceZoneId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, serviceZoneId])
+  @@index([serviceZoneId])
 }
 
 model ProductCategory {
@@ -367,6 +387,12 @@ model ServiceZone {
   /// operator sets per zone — deliberately NOT computed from distance or
   /// traffic. Null falls back to QUICK_ETA_DEFAULT_MINUTES.
   quickEtaMinutes      Int?
+  /// RADIUS: h3Cells generated from centerLat/Lng + radius.
+  /// MANUAL: h3Cells hand-picked on the map editor, and regeneration is
+  /// refused so it cannot silently overwrite the operator's selection.
+  coverageMode         String   @default("RADIUS")
+
+  quickProducts ProductQuickZone[]
   fulfilmentLocationId String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt

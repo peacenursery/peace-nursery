@@ -122,6 +122,7 @@ export async function getProductById(id: string) {
       media: { orderBy: { sortOrder: "asc" } },
       categories: { include: { category: true } },
       productType: true,
+      quickZones: { select: { serviceZoneId: true } },
     },
   });
 }
@@ -139,9 +140,11 @@ export async function createProduct(data: {
   seoTitle?: string;
   seoDescription?: string;
   categoryIds?: string[];
+  /** Zones this product is stocked for in Quick — see ProductQuickZone. */
+  quickZoneIds?: string[];
 }) {
   await requireAdmin();
-  const { categoryIds, ...productData } = data;
+  const { categoryIds, quickZoneIds, ...productData } = data;
 
   const product = await prisma.product.create({
     data: {
@@ -154,6 +157,12 @@ export async function createProduct(data: {
             })),
           }
         : undefined,
+      // Only meaningful when quickEnabled; the form clears the selection when
+      // Quick is switched off, and this guards the action-level case too.
+      quickZones:
+        productData.quickEnabled && quickZoneIds?.length
+          ? { create: quickZoneIds.map((serviceZoneId) => ({ serviceZoneId })) }
+          : undefined,
     },
     include: {
       variants: true,
@@ -182,12 +191,34 @@ export async function updateProduct(
     isFeatured?: boolean;
     seoTitle?: string;
     seoDescription?: string;
+    quickZoneIds?: string[];
   }
 ) {
   await requireAdmin();
+  const { quickZoneIds, ...productData } = data;
+
+  // Replace rather than merge: the form sends the complete selection, so
+  // deleting-then-creating is what makes unchecking a zone actually remove it.
+  if (quickZoneIds !== undefined) {
+    await prisma.$transaction([
+      prisma.productQuickZone.deleteMany({ where: { productId: id } }),
+      ...(productData.quickEnabled !== false && quickZoneIds.length > 0
+        ? [
+            prisma.productQuickZone.createMany({
+              data: quickZoneIds.map((serviceZoneId) => ({
+                productId: id,
+                serviceZoneId,
+              })),
+              skipDuplicates: true,
+            }),
+          ]
+        : []),
+    ]);
+  }
+
   const product = await prisma.product.update({
     where: { id },
-    data,
+    data: productData,
     include: {
       variants: true,
       media: true,

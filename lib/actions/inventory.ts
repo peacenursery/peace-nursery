@@ -78,6 +78,52 @@ export async function adjustInventory(
 }
 
 /**
+ * Persist hand-picked H3 coverage for a zone and switch it to MANUAL mode.
+ *
+ * MANUAL is what stops regenerateZoneCoverage from silently overwriting a
+ * drawn selection with a centre-and-radius disk later.
+ */
+/**
+ * Quick-enabled zones, shaped for the product form's assortment picker.
+ * Only zones that can actually deliver — Quick on, and a store to pick from.
+ */
+export async function getQuickZonesForAssortment() {
+  await requireAdmin();
+
+  const zones = await prisma.serviceZone.findMany({
+    where: { quickEnabled: true, isActive: true, fulfilmentLocationId: { not: null } },
+    select: { id: true, name: true, city: true, h3Cells: true },
+    orderBy: { name: "asc" },
+  });
+
+  return zones.map((z) => ({
+    id: z.id,
+    name: z.name,
+    city: z.city,
+    cellCount: z.h3Cells.length,
+  }));
+}
+
+export async function saveZoneCoverage(zoneId: string, cells: string[]) {
+  await requireAdmin();
+
+  // De-duplicate: painting across a hexagon can emit the same cell repeatedly.
+  const unique = Array.from(new Set(cells));
+
+  const zone = await prisma.serviceZone.update({
+    where: { id: zoneId },
+    data: {
+      h3Cells: unique,
+      h3Resolution: DEFAULT_H3_RESOLUTION,
+      coverageMode: "MANUAL",
+    },
+  });
+
+  revalidatePath("/admin/locations");
+  return { ok: true, cells: unique.length, zone };
+}
+
+/**
  * Set a zone's delivery promises.
  *
  * Both are flat presets the operator decides, not computed estimates —
@@ -140,6 +186,17 @@ export async function regenerateZoneCoverage(
     include: { fulfilmentLocation: { select: { latitude: true, longitude: true } } },
   });
   if (!zone) return { ok: false, cells: 0, error: "Zone not found" };
+
+  // Refuse rather than overwrite: a manually drawn boundary is deliberate
+  // work, and regenerating a radius disk over it would destroy it silently.
+  if (zone.coverageMode === "MANUAL") {
+    return {
+      ok: false,
+      cells: 0,
+      error:
+        "This zone has hand-drawn coverage. Edit it on the map, or clear it there first.",
+    };
+  }
 
   const lat = zone.centerLat ?? zone.fulfilmentLocation?.latitude;
   const lng = zone.centerLng ?? zone.fulfilmentLocation?.longitude;
