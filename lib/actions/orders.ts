@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
+import { requireAdmin } from "@/lib/auth-guard";
 import {
   calculateCheckout,
   decimalToPaise,
@@ -22,6 +23,7 @@ function generateOrderNumber(): string {
 export async function getOrders(
   params: PaginationParams & { status?: string; userId?: string; commerceMode?: string } = {}
 ) {
+  await requireAdmin();
   const { page = 1, limit = ADMIN_ITEMS_PER_PAGE, search, status, userId, commerceMode } = params;
 
   const where: Record<string, unknown> = {};
@@ -272,6 +274,7 @@ export async function createOrder(data: {
 }
 
 export async function updateOrderStatus(id: string, status: string) {
+  await requireAdmin();
   const order = await prisma.order.update({
     where: { id },
     data: { status },
@@ -282,6 +285,7 @@ export async function updateOrderStatus(id: string, status: string) {
 }
 
 export async function getOrderCount() {
+  await requireAdmin();
   return prisma.order.count();
 }
 
@@ -334,6 +338,7 @@ export async function cancelOrder(orderId: string, reason: string) {
 }
 
 export async function getRecentOrders(limit = 5) {
+  await requireAdmin();
   return prisma.order.findMany({
     include: {
       user: { select: { name: true, email: true } },

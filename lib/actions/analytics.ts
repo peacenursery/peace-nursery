@@ -1,8 +1,10 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { requireAdmin } from "@/lib/auth-guard";
 
 export async function getOrderAnalytics(days = 30) {
+  await requireAdmin();
   const startDate = new Date();
   startDate.setDate(startDate.getDate() - days);
 
@@ -39,6 +41,7 @@ export async function getOrderAnalytics(days = 30) {
 }
 
 export async function getProductAnalytics(limit = 20) {
+  await requireAdmin();
   const items = await prisma.orderItem.findMany({
     where: { order: { status: { notIn: ["CANCELLED"] } } },
     select: {
@@ -88,6 +91,7 @@ export async function getProductAnalytics(limit = 20) {
 }
 
 export async function getCouponAnalytics() {
+  await requireAdmin();
   const orders = await prisma.order.findMany({
     where: {
       couponCode: { not: null },
@@ -112,6 +116,7 @@ export async function getCouponAnalytics() {
 }
 
 export async function getRevenueByDay(days = 30) {
+  await requireAdmin();
   const startDate = new Date();
   startDate.setDate(startDate.getDate() - days);
 

@@ -1,10 +1,10 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
+import { requireAdmin } from "@/lib/auth-guard";
 import {
   calculateCheckout,
   checkoutResultToRupees,
@@ -21,6 +21,7 @@ export async function getRules(
     commerceMode?: string;
   } = {}
 ) {
+  await requireAdmin();
   const { page = 1, limit = ADMIN_ITEMS_PER_PAGE, search, type, status, commerceMode } =
     params;
 
@@ -61,6 +62,7 @@ export async function getRules(
 }
 
 export async function getRuleById(id: string) {
+  await requireAdmin();
   return prisma.commerceRule.findUnique({
     where: { id },
     include: {
@@ -99,8 +101,8 @@ export async function createRule(data: {
   scopes?: Array<{ scopeType: string; scopeId: string; isExclusion?: boolean }>;
   couponCode?: string;
 }) {
-  const session = await auth();
-  const actorId = session?.user?.id ?? "system";
+  const session = await requireAdmin();
+  const actorId = session.user!.id!;
 
   const { scopes, couponCode, ...ruleData } = data;
 
@@ -157,8 +159,8 @@ export async function updateRule(
     endTime?: string | null;
   }
 ) {
-  const session = await auth();
-  const actorId = session?.user?.id ?? "system";
+  const session = await requireAdmin();
+  const actorId = session.user!.id!;
 
   const oldRule = await prisma.commerceRule.findUnique({ where: { id } });
 
@@ -190,8 +192,8 @@ export async function updateRule(
 }
 
 export async function publishRule(id: string) {
-  const session = await auth();
-  const actorId = session?.user?.id ?? "system";
+  const session = await requireAdmin();
+  const actorId = session.user!.id!;
 
   const rule = await prisma.commerceRule.update({
     where: { id },
@@ -207,8 +209,8 @@ export async function publishRule(id: string) {
 }
 
 export async function pauseRule(id: string) {
-  const session = await auth();
-  const actorId = session?.user?.id ?? "system";
+  const session = await requireAdmin();
+  const actorId = session.user!.id!;
 
   const rule = await prisma.commerceRule.update({
     where: { id },
@@ -224,8 +226,8 @@ export async function pauseRule(id: string) {
 }
 
 export async function archiveRule(id: string) {
-  const session = await auth();
-  const actorId = session?.user?.id ?? "system";
+  const session = await requireAdmin();
+  const actorId = session.user!.id!;
 
   await prisma.commerceRule.update({
     where: { id },
@@ -240,14 +242,14 @@ export async function archiveRule(id: string) {
 }
 
 export async function duplicateRule(id: string) {
+  const session = await requireAdmin();
+  const actorId = session.user!.id!;
+
   const original = await prisma.commerceRule.findUnique({
     where: { id },
     include: { scopes: true },
   });
   if (!original) throw new Error("Rule not found");
-
-  const session = await auth();
-  const actorId = session?.user?.id ?? "system";
 
   const copy = await prisma.commerceRule.create({
     data: {
@@ -303,6 +305,7 @@ export async function simulateCheckout(testContext: {
   items: Array<{ variantId: string; quantity: number }>;
   isNewUser?: boolean;
 }): Promise<CheckoutResult | null> {
+  await requireAdmin();
   const variants = await prisma.productVariant.findMany({
     where: { id: { in: testContext.items.map((i) => i.variantId) } },
     include: {
@@ -379,6 +382,7 @@ export async function simulateCheckout(testContext: {
 }
 
 export async function getRuleStats() {
+  await requireAdmin();
   const [total, active, draft, paused] = await Promise.all([
     prisma.commerceRule.count(),
     prisma.commerceRule.count({ where: { status: "ACTIVE" } }),

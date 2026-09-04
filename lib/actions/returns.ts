@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth-guard";
 import { revalidatePath } from "next/cache";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
 
@@ -50,6 +51,7 @@ export async function createReturnRequest(data: {
 export async function getReturnRequests(
   params: { page?: number; status?: string; orderId?: string } = {}
 ) {
+  await requireAdmin();
   const { page = 1, status, orderId } = params;
   const limit = ADMIN_ITEMS_PER_PAGE;
 
@@ -105,6 +107,7 @@ export async function updateReturnRequestStatus(
   adminNotes?: string
 ) {
   try {
+    await requireAdmin();
     const updateData: Record<string, unknown> = { status };
     if (adminNotes !== undefined) updateData.adminNotes = adminNotes;
     if (status === "APPROVED" || status === "REJECTED") {
