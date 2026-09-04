@@ -117,9 +117,10 @@ export async function createOrder(data: {
 }) {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
+  const userId = session.user.id;
 
   const cart = await prisma.cart.findUnique({
-    where: { userId: session.user.id },
+    where: { userId },
     include: {
       items: {
         include: {
@@ -151,7 +152,7 @@ export async function createOrder(data: {
   }
 
   const user = await prisma.user.findUnique({
-    where: { id: session.user.id },
+    where: { id: userId },
     include: { _count: { select: { orders: true } } },
   });
 
@@ -159,7 +160,7 @@ export async function createOrder(data: {
   // customer, otherwise an order can ship to (and quote fees for) another
   // user's saved address (IDOR).
   const address = await prisma.address.findFirst({
-    where: { id: data.addressId, userId: session.user.id },
+    where: { id: data.addressId, userId },
   });
   if (!address) throw new Error("Address not found");
 
@@ -241,7 +242,7 @@ export async function createOrder(data: {
     return tx.order.create({
       data: {
         orderNumber: generateOrderNumber(),
-        userId: session.user.id,
+        userId,
         addressId: data.addressId,
         commerceMode,
         subtotal: checkout.subtotal / 100,
@@ -302,7 +303,7 @@ export async function createOrder(data: {
   if (checkout.couponCode) {
     await redeemCoupon(
       checkout.couponCode,
-      session.user.id,
+      userId,
       order.id,
       checkout.couponDiscount
     );
