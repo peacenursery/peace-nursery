@@ -147,3 +147,8 @@ export const QUICK_ETA = {
 export const STANDARD_ETA_DAYS = { MIN: 3, MAX: 6 } as const;
 
 export const DELIVERY_TIMEZONE = "Asia/Kolkata";
+
+/** PENDING orders older than this hold their inventory reservation forever
+ * unless released — see app/api/cron/release-reservations/route.ts and the
+ * lazy sweep in lib/actions/orders.ts (docs/REMAINING_FEATURES.md §2.5). */
+export const RESERVATION_TIMEOUT_MINUTES = 15;

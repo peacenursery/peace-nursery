@@ -6,6 +6,7 @@ import { createOrder } from "@/lib/actions/orders";
 import { createRazorpayOrder, verifyPaymentSignature } from "@/lib/razorpay";
 import { toPaise } from "@/lib/commerce";
 import { revalidatePath } from "next/cache";
+import { captureOrderInventory, releaseOrderInventory } from "@/lib/inventory-reservation";
 
 export interface PaymentInitResult {
   orderId: string;
@@ -106,6 +107,10 @@ export async function verifyPayment(data: {
       },
     });
 
+    // Idempotent — a no-op if this order's stock was already released
+    // (e.g. by the webhook's payment.failed handler, or a stale sweep).
+    await releaseOrderInventory(payment.orderId);
+
     return {
       success: false,
       orderId: payment.orderId,
@@ -127,6 +132,11 @@ export async function verifyPayment(data: {
       data: { status: "CONFIRMED" },
     }),
   ]);
+
+  // Idempotent — the razorpay webhook's payment.captured handler can also
+  // fire for this same payment; only the first to see inventoryStatus
+  // "RESERVED" decrements `reserved`.
+  await captureOrderInventory(payment.orderId);
 
   revalidatePath("/account/orders");
   revalidatePath("/admin/orders");

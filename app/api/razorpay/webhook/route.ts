@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyWebhookSignature } from "@/lib/razorpay";
+import { captureOrderInventory, releaseOrderInventory } from "@/lib/inventory-reservation";
 
 export async function POST(request: NextRequest) {
   const body = await request.text();
@@ -52,6 +53,10 @@ export async function POST(request: NextRequest) {
           }),
         ]);
       }
+      // Idempotent — captureOrderInventory only acts on an order whose
+      // inventoryStatus is still "RESERVED", so a webhook delivery that
+      // races (or duplicates) the client-side verifyPayment call is safe.
+      await captureOrderInventory(payment.orderId);
       break;
     }
 
@@ -64,6 +69,8 @@ export async function POST(request: NextRequest) {
           method,
         },
       });
+      // Idempotent — no-op if already released by verifyPayment or a sweep.
+      await releaseOrderInventory(payment.orderId);
       break;
     }
 
