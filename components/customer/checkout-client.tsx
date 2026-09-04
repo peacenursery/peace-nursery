@@ -53,6 +53,10 @@ interface CheckoutClientProps {
   items: CartItem[];
   checkout: CheckoutData;
   couponCode?: string;
+  // The address (if any) that `checkout` was quoted for on the server, so
+  // the client can tell whether the currently selected address already has
+  // an up-to-date quote and skip a redundant re-quote on mount.
+  initialAddressId?: string;
 }
 
 export function CheckoutClient({
@@ -60,6 +64,7 @@ export function CheckoutClient({
   items,
   checkout,
   couponCode,
+  initialAddressId,
 }: CheckoutClientProps) {
   const router = useRouter();
   const defaultAddr = addresses.find((a) => a.isDefault);
@@ -75,23 +80,38 @@ export function CheckoutClient({
   // handed to CheckoutPayment; it starts as the SSR value so there's no
   // flash of a stale figure on mount.
   const [quote, setQuote] = useState<CheckoutData>(checkout);
-  const [requoting, setRequoting] = useState(false);
+
+  // What `quote` was actually quoted for. Comparing this against the
+  // current selection (during render, not via an effect-driven setState)
+  // both tells us whether a spinner is warranted and lets the effect below
+  // skip re-fetching a quote the server already produced for us.
+  const [quotedFor, setQuotedFor] = useState<{
+    addressId: string | null;
+    couponCode?: string;
+  }>({ addressId: initialAddressId ?? null, couponCode });
+  const requoting =
+    selectedAddressId !== quotedFor.addressId ||
+    couponCode !== quotedFor.couponCode;
   const requestId = useRef(0);
 
   useEffect(() => {
     if (!selectedAddressId) return;
+    if (
+      selectedAddressId === quotedFor.addressId &&
+      couponCode === quotedFor.couponCode
+    ) {
+      return; // already have a server quote for this address + coupon
+    }
 
     const id = ++requestId.current;
-    setRequoting(true);
-    calculateCartTotalForAddress(selectedAddressId, couponCode)
-      .then((result) => {
+    calculateCartTotalForAddress(selectedAddressId, couponCode).then(
+      (result) => {
         if (requestId.current !== id) return; // superseded by a newer selection
         if (result) setQuote(result);
-      })
-      .finally(() => {
-        if (requestId.current === id) setRequoting(false);
-      });
-  }, [selectedAddressId, couponCode]);
+        setQuotedFor({ addressId: selectedAddressId, couponCode });
+      }
+    );
+  }, [selectedAddressId, couponCode, quotedFor]);
 
   return (
     <div className="grid gap-8 lg:grid-cols-3">

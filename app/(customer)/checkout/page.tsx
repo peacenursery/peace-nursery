@@ -88,6 +88,7 @@ export default async function CheckoutPage({
             items={serializedItems}
             checkout={checkoutData}
             couponCode={coupon}
+            initialAddressId={initialAddressId}
           />
         </div>
       </div>
