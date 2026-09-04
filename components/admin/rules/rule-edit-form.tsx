@@ -342,18 +342,25 @@ export function RuleEditForm({ mode, ruleId, initialData }: RuleEditFormProps) {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="actionValue">Value</Label>
-                  <Input
-                    id="actionValue"
-                    type="number"
-                    value={form.action.value || ""}
-                    onChange={(e) =>
-                      patch({ action: { ...form.action, value: Number(e.target.value) } })
-                    }
-                    placeholder="e.g. 20 for 20%"
+                {form.action.type === "ADJUST_PRICE" ? (
+                  <AdjustPriceValueField
+                    value={form.action.value}
+                    onChange={(value) => patch({ action: { ...form.action, value } })}
                   />
-                </div>
+                ) : (
+                  <div className="space-y-2">
+                    <Label htmlFor="actionValue">Value</Label>
+                    <Input
+                      id="actionValue"
+                      type="number"
+                      value={form.action.value || ""}
+                      onChange={(e) =>
+                        patch({ action: { ...form.action, value: Number(e.target.value) } })
+                      }
+                      placeholder="e.g. 20 for 20%"
+                    />
+                  </div>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="maxDiscount">Maximum Discount (₹)</Label>
@@ -635,6 +642,70 @@ export function RuleEditForm({ mode, ruleId, initialData }: RuleEditFormProps) {
           <Rocket /> {mode === "edit" ? "Save & Publish" : "Create & Publish"}
         </Button>
       </div>
+    </div>
+  )
+}
+
+/**
+ * ADJUST_PRICE encodes its direction in the sign of `value` (negative adds
+ * to the price, positive subtracts from it — lib/commerce/pricing.ts does
+ * `effectivePrice -= discountAmount`). That is exactly the kind of thing an
+ * admin "corrects" by flipping the sign, silently turning a surcharge into
+ * a giveaway. This field makes the direction an explicit choice instead of
+ * a number an admin has to interpret, and computes the signed value itself.
+ */
+function AdjustPriceValueField({
+  value,
+  onChange,
+}: {
+  value: number
+  onChange: (value: number) => void
+}) {
+  const direction = value < 0 ? "SURCHARGE" : "DISCOUNT"
+  const magnitude = Math.abs(value || 0)
+
+  function setDirection(next: string | null) {
+    if (!next) return
+    onChange(next === "SURCHARGE" ? -magnitude : magnitude)
+  }
+
+  function setMagnitude(next: number) {
+    const abs = Math.abs(next)
+    onChange(direction === "SURCHARGE" ? -abs : abs)
+  }
+
+  return (
+    <div className="space-y-2 sm:col-span-2">
+      <Label>Price Adjustment</Label>
+      <div className="flex items-center gap-2">
+        <Select value={direction} onValueChange={setDirection}>
+          <SelectTrigger className="w-[180px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="SURCHARGE">Surcharge (adds to price)</SelectItem>
+            <SelectItem value="DISCOUNT">Discount (reduces price)</SelectItem>
+          </SelectContent>
+        </Select>
+        <div className="relative w-[140px]">
+          <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+            ₹
+          </span>
+          <Input
+            type="number"
+            min={0}
+            className="pl-6"
+            value={magnitude || ""}
+            onChange={(e) => setMagnitude(Number(e.target.value))}
+          />
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {direction === "SURCHARGE"
+          ? `Adds ₹${magnitude || 0} to the item's price.`
+          : `Reduces the item's price by ₹${magnitude || 0}.`}{" "}
+        Stored as <span className="font-mono">{value || 0}</span>.
+      </p>
     </div>
   )
 }

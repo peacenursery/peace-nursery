@@ -2,8 +2,10 @@
 
 import { prisma } from "@/lib/prisma";
 import type { DashboardStats } from "@/lib/types";
+import { requireAdmin } from "@/lib/auth-guard";
 
 export async function getDashboardStats(): Promise<DashboardStats> {
+  await requireAdmin();
   const [revenueResult, totalOrders, totalCustomers, lowStockCount] =
     await Promise.all([
       prisma.order.aggregate({
@@ -26,6 +28,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
 }
 
 export async function getRevenueByDay(days = 30) {
+  await requireAdmin();
   const startDate = new Date();
   startDate.setDate(startDate.getDate() - days);
 

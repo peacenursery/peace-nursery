@@ -253,12 +253,9 @@ export default function SimulatorPage() {
                         : formatCurrency(result.deliveryFee)}
                     </span>
                   </div>
-                  {result.deliveryDiscount > 0 && (
-                    <div className="flex justify-between text-sm text-emerald-600">
-                      <span>Delivery Discount</span>
-                      <span>−{formatCurrency(result.deliveryDiscount)}</span>
-                    </div>
-                  )}
+                  {/* result.deliveryFee above is already the FINAL fee (post
+                      delivery-rule discount) -- a separate discount line
+                      would double-count it against the grand total. */}
                   {result.tax > 0 && (
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Tax</span>
@@ -302,8 +299,19 @@ export default function SimulatorPage() {
                             <TableCell>
                               <Badge variant="outline">{rule.ruleType}</Badge>
                             </TableCell>
-                            <TableCell className="text-emerald-600 font-mono">
-                              {formatCurrency(rule.discountAmount)}
+                            <TableCell className="font-mono">
+                              {rule.discountAmount < 0 ? (
+                                <span className="text-amber-600">
+                                  +{formatCurrency(Math.abs(rule.discountAmount))}{" "}
+                                  <span className="text-xs font-sans text-muted-foreground">
+                                    surcharge
+                                  </span>
+                                </span>
+                              ) : (
+                                <span className="text-emerald-600">
+                                  −{formatCurrency(rule.discountAmount)}
+                                </span>
+                              )}
                             </TableCell>
                             <TableCell className="text-xs text-muted-foreground max-w-[200px] truncate">
                               {rule.reason}

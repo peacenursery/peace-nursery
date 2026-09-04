@@ -7,10 +7,32 @@ import type {
 import { isConditionGroup } from "./types";
 
 export function evaluateConditions(
-  group: ConditionGroup,
+  group: ConditionGroup | null | undefined,
   context: CommerceContext
 ): boolean {
-  if (!group.rules || group.rules.length === 0) return true;
+  // null/undefined (no conditions object at all) or {} (no keys) both mean
+  // "no conditions, always applies" — a real, used pattern (e.g. the global
+  // default delivery rule). Call sites no longer pre-guard on `.rules.length`
+  // before calling in, so this function alone decides "always applies" vs.
+  // "malformed, fail closed".
+  if (group == null) return true;
+
+  if (!group.rules || !Array.isArray(group.rules)) {
+    // {} (no keys at all) is the legitimate "no conditions" pattern. Anything
+    // else — missing `rules`, or `rules` present but not an array (a truthy
+    // non-array like `{}`, a string, a number) — is malformed data, and must
+    // fail closed rather than silently matching every cart or throwing when
+    // `.every`/`.length` is called on a non-array below.
+    const keys = Object.keys(group);
+    if (keys.length > 0) {
+      console.warn(
+        `[evaluator] malformed condition group — expected { operator, rules: [] }, got keys: ${keys.join(", ")}`
+      );
+      return false;
+    }
+    return true;
+  }
+  if (group.rules.length === 0) return true;
 
   if (group.operator === "NOT") {
     return !group.rules.every((rule) => evaluateSingle(rule, context));
@@ -166,7 +188,7 @@ function compare(
  * by injecting item context into the field resolver.
  */
 export function evaluateItemConditions(
-  group: ConditionGroup,
+  group: ConditionGroup | null | undefined,
   context: CommerceContext,
   item: {
     productId: string;
@@ -200,8 +222,19 @@ export function evaluateItemConditions(
     return evaluateCondition(rule, context);
   }
 
-  function evalGroup(g: ConditionGroup): boolean {
-    if (!g.rules || g.rules.length === 0) return true;
+  function evalGroup(g: ConditionGroup | null | undefined): boolean {
+    if (g == null) return true;
+    if (!g.rules || !Array.isArray(g.rules)) {
+      const keys = Object.keys(g);
+      if (keys.length > 0) {
+        console.warn(
+          `[evaluator] malformed item condition group — expected { operator, rules: [] }, got keys: ${keys.join(", ")}`
+        );
+        return false;
+      }
+      return true;
+    }
+    if (g.rules.length === 0) return true;
     if (g.operator === "NOT") return !g.rules.every(evalSingle);
     if (g.operator === "AND") return g.rules.every(evalSingle);
     if (g.operator === "OR") return g.rules.some(evalSingle);

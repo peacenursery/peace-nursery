@@ -7,6 +7,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ProductCard } from "@/components/customer/product-card";
 import { getCategories } from "@/lib/actions/categories";
 import { getFeaturedProducts } from "@/lib/actions/products";
+import { resolveCustomerLocation, resolveServiceZone } from "@/lib/location";
+import { resolveQuickBadgeAvailability } from "@/lib/delivery-availability";
 import { ArrowRight } from "lucide-react";
 
 export default async function HomePage() {
@@ -14,6 +16,15 @@ export default async function HomePage() {
     getCategories(),
     getFeaturedProducts(),
   ]);
+
+  const location = await resolveCustomerLocation();
+  const zone = location
+    ? await resolveServiceZone(location.pincode, location.lat, location.lng)
+    : null;
+  const quickBadgeProductIds = await resolveQuickBadgeAvailability(
+    featuredProducts,
+    zone
+  );
 
   return (
     <>
@@ -89,7 +100,11 @@ export default async function HomePage() {
             </div>
             <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
               {featuredProducts.map((product) => (
-                <ProductCard key={product.id} product={product} />
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  quickAvailable={quickBadgeProductIds.has(product.id)}
+                />
               ))}
             </div>
           </div>

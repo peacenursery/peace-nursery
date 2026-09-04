@@ -3,12 +3,55 @@ import type {
   DeliveryResult,
   AppliedRule,
   RejectedRule,
+  ConditionGroup,
+  RuleWithScopes,
 } from "./types";
-import { loadCandidateRules } from "./loader";
+import { loadCandidateRules, matchesScope } from "./loader";
 import { resolveRules } from "./resolver";
+import { evaluateConditions } from "./evaluator";
 import { toPaise, clampNonNegative } from "./money";
 
-const DEFAULT_DELIVERY_FEE_PAISE = toPaise(49);
+/** Last-resort fee when no global DELIVERY_RULE exists. Logged when hit. */
+const FALLBACK_DELIVERY_FEE_PAISE = toPaise(49);
+
+/**
+ * The base fee before any rule fires: an ACTIVE, unscoped SET_DELIVERY_FEE
+ * rule acts as the configurable global default. Picked from the same
+ * candidate pool `calculateDelivery` uses for everything else, so an
+ * EXPIRED (endAt passed), scheduled-out, or condition-gated rule can never
+ * keep setting the base fee — schedule/status/conditions all apply here too.
+ */
+function resolveBaseDeliveryFee(
+  context: CommerceContext,
+  candidates: RuleWithScopes[]
+): number {
+  const eligible = candidates.filter((rule) => {
+    if (rule.scopes.length > 0) return false; // global default must be unscoped
+    const action = rule.actions as { type?: string } | undefined;
+    if (action?.type !== "SET_DELIVERY_FEE") return false;
+    if (!matchesScope(rule, context)) return false;
+    const conditions = rule.conditions as unknown as ConditionGroup;
+    return evaluateConditions(conditions, context);
+  });
+
+  // Highest priority first, same convention as loadCandidateRules; break ties
+  // deterministically on id rather than leaving the pick unspecified.
+  eligible.sort((a, b) => {
+    if (b.priority !== a.priority) return b.priority - a.priority;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+
+  const globalRule = eligible[0];
+  const action = globalRule?.actions as { type?: string; value?: number } | undefined;
+  if (action?.type === "SET_DELIVERY_FEE" && typeof action.value === "number") {
+    return toPaise(action.value);
+  }
+
+  console.warn(
+    "[delivery] no global DELIVERY_RULE found — falling back to the built-in default fee"
+  );
+  return FALLBACK_DELIVERY_FEE_PAISE;
+}
 
 /**
  * Calculate the delivery fee for the current cart + context.
@@ -18,11 +61,11 @@ export async function calculateDelivery(
   context: CommerceContext,
   subtotalPaise: number
 ): Promise<DeliveryResult & { rejectedRules: RejectedRule[] }> {
-  let baseDeliveryFee = DEFAULT_DELIVERY_FEE_PAISE;
   const allApplied: AppliedRule[] = [];
   const allRejected: RejectedRule[] = [];
 
   const candidates = await loadCandidateRules("DELIVERY_RULE", context);
+  const baseDeliveryFee = resolveBaseDeliveryFee(context, candidates);
 
   const { applied, rejected } = resolveRules(candidates, context, baseDeliveryFee);
   allRejected.push(...rejected);
@@ -56,27 +99,36 @@ export async function calculateDelivery(
   finalFee = clampNonNegative(finalFee);
 
   if (!freeDelivery) {
-    const thresholdRule = candidates.find((r) => {
-      const action = r.actions as { type: string; value?: number };
-      return (
-        (action.type === "FREE_DELIVERY" || action.type === "REMOVE_DELIVERY_FEE") &&
-        !applied.some((a) => a.ruleId === r.id)
-      );
-    });
-
-    if (thresholdRule) {
-      const conditions = thresholdRule.conditions as {
-        rules?: Array<{ field: string; value: unknown }>;
-      };
-      const subtotalCondition = conditions?.rules?.find(
-        (c) => "field" in c && (c.field === "cart.subtotal" || c.field === "cart.total")
-      );
-      if (subtotalCondition) {
-        const threshold = toPaise(Number(subtotalCondition.value));
-        freeDeliveryThreshold = threshold;
-        if (subtotalPaise < threshold) {
-          amountToFreeDelivery = threshold - subtotalPaise;
+    // Only rules whose scope matches this context may set the threshold —
+    // otherwise a Ranchi rule can quote its threshold to a Hazaribagh customer.
+    const thresholds = candidates
+      .filter((r) => !applied.some((a) => a.ruleId === r.id))
+      .filter((r) => matchesScope(r, context))
+      .map((r) => {
+        const action = r.actions as { type?: string };
+        if (action?.type !== "FREE_DELIVERY" && action?.type !== "REMOVE_DELIVERY_FEE") {
+          return null;
         }
+        const conditions = r.conditions as {
+          rules?: Array<{ field?: string; value?: unknown }>;
+        };
+        const subtotalCondition = conditions?.rules?.find(
+          (c) => c.field === "cart.subtotal" || c.field === "cart.total"
+        );
+        if (!subtotalCondition) return null;
+        // cart.subtotal conditions are compared directly against ctx.cart.subtotal
+        // (already paise) — the condition value is stored in paise too, not rupees.
+        const threshold = Number(subtotalCondition.value);
+        return Number.isFinite(threshold) ? threshold : null;
+      })
+      .filter((t): t is number => t !== null);
+
+    if (thresholds.length > 0) {
+      // The lowest reachable threshold is the one worth telling the customer about.
+      const threshold = Math.min(...thresholds);
+      freeDeliveryThreshold = threshold;
+      if (subtotalPaise < threshold) {
+        amountToFreeDelivery = threshold - subtotalPaise;
       }
     }
   }

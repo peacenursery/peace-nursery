@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth-guard";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
 
 export async function createAuditLog(data: {
@@ -12,6 +13,7 @@ export async function createAuditLog(data: {
   newData?: Record<string, unknown>;
 }) {
   try {
+    await requireAdmin();
     const session = await auth();
     const actor = session?.user?.email ?? session?.user?.id ?? "system";
 
@@ -35,6 +37,7 @@ export async function createAuditLog(data: {
 export async function getAuditLogs(
   params: { page?: number; resource?: string; actor?: string; limit?: number } = {}
 ) {
+  await requireAdmin();
   const { page = 1, resource, actor, limit = ADMIN_ITEMS_PER_PAGE } = params;
 
   const where: Record<string, unknown> = {};

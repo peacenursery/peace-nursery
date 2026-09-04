@@ -355,11 +355,29 @@ model ServiceZone {
   deliveryFee          Decimal? @db.Decimal(10, 2)
   freeDeliveryAbove    Decimal? @db.Decimal(10, 2)
   quickEnabled         Boolean  @default(false)
+  h3Cells              String[] // res-8 cells covering this zone
+  h3Resolution         Int      @default(8)
+  centerLat            Float? // seed point for coverage generation
+  centerLng            Float?
+  standardEtaDaysMin   Int      @default(2)
+  standardEtaDaysMax   Int      @default(4)
   fulfilmentLocationId String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
   fulfilmentLocation FulfilmentLocation? @relation(fields: [fulfilmentLocationId], references: [id])
+}
+
+model PincodeGeo {
+  pincode   String   @id
+  lat       Float
+  lng       Float
+  h3Cell    String
+  city      String?
+  state     String?
+  updatedAt DateTime @updatedAt
+
+  @@index([h3Cell])
 }
 
 // ─────────────────────────────────────────────
@@ -597,7 +615,13 @@ model OrderRuleSnapshot {
   ruleId         String?
   ruleName       String
   ruleType       String
+  // Always a non-negative magnitude in rupees. Direction lives in
+  // `isSurcharge` — do not encode it back into this field's sign.
+  // See lib/actions/orders.ts for the write side and pricing.ts for
+  // why ADJUST_PRICE actions can produce a negative discountAmount
+  // (a surcharge) upstream in the engine.
   discountAmount Decimal  @db.Decimal(10, 2)
+  isSurcharge    Boolean  @default(false)
   details        Json     @default("{}")
   createdAt      DateTime @default(now())
 

@@ -7,6 +7,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ProductActions } from "@/components/customer/product-actions";
+import { PincodeChecker } from "@/components/customer/pincode-checker";
+import { resolveCustomerLocation } from "@/lib/location";
 
 export async function generateMetadata(props: { params: Promise<{ slug: string }> }) {
   const { slug } = await props.params;
@@ -25,6 +27,8 @@ export default async function ProductPage(
   const product = await getProductBySlug(slug);
 
   if (!product) notFound();
+
+  const location = await resolveCustomerLocation();
 
   const primaryImage = product.media.find((m) => m.isPrimary) ?? product.media[0];
 
@@ -110,6 +114,13 @@ export default async function ProductPage(
                 sku: v.sku,
               }))}
             />
+
+            <div className="mt-6">
+              <PincodeChecker
+                productId={product.id}
+                initialPincode={location?.pincode}
+              />
+            </div>
 
             <Separator className="my-6" />
 

@@ -1,0 +1,149 @@
+export const dynamic = "force-dynamic";
+
+import { getFulfilmentLocations, getServiceZones } from "@/lib/actions/inventory";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { RegenerateCoverageButton } from "@/components/admin/regenerate-coverage-button";
+
+export default async function LocationsPage() {
+  const [locations, zones] = await Promise.all([
+    getFulfilmentLocations(),
+    getServiceZones(),
+  ]);
+
+  return (
+    <div className="space-y-6">
+      <h2 className="font-display text-2xl font-semibold">Locations & Zones</h2>
+
+      <Tabs defaultValue="locations">
+        <TabsList>
+          <TabsTrigger value="locations">
+            Fulfilment Locations ({locations.length})
+          </TabsTrigger>
+          <TabsTrigger value="zones">Service Zones ({zones.length})</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="locations">
+          <Card>
+            <CardContent className="pt-6">
+              {locations.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">
+                  No fulfilment locations yet
+                </p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>City</TableHead>
+                      <TableHead>Pincode</TableHead>
+                      <TableHead>Coordinates</TableHead>
+                      <TableHead>SKUs stocked</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {locations.map((loc) => (
+                      <TableRow key={loc.id}>
+                        <TableCell className="font-medium">{loc.name}</TableCell>
+                        <TableCell>
+                          <Badge variant="secondary">{loc.type}</Badge>
+                        </TableCell>
+                        <TableCell>{loc.city}</TableCell>
+                        <TableCell>{loc.pincode}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {loc.latitude != null && loc.longitude != null
+                            ? `${loc.latitude.toFixed(4)}, ${loc.longitude.toFixed(4)}`
+                            : "Not set"}
+                        </TableCell>
+                        <TableCell>{loc._count.inventory}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="zones">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base font-medium">
+                Coverage is generated from each zone&apos;s centre point and radius,
+                so it is approximate. Regenerate after changing either.
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {zones.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">
+                  No service zones yet
+                </p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Zone</TableHead>
+                      <TableHead>City</TableHead>
+                      <TableHead>Pincodes</TableHead>
+                      <TableHead>Quick</TableHead>
+                      <TableHead>Fee</TableHead>
+                      <TableHead>Free above</TableHead>
+                      <TableHead>Fulfilment</TableHead>
+                      <TableHead>Coverage</TableHead>
+                      <TableHead />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {zones.map((zone) => (
+                      <TableRow key={zone.id}>
+                        <TableCell className="font-medium">{zone.name}</TableCell>
+                        <TableCell>{zone.city}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {zone.pincodes.join(", ") || "—"}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={zone.quickEnabled ? "default" : "secondary"}>
+                            {zone.quickEnabled ? "Enabled" : "Off"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          {zone.deliveryFee != null ? `₹${Number(zone.deliveryFee)}` : "—"}
+                        </TableCell>
+                        <TableCell>
+                          {zone.freeDeliveryAbove != null
+                            ? `₹${Number(zone.freeDeliveryAbove)}`
+                            : "—"}
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          {zone.fulfilmentLocation?.name ?? "Not linked"}
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {zone.h3Cells.length > 0
+                            ? `${zone.h3Cells.length} cells`
+                            : "Not generated"}
+                        </TableCell>
+                        <TableCell>
+                          <RegenerateCoverageButton zoneId={zone.id} />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

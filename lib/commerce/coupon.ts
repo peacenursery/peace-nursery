@@ -101,7 +101,7 @@ async function validateRuleBasedCoupon(
   }
 
   const conditions = rule.conditions as unknown as ConditionGroup;
-  if (conditions?.rules?.length > 0 && !evaluateConditions(conditions, context)) {
+  if (!evaluateConditions(conditions, context)) {
     return { valid: false, discount: 0, error: "Cart does not meet coupon requirements" };
   }
 

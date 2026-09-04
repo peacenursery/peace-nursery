@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
+import { requireAdmin } from "@/lib/auth-guard";
 
 export async function getCurrentUser() {
   const session = await auth();
@@ -20,6 +21,7 @@ export async function getCurrentUser() {
 }
 
 export async function getUsers(params: PaginationParams = {}) {
+  await requireAdmin();
   const { page = 1, limit = ADMIN_ITEMS_PER_PAGE, search } = params;
 
   const where: Record<string, unknown> = {};
@@ -55,6 +57,7 @@ export async function getUsers(params: PaginationParams = {}) {
 }
 
 export async function getUserById(id: string) {
+  await requireAdmin();
   return prisma.user.findUnique({
     where: { id },
     include: {
@@ -137,10 +140,16 @@ export async function updateAddress(id: string, data: {
     });
   }
 
-  const address = await prisma.address.update({
-    where: { id },
+  // updateMany scopes by userId directly rather than fetch-then-compare, and
+  // a 0-count result (id exists but belongs to someone else, or doesn't
+  // exist at all) becomes one generic error — never a leak of which.
+  const result = await prisma.address.updateMany({
+    where: { id, userId: session.user.id },
     data,
   });
+  if (result.count === 0) throw new Error("Address not found");
+
+  const address = await prisma.address.findUniqueOrThrow({ where: { id } });
 
   revalidatePath("/account");
   return address;
@@ -150,10 +159,15 @@ export async function deleteAddress(id: string) {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
 
-  await prisma.address.delete({ where: { id } });
+  const result = await prisma.address.deleteMany({
+    where: { id, userId: session.user.id },
+  });
+  if (result.count === 0) throw new Error("Address not found");
+
   revalidatePath("/account");
 }
 
 export async function getCustomerCount() {
+  await requireAdmin();
   return prisma.user.count();
 }

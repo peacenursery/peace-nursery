@@ -5,10 +5,12 @@ import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
+import { requireAdmin } from "@/lib/auth-guard";
 import {
   calculateCheckout,
   decimalToPaise,
   redeemCoupon,
+  resolveLocationContext,
 } from "@/lib/commerce";
 import type { CommerceContext, CartItemContext } from "@/lib/commerce";
 
@@ -22,6 +24,7 @@ function generateOrderNumber(): string {
 export async function getOrders(
   params: PaginationParams & { status?: string; userId?: string; commerceMode?: string } = {}
 ) {
+  await requireAdmin();
   const { page = 1, limit = ADMIN_ITEMS_PER_PAGE, search, status, userId, commerceMode } = params;
 
   const where: Record<string, unknown> = {};
@@ -61,7 +64,9 @@ export async function getOrders(
   } satisfies PaginatedResult<typeof data[number]>;
 }
 
+/** Admin-only — unscoped by user. Customer-facing code must use getOrderByIdForCustomer. */
 export async function getOrderById(id: string) {
+  await requireAdmin();
   return prisma.order.findUnique({
     where: { id },
     include: {
@@ -135,18 +140,24 @@ export async function createOrder(data: {
     include: { _count: { select: { orders: true } } },
   });
 
-  const address = await prisma.address.findUnique({
-    where: { id: data.addressId },
+  // Scope by userId, not just id — an address must belong to the ordering
+  // customer, otherwise an order can ship to (and quote fees for) another
+  // user's saved address (IDOR).
+  const address = await prisma.address.findFirst({
+    where: { id: data.addressId, userId: session.user.id },
   });
-
-  let serviceZone = null;
-  if (address?.pincode) {
-    serviceZone = await prisma.serviceZone.findFirst({
-      where: { pincodes: { has: address.pincode }, isActive: true },
-    });
-  }
+  if (!address) throw new Error("Address not found");
 
   const commerceMode = data.commerceMode ?? cart.commerceMode;
+
+  // Order-time location resolution goes through the SAME resolver cart/checkout
+  // uses (lib/commerce/location-context.ts), but seeded from the shipping
+  // address — the real destination of the order — not the browsing cookie.
+  const location = await resolveLocationContext(
+    address.pincode,
+    address.latitude ?? undefined,
+    address.longitude ?? undefined
+  );
 
   const cartItems: CartItemContext[] = cart.items.map((item) => ({
     variantId: item.variantId,
@@ -185,15 +196,7 @@ export async function createOrder(data: {
       totalQuantity: cartItems.reduce((sum, i) => sum + i.quantity, 0),
       commerceMode,
     },
-    location: address
-      ? {
-          city: address.city,
-          state: address.state,
-          pincode: address.pincode,
-          serviceZoneId: serviceZone?.id,
-          fulfilmentLocationId: serviceZone?.fulfilmentLocationId ?? undefined,
-        }
-      : undefined,
+    location,
     commerceMode,
     dateTime: new Date(),
     couponCode: data.couponCode,
@@ -239,11 +242,20 @@ export async function createOrder(data: {
         }),
       },
       ruleSnapshots: {
+        // rule.discountAmount is signed paise from the pricing engine
+        // (lib/commerce/pricing.ts does effectivePrice -= discountAmount,
+        // so a negative value is a surcharge). Store it as an unsigned
+        // rupee magnitude plus an explicit isSurcharge flag rather than
+        // persisting the raw sign, so the permanent audit record can't be
+        // misread the way a bare negative "discount" would be. Mirrors the
+        // explicit surcharge/discount direction introduced for the rule
+        // editor and simulator in commit 1b4df09.
         create: checkout.appliedRules.map((rule) => ({
           ruleId: rule.ruleId,
           ruleName: rule.ruleName,
           ruleType: rule.ruleType,
-          discountAmount: rule.discountAmount / 100,
+          discountAmount: Math.abs(rule.discountAmount) / 100,
+          isSurcharge: rule.discountAmount < 0,
           details: JSON.parse(JSON.stringify({
             action: rule.action,
             reason: rule.reason,
@@ -272,6 +284,7 @@ export async function createOrder(data: {
 }
 
 export async function updateOrderStatus(id: string, status: string) {
+  await requireAdmin();
   const order = await prisma.order.update({
     where: { id },
     data: { status },
@@ -282,6 +295,7 @@ export async function updateOrderStatus(id: string, status: string) {
 }
 
 export async function getOrderCount() {
+  await requireAdmin();
   return prisma.order.count();
 }
 
@@ -334,6 +348,7 @@ export async function cancelOrder(orderId: string, reason: string) {
 }
 
 export async function getRecentOrders(limit = 5) {
+  await requireAdmin();
   return prisma.order.findMany({
     include: {
       user: { select: { name: true, email: true } },

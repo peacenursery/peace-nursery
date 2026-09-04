@@ -2,15 +2,21 @@
 
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth-guard";
 
 export async function getCoupons() {
+  await requireAdmin();
   return prisma.coupon.findMany({
     include: { _count: { select: { orders: true } } },
     orderBy: { createdAt: "desc" },
   });
 }
 
+// Admin-only lookup by code (full coupon record, including internal fields).
+// The public checkout path uses lib/commerce/coupon.ts's own validateCoupon,
+// which is a separate, sanitized function — not this one.
 export async function getCouponByCode(code: string) {
+  await requireAdmin();
   return prisma.coupon.findUnique({ where: { code: code.toUpperCase() } });
 }
 
@@ -26,6 +32,7 @@ export async function createCoupon(data: {
   startDate?: Date;
   endDate?: Date;
 }) {
+  await requireAdmin();
   const coupon = await prisma.coupon.create({
     data: { ...data, code: data.code.toUpperCase() },
   });
@@ -45,12 +52,14 @@ export async function updateCoupon(
     endDate?: Date;
   }
 ) {
+  await requireAdmin();
   const coupon = await prisma.coupon.update({ where: { id }, data });
   revalidatePath("/admin/coupons");
   return coupon;
 }
 
 export async function deleteCoupon(id: string) {
+  await requireAdmin();
   await prisma.coupon.delete({ where: { id } });
   revalidatePath("/admin/coupons");
 }

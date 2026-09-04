@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { requireAdmin } from "@/lib/auth-guard";
 
 export async function getCollections() {
   return prisma.collection.findMany({
@@ -39,6 +40,7 @@ export async function createCollection(data: {
   startDate?: Date;
   endDate?: Date;
 }) {
+  await requireAdmin();
   const collection = await prisma.collection.create({ data });
   revalidatePath("/admin/collections");
   return collection;
@@ -54,6 +56,7 @@ export async function updateCollection(
     commerceMode?: string;
   }
 ) {
+  await requireAdmin();
   const collection = await prisma.collection.update({ where: { id }, data });
   revalidatePath("/admin/collections");
   return collection;

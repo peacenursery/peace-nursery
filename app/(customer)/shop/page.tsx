@@ -7,15 +7,20 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getProducts } from "@/lib/actions/products";
 import { getCategories } from "@/lib/actions/categories";
+import { resolveCustomerLocation, resolveServiceZone } from "@/lib/location";
+import { resolveQuickBadgeAvailability } from "@/lib/delivery-availability";
 import { ITEMS_PER_PAGE } from "@/lib/constants";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import type { ServiceZone } from "@/generated/prisma/client";
 
 export const metadata = { title: "Shop" };
 
 async function ProductGrid({
   searchParams,
+  zone,
 }: {
   searchParams: Record<string, string | string[] | undefined>;
+  zone: ServiceZone | null;
 }) {
   const category =
     typeof searchParams.category === "string"
@@ -53,11 +58,20 @@ async function ProductGrid({
     );
   }
 
+  const quickBadgeProductIds = await resolveQuickBadgeAvailability(
+    products,
+    zone
+  );
+
   return (
     <>
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         {products.map((product) => (
-          <ProductCard key={product.id} product={product} />
+          <ProductCard
+            key={product.id}
+            product={product}
+            quickAvailable={quickBadgeProductIds.has(product.id)}
+          />
         ))}
       </div>
 
@@ -118,6 +132,11 @@ export default async function ShopPage(
   const searchParams = await props.searchParams;
   const categories = await getCategories();
 
+  const location = await resolveCustomerLocation();
+  const zone = location
+    ? await resolveServiceZone(location.pincode, location.lat, location.lng)
+    : null;
+
   const activeCategory =
     typeof searchParams.category === "string"
       ? searchParams.category
@@ -162,7 +181,7 @@ export default async function ShopPage(
           {/* Product grid */}
           <div className="flex-1">
             <Suspense fallback={<ProductGridSkeleton />}>
-              <ProductGrid searchParams={searchParams} />
+              <ProductGrid searchParams={searchParams} zone={zone} />
             </Suspense>
           </div>
         </div>

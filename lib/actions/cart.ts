@@ -74,13 +74,21 @@ export async function updateCartItemQuantity(itemId: string, quantity: number) {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
 
+  // Scope by the item's own cart's userId, not just its id — otherwise any
+  // signed-in customer can mutate another customer's cart by guessing an
+  // item id (IDOR). deleteMany/updateMany with a relation filter does this
+  // without a separate fetch-then-compare round trip.
   if (quantity <= 0) {
-    await prisma.cartItem.delete({ where: { id: itemId } });
+    const result = await prisma.cartItem.deleteMany({
+      where: { id: itemId, cart: { userId: session.user.id } },
+    });
+    if (result.count === 0) throw new Error("Cart item not found");
   } else {
-    await prisma.cartItem.update({
-      where: { id: itemId },
+    const result = await prisma.cartItem.updateMany({
+      where: { id: itemId, cart: { userId: session.user.id } },
       data: { quantity },
     });
+    if (result.count === 0) throw new Error("Cart item not found");
   }
 
   revalidatePath("/cart");
@@ -90,7 +98,11 @@ export async function removeFromCart(itemId: string) {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
 
-  await prisma.cartItem.delete({ where: { id: itemId } });
+  const result = await prisma.cartItem.deleteMany({
+    where: { id: itemId, cart: { userId: session.user.id } },
+  });
+  if (result.count === 0) throw new Error("Cart item not found");
+
   revalidatePath("/cart");
 }
 

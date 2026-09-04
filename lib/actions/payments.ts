@@ -133,10 +133,3 @@ export async function verifyPayment(data: {
 
   return { success: true, orderId: payment.orderId };
 }
-
-export async function getPaymentByOrderId(orderId: string) {
-  return prisma.payment.findFirst({
-    where: { orderId },
-    orderBy: { createdAt: "desc" },
-  });
-}

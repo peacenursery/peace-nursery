@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client";
+import { cellsCoveringDisk, DEFAULT_H3_RESOLUTION } from "../lib/h3";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
 const prisma = new PrismaClient({ adapter });
@@ -198,7 +199,14 @@ async function main() {
   // ── Service Zone ──
   await prisma.serviceZone.upsert({
     where: { id: "hzb-zone-a" },
-    update: {},
+    update: {
+      centerLat: 23.9925,
+      centerLng: 85.3637,
+      h3Resolution: DEFAULT_H3_RESOLUTION,
+      h3Cells: cellsCoveringDisk(23.9925, 85.3637, 10),
+      standardEtaDaysMin: 2,
+      standardEtaDaysMax: 4,
+    },
     create: {
       id: "hzb-zone-a",
       name: "Hazaribagh Zone A",
@@ -213,6 +221,12 @@ async function main() {
       freeDeliveryAbove: 299,
       quickEnabled: true,
       fulfilmentLocationId: location.id,
+      centerLat: 23.9925,
+      centerLng: 85.3637,
+      h3Resolution: DEFAULT_H3_RESOLUTION,
+      h3Cells: cellsCoveringDisk(23.9925, 85.3637, 10),
+      standardEtaDaysMin: 2,
+      standardEtaDaysMax: 4,
     },
   });
   console.log("  Seeded service zone");
@@ -522,7 +536,16 @@ async function main() {
   // PRICE_RULE: Quick Price Premium
   await prisma.commerceRule.upsert({
     where: { slug: "quick-price-premium" },
-    update: {},
+    update: {
+      conditions: {
+        operator: "AND",
+        rules: [
+          { field: "commerceMode", operator: "EQUALS", value: "QUICK" },
+          { field: "location.city", operator: "EQUALS", value: "Hazaribagh" },
+        ],
+      },
+      actions: { type: "ADJUST_PRICE", value: -50 },
+    },
     create: {
       name: "Quick Price Premium",
       slug: "quick-price-premium",
@@ -530,12 +553,13 @@ async function main() {
       type: "PRICE_RULE",
       status: "ACTIVE",
       conditions: {
-        all: [
+        operator: "AND",
+        rules: [
           { field: "commerceMode", operator: "EQUALS", value: "QUICK" },
           { field: "location.city", operator: "EQUALS", value: "Hazaribagh" },
         ],
       },
-      actions: { type: "ADJUST_PRICE", amount: 5000 },
+      actions: { type: "ADJUST_PRICE", value: -50 },
       priority: 50,
       stackingStrategy: "STACK",
       commerceMode: "QUICK",
@@ -548,7 +572,16 @@ async function main() {
   // DELIVERY_RULE: Hazaribagh Quick Free Delivery
   await prisma.commerceRule.upsert({
     where: { slug: "hazaribagh-quick-free-delivery" },
-    update: {},
+    update: {
+      conditions: {
+        operator: "AND",
+        rules: [
+          { field: "commerceMode", operator: "EQUALS", value: "QUICK" },
+          { field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: 29900 },
+        ],
+      },
+      actions: { type: "FREE_DELIVERY", value: 0 },
+    },
     create: {
       name: "Hazaribagh Quick Free Delivery",
       slug: "hazaribagh-quick-free-delivery",
@@ -556,12 +589,13 @@ async function main() {
       type: "DELIVERY_RULE",
       status: "ACTIVE",
       conditions: {
-        all: [
+        operator: "AND",
+        rules: [
           { field: "commerceMode", operator: "EQUALS", value: "QUICK" },
           { field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: 29900 },
         ],
       },
-      actions: { type: "FREE_DELIVERY" },
+      actions: { type: "FREE_DELIVERY", value: 0 },
       priority: 80,
       stackingStrategy: "OVERRIDE",
       commerceMode: "QUICK",
@@ -579,7 +613,15 @@ async function main() {
   // DELIVERY_RULE: Standard Free Delivery 499
   await prisma.commerceRule.upsert({
     where: { slug: "standard-free-delivery-499" },
-    update: {},
+    update: {
+      conditions: {
+        operator: "AND",
+        rules: [
+          { field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: 49900 },
+        ],
+      },
+      actions: { type: "FREE_DELIVERY", value: 0 },
+    },
     create: {
       name: "Standard Free Delivery 499",
       slug: "standard-free-delivery-499",
@@ -587,11 +629,12 @@ async function main() {
       type: "DELIVERY_RULE",
       status: "ACTIVE",
       conditions: {
-        all: [
+        operator: "AND",
+        rules: [
           { field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: 49900 },
         ],
       },
-      actions: { type: "FREE_DELIVERY" },
+      actions: { type: "FREE_DELIVERY", value: 0 },
       priority: 60,
       stackingStrategy: "OVERRIDE",
       visibility: "AUTO_APPLIED",
@@ -600,10 +643,48 @@ async function main() {
     },
   });
 
+  // DELIVERY_RULE: Global Default Delivery Fee
+  // Unscoped, unconditional SET_DELIVERY_FEE — the configurable base fee
+  // resolveBaseDeliveryFee() looks up in lib/commerce/delivery.ts. Priority is
+  // deliberately lower than every other seeded DELIVERY_RULE (60, 80) so any
+  // more specific rule (a free-delivery threshold, a zone premium, etc.)
+  // always outranks it in loadCandidateRules' priority-desc ordering and, for
+  // an OVERRIDE rule that actually matches, stops the pipeline before this
+  // one is even evaluated.
+  await prisma.commerceRule.upsert({
+    where: { slug: "global-default-delivery-fee" },
+    update: {
+      conditions: {},
+      actions: { type: "SET_DELIVERY_FEE", value: 49 },
+    },
+    create: {
+      name: "Global Default Delivery Fee",
+      slug: "global-default-delivery-fee",
+      description: "Base delivery fee (₹49) applied when no more specific DELIVERY_RULE matches",
+      type: "DELIVERY_RULE",
+      status: "ACTIVE",
+      conditions: {},
+      actions: { type: "SET_DELIVERY_FEE", value: 49 },
+      priority: 10,
+      stackingStrategy: "STACK",
+      visibility: "HIDDEN",
+      createdBy: "seed",
+      updatedBy: "seed",
+    },
+  });
+
   // PROMOTION_RULE: Plant Care 15% Off Quick
   await prisma.commerceRule.upsert({
     where: { slug: "plant-care-15-off-quick" },
-    update: {},
+    update: {
+      conditions: {
+        operator: "AND",
+        rules: [
+          { field: "commerceMode", operator: "EQUALS", value: "QUICK" },
+        ],
+      },
+      actions: { type: "PERCENT_DISCOUNT", value: 15 },
+    },
     create: {
       name: "Plant Care 15% Off Quick",
       slug: "plant-care-15-off-quick",
@@ -611,11 +692,12 @@ async function main() {
       type: "PROMOTION_RULE",
       status: "ACTIVE",
       conditions: {
-        all: [
+        operator: "AND",
+        rules: [
           { field: "commerceMode", operator: "EQUALS", value: "QUICK" },
         ],
       },
-      actions: { type: "PERCENT_DISCOUNT", percent: 15, maxDiscount: 15000 },
+      actions: { type: "PERCENT_DISCOUNT", value: 15 },
       priority: 70,
       stackingStrategy: "STACK",
       commerceMode: "QUICK",
@@ -634,7 +716,15 @@ async function main() {
   // COUPON_RULE: Welcome Offer
   const welcomeRule = await prisma.commerceRule.upsert({
     where: { slug: "welcome-offer" },
-    update: {},
+    update: {
+      conditions: {
+        operator: "AND",
+        rules: [
+          { field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: 49900 },
+        ],
+      },
+      actions: { type: "PERCENT_DISCOUNT", value: 10 },
+    },
     create: {
       name: "Welcome Offer",
       slug: "welcome-offer",
@@ -642,11 +732,12 @@ async function main() {
       type: "COUPON_RULE",
       status: "ACTIVE",
       conditions: {
-        all: [
+        operator: "AND",
+        rules: [
           { field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: 49900 },
         ],
       },
-      actions: { type: "PERCENT_DISCOUNT", percent: 10, maxDiscount: 20000 },
+      actions: { type: "PERCENT_DISCOUNT", value: 10 },
       priority: 50,
       stackingStrategy: "STACK",
       visibility: "COUPON_REQUIRED",
@@ -670,7 +761,16 @@ async function main() {
   // COUPON_RULE: Quick 50 Off
   const quick50Rule = await prisma.commerceRule.upsert({
     where: { slug: "quick-50-off" },
-    update: {},
+    update: {
+      conditions: {
+        operator: "AND",
+        rules: [
+          { field: "commerceMode", operator: "EQUALS", value: "QUICK" },
+          { field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: 29900 },
+        ],
+      },
+      actions: { type: "FLAT_DISCOUNT", value: 50 },
+    },
     create: {
       name: "Quick 50 Off",
       slug: "quick-50-off",
@@ -678,12 +778,13 @@ async function main() {
       type: "COUPON_RULE",
       status: "ACTIVE",
       conditions: {
-        all: [
+        operator: "AND",
+        rules: [
           { field: "commerceMode", operator: "EQUALS", value: "QUICK" },
           { field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: 29900 },
         ],
       },
-      actions: { type: "FLAT_DISCOUNT", amount: 5000 },
+      actions: { type: "FLAT_DISCOUNT", value: 50 },
       priority: 50,
       stackingStrategy: "STACK",
       commerceMode: "QUICK",

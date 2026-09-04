@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getCart } from "@/lib/actions/cart";
-import { calculateCartTotal } from "@/lib/actions/commerce";
+import { calculateCartTotal, calculateCartTotalForAddress } from "@/lib/actions/commerce";
 import { getCurrentUser } from "@/lib/actions/users";
 import { CheckoutClient } from "@/components/customer/checkout-client";
 
@@ -22,7 +22,6 @@ export default async function CheckoutPage({
   if (items.length === 0) redirect("/cart");
 
   const { coupon } = await searchParams;
-  const checkout = await calculateCartTotal(coupon);
   const user = await getCurrentUser();
 
   const addresses = (user?.addresses ?? []).map((a) => ({
@@ -37,6 +36,17 @@ export default async function CheckoutPage({
     pincode: a.pincode,
     isDefault: a.isDefault,
   }));
+
+  // Quote for the address that will actually be pre-selected in the UI
+  // (default address, else the first one) — not the browsing cookie — so
+  // the very first render already shows the fee createOrder will charge.
+  // checkout-client.tsx re-quotes again whenever the customer picks a
+  // different address.
+  const initialAddressId =
+    addresses.find((a) => a.isDefault)?.id ?? addresses[0]?.id;
+  const checkout = initialAddressId
+    ? await calculateCartTotalForAddress(initialAddressId, coupon)
+    : await calculateCartTotal(coupon);
 
   const subtotal =
     checkout?.subtotal ??
@@ -78,6 +88,7 @@ export default async function CheckoutPage({
             items={serializedItems}
             checkout={checkoutData}
             couponCode={coupon}
+            initialAddressId={initialAddressId}
           />
         </div>
       </div>
