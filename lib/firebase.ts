@@ -42,6 +42,18 @@ export function isFirebaseConfigured(): boolean {
 let app: FirebaseApp | null = null;
 let db: Firestore | null = null;
 
+/** The initialised app, for callers that need messaging rather than Firestore. */
+export function getFirebaseApp(): FirebaseApp | null {
+  if (!isFirebaseConfigured()) return null;
+  try {
+    app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+    return app;
+  } catch (error) {
+    console.warn("[firebase] init failed", error);
+    return null;
+  }
+}
+
 /**
  * Returns null when Firebase is not configured, so every caller has to handle
  * the unconfigured case — which is also the fallback path when the realtime

@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
+import { sendPushToUser } from "@/lib/push";
 
 const BELL_PAGE_SIZE = 15;
 
@@ -32,6 +33,16 @@ export async function createNotification(input: {
 }): Promise<void> {
   try {
     await prisma.notification.create({ data: input });
+
+    // Push mirrors the bell rather than being triggered separately, so the
+    // two can never disagree about what a customer was told. sendPushToUser
+    // no-ops when the user has no registered device and never throws.
+    await sendPushToUser(input.userId, {
+      title: input.title,
+      body: input.message,
+      link: input.link,
+    });
+
     revalidatePath("/account");
   } catch (error) {
     console.warn("[notifications] failed to create", input.type, error);
