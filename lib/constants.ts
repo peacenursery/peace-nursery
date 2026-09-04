@@ -67,6 +67,20 @@ export const MEDIA_FOLDERS = {
   BANNERS: "banners",
 } as const;
 
+/** Real image/video types accepted by app/api/upload/route.ts. Anything
+ * else (notably text/html, which would be stored-XSS on the public R2
+ * domain) is rejected before a presigned URL is ever issued. */
+export const ALLOWED_UPLOAD_CONTENT_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+] as const;
+
 export const RULE_TYPES = {
   PRICE_RULE: "PRICE_RULE",
   DELIVERY_RULE: "DELIVERY_RULE",
