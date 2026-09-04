@@ -9,15 +9,91 @@ import { Separator } from "@/components/ui/separator";
 import { ProductActions } from "@/components/customer/product-actions";
 import { PincodeChecker } from "@/components/customer/pincode-checker";
 import { resolveCustomerLocation } from "@/lib/location";
+import { getProductRating } from "@/lib/actions/reviews";
+import { prisma } from "@/lib/prisma";
+import { SITE_URL } from "@/lib/constants";
 
 export async function generateMetadata(props: { params: Promise<{ slug: string }> }) {
   const { slug } = await props.params;
   const product = await getProductBySlug(slug);
   if (!product) return { title: "Product Not Found" };
+
+  const title = product.seoTitle || product.name;
+  const description =
+    product.seoDescription || product.shortDescription || undefined;
+  const primary = product.media.find((m) => m.isPrimary) ?? product.media[0];
+
   return {
-    title: product.seoTitle || product.name,
-    description: product.seoDescription || product.shortDescription,
+    title,
+    description,
+    alternates: { canonical: `/shop/${product.slug}` },
+    openGraph: {
+      type: "website",
+      title,
+      description,
+      url: `/shop/${product.slug}`,
+      images: primary ? [{ url: primary.url, alt: primary.alt ?? product.name }] : undefined,
+    },
   };
+}
+
+/**
+ * Product structured data.
+ *
+ * The price here MUST be the same number the page renders — a mismatch
+ * between structured data and the visible price is a Google Merchant policy
+ * violation, not a cosmetic bug. So it reads the same active-variant list the
+ * page itself uses rather than re-deriving a price from anywhere else.
+ */
+function ProductJsonLd({
+  product,
+  price,
+  inStock,
+  rating,
+}: {
+  product: NonNullable<Awaited<ReturnType<typeof getProductBySlug>>>;
+  price: number | null;
+  inStock: boolean;
+  rating: { average: number; count: number };
+}) {
+  const jsonLd: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.name,
+    description: product.seoDescription || product.shortDescription || undefined,
+    image: product.media.map((m) => m.url),
+    sku: product.variants.find((v) => v.isActive)?.sku,
+    url: `${SITE_URL}/shop/${product.slug}`,
+  };
+
+  if (price !== null) {
+    jsonLd.offers = {
+      "@type": "Offer",
+      price: price.toFixed(2),
+      priceCurrency: "INR",
+      availability: inStock
+        ? "https://schema.org/InStock"
+        : "https://schema.org/OutOfStock",
+      url: `${SITE_URL}/shop/${product.slug}`,
+    };
+  }
+
+  // Only claim a rating when one genuinely exists — Google rejects
+  // aggregateRating with a zero count, and inventing one is a policy problem.
+  if (rating.count > 0) {
+    jsonLd.aggregateRating = {
+      "@type": "AggregateRating",
+      ratingValue: rating.average.toFixed(1),
+      reviewCount: rating.count,
+    };
+  }
+
+  return (
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+    />
+  );
 }
 
 export default async function ProductPage(
@@ -32,8 +108,29 @@ export default async function ProductPage(
 
   const primaryImage = product.media.find((m) => m.isPrimary) ?? product.media[0];
 
+  // Structured-data inputs. The cheapest ACTIVE variant is what a shopper can
+  // actually buy, so that is the price advertised to search engines.
+  const activeVariants = product.variants.filter((v) => v.isActive);
+  const cheapest = activeVariants.reduce<(typeof activeVariants)[number] | null>(
+    (lowest, v) => (lowest === null || Number(v.price) < Number(lowest.price) ? v : lowest),
+    null
+  );
+  const [rating, stockTotal] = await Promise.all([
+    getProductRating(product.id),
+    prisma.inventory.aggregate({
+      where: { variantId: { in: activeVariants.map((v) => v.id) } },
+      _sum: { available: true },
+    }),
+  ]);
+
   return (
     <section className="py-8">
+      <ProductJsonLd
+        product={product}
+        price={cheapest ? Number(cheapest.price) : null}
+        inStock={(stockTotal._sum.available ?? 0) > 0}
+        rating={rating}
+      />
       <div className="pn-container">
         <div className="grid gap-8 md:grid-cols-2">
           {/* Image gallery */}

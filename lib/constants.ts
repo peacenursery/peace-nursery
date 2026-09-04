@@ -1,4 +1,13 @@
 export const APP_NAME = "Peace Nursery";
+
+/**
+ * Absolute origin for canonical URLs, Open Graph tags and the sitemap.
+ * Crawlers and social scrapers cannot resolve relative URLs, so this has to
+ * be absolute even in development. Override per environment with
+ * NEXT_PUBLIC_SITE_URL; the localhost fallback keeps dev working without it.
+ */
+export const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
 export const APP_DESCRIPTION =
   "Plants, pots and little things that make home feel more like yours.";
 

@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { ProductCard } from "@/components/customer/product-card";
@@ -13,7 +14,12 @@ import { ITEMS_PER_PAGE } from "@/lib/constants";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { ServiceZone } from "@/generated/prisma/client";
 
-export const metadata = { title: "Shop" };
+export const metadata: Metadata = {
+  title: "Shop plants, pots and gardening",
+  description:
+    "Browse indoor and outdoor plants, handmade pots, soil, plant care and gardening essentials. Delivered across India, with Quick delivery in Hazaribagh.",
+  alternates: { canonical: "/shop" },
+};
 
 async function ProductGrid({
   searchParams,
