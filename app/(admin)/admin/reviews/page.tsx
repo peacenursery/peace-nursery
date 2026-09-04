@@ -64,7 +64,7 @@ export default async function ReviewsPage(
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {result.data.map((review: any) => (
+                {result.data.map((review) => (
                   <TableRow key={review.id}>
                     <TableCell className="text-sm font-medium">
                       {review.product?.name ?? "—"}

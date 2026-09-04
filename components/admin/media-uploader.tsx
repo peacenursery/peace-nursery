@@ -7,6 +7,12 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Upload, X, Star, Loader2, ImageIcon } from "lucide-react"
 import { toast } from "sonner"
+import { MEDIA_FOLDERS } from "@/lib/constants"
+import {
+  addProductMedia,
+  deleteProductMedia,
+  setPrimaryProductMedia,
+} from "@/lib/actions/products"
 
 interface MediaItem {
   id: string
@@ -52,27 +58,49 @@ export function MediaUploader({ productId, existingMedia = [] }: MediaUploaderPr
       for (let i = 0; i < newFiles.length; i++) {
         const file = newFiles[i]
         try {
+          // The route takes a `folder` from an allowlist — it never took a
+          // `productId`, and it does not create the database row, so it has
+          // no `mediaId` to return. Persisting is a separate server action.
           const presignRes = await fetch("/api/upload", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               filename: file.name,
               contentType: file.type,
-              productId,
+              folder: MEDIA_FOLDERS.PRODUCTS,
             }),
           })
           if (!presignRes.ok) throw new Error("Failed to get upload URL")
-          const { uploadUrl, publicUrl, mediaId } = await presignRes.json()
+          const { uploadUrl, publicUrl, key } = await presignRes.json()
 
-          await fetch(uploadUrl, {
+          const put = await fetch(uploadUrl, {
             method: "PUT",
             body: file,
             headers: { "Content-Type": file.type },
           })
+          if (!put.ok) throw new Error("Upload to storage failed")
+
+          // Only record the image after the bytes actually landed, so a
+          // failed PUT cannot leave a row pointing at a URL with nothing
+          // behind it.
+          const created = await addProductMedia({
+            productId,
+            url: publicUrl,
+            storageKey: key,
+            type: file.type.startsWith("video/") ? "VIDEO" : "IMAGE",
+            alt: file.name,
+            isPrimary: media.length === 0,
+          })
 
           setMedia((prev) => [
             ...prev,
-            { id: mediaId, url: publicUrl, alt: file.name, isPrimary: prev.length === 0, sortOrder: prev.length },
+            {
+              id: created.id,
+              url: created.url,
+              alt: created.alt,
+              isPrimary: created.isPrimary,
+              sortOrder: created.sortOrder,
+            },
           ])
 
           setPending((prev) =>
@@ -103,9 +131,14 @@ export function MediaUploader({ productId, existingMedia = [] }: MediaUploaderPr
     handleFiles(e.dataTransfer.files)
   }
 
+  // These used to call DELETE /api/upload and PATCH /api/upload/primary,
+  // neither of which has ever existed as a route handler — both requests
+  // 404'd, and because a 404 is not a thrown fetch error the catch never
+  // fired and the UI reported success. Server actions instead: they carry
+  // the admin guard and actually persist.
   async function handleDelete(mediaId: string) {
     try {
-      await fetch(`/api/upload?mediaId=${mediaId}`, { method: "DELETE" })
+      await deleteProductMedia(mediaId)
       setMedia((prev) => prev.filter((m) => m.id !== mediaId))
       router.refresh()
       toast.success("Media removed")
@@ -116,11 +149,7 @@ export function MediaUploader({ productId, existingMedia = [] }: MediaUploaderPr
 
   async function handleSetPrimary(mediaId: string) {
     try {
-      await fetch(`/api/upload/primary`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mediaId, productId }),
-      })
+      await setPrimaryProductMedia(mediaId)
       setMedia((prev) =>
         prev.map((m) => ({ ...m, isPrimary: m.id === mediaId }))
       )

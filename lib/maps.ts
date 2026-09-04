@@ -40,7 +40,7 @@ export async function geocodePincode(
   try {
     const url = `${GEOCODE_URL}?components=postal_code:${encodeURIComponent(
       pincode
-    )}|country:IN&key=${key}`;
+    )}|country:IN&key=${encodeURIComponent(key)}`;
     const res = await fetch(url, { cache: "no-store" });
     if (!res.ok) {
       console.warn(`[maps] geocode HTTP ${res.status} for ${pincode}`);
@@ -97,7 +97,7 @@ export async function travelMinutes(
     const url =
       `${DISTANCE_URL}?origins=${origin.lat},${origin.lng}` +
       `&destinations=${destination.lat},${destination.lng}` +
-      `&mode=driving&key=${key}`;
+      `&mode=driving&key=${encodeURIComponent(key)}`;
     const res = await fetch(url, { cache: "no-store" });
     if (!res.ok) {
       console.warn(`[maps] distance HTTP ${res.status}`);

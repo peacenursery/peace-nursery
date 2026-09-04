@@ -8,6 +8,11 @@ import { Zap } from "lucide-react";
 
 const QUEUE_STATUSES = ["CONFIRMED", "PROCESSING", "PACKED"] as const;
 
+// Derived from the action rather than restated, so a change to what
+// getOrders selects surfaces here as a type error instead of being silently
+// swallowed by `any`.
+type QuickOrder = Awaited<ReturnType<typeof getOrders>>["data"][number];
+
 const QUEUE_LABELS: Record<string, string> = {
   CONFIRMED: "Picking",
   PROCESSING: "Packing",
@@ -17,16 +22,16 @@ const QUEUE_LABELS: Record<string, string> = {
 export default async function QuickOpsPage() {
   const result = await getOrders({ commerceMode: "QUICK", limit: 100 });
 
-  const activeOrders = result.data.filter((o: any) =>
-    QUEUE_STATUSES.includes(o.status as any)
+  const activeOrders = result.data.filter((o) =>
+    (QUEUE_STATUSES as readonly string[]).includes(o.status)
   );
 
   const grouped = QUEUE_STATUSES.reduce(
     (acc, status) => {
-      acc[status] = activeOrders.filter((o: any) => o.status === status);
+      acc[status] = activeOrders.filter((o) => o.status === status);
       return acc;
     },
-    {} as Record<string, any[]>
+    {} as Record<string, QuickOrder[]>
   );
 
   const totalActive = activeOrders.length;
@@ -61,7 +66,7 @@ export default async function QuickOpsPage() {
               </Card>
             ) : (
               <div className="space-y-3">
-                {grouped[status].map((order: any) => (
+                {grouped[status].map((order) => (
                   <QuickOrderCard
                     key={order.id}
                     orderId={order.id}

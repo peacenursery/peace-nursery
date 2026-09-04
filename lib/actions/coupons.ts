@@ -46,6 +46,10 @@ export async function updateCoupon(
     value?: number;
     minCartValue?: number;
     maxDiscount?: number;
+    // createCoupon accepts these two; update omitting them meant a coupon's
+    // mode or per-user cap could be set at creation and then never changed.
+    commerceMode?: string;
+    perUserLimit?: number;
     isActive?: boolean;
     usageLimit?: number;
     startDate?: Date;

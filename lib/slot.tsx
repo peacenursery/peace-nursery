@@ -4,6 +4,14 @@ interface SlotProps extends React.HTMLAttributes<HTMLElement> {
   children?: React.ReactNode;
 }
 
+/**
+ * Merged `on*` props are called for their side effects and their return
+ * value is discarded, so the arguments stay unknown deliberately — but
+ * `Function` accepts anything callable including constructors, which is
+ * why the lint rule rejects it.
+ */
+type EventHandler = (...args: unknown[]) => void;
+
 export const Slot = React.forwardRef<HTMLElement, SlotProps>(
   ({ children, ...props }, ref) => {
     if (React.isValidElement(children)) {
@@ -38,8 +46,8 @@ function mergeProps(
     if (/^on[A-Z]/.test(propName)) {
       if (slotPropValue && childPropValue) {
         overrideProps[propName] = (...args: unknown[]) => {
-          (childPropValue as Function)(...args);
-          (slotPropValue as Function)(...args);
+          (childPropValue as EventHandler)(...args);
+          (slotPropValue as EventHandler)(...args);
         };
       } else if (slotPropValue) {
         overrideProps[propName] = slotPropValue;

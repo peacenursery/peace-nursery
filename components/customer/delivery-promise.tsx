@@ -1,29 +1,25 @@
-import Link from "next/link";
-import { MapPin } from "lucide-react";
 import { resolveCustomerLocation, resolveServiceZone } from "@/lib/location";
+import { LocationPicker } from "@/components/customer/location-picker";
 
+/**
+ * Server half of the header's delivery chip: resolves the visitor's location
+ * from the cookie (or their default address) so the pincode renders with the
+ * page rather than popping in after hydration, then hands it to the client
+ * component that can actually change it.
+ */
 export async function DeliveryPromise() {
   const location = await resolveCustomerLocation();
 
   if (!location) {
-    return (
-      <Link
-        href="/shop"
-        className="hidden items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground sm:flex"
-      >
-        <MapPin className="size-4" aria-hidden />
-        Set your pincode
-      </Link>
-    );
+    return <LocationPicker />;
   }
 
   const zone = await resolveServiceZone(location.pincode, location.lat, location.lng);
 
   return (
-    <span className="hidden items-center gap-1.5 text-sm text-muted-foreground sm:flex">
-      <MapPin className="size-4" aria-hidden />
-      <span className="font-medium text-foreground">{location.pincode}</span>
-      {zone?.quickEnabled && <span>· Quick available</span>}
-    </span>
+    <LocationPicker
+      pincode={location.pincode}
+      quickAvailable={Boolean(zone?.quickEnabled)}
+    />
   );
 }

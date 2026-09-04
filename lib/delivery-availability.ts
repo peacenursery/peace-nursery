@@ -52,6 +52,13 @@ export async function resolveQuickBadgeAvailability(
     where: {
       variantId: { in: Array.from(variantToProduct.keys()) },
       fulfilmentLocationId: zone.fulfilmentLocationId,
+      // Filter on the variant here rather than trusting the caller's query
+      // to have done it. The single-product path uses `isActive: true`, and
+      // the grid pages were passing whatever variants their own product
+      // query returned — so a disabled variant's stock could light up a
+      // badge the product page would refuse. Enforcing it in the shared
+      // query keeps the two paths honest regardless of the caller.
+      variant: { isActive: true },
     },
     _sum: { available: true },
   });
@@ -295,11 +302,23 @@ export async function checkDeliveryAvailability(
   if (!product.quickEnabled) {
     quick = { available: false, reason: "Not available for Quick delivery" };
   } else if (!zone) {
-    quick = { available: false, reason: "Quick isn't live in your area yet" };
+    // No service zone covers this pincode at all.
+    quick = { available: false, reason: "We don't deliver here yet" };
   } else if (!zone.quickEnabled) {
-    quick = { available: false, reason: "Quick isn't live in your area yet" };
+    // The area is served, but Quick has not been switched on for it.
+    quick = {
+      available: false,
+      reason: `Quick isn't live in ${zone.city} yet`,
+    };
   } else if (!zone.fulfilmentLocationId) {
-    quick = { available: false, reason: "Quick isn't live in your area yet" };
+    // Quick is switched on but the zone has no store linked to pick from —
+    // an operator misconfiguration, not something the customer did. Keep the
+    // customer-facing wording neutral, but make it findable in the logs so
+    // it does not sit silently looking like ordinary unavailability.
+    console.warn(
+      `[availability] zone ${zone.id} (${zone.name}) has quickEnabled but no fulfilmentLocationId`
+    );
+    quick = { available: false, reason: "Quick isn't available here right now" };
   } else if (!isWithinOperatingHours(zone.operatingHours)) {
     quick = {
       available: false,

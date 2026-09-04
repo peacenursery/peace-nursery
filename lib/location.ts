@@ -156,8 +156,13 @@ export async function getPincodeGeo(pincode: string): Promise<PincodeGeo | null>
       unresolvedPincodes.delete(pincode);
       return record;
     } catch (error) {
+      // Deliberately NOT negative-cached. This catch covers thrown failures
+      // — a database blip on the read/upsert — not "Google says this pincode
+      // does not exist" (geocodePincode returns null for that, handled
+      // above). Caching a transient error would suppress a perfectly valid
+      // pincode for the whole TTL, turning a momentary outage into hours of
+      // wrongly-unserviceable addresses.
       console.warn("[location] pincode geocode/persist failed", pincode, error);
-      unresolvedPincodes.set(pincode, Date.now());
       return null;
     } finally {
       inFlightGeocodes.delete(pincode);
@@ -241,21 +246,36 @@ type ZoneWithLocation = ServiceZone & {
   fulfilmentLocation: { latitude: number | null; longitude: number | null } | null;
 };
 
+/**
+ * Pick the zone whose origin is closest to the customer.
+ *
+ * Zones without usable coordinates cannot be compared by distance at all —
+ * an earlier version let them win by accident, so when NO candidate had
+ * coordinates the caller silently got whichever zone the database happened
+ * to return first. Rank the measurable ones by distance and fall back to a
+ * stable id sort, so the same data always yields the same zone.
+ */
 function nearestZone(
   zones: ZoneWithLocation[],
   point: { lat: number; lng: number }
 ): ServiceZone {
   if (zones.length === 1) return zones[0];
 
-  return zones.reduce((best, zone) => {
-    const bestOrigin = zoneOrigin(best);
-    const zoneOriginPoint = zoneOrigin(zone);
-    if (!zoneOriginPoint) return best;
-    if (!bestOrigin) return zone;
-    return haversineKm(zoneOriginPoint, point) < haversineKm(bestOrigin, point)
-      ? zone
-      : best;
-  });
+  const measurable = zones
+    .map((zone) => ({ zone, origin: zoneOrigin(zone) }))
+    .filter((z): z is { zone: ZoneWithLocation; origin: { lat: number; lng: number } } =>
+      z.origin !== null
+    );
+
+  if (measurable.length > 0) {
+    return measurable.reduce((best, current) =>
+      haversineKm(current.origin, point) < haversineKm(best.origin, point) ? current : best
+    ).zone;
+  }
+
+  // Nothing is measurable. Any choice is arbitrary, so make it deterministic
+  // rather than dependent on row order.
+  return [...zones].sort((a, b) => a.id.localeCompare(b.id))[0];
 }
 
 function zoneOrigin(zone: ZoneWithLocation): { lat: number; lng: number } | null {

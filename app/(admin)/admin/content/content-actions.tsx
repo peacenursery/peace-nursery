@@ -10,11 +10,16 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { ContentForm } from "@/components/admin/content-form"
 import { Pencil, Trash2 } from "lucide-react"
 import { toast } from "sonner"
+import type { getAllContentBlocks } from "@/lib/actions/content"
+
+// Derived from the action that produces it rather than restated, so a schema
+// change surfaces here as a type error instead of being swallowed by `any`.
+type ContentBlock = Awaited<ReturnType<typeof getAllContentBlocks>>[number]
 
 interface ContentActionsProps {
   blockId: string
   isActive: boolean
-  block: any
+  block: ContentBlock
   mode?: "toggle" | "actions"
 }
 

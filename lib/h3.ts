@@ -19,10 +19,18 @@ export function cellForPoint(
 /**
  * Every cell within roughly `radiusKm` of a point.
  *
- * Adjacent cell centres sit about edge × √3 apart. Dividing by 1.5 instead
- * overshoots slightly, so coverage errs toward including a boundary cell
- * rather than excluding a customer who is genuinely in range.
+ * Adjacent cell centres sit edge × √3 apart, so ring k reaches roughly
+ * k × edge × √3 from the centre. Using that spacing keeps the generated
+ * disk close to the radius an operator actually configured.
+ *
+ * An earlier version divided by 1.5 instead of √3 (~1.732). That is a ~15%
+ * smaller step, which compounds into a ~29% larger disk: a 10 km radius
+ * produced cells reaching 12.9 km, promising Quick delivery ~2.9 km outside
+ * the stated service area. Coverage still rounds UP to a whole ring, so it
+ * errs slightly inclusive — but by one ring, not by a third of the radius.
  */
+const CELL_SPACING_FACTOR = Math.sqrt(3);
+
 export function cellsCoveringDisk(
   lat: number,
   lng: number,
@@ -31,6 +39,6 @@ export function cellsCoveringDisk(
 ): string[] {
   const centre = latLngToCell(lat, lng, res);
   const edgeKm = getHexagonEdgeLengthAvg(res, UNITS.km);
-  const rings = Math.max(1, Math.ceil(radiusKm / (edgeKm * 1.5)));
+  const rings = Math.max(1, Math.ceil(radiusKm / (edgeKm * CELL_SPACING_FACTOR)));
   return gridDisk(centre, rings);
 }

@@ -68,7 +68,7 @@ export default async function ReturnsPage(
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {result.data.map((req: any) => (
+                {result.data.map((req) => (
                   <TableRow key={req.id}>
                     <TableCell className="font-mono text-sm">
                       {req.order?.orderNumber ?? "—"}
