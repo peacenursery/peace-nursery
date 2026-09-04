@@ -15,11 +15,12 @@ import type {
   ConditionOperator,
   LogicalOperator,
 } from "@/lib/commerce/types"
+import { toPaise, toRupees } from "@/lib/commerce/money"
 import { Plus, Trash2 } from "lucide-react"
 
 const FIELD_OPTIONS = [
   { value: "commerceMode", label: "Commerce Mode", type: "enum" as const },
-  { value: "cart.subtotal", label: "Cart Subtotal", type: "number" as const },
+  { value: "cart.subtotal", label: "Cart Subtotal (₹)", type: "money" as const },
   { value: "cart.totalQuantity", label: "Cart Quantity", type: "number" as const },
   { value: "location.city", label: "City", type: "string" as const },
   { value: "location.pincode", label: "Pincode", type: "string" as const },
@@ -35,6 +36,14 @@ type FieldType = (typeof FIELD_OPTIONS)[number]["type"]
 
 const OPERATORS_BY_TYPE: Record<FieldType, { value: ConditionOperator; label: string }[]> = {
   number: [
+    { value: "GREATER_THAN", label: ">" },
+    { value: "GREATER_THAN_OR_EQUAL", label: ">=" },
+    { value: "LESS_THAN", label: "<" },
+    { value: "LESS_THAN_OR_EQUAL", label: "<=" },
+    { value: "EQUALS", label: "=" },
+    { value: "BETWEEN", label: "Between" },
+  ],
+  money: [
     { value: "GREATER_THAN", label: ">" },
     { value: "GREATER_THAN_OR_EQUAL", label: ">=" },
     { value: "LESS_THAN", label: "<" },
@@ -292,6 +301,30 @@ function ValueInput({
         value={String(value ?? "")}
         onChange={(e) => onChange(Number(e.target.value))}
       />
+    )
+  }
+
+  if (fieldType === "money") {
+    // Stored value is PAISE (compared raw against ctx.cart.subtotal, which is
+    // paise) — this is the one conversion boundary where the admin authors
+    // and sees RUPEES, consistent with how the action Value field behaves.
+    const rupeeValue =
+      typeof value === "number" && Number.isFinite(value) ? toRupees(value) : ""
+    return (
+      <div className="relative w-[140px]">
+        <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+          ₹
+        </span>
+        <Input
+          type="number"
+          className="pl-6"
+          value={String(rupeeValue)}
+          onChange={(e) => {
+            const rupees = Number(e.target.value)
+            onChange(Number.isFinite(rupees) ? toPaise(rupees) : 0)
+          }}
+        />
+      </div>
     )
   }
 
