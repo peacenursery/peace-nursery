@@ -302,8 +302,19 @@ export default function SimulatorPage() {
                             <TableCell>
                               <Badge variant="outline">{rule.ruleType}</Badge>
                             </TableCell>
-                            <TableCell className="text-emerald-600 font-mono">
-                              {formatCurrency(rule.discountAmount)}
+                            <TableCell className="font-mono">
+                              {rule.discountAmount < 0 ? (
+                                <span className="text-amber-600">
+                                  +{formatCurrency(Math.abs(rule.discountAmount))}{" "}
+                                  <span className="text-xs font-sans text-muted-foreground">
+                                    surcharge
+                                  </span>
+                                </span>
+                              ) : (
+                                <span className="text-emerald-600">
+                                  −{formatCurrency(rule.discountAmount)}
+                                </span>
+                              )}
                             </TableCell>
                             <TableCell className="text-xs text-muted-foreground max-w-[200px] truncate">
                               {rule.reason}
