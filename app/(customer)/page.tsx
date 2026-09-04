@@ -8,6 +8,7 @@ import { ProductCard } from "@/components/customer/product-card";
 import { getCategories } from "@/lib/actions/categories";
 import { getFeaturedProducts } from "@/lib/actions/products";
 import { resolveCustomerLocation, resolveServiceZone } from "@/lib/location";
+import { resolveQuickBadgeAvailability } from "@/lib/delivery-availability";
 import { ArrowRight } from "lucide-react";
 
 export default async function HomePage() {
@@ -20,7 +21,10 @@ export default async function HomePage() {
   const zone = location
     ? await resolveServiceZone(location.pincode, location.lat, location.lng)
     : null;
-  const quickLive = Boolean(zone?.quickEnabled);
+  const quickBadgeProductIds = await resolveQuickBadgeAvailability(
+    featuredProducts,
+    zone
+  );
 
   return (
     <>
@@ -99,7 +103,7 @@ export default async function HomePage() {
                 <ProductCard
                   key={product.id}
                   product={product}
-                  quickAvailable={quickLive}
+                  quickAvailable={quickBadgeProductIds.has(product.id)}
                 />
               ))}
             </div>

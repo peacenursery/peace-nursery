@@ -8,17 +8,19 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getProducts } from "@/lib/actions/products";
 import { getCategories } from "@/lib/actions/categories";
 import { resolveCustomerLocation, resolveServiceZone } from "@/lib/location";
+import { resolveQuickBadgeAvailability } from "@/lib/delivery-availability";
 import { ITEMS_PER_PAGE } from "@/lib/constants";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import type { ServiceZone } from "@/generated/prisma/client";
 
 export const metadata = { title: "Shop" };
 
 async function ProductGrid({
   searchParams,
-  quickLive,
+  zone,
 }: {
   searchParams: Record<string, string | string[] | undefined>;
-  quickLive: boolean;
+  zone: ServiceZone | null;
 }) {
   const category =
     typeof searchParams.category === "string"
@@ -56,6 +58,11 @@ async function ProductGrid({
     );
   }
 
+  const quickBadgeProductIds = await resolveQuickBadgeAvailability(
+    products,
+    zone
+  );
+
   return (
     <>
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
@@ -63,7 +70,7 @@ async function ProductGrid({
           <ProductCard
             key={product.id}
             product={product}
-            quickAvailable={quickLive}
+            quickAvailable={quickBadgeProductIds.has(product.id)}
           />
         ))}
       </div>
@@ -129,7 +136,6 @@ export default async function ShopPage(
   const zone = location
     ? await resolveServiceZone(location.pincode, location.lat, location.lng)
     : null;
-  const quickLive = Boolean(zone?.quickEnabled);
 
   const activeCategory =
     typeof searchParams.category === "string"
@@ -175,7 +181,7 @@ export default async function ShopPage(
           {/* Product grid */}
           <div className="flex-1">
             <Suspense fallback={<ProductGridSkeleton />}>
-              <ProductGrid searchParams={searchParams} quickLive={quickLive} />
+              <ProductGrid searchParams={searchParams} zone={zone} />
             </Suspense>
           </div>
         </div>

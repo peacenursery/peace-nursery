@@ -6,6 +6,65 @@ import type { CommerceContext } from "@/lib/commerce";
 import { QUICK_ETA, STANDARD_ETA_DAYS, DELIVERY_TIMEZONE } from "@/lib/constants";
 import type { ServiceZone } from "@/generated/prisma/client";
 
+type GridZoneInput = Pick<
+  ServiceZone,
+  "quickEnabled" | "fulfilmentLocationId" | "operatingHours"
+> | null;
+
+type GridProductInput = {
+  id: string;
+  quickEnabled: boolean;
+  variants: Array<{ id: string }>;
+};
+
+/**
+ * Which of these products can genuinely show a "Quick" badge right now?
+ * One batched query for the whole grid — a 24-product page must not cost
+ * 24 inventory lookups. Mirrors the same gates `checkDeliveryAvailability`
+ * applies to a single product: zone has Quick live, a fulfilment location,
+ * we're inside operating hours, and the product has stock at that location.
+ */
+export async function resolveQuickBadgeAvailability(
+  products: GridProductInput[],
+  zone: GridZoneInput
+): Promise<Set<string>> {
+  if (!zone || !zone.quickEnabled || !zone.fulfilmentLocationId) {
+    return new Set();
+  }
+  if (!isWithinOperatingHours(zone.operatingHours)) {
+    return new Set();
+  }
+
+  const eligible = products.filter(
+    (p) => p.quickEnabled && p.variants.length > 0
+  );
+  if (eligible.length === 0) return new Set();
+
+  const variantToProduct = new Map<string, string>();
+  for (const p of eligible) {
+    for (const v of p.variants) {
+      variantToProduct.set(v.id, p.id);
+    }
+  }
+
+  const stock = await prisma.inventory.groupBy({
+    by: ["variantId"],
+    where: {
+      variantId: { in: Array.from(variantToProduct.keys()) },
+      fulfilmentLocationId: zone.fulfilmentLocationId,
+    },
+    _sum: { available: true },
+  });
+
+  const live = new Set<string>();
+  for (const row of stock) {
+    if ((row._sum.available ?? 0) <= 0) continue;
+    const productId = variantToProduct.get(row.variantId);
+    if (productId) live.add(productId);
+  }
+  return live;
+}
+
 export type ModeAvailability =
   | {
       available: true;
