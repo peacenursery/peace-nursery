@@ -6,5 +6,6 @@ export { validateCoupon, getEligibleCoupons, redeemCoupon } from "./coupon";
 export { evaluateConditions, evaluateItemConditions } from "./evaluator";
 export { loadCandidateRules, matchesScope } from "./loader";
 export { resolveRules, resolveItemRules } from "./resolver";
+export { resolveLocationContext } from "./location-context";
 export * from "./money";
 export * from "./types";

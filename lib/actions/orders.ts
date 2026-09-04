@@ -10,6 +10,7 @@ import {
   calculateCheckout,
   decimalToPaise,
   redeemCoupon,
+  resolveLocationContext,
 } from "@/lib/commerce";
 import type { CommerceContext, CartItemContext } from "@/lib/commerce";
 
@@ -63,7 +64,9 @@ export async function getOrders(
   } satisfies PaginatedResult<typeof data[number]>;
 }
 
+/** Admin-only — unscoped by user. Customer-facing code must use getOrderByIdForCustomer. */
 export async function getOrderById(id: string) {
+  await requireAdmin();
   return prisma.order.findUnique({
     where: { id },
     include: {
@@ -137,18 +140,24 @@ export async function createOrder(data: {
     include: { _count: { select: { orders: true } } },
   });
 
-  const address = await prisma.address.findUnique({
-    where: { id: data.addressId },
+  // Scope by userId, not just id — an address must belong to the ordering
+  // customer, otherwise an order can ship to (and quote fees for) another
+  // user's saved address (IDOR).
+  const address = await prisma.address.findFirst({
+    where: { id: data.addressId, userId: session.user.id },
   });
-
-  let serviceZone = null;
-  if (address?.pincode) {
-    serviceZone = await prisma.serviceZone.findFirst({
-      where: { pincodes: { has: address.pincode }, isActive: true },
-    });
-  }
+  if (!address) throw new Error("Address not found");
 
   const commerceMode = data.commerceMode ?? cart.commerceMode;
+
+  // Order-time location resolution goes through the SAME resolver cart/checkout
+  // uses (lib/commerce/location-context.ts), but seeded from the shipping
+  // address — the real destination of the order — not the browsing cookie.
+  const location = await resolveLocationContext(
+    address.pincode,
+    address.latitude ?? undefined,
+    address.longitude ?? undefined
+  );
 
   const cartItems: CartItemContext[] = cart.items.map((item) => ({
     variantId: item.variantId,
@@ -187,15 +196,7 @@ export async function createOrder(data: {
       totalQuantity: cartItems.reduce((sum, i) => sum + i.quantity, 0),
       commerceMode,
     },
-    location: address
-      ? {
-          city: address.city,
-          state: address.state,
-          pincode: address.pincode,
-          serviceZoneId: serviceZone?.id,
-          fulfilmentLocationId: serviceZone?.fulfilmentLocationId ?? undefined,
-        }
-      : undefined,
+    location,
     commerceMode,
     dateTime: new Date(),
     couponCode: data.couponCode,

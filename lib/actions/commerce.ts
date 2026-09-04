@@ -9,9 +9,10 @@ import {
   getEligibleCoupons as getEligibleCouponsFromEngine,
   toPaise,
   decimalToPaise,
+  resolveLocationContext,
 } from "@/lib/commerce";
 import type { CommerceContext, CartItemContext, CheckoutResult } from "@/lib/commerce";
-import { resolveCustomerLocation, resolveServiceZone, getPincodeGeo } from "@/lib/location";
+import { resolveCustomerLocation } from "@/lib/location";
 
 async function buildCommerceContext(
   couponCode?: string
@@ -47,13 +48,9 @@ async function buildCommerceContext(
   });
 
   const resolved = await resolveCustomerLocation();
-  const serviceZone = resolved
-    ? await resolveServiceZone(resolved.pincode, resolved.lat, resolved.lng)
-    : null;
-  // location.state is still a live condition field (evaluator.ts's
-  // "location.state") — PincodeGeo is the only source for it here, since
-  // ServiceZone does not carry a state.
-  const geo = resolved ? await getPincodeGeo(resolved.pincode) : null;
+  const location = resolved
+    ? await resolveLocationContext(resolved.pincode, resolved.lat, resolved.lng)
+    : undefined;
 
   const cartItems: CartItemContext[] = cart.items.map((item) => ({
     variantId: item.variantId,
@@ -92,18 +89,7 @@ async function buildCommerceContext(
       totalQuantity: cartItems.reduce((sum, i) => sum + i.quantity, 0),
       commerceMode: cart.commerceMode,
     },
-    location: resolved
-      ? {
-          city: serviceZone?.city,
-          state: geo?.state ?? undefined,
-          region: serviceZone?.region ?? undefined,
-          pincode: resolved.pincode,
-          serviceZoneId: serviceZone?.id,
-          fulfilmentLocationId: serviceZone?.fulfilmentLocationId ?? undefined,
-          latitude: resolved.lat,
-          longitude: resolved.lng,
-        }
-      : undefined,
+    location,
     commerceMode: cart.commerceMode,
     dateTime: new Date(),
     couponCode,
