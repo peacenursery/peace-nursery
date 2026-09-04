@@ -15,7 +15,8 @@ import type { CommerceContext, CartItemContext, CheckoutResult } from "@/lib/com
 import { resolveCustomerLocation } from "@/lib/location";
 
 async function buildCommerceContext(
-  couponCode?: string
+  couponCode?: string,
+  addressId?: string
 ): Promise<CommerceContext | null> {
   const session = await auth();
   if (!session?.user?.id) return null;
@@ -47,10 +48,31 @@ async function buildCommerceContext(
     include: { _count: { select: { orders: true } } },
   });
 
-  const resolved = await resolveCustomerLocation();
-  const location = resolved
-    ? await resolveLocationContext(resolved.pincode, resolved.lat, resolved.lng)
-    : undefined;
+  // When an addressId is given (checkout, once a shipping address is
+  // selected) resolve location from THAT ADDRESS — mirroring createOrder
+  // (lib/actions/orders.ts) so the quote shown here is the quote that will
+  // actually be charged. Otherwise (cart page, or checkout before any
+  // address is selected) fall back to the browsing cookie — there is no
+  // destination yet, so the cookie's approximation is the best we have.
+  let location;
+  if (addressId) {
+    // Scope by userId, not just id — see the IDOR note in createOrder.
+    const address = await prisma.address.findFirst({
+      where: { id: addressId, userId: session.user.id },
+    });
+    location = address
+      ? await resolveLocationContext(
+          address.pincode,
+          address.latitude ?? undefined,
+          address.longitude ?? undefined
+        )
+      : undefined;
+  } else {
+    const resolved = await resolveCustomerLocation();
+    location = resolved
+      ? await resolveLocationContext(resolved.pincode, resolved.lat, resolved.lng)
+      : undefined;
+  }
 
   const cartItems: CartItemContext[] = cart.items.map((item) => ({
     variantId: item.variantId,
@@ -100,6 +122,23 @@ export async function calculateCartTotal(
   couponCode?: string
 ): Promise<CheckoutResult | null> {
   const context = await buildCommerceContext(couponCode);
+  if (!context) return null;
+
+  const result = await calculateCheckout(context);
+  return checkoutResultToRupees(result);
+}
+
+/**
+ * Same pipeline as calculateCartTotal, but location-resolved from an
+ * explicit shipping address instead of the pn_location cookie (spec C2).
+ * Checkout must call this — not calculateCartTotal — once a shipping
+ * address is selected, so the fee shown is the fee createOrder will charge.
+ */
+export async function calculateCartTotalForAddress(
+  addressId: string,
+  couponCode?: string
+): Promise<CheckoutResult | null> {
+  const context = await buildCommerceContext(couponCode, addressId);
   if (!context) return null;
 
   const result = await calculateCheckout(context);

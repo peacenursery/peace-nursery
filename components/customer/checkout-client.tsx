@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { AddressSelector } from "@/components/customer/address-selector";
@@ -9,7 +9,8 @@ import { PriceDisplay } from "@/components/customer/price-display";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Truck } from "lucide-react";
+import { Truck, Loader2 } from "lucide-react";
+import { calculateCartTotalForAddress } from "@/lib/actions/commerce";
 
 interface Address {
   id: string;
@@ -65,6 +66,32 @@ export function CheckoutClient({
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(
     defaultAddr?.id ?? addresses[0]?.id ?? null
   );
+
+  // `checkout` (the prop) is the server-rendered quote for the initially
+  // selected address. Whenever the customer picks a different address it
+  // must be re-quoted server-side FOR THAT ADDRESS (spec C2) — the cart
+  // cookie's location is irrelevant here, and the client must never
+  // recompute the fee itself. `quote` is what's actually displayed and
+  // handed to CheckoutPayment; it starts as the SSR value so there's no
+  // flash of a stale figure on mount.
+  const [quote, setQuote] = useState<CheckoutData>(checkout);
+  const [requoting, setRequoting] = useState(false);
+  const requestId = useRef(0);
+
+  useEffect(() => {
+    if (!selectedAddressId) return;
+
+    const id = ++requestId.current;
+    setRequoting(true);
+    calculateCartTotalForAddress(selectedAddressId, couponCode)
+      .then((result) => {
+        if (requestId.current !== id) return; // superseded by a newer selection
+        if (result) setQuote(result);
+      })
+      .finally(() => {
+        if (requestId.current === id) setRequoting(false);
+      });
+  }, [selectedAddressId, couponCode]);
 
   return (
     <div className="grid gap-8 lg:grid-cols-3">
@@ -136,7 +163,12 @@ export function CheckoutClient({
       <div className="lg:sticky lg:top-24 lg:self-start">
         <Card>
           <CardHeader>
-            <CardTitle>Price Summary</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              Price Summary
+              {requoting && (
+                <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+              )}
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex justify-between text-sm">
@@ -144,46 +176,46 @@ export function CheckoutClient({
                 Subtotal ({items.length}{" "}
                 {items.length === 1 ? "item" : "items"})
               </span>
-              <PriceDisplay price={checkout.subtotal} />
+              <PriceDisplay price={quote.subtotal} />
             </div>
 
-            {checkout.promotionDiscount > 0 && (
+            {quote.promotionDiscount > 0 && (
               <div className="flex justify-between text-sm text-green-600">
                 <span>Promotion Discount</span>
                 <span>
-                  -<PriceDisplay price={checkout.promotionDiscount} />
+                  -<PriceDisplay price={quote.promotionDiscount} />
                 </span>
               </div>
             )}
 
-            {checkout.couponDiscount > 0 && (
+            {quote.couponDiscount > 0 && (
               <div className="flex justify-between text-sm text-green-600">
                 <span>Coupon Discount</span>
                 <span>
-                  -<PriceDisplay price={checkout.couponDiscount} />
+                  -<PriceDisplay price={quote.couponDiscount} />
                 </span>
               </div>
             )}
 
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Delivery</span>
-              {checkout.freeDelivery ? (
+              {quote.freeDelivery ? (
                 <Badge variant="secondary" className="gap-1 text-green-600">
                   <Truck className="size-3" /> FREE
                 </Badge>
-              ) : checkout.deliveryFee > 0 ? (
-                <PriceDisplay price={checkout.deliveryFee} />
+              ) : quote.deliveryFee > 0 ? (
+                <PriceDisplay price={quote.deliveryFee} />
               ) : (
                 <span className="text-sm text-muted-foreground">--</span>
               )}
             </div>
 
-            {checkout.couponCode && (
+            {quote.couponCode && (
               <>
                 <Separator />
                 <div className="flex items-center gap-2 text-sm">
                   <span className="text-muted-foreground">Applied Coupon:</span>
-                  <Badge variant="outline">{checkout.couponCode}</Badge>
+                  <Badge variant="outline">{quote.couponCode}</Badge>
                 </div>
               </>
             )}
@@ -192,13 +224,14 @@ export function CheckoutClient({
 
             <div className="flex justify-between font-semibold">
               <span>Grand Total</span>
-              <PriceDisplay price={checkout.grandTotal} className="text-base" />
+              <PriceDisplay price={quote.grandTotal} className="text-base" />
             </div>
 
             <CheckoutPayment
               addressId={selectedAddressId}
               couponCode={couponCode}
-              total={checkout.grandTotal}
+              total={quote.grandTotal}
+              disabled={requoting}
             />
           </CardContent>
         </Card>
