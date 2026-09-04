@@ -13,6 +13,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { RegenerateCoverageButton } from "@/components/admin/regenerate-coverage-button";
+import { ZoneDeliveryForm } from "@/components/admin/zone-delivery-form";
+
+import { QUICK_ETA_DEFAULT_MINUTES, formatQuickEta } from "@/lib/constants";
 
 export default async function LocationsPage() {
   const [locations, zones] = await Promise.all([
@@ -99,6 +102,7 @@ export default async function LocationsPage() {
                       <TableHead>Fee</TableHead>
                       <TableHead>Free above</TableHead>
                       <TableHead>Fulfilment</TableHead>
+                      <TableHead>Quick promise</TableHead>
                       <TableHead>Coverage</TableHead>
                       <TableHead />
                     </TableRow>
@@ -127,13 +131,32 @@ export default async function LocationsPage() {
                         <TableCell className="text-sm">
                           {zone.fulfilmentLocation?.name ?? "Not linked"}
                         </TableCell>
+                        <TableCell className="text-sm">
+                          {formatQuickEta(
+                            zone.quickEtaMinutes ?? QUICK_ETA_DEFAULT_MINUTES
+                          )}
+                          {zone.quickEtaMinutes == null && (
+                            <span className="block text-xs text-muted-foreground">
+                              default
+                            </span>
+                          )}
+                        </TableCell>
                         <TableCell className="text-sm text-muted-foreground">
                           {zone.h3Cells.length > 0
                             ? `${zone.h3Cells.length} cells`
                             : "Not generated"}
                         </TableCell>
                         <TableCell>
-                          <RegenerateCoverageButton zoneId={zone.id} />
+                          <div className="flex justify-end gap-2">
+                            <ZoneDeliveryForm
+                              zoneId={zone.id}
+                              zoneName={zone.name}
+                              quickEtaMinutes={zone.quickEtaMinutes}
+                              standardEtaDaysMin={zone.standardEtaDaysMin}
+                              standardEtaDaysMax={zone.standardEtaDaysMax}
+                            />
+                            <RegenerateCoverageButton zoneId={zone.id} />
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))}

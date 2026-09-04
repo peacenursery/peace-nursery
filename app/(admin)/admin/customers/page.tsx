@@ -1,6 +1,8 @@
 export const dynamic = "force-dynamic";
 
 import { getUsers } from "@/lib/actions/users";
+import { evaluateSegmentsForUsers } from "@/lib/segments";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
@@ -21,6 +23,13 @@ export default async function CustomersPage(
   const search = (searchParams?.search as string) ?? undefined;
 
   const result = await getUsers({ page, search });
+
+  // Batched deliberately: one pair of grouped queries for the whole page
+  // rather than two per row. Surfaced here so an admin writing a
+  // segment-targeted rule can see who it will actually reach.
+  const segmentsByUser = await evaluateSegmentsForUsers(
+    result.data.map((u) => u.id)
+  );
 
   return (
     <div className="space-y-6">
@@ -50,6 +59,7 @@ export default async function CustomersPage(
                   <TableHead>Email</TableHead>
                   <TableHead>Phone</TableHead>
                   <TableHead>Orders</TableHead>
+                  <TableHead>Segments</TableHead>
                   <TableHead>Joined</TableHead>
                 </TableRow>
               </TableHeader>
@@ -74,6 +84,19 @@ export default async function CustomersPage(
                       {user.phone ?? "—"}
                     </TableCell>
                     <TableCell>{user._count.orders}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1">
+                        {(segmentsByUser.get(user.id) ?? []).map((segment) => (
+                          <Badge
+                            key={segment}
+                            variant="secondary"
+                            className="text-xs font-normal"
+                          >
+                            {segment.replace(/_/g, " ").toLowerCase()}
+                          </Badge>
+                        ))}
+                      </div>
+                    </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {user.createdAt.toLocaleDateString("en-IN")}
                     </TableCell>

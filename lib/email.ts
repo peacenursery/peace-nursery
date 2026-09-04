@@ -1,52 +1,137 @@
-export interface EmailPayload {
+import { Resend } from "resend";
+import { OrderConfirmationEmail } from "@/emails/order-confirmation";
+import { PaymentReceiptEmail } from "@/emails/payment-receipt";
+import { OrderStatusUpdateEmail } from "@/emails/order-status-update";
+import { SITE_URL } from "@/lib/constants";
+
+/**
+ * Transactional email.
+ *
+ * Every function here is fire-and-forget from the caller's perspective: a
+ * send that fails logs and returns, it never throws. An order that succeeded
+ * with no receipt is a support ticket; an order rolled back because a mail
+ * server hiccuped is lost revenue. The caller's work is always more important
+ * than the notification about it.
+ *
+ * Without RESEND_API_KEY this falls back to logging, so local development and
+ * any environment without mail configured still exercise the full code path
+ * rather than silently skipping it.
+ */
+
+const FROM =
+  process.env.EMAIL_FROM ?? "Peace Nursery <onboarding@resend.dev>";
+
+let client: Resend | null = null;
+function resend(): Resend | null {
+  const key = process.env.RESEND_API_KEY;
+  if (!key) return null;
+  // Read at call time, not module load — env may load after import.
+  if (!client) client = new Resend(key);
+  return client;
+}
+
+type SendArgs = {
   to: string;
   subject: string;
-  template: string;
-  data: Record<string, unknown>;
+  react: React.ReactElement;
+  /** Used only for the no-key log line, so it is obvious what would have sent. */
+  label: string;
+};
+
+async function send({ to, subject, react, label }: SendArgs): Promise<void> {
+  const mailer = resend();
+
+  if (!mailer) {
+    console.log(`[EMAIL:dry-run] ${label} -> ${to} | ${subject}`);
+    return;
+  }
+
+  try {
+    const { error } = await mailer.emails.send({ from: FROM, to, subject, react });
+    if (error) {
+      // Resend reports delivery problems in the payload rather than by
+      // throwing, so this branch is the common failure, not the exception one.
+      console.warn(`[EMAIL] ${label} to ${to} failed:`, error.message);
+    }
+  } catch (error) {
+    console.warn(`[EMAIL] ${label} to ${to} threw:`, error);
+  }
 }
 
-export async function sendEmail(payload: EmailPayload): Promise<void> {
-  console.log(
-    `[EMAIL] To: ${payload.to} | Subject: ${payload.subject} | Template: ${payload.template}`
-  );
-}
-
-export async function sendOrderConfirmationEmail(
-  email: string,
-  orderNumber: string,
-  total: number
-) {
-  await sendEmail({
-    to: email,
-    subject: `Order Confirmed — ${orderNumber}`,
-    template: "order-confirmation",
-    data: { orderNumber, total },
+export async function sendOrderConfirmationEmail(args: {
+  to: string;
+  customerName?: string | null;
+  orderNumber: string;
+  orderId: string;
+  total: number;
+  deliveryFee: number;
+  discount: number;
+  items: Array<{
+    name: string;
+    variantName: string;
+    quantity: number;
+    lineTotal: number;
+  }>;
+  estimatedDelivery?: string;
+}): Promise<void> {
+  await send({
+    to: args.to,
+    subject: `Order confirmed — ${args.orderNumber}`,
+    label: "order-confirmation",
+    react: OrderConfirmationEmail({
+      customerName: args.customerName,
+      orderNumber: args.orderNumber,
+      total: args.total,
+      items: args.items,
+      deliveryFee: args.deliveryFee,
+      discount: args.discount,
+      estimatedDelivery: args.estimatedDelivery,
+      orderUrl: `${SITE_URL}/account/orders/${args.orderId}`,
+    }),
   });
 }
 
-export async function sendOrderStatusEmail(
-  email: string,
-  orderNumber: string,
-  status: string
-) {
-  await sendEmail({
-    to: email,
-    subject: `Order ${orderNumber} — ${status}`,
-    template: "order-status",
-    data: { orderNumber, status },
+export async function sendPaymentReceiptEmail(args: {
+  to: string;
+  customerName?: string | null;
+  orderNumber: string;
+  orderId: string;
+  amount: number;
+  method?: string;
+}): Promise<void> {
+  await send({
+    to: args.to,
+    subject: `Payment receipt — ${args.orderNumber}`,
+    label: "payment-receipt",
+    react: PaymentReceiptEmail({
+      customerName: args.customerName,
+      orderNumber: args.orderNumber,
+      amount: args.amount,
+      method: args.method,
+      paidAt: new Date(),
+      orderUrl: `${SITE_URL}/account/orders/${args.orderId}`,
+    }),
   });
 }
 
-export async function sendPaymentReceiptEmail(
-  email: string,
-  orderNumber: string,
-  amount: number,
-  method?: string
-) {
-  await sendEmail({
-    to: email,
-    subject: `Payment Receipt — ${orderNumber}`,
-    template: "payment-receipt",
-    data: { orderNumber, amount, method: method ?? "Online" },
+export async function sendOrderStatusEmail(args: {
+  to: string;
+  customerName?: string | null;
+  orderNumber: string;
+  orderId: string;
+  statusLabel: string;
+  message: string;
+}): Promise<void> {
+  await send({
+    to: args.to,
+    subject: `Order ${args.orderNumber} is ${args.statusLabel}`,
+    label: "order-status",
+    react: OrderStatusUpdateEmail({
+      customerName: args.customerName,
+      orderNumber: args.orderNumber,
+      statusLabel: args.statusLabel,
+      message: args.message,
+      orderUrl: `${SITE_URL}/account/orders/${args.orderId}`,
+    }),
   });
 }

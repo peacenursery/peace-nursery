@@ -20,6 +20,7 @@ import {
   BarChart3,
   ScrollText,
   RotateCcw,
+  LifeBuoy,
 } from "lucide-react"
 import {
   Sidebar,
@@ -70,6 +71,7 @@ const navSections = [
       { title: "Customers", href: "/admin/customers", icon: Users },
       { title: "Reviews", href: "/admin/reviews", icon: Star },
       { title: "Returns", href: "/admin/returns", icon: RotateCcw },
+      { title: "Support", href: "/admin/support", icon: LifeBuoy },
     ],
   },
   {

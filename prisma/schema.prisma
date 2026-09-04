@@ -76,6 +76,8 @@ model User {
   reviews                Review[]
   wishlistItems          WishlistItem[]
   notificationPreference NotificationPreference?
+  notifications          Notification[]
+  supportTickets         SupportTicket[]
 }
 
 model Role {
@@ -361,6 +363,10 @@ model ServiceZone {
   centerLng            Float?
   standardEtaDaysMin   Int      @default(2)
   standardEtaDaysMax   Int      @default(4)
+  /// Quick delivery promise for this zone, in minutes. A flat preset the
+  /// operator sets per zone — deliberately NOT computed from distance or
+  /// traffic. Null falls back to QUICK_ETA_DEFAULT_MINUTES.
+  quickEtaMinutes      Int?
   fulfilmentLocationId String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
@@ -454,6 +460,7 @@ model Order {
   payments       Payment[]
   ruleSnapshots  OrderRuleSnapshot[]
   returnRequests ReturnRequest[]
+  supportTickets SupportTicket[]
 }
 
 model OrderItem {
@@ -771,6 +778,71 @@ model AuditLog {
 // ─────────────────────────────────────────────
 // NOTIFICATION PREFERENCES
 // ─────────────────────────────────────────────
+
+/// Support conversation lifecycle.
+///
+/// docs/Features_V2.md §64 separates the realtime conversation from the
+/// ticket: the ticket is the issue's lifecycle, the messages are the talking.
+/// Both live in Postgres here because that is where the app's authorisation
+/// actually works — Firestore mirrors messages for realtime delivery, but it
+/// is never the source of truth (Features_V2 §2).
+model SupportTicket {
+  id         String    @id @default(cuid())
+  userId     String
+  orderId    String? // set when a customer opens a ticket from an order
+  subject    String
+  status     String    @default("OPEN") // OPEN, ASSIGNED, IN_PROGRESS, WAITING_CUSTOMER, RESOLVED, CLOSED
+  assignedTo String? // admin user id
+  /// Firestore document id for the realtime mirror, when one exists.
+  channelId  String?   @unique
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  closedAt   DateTime?
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order    Order?          @relation(fields: [orderId], references: [id])
+  messages SupportMessage[]
+
+  @@index([userId, status])
+  @@index([status, updatedAt])
+}
+
+model SupportMessage {
+  id        String   @id @default(cuid())
+  ticketId  String
+  senderId  String // user id of whoever wrote it (customer or agent)
+  isStaff   Boolean  @default(false)
+  body      String
+  /// R2 URLs for attachments.
+  images    String[]
+  readByUser  Boolean @default(false)
+  readByStaff Boolean @default(false)
+  createdAt DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+}
+
+/// In-app notification shown in the customer header bell.
+/// Distinct from NotificationPreference, which is the per-channel opt-in
+/// config; this is the delivered message itself.
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String // ORDER_UPDATE, PAYMENT, RETURN_UPDATE, PROMOTION, SYSTEM
+  title     String
+  message   String
+  link      String? // where clicking it should take the customer
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// The bell's only query is "my unread, newest first", so index for exactly
+  /// that rather than adding an index per column.
+  @@index([userId, isRead, createdAt])
+}
 
 model NotificationPreference {
   id        String  @id @default(cuid())

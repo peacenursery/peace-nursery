@@ -1,0 +1,17 @@
+import type { MetadataRoute } from "next";
+import { SITE_URL } from "@/lib/constants";
+
+/** Next.js serves this at /robots.txt automatically. */
+export default function robots(): MetadataRoute.Robots {
+  return {
+    rules: {
+      userAgent: "*",
+      allow: "/",
+      // Everything here is either behind auth, per-visitor, or an API surface.
+      // Crawling it wastes budget on routes that redirect or 403, and in the
+      // case of /checkout and /cart produces nothing indexable anyway.
+      disallow: ["/admin", "/account", "/cart", "/checkout", "/api", "/auth"],
+    },
+    sitemap: `${SITE_URL}/sitemap.xml`,
+  };
+}

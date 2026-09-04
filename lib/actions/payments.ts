@@ -8,6 +8,7 @@ import { toPaise } from "@/lib/commerce";
 import type { Payments } from "razorpay/dist/types/payments";
 import { revalidatePath } from "next/cache";
 import { captureOrderInventory, releaseOrderInventory } from "@/lib/inventory-reservation";
+import { createNotification } from "@/lib/actions/in-app-notifications";
 
 export interface PaymentInitResult {
   orderId: string;
@@ -201,6 +202,14 @@ export async function verifyPayment(data: {
   // fire for this same payment; only the first to see inventoryStatus
   // "RESERVED" decrements `reserved`.
   await captureOrderInventory(payment.orderId);
+
+  await createNotification({
+    userId: payment.order.userId,
+    type: "PAYMENT",
+    title: `Payment received for ${payment.order.orderNumber}`,
+    message: `₹${Number(payment.order.total).toLocaleString("en-IN")} confirmed. We're preparing your order.`,
+    link: `/account/orders/${payment.orderId}`,
+  });
 
   revalidatePath("/account/orders");
   revalidatePath("/admin/orders");

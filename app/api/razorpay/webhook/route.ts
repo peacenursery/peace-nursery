@@ -3,8 +3,22 @@ import { prisma } from "@/lib/prisma";
 import { verifyWebhookSignature } from "@/lib/razorpay";
 import { captureOrderInventory, releaseOrderInventory } from "@/lib/inventory-reservation";
 import { toPaise, toRupees } from "@/lib/commerce/money";
+import { rateLimit, clientKey } from "@/lib/rate-limit";
+
+/**
+ * Razorpay delivers a modest number of events; anything far above this is not
+ * Razorpay. The signature check already rejects forgeries, but it costs an
+ * HMAC per request — this caps how much CPU an unauthenticated caller can
+ * make us spend before that check runs.
+ */
+const WEBHOOK_LIMIT = 120;
+const WEBHOOK_WINDOW_MS = 60_000;
 
 export async function POST(request: NextRequest) {
+  if (!rateLimit(`razorpayWebhook:${await clientKey()}`, WEBHOOK_LIMIT, WEBHOOK_WINDOW_MS)) {
+    return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+  }
+
   const body = await request.text();
   const signature = request.headers.get("x-razorpay-signature");
 

@@ -77,6 +77,38 @@ export async function adjustInventory(
   return updated;
 }
 
+/**
+ * Set a zone's delivery promises.
+ *
+ * Both are flat presets the operator decides, not computed estimates —
+ * `quickEtaMinutes: null` means "use the global default".
+ */
+export async function updateZoneDeliveryPromise(
+  zoneId: string,
+  data: {
+    quickEtaMinutes: number | null;
+    standardEtaDaysMin: number;
+    standardEtaDaysMax: number;
+  }
+) {
+  await requireAdmin();
+
+  if (data.quickEtaMinutes !== null && data.quickEtaMinutes <= 0) {
+    throw new Error("Quick delivery must be a positive number of minutes");
+  }
+  if (data.standardEtaDaysMin <= 0 || data.standardEtaDaysMax < data.standardEtaDaysMin) {
+    throw new Error("Standard delivery needs a valid day range");
+  }
+
+  const zone = await prisma.serviceZone.update({
+    where: { id: zoneId },
+    data,
+  });
+
+  revalidatePath("/admin/locations");
+  return zone;
+}
+
 export async function getFulfilmentLocations() {
   await requireAdmin();
   return prisma.fulfilmentLocation.findMany({

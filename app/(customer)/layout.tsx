@@ -10,13 +10,27 @@ import { DeliveryPromise } from "@/components/customer/delivery-promise";
 import { auth } from "@/lib/auth";
 import { getCartItemCount } from "@/lib/actions/cart";
 import { APP_NAME } from "@/lib/constants";
+import { NotificationBell } from "@/components/customer/notification-bell";
+import {
+  getNotifications,
+  getUnreadNotificationCount,
+} from "@/lib/actions/in-app-notifications";
+import { ChatWidget } from "@/components/customer/chat-widget";
+import { getUnreadSupportCount } from "@/lib/actions/support";
 
 export default async function CustomerLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [session, cartCount] = await Promise.all([auth(), getCartItemCount()]);
+  const [session, cartCount, notifications, unreadCount, unreadSupport] =
+    await Promise.all([
+      auth(),
+      getCartItemCount(),
+      getNotifications(),
+      getUnreadNotificationCount(),
+      getUnreadSupportCount(),
+    ]);
 
   return (
     <>
@@ -47,6 +61,13 @@ export default async function CustomerLayout({
           </form>
 
           <div className="ml-auto flex items-center gap-2 md:ml-0">
+            {session?.user && (
+              <NotificationBell
+                notifications={notifications}
+                unreadCount={unreadCount}
+              />
+            )}
+
             <Button variant="ghost" size="icon" asChild>
               <Link href="/cart" className="relative">
                 <ShoppingCart />
@@ -81,6 +102,10 @@ export default async function CustomerLayout({
       </header>
 
       <main className="flex-1">{children}</main>
+
+      {/* Signed-in only: a ticket needs an owner, and the actions reject
+          anonymous callers anyway. */}
+      {session?.user && <ChatWidget unreadCount={unreadSupport} />}
 
       <footer className="border-t bg-card">
         <div className="pn-container py-8">

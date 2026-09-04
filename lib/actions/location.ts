@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import {
   LOCATION_COOKIE,
@@ -10,7 +10,7 @@ import {
 } from "@/lib/location";
 import { checkDeliveryAvailability } from "@/lib/delivery-availability";
 import type { DeliveryAvailability } from "@/lib/delivery-availability";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimit, clientKey } from "@/lib/rate-limit";
 
 const NINETY_DAYS = 60 * 60 * 24 * 90;
 
@@ -39,32 +39,8 @@ const CHECK_DELIVERY_LIMIT = 30;
 // and this limiter was never meant to stop a determined attacker (see
 // above). It only has to stop legitimate visitors from throttling each
 // other.
-const ANON_ID_COOKIE = "pn_rl_id";
-const ANON_ID_MAX_AGE = 60 * 60 * 24; // 1 day — just needs to outlive a burst
-
-async function anonId(): Promise<string> {
-  const store = await cookies();
-  const existing = store.get(ANON_ID_COOKIE)?.value;
-  if (existing) return existing;
-
-  const id = crypto.randomUUID();
-  store.set(ANON_ID_COOKIE, id, {
-    maxAge: ANON_ID_MAX_AGE,
-    sameSite: "lax",
-    path: "/",
-    httpOnly: true,
-  });
-  return id;
-}
-
-async function clientKey(): Promise<string> {
-  const store = await headers();
-  const forwarded = store.get("x-forwarded-for");
-  if (forwarded) return `ip:${forwarded.split(",")[0]!.trim()}`;
-  const realIp = store.get("x-real-ip");
-  if (realIp) return `ip:${realIp}`;
-  return `anon:${await anonId()}`;
-}
+// clientKey/anonId moved to lib/rate-limit.ts so every rate-limited surface
+// keys off the same caller identity instead of each defining its own.
 
 export type SetLocationResult =
   | { ok: true; pincode: string; zoneName: string | null }

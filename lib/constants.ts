@@ -1,4 +1,13 @@
 export const APP_NAME = "Peace Nursery";
+
+/**
+ * Absolute origin for canonical URLs, Open Graph tags and the sitemap.
+ * Crawlers and social scrapers cannot resolve relative URLs, so this has to
+ * be absolute even in development. Override per environment with
+ * NEXT_PUBLIC_SITE_URL; the localhost fallback keeps dev working without it.
+ */
+export const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
 export const APP_DESCRIPTION =
   "Plants, pots and little things that make home feel more like yours.";
 
@@ -145,18 +154,35 @@ export const SCOPE_TYPES = {
 } as const;
 
 /**
- * Quick ETA components, in minutes unless named otherwise.
- * Features_V2 §60: picking + packing + rider assignment + travel + buffer.
- * These live here so they are one edit from becoming admin settings.
+ * Quick delivery promise when a zone has no preset of its own, in minutes.
+ *
+ * The ETA is a flat per-zone number the operator sets, not a computed figure.
+ * An earlier version summed picking + packing + rider assignment + travel +
+ * buffer, with travel coming from the Google Distance Matrix API — that put a
+ * paid external call in the product-page render path to produce a number
+ * finer-grained than the range actually shown to the customer, and made Quick
+ * ETAs depend on a working Maps key. A preset is honest about what it is: an
+ * operational promise, not a prediction.
  */
-export const QUICK_ETA = {
-  PICK_SECONDS_PER_ITEM: 45,
-  PACK_MINUTES: 4,
-  RIDER_ASSIGN_MINUTES: 6,
-  BUFFER_MINUTES: 8,
-  /** Used when Distance Matrix is unavailable. Presented as an estimate. */
-  FALLBACK_TRAVEL_MINUTES: 15,
-} as const;
+export const QUICK_ETA_DEFAULT_MINUTES = 24 * 60;
+
+/**
+ * Turn a minutes preset into something a customer reads naturally.
+ *
+ * Lives in constants rather than lib/delivery-availability.ts because both a
+ * client component (the admin zone form) and server code need it — and that
+ * module imports Prisma, so pulling it into a client bundle breaks the build.
+ */
+export function formatQuickEta(minutes: number): string {
+  if (minutes < 60) return `~${minutes} min`;
+  if (minutes < 24 * 60) {
+    const hours = Math.round(minutes / 60);
+    return hours === 1 ? "~1 hour" : `~${hours} hours`;
+  }
+  if (minutes === 24 * 60) return "within 24 hours";
+  const days = Math.round(minutes / (24 * 60));
+  return days === 1 ? "within a day" : `within ${days} days`;
+}
 
 /** Standard delivery day range when no service zone matched. */
 export const STANDARD_ETA_DAYS = { MIN: 3, MAX: 6 } as const;
@@ -167,3 +193,45 @@ export const DELIVERY_TIMEZONE = "Asia/Kolkata";
  * unless released — see app/api/cron/release-reservations/route.ts and the
  * lazy sweep in lib/actions/orders.ts (docs/REMAINING_FEATURES.md §2.5). */
 export const RESERVATION_TIMEOUT_MINUTES = 15;
+
+/**
+ * Customer segment slugs. These are the values the rule engine matches on via
+ * the `user.segments` condition field, so they must stay in sync with the
+ * CustomerSegment rows seeded in prisma/seed.ts — a typo here silently stops
+ * a targeted rule from ever matching.
+ */
+/**
+ * Support ticket lifecycle (docs/Features_V2.md §64).
+ *
+ * Lives here rather than in lib/actions/support.ts because a "use server"
+ * file may only export async functions — exporting this const from there
+ * throws "A 'use server' file can only export async functions" at runtime.
+ */
+export const TICKET_STATUSES = [
+  "OPEN",
+  "ASSIGNED",
+  "IN_PROGRESS",
+  "WAITING_CUSTOMER",
+  "RESOLVED",
+  "CLOSED",
+] as const;
+
+export const SEGMENT_SLUGS = {
+  NEW_USER: "NEW_USER",
+  FIRST_ORDER: "FIRST_ORDER",
+  REPEAT_CUSTOMER: "REPEAT_CUSTOMER",
+  HIGH_VALUE: "HIGH_VALUE",
+  VIP: "VIP",
+  QUICK_CUSTOMER: "QUICK_CUSTOMER",
+} as const;
+
+/**
+ * Business policy, not implementation detail — expect these to change, and
+ * change them here rather than inline. Spend figures are in RUPEES, matching
+ * Order.total (a Decimal in rupees), not the engine's paise.
+ */
+export const SEGMENT_THRESHOLDS = {
+  REPEAT_CUSTOMER_ORDERS: 3,
+  HIGH_VALUE_RUPEES: 5_000,
+  VIP_RUPEES: 20_000,
+} as const;

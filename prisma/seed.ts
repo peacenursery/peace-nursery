@@ -2,6 +2,7 @@ import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "../generated/prisma/client";
 import { cellsCoveringDisk, DEFAULT_H3_RESOLUTION } from "../lib/h3";
+import { SEGMENT_SLUGS, SEGMENT_THRESHOLDS } from "../lib/constants";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
 const prisma = new PrismaClient({ adapter });
@@ -262,6 +263,10 @@ async function main() {
     ),
     standardEtaDaysMin: 2,
     standardEtaDaysMax: 4,
+    // Flat operator-set promise for this zone, not a computed figure.
+    // Hazaribagh is the local Quick zone, so 45 minutes; a zone left null
+    // falls back to QUICK_ETA_DEFAULT_MINUTES (24 hours).
+    quickEtaMinutes: 45,
   };
 
   await prisma.serviceZone.upsert({
@@ -537,6 +542,58 @@ async function main() {
     },
   });
   console.log("  Seeded collections");
+
+  // ── Customer Segments ──
+  // These describe the segments lib/segments.ts computes, so an admin
+  // building a rule can see and pick them. The slug is the contract: the rule
+  // engine matches `user.segments` against these exact values, so they come
+  // from SEGMENT_SLUGS rather than being retyped here.
+  const customerSegments = [
+    {
+      slug: SEGMENT_SLUGS.NEW_USER,
+      name: "New Customer",
+      description: "Has not completed an order yet",
+    },
+    {
+      slug: SEGMENT_SLUGS.FIRST_ORDER,
+      name: "First Order",
+      description: "Exactly one completed order",
+    },
+    {
+      slug: SEGMENT_SLUGS.REPEAT_CUSTOMER,
+      name: "Repeat Customer",
+      description: `${SEGMENT_THRESHOLDS.REPEAT_CUSTOMER_ORDERS} or more completed orders`,
+    },
+    {
+      slug: SEGMENT_SLUGS.HIGH_VALUE,
+      name: "High Value",
+      description: `Lifetime spend of ₹${SEGMENT_THRESHOLDS.HIGH_VALUE_RUPEES.toLocaleString("en-IN")} or more`,
+    },
+    {
+      slug: SEGMENT_SLUGS.VIP,
+      name: "VIP",
+      description: `Lifetime spend of ₹${SEGMENT_THRESHOLDS.VIP_RUPEES.toLocaleString("en-IN")} or more`,
+    },
+    {
+      slug: SEGMENT_SLUGS.QUICK_CUSTOMER,
+      name: "Quick Customer",
+      description: "Has placed at least one Peace Quick order",
+    },
+  ];
+
+  for (const segment of customerSegments) {
+    const fields = {
+      name: segment.name,
+      description: segment.description,
+      segmentType: segment.slug,
+    };
+    await prisma.customerSegment.upsert({
+      where: { slug: segment.slug },
+      update: fields,
+      create: { slug: segment.slug, ...fields },
+    });
+  }
+  console.log("  Seeded customer segments");
 
   // ── Coupons ──
   await prisma.coupon.upsert({

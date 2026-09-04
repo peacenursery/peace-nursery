@@ -1,0 +1,269 @@
+"use server";
+
+import { prisma } from "@/lib/prisma";
+import { auth } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth-guard";
+import { createNotification } from "@/lib/actions/in-app-notifications";
+import { rateLimit, userKey } from "@/lib/rate-limit";
+import { TICKET_STATUSES } from "@/lib/constants";
+import { revalidatePath } from "next/cache";
+
+/**
+ * Support tickets and messages.
+ *
+ * ALL authorisation happens here. Firestore only mirrors a change counter for
+ * realtime nudges and cannot identify our NextAuth users, so it is not a
+ * security boundary — every read and write a customer or agent performs goes
+ * through these actions, scoped by session.
+ */
+
+const MESSAGE_LIMIT = 20;
+const MESSAGE_WINDOW_MS = 60_000;
+const MAX_BODY_LENGTH = 4000;
+
+/** Open a ticket, optionally attached to an order. */
+export async function createTicket(input: {
+  subject: string;
+  message: string;
+  orderId?: string;
+}) {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error("Not authenticated");
+  const userId = session.user.id;
+
+  const subject = input.subject.trim();
+  const body = input.message.trim();
+  if (!subject || !body) throw new Error("Subject and message are required");
+  if (body.length > MAX_BODY_LENGTH) throw new Error("Message is too long");
+
+  // An order can only be attached if it belongs to this customer — otherwise
+  // a ticket becomes a way to probe whether an order id exists.
+  if (input.orderId) {
+    const owned = await prisma.order.findFirst({
+      where: { id: input.orderId, userId },
+      select: { id: true },
+    });
+    if (!owned) throw new Error("Order not found");
+  }
+
+  const ticket = await prisma.supportTicket.create({
+    data: {
+      userId,
+      orderId: input.orderId,
+      subject,
+      status: "OPEN",
+      channelId: crypto.randomUUID(),
+      messages: {
+        create: { senderId: userId, isStaff: false, body, readByUser: true },
+      },
+    },
+    include: { messages: true },
+  });
+
+  revalidatePath("/account/support");
+  revalidatePath("/admin/support");
+  return ticket;
+}
+
+/** The signed-in customer's own tickets. */
+export async function getMyTickets() {
+  const session = await auth();
+  if (!session?.user?.id) return [];
+
+  return prisma.supportTicket.findMany({
+    where: { userId: session.user.id },
+    include: {
+      messages: { orderBy: { createdAt: "asc" } },
+      order: { select: { orderNumber: true } },
+    },
+    orderBy: { updatedAt: "desc" },
+  });
+}
+
+/**
+ * One ticket with its messages. Scoped in the WHERE clause: a customer asking
+ * for someone else's ticket gets null, not a permission error that would
+ * confirm the id exists. Staff may read any ticket.
+ */
+export async function getTicket(ticketId: string) {
+  const session = await auth();
+  if (!session?.user?.id) return null;
+
+  let isStaff = false;
+  try {
+    await requireAdmin();
+    isStaff = true;
+  } catch {
+    isStaff = false;
+  }
+
+  const ticket = await prisma.supportTicket.findFirst({
+    where: isStaff ? { id: ticketId } : { id: ticketId, userId: session.user.id },
+    include: {
+      messages: { orderBy: { createdAt: "asc" } },
+      user: { select: { name: true, email: true } },
+      order: { select: { orderNumber: true } },
+    },
+  });
+  if (!ticket) return null;
+
+  // Mark the other side's messages read for whoever is looking.
+  await prisma.supportMessage.updateMany({
+    where: isStaff
+      ? { ticketId, isStaff: false, readByStaff: false }
+      : { ticketId, isStaff: true, readByUser: false },
+    data: isStaff ? { readByStaff: true } : { readByUser: true },
+  });
+
+  return ticket;
+}
+
+/** Post a message. Works for both sides; `isStaff` is derived, never trusted. */
+export async function sendTicketMessage(input: {
+  ticketId: string;
+  body: string;
+  images?: string[];
+}) {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error("Not authenticated");
+  const senderId = session.user.id;
+
+  const body = input.body.trim();
+  if (!body) throw new Error("Message cannot be empty");
+  if (body.length > MAX_BODY_LENGTH) throw new Error("Message is too long");
+
+  if (!rateLimit(`support:${userKey(senderId)}`, MESSAGE_LIMIT, MESSAGE_WINDOW_MS)) {
+    throw new Error("Too many messages — please slow down");
+  }
+
+  let isStaff = false;
+  try {
+    await requireAdmin();
+    isStaff = true;
+  } catch {
+    isStaff = false;
+  }
+
+  // A customer may only post into their own ticket; staff into any.
+  const ticket = await prisma.supportTicket.findFirst({
+    where: isStaff ? { id: input.ticketId } : { id: input.ticketId, userId: senderId },
+  });
+  if (!ticket) throw new Error("Conversation not found");
+  if (ticket.status === "CLOSED") throw new Error("This conversation is closed");
+
+  const message = await prisma.supportMessage.create({
+    data: {
+      ticketId: ticket.id,
+      senderId,
+      isStaff,
+      body,
+      images: input.images ?? [],
+      readByUser: !isStaff,
+      readByStaff: isStaff,
+    },
+  });
+
+  // A reply from either side moves the ticket on: staff replying puts the ball
+  // in the customer's court, a customer replying pulls it back to the queue.
+  await prisma.supportTicket.update({
+    where: { id: ticket.id },
+    data: {
+      status: isStaff
+        ? "WAITING_CUSTOMER"
+        : ticket.status === "WAITING_CUSTOMER"
+          ? "IN_PROGRESS"
+          : ticket.status,
+      updatedAt: new Date(),
+    },
+  });
+
+  if (isStaff) {
+    await createNotification({
+      userId: ticket.userId,
+      type: "SYSTEM",
+      title: "Support replied to your message",
+      message: body.slice(0, 120),
+      link: `/account/support/${ticket.id}`,
+    });
+  }
+
+  revalidatePath(`/account/support/${ticket.id}`);
+  revalidatePath("/admin/support");
+  return message;
+}
+
+/** Unread count for the customer's own tickets — drives the chat badge. */
+export async function getUnreadSupportCount(): Promise<number> {
+  const session = await auth();
+  if (!session?.user?.id) return 0;
+
+  return prisma.supportMessage.count({
+    where: {
+      isStaff: true,
+      readByUser: false,
+      ticket: { userId: session.user.id },
+    },
+  });
+}
+
+// ─── Admin ───────────────────────────────────
+
+export async function getSupportQueue(status?: string) {
+  await requireAdmin();
+
+  return prisma.supportTicket.findMany({
+    where: status ? { status } : { status: { not: "CLOSED" } },
+    include: {
+      user: { select: { name: true, email: true } },
+      order: { select: { orderNumber: true } },
+      _count: { select: { messages: true } },
+      messages: {
+        where: { isStaff: false, readByStaff: false },
+        select: { id: true },
+      },
+    },
+    orderBy: { updatedAt: "desc" },
+  });
+}
+
+export async function updateTicketStatus(ticketId: string, status: string) {
+  await requireAdmin();
+  if (!TICKET_STATUSES.includes(status as (typeof TICKET_STATUSES)[number])) {
+    throw new Error("Unknown status");
+  }
+
+  const ticket = await prisma.supportTicket.update({
+    where: { id: ticketId },
+    data: {
+      status,
+      closedAt: status === "CLOSED" ? new Date() : null,
+    },
+  });
+
+  await createNotification({
+    userId: ticket.userId,
+    type: "SYSTEM",
+    title: `Your support request is ${status.replace(/_/g, " ").toLowerCase()}`,
+    message: ticket.subject,
+    link: `/account/support/${ticket.id}`,
+  });
+
+  revalidatePath("/admin/support");
+  revalidatePath(`/account/support/${ticketId}`);
+  return ticket;
+}
+
+export async function assignTicket(ticketId: string, adminUserId: string | null) {
+  await requireAdmin();
+
+  const ticket = await prisma.supportTicket.update({
+    where: { id: ticketId },
+    data: {
+      assignedTo: adminUserId,
+      status: adminUserId ? "ASSIGNED" : "OPEN",
+    },
+  });
+
+  revalidatePath("/admin/support");
+  return ticket;
+}
