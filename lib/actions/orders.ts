@@ -6,6 +6,19 @@ import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
 import { requireAdmin } from "@/lib/auth-guard";
+import { createNotification } from "@/lib/actions/in-app-notifications";
+
+/** Customer-facing wording for order states, so a notification reads like a
+ *  sentence rather than an enum. */
+const ORDER_STATUS_LABELS: Record<string, string> = {
+  PENDING: "awaiting payment",
+  CONFIRMED: "confirmed",
+  PROCESSING: "being prepared",
+  PARTIALLY_FULFILLED: "partly on its way",
+  FULFILLED: "on its way",
+  COMPLETED: "delivered",
+  CANCELLED: "cancelled",
+};
 import {
   calculateCheckout,
   decimalToPaise,
@@ -330,6 +343,18 @@ export async function updateOrderStatus(id: string, status: string) {
     where: { id },
     data: { status },
   });
+
+  // The customer, not the admin performing the change, is the recipient.
+  // createNotification swallows its own failures — a notification that fails
+  // to record must not undo a status change that already committed.
+  await createNotification({
+    userId: order.userId,
+    type: "ORDER_UPDATE",
+    title: `Order ${order.orderNumber} is ${ORDER_STATUS_LABELS[status] ?? status.toLowerCase()}`,
+    message: `We'll keep you posted as it moves along.`,
+    link: `/account/orders/${order.id}`,
+  });
+
   revalidatePath("/admin/orders");
   revalidatePath("/account/orders");
   return order;

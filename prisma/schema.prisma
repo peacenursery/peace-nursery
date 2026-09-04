@@ -76,6 +76,7 @@ model User {
   reviews                Review[]
   wishlistItems          WishlistItem[]
   notificationPreference NotificationPreference?
+  notifications          Notification[]
 }
 
 model Role {
@@ -771,6 +772,26 @@ model AuditLog {
 // ─────────────────────────────────────────────
 // NOTIFICATION PREFERENCES
 // ─────────────────────────────────────────────
+
+/// In-app notification shown in the customer header bell.
+/// Distinct from NotificationPreference, which is the per-channel opt-in
+/// config; this is the delivered message itself.
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String // ORDER_UPDATE, PAYMENT, RETURN_UPDATE, PROMOTION, SYSTEM
+  title     String
+  message   String
+  link      String? // where clicking it should take the customer
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// The bell's only query is "my unread, newest first", so index for exactly
+  /// that rather than adding an index per column.
+  @@index([userId, isRead, createdAt])
+}
 
 model NotificationPreference {
   id        String  @id @default(cuid())

@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { requireAdmin } from "@/lib/auth-guard";
 import { revalidatePath } from "next/cache";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
+import { createNotification } from "@/lib/actions/in-app-notifications";
 
 export async function createReturnRequest(data: {
   orderId: string;
@@ -114,9 +115,22 @@ export async function updateReturnRequestStatus(
       updateData.resolvedAt = new Date();
     }
 
+    // ReturnRequest has no userId of its own — the customer is reached
+    // through the order it belongs to.
     const returnRequest = await prisma.returnRequest.update({
       where: { id },
       data: updateData,
+      include: { order: { select: { userId: true } } },
+    });
+
+    await createNotification({
+      userId: returnRequest.order.userId,
+      type: "RETURN_UPDATE",
+      title: `Your return request was ${status.toLowerCase()}`,
+      message:
+        adminNotes?.trim() ||
+        "Open the request to see the details and what happens next.",
+      link: `/account/orders/${returnRequest.orderId}`,
     });
 
     revalidatePath("/admin/returns");
