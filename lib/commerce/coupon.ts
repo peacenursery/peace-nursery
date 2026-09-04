@@ -268,6 +268,20 @@ export async function getEligibleCoupons(
 
 /**
  * Record a coupon redemption transactionally with race-condition protection.
+ *
+ * Usage limit: enforced with a conditional `updateMany` — the WHERE carries
+ * the limit condition (same pattern as lib/inventory-reservation.ts), so the
+ * check-then-increment is one atomic UPDATE under concurrent transactions.
+ * A zero affected-count means another transaction claimed the last slot
+ * first; that's treated as "limit reached", not silently ignored.
+ *
+ * Per-user limit: a unique constraint on (couponCodeId, userId) would be a
+ * cleaner fit for this pattern, but perUserLimit is not always 1 (seed data
+ * has coupons with perUserLimit: 2), so a single-row uniqueness constraint
+ * would wrongly block a user's legitimate second redemption. Instead we take
+ * a Postgres advisory lock scoped to (couponCodeId, userId) for the
+ * transaction's lifetime, which serializes concurrent redemption attempts by
+ * the same user for the same coupon so the count check below can't race.
  */
 export async function redeemCoupon(
   couponCodeStr: string,
@@ -285,14 +299,28 @@ export async function redeemCoupon(
 
     if (couponCode) {
       const rule = couponCode.rule;
-      if (rule.usageLimit !== null && rule.usedCount >= rule.usageLimit) {
-        throw new Error("Coupon usage limit reached");
+
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${couponCode.id} || ':' || ${userId}))`;
+
+      if (rule.perUserLimit !== null) {
+        const priorRedemptions = await tx.couponRedemption.count({
+          where: { couponCodeId: couponCode.id, userId },
+        });
+        if (priorRedemptions >= rule.perUserLimit) {
+          throw new Error("You've already used this coupon");
+        }
       }
 
-      await tx.commerceRule.update({
-        where: { id: rule.id },
+      const result = await tx.commerceRule.updateMany({
+        where: {
+          id: rule.id,
+          OR: [{ usageLimit: null }, { usedCount: { lt: rule.usageLimit ?? 0 } }],
+        },
         data: { usedCount: { increment: 1 } },
       });
+      if (result.count === 0) {
+        throw new Error("Coupon usage limit reached");
+      }
 
       await tx.couponRedemption.create({
         data: {
@@ -307,10 +335,16 @@ export async function redeemCoupon(
         where: { code: normalizedCode },
       });
       if (legacyCoupon) {
-        await tx.coupon.update({
-          where: { id: legacyCoupon.id },
+        const legacyResult = await tx.coupon.updateMany({
+          where: {
+            id: legacyCoupon.id,
+            OR: [{ usageLimit: null }, { usedCount: { lt: legacyCoupon.usageLimit ?? 0 } }],
+          },
           data: { usedCount: { increment: 1 } },
         });
+        if (legacyResult.count === 0) {
+          throw new Error("Coupon usage limit reached");
+        }
       }
     }
   });
