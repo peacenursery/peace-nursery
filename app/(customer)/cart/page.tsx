@@ -152,12 +152,12 @@ export default async function CartPage() {
                 )}
               </div>
 
-              {checkout && checkout.deliveryDiscount > 0 && !checkout.freeDelivery && (
-                <div className="flex justify-between text-sm text-green-600">
-                  <span>Delivery Discount</span>
-                  <span>-<PriceDisplay price={checkout.deliveryDiscount} /></span>
-                </div>
-              )}
+              {/* Note: `checkout.deliveryFee` above is already the FINAL fee
+                  (post delivery-rule discount, per lib/commerce/checkout.ts)
+                  -- a separate "Delivery Discount" line here would double-
+                  count the discount, since it's already baked into the
+                  number shown. Do not re-add one without also switching the
+                  Delivery line back to the base fee. */}
 
               {checkout && checkout.amountToFreeDelivery != null && checkout.amountToFreeDelivery > 0 && (
                 <div className="rounded-md bg-muted/50 p-3 text-sm">

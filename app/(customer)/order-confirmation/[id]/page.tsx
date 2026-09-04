@@ -31,7 +31,6 @@ export default async function OrderConfirmationPage({
   const promotionDiscount = Number(order.promotionDiscount);
   const couponDiscount = Number(order.couponDiscount);
   const deliveryFee = Number(order.deliveryFee);
-  const deliveryDiscount = Number(order.deliveryDiscount);
   const total = Number(order.total);
 
   const latestPayment = order.payments[order.payments.length - 1];
@@ -153,12 +152,9 @@ export default async function OrderConfirmationPage({
               </span>
             </div>
 
-            {deliveryDiscount > 0 && (
-              <div className="flex justify-between text-sm text-green-600">
-                <span>Delivery Discount</span>
-                <span>-{formatter.format(deliveryDiscount)}</span>
-              </div>
-            )}
+            {/* order.deliveryFee is already the FINAL fee (post delivery-rule
+                discount) -- a separate discount line would double-count it
+                against the total. See the matching note in cart/page.tsx. */}
 
             <Separator />
 

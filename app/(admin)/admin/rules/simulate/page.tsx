@@ -253,12 +253,9 @@ export default function SimulatorPage() {
                         : formatCurrency(result.deliveryFee)}
                     </span>
                   </div>
-                  {result.deliveryDiscount > 0 && (
-                    <div className="flex justify-between text-sm text-emerald-600">
-                      <span>Delivery Discount</span>
-                      <span>−{formatCurrency(result.deliveryDiscount)}</span>
-                    </div>
-                  )}
+                  {/* result.deliveryFee above is already the FINAL fee (post
+                      delivery-rule discount) -- a separate discount line
+                      would double-count it against the grand total. */}
                   {result.tax > 0 && (
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Tax</span>
