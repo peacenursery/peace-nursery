@@ -8,9 +8,19 @@ Read `docs/PROJECT_CONTEXT.md` §3 (conventions) before writing any code here. S
 
 ---
 
+## Settled — do not reopen
+
+Decided 5 September 2026, so nobody re-proposes them:
+
+- **Auth is Google-only.** Mobile OTP and email sign-in are out of scope, not deferred.
+- **One coupon system.** The legacy `Coupon` model is gone. Coupons are a `COUPON_RULE` plus a `CouponCode`, managed at `/admin/rules`.
+- **No rider flow.** Status plus delivery-person name and phone is the whole delivery experience.
+
+---
+
 ## Done — so nobody rebuilds it
 
-Location resolution · delivery availability · per-zone Quick assortment with a map editor · per-zone delivery promises · inventory reservation · SEO (sitemap, robots, JSON-LD) · customer segments · rate limiting · transactional email · in-app notifications · web push · support tickets and chat · customer image uploads · `BUY_X_GET_Y`/`FREE_ITEM`/`BUNDLE_PRICE` · wishlist price-drop and back-in-stock alerts · Places autocomplete · manual delivery assignment · admin coupons/stock/locations pages · full admin authorisation.
+Location resolution · delivery availability · per-zone Quick assortment with a map editor · per-zone delivery promises · inventory reservation · SEO (sitemap, robots, JSON-LD) · customer segments · rate limiting · transactional email · in-app notifications · web push · support tickets and chat · customer image uploads · `BUY_X_GET_Y`/`FREE_ITEM`/`BUNDLE_PRICE` · wishlist price-drop and back-in-stock alerts · Places autocomplete · manual delivery assignment · admin stock/locations pages · full admin authorisation.
 
 ---
 
@@ -49,40 +59,13 @@ Location resolution · delivery availability · per-zone Quick assortment with a
 - Migration must be additive; existing orders have no fulfilments and must still render
 - The existing `assignDelivery` free-text fields belong on the *fulfilment*, not the order, once this lands — plan the move
 - Don't notify per fulfilment for a single-fulfilment order; customers read that as duplicate spam
+- **Scope decision (5 September 2026):** no rider accounts, no rider app, no live tracking. The customer gets a status and the name and phone of whoever is delivering — which the free-text assignee already provides. Build the status timeline, stop there.
 
 **Effort:** medium-large.
 
 ---
 
-## 3. Mobile OTP / email authentication
-
-**Why:** Google-only is a real conversion tax in India, and `docs/Features_V1.md` §1 lists mobile OTP as MVP. There is also no guest checkout — cart and orders both require a session.
-
-**How:** NextAuth v5 supports a Credentials provider and an Email provider. For OTP, add a `PhoneVerification` model (phone, code hash, expiry, attempts) and an SMS sender behind a driver like `lib/email.ts` uses, so it logs without credentials.
-
-**Remember:**
-- `lib/auth.ts` has an `authorized` callback doing the admin gate — adding providers must not weaken it
-- Rate-limit OTP requests hard (`lib/rate-limit.ts`, keyed by phone **and** IP); this is the single most abused endpoint in Indian ecommerce
-- Never log the OTP in production, even at warn level
-- Guest checkout is a bigger change than it sounds — `Cart`, `Order`, wishlist and notifications all key off `userId`
-
-**Effort:** medium.
-
----
-
-## 4. Resolve the dual coupon systems
-
-**Why:** legacy `Coupon` and rule-engine `CouponCode` both exist. `/admin/coupons` manages one, `/admin/rules` the other, and a banner explains the split. It's a live trap for whoever operates this.
-
-**How:** migrate legacy rows into `CommerceRule` + `CouponCode`, point `validateCoupon` at the rule engine only, drop the legacy path. `lib/commerce/coupon.ts` already has both code paths side by side — read `validateLegacyCoupon` for exactly what needs translating.
-
-**Remember:** `Order.couponId` references the legacy model. Historical orders must keep resolving after the migration.
-
-**Effort:** small-medium.
-
----
-
-## 5. Smaller, genuinely useful
+## 3. Smaller, genuinely useful
 
 - **Review moderation surfaces photos.** `/admin/reviews` doesn't show the images customers now upload. `PrivateImageGallery` is ready to drop in — see how `/admin/returns` does it.
 - **Chat attachments.** The `support/` upload folder and `SupportMessage.images` both exist; the chat widget doesn't offer an attach button yet.
@@ -92,7 +75,7 @@ Location resolution · delivery availability · per-zone Quick assortment with a
 
 ---
 
-## 6. Phase 3 — not started, business-need driven
+## 4. Phase 3 — not started, business-need driven
 
 Services marketplace · loyalty/Peace Points · My Plants · AI personalisation · community/UGC · gift cards · bundles as products · two-person approval for high-risk rules · payment-method promotions.
 

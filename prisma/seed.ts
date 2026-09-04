@@ -595,40 +595,9 @@ async function main() {
   }
   console.log("  Seeded customer segments");
 
-  // ── Coupons ──
-  await prisma.coupon.upsert({
-    where: { code: "WELCOME10" },
-    update: {},
-    create: {
-      code: "WELCOME10",
-      type: "PERCENTAGE",
-      value: 10,
-      maxDiscount: 200,
-      minCartValue: 499,
-      commerceMode: "BOTH",
-      usageLimit: 1000,
-      perUserLimit: 1,
-      isActive: true,
-    },
-  });
-
-  await prisma.coupon.upsert({
-    where: { code: "QUICK50" },
-    update: {},
-    create: {
-      code: "QUICK50",
-      type: "FLAT",
-      value: 50,
-      minCartValue: 299,
-      commerceMode: "QUICK",
-      usageLimit: 500,
-      perUserLimit: 2,
-      isActive: true,
-    },
-  });
-  console.log("  Seeded coupons");
-
   // ── Commerce Rules ──
+  // Coupons live here too: a COUPON_RULE plus a CouponCode row. WELCOME10 and
+  // QUICK50 are seeded at the bottom of this section.
 
   // PRICE_RULE: Quick Price Premium
   // ADJUST_PRICE is subtracted from the price by lib/commerce/pricing.ts, so

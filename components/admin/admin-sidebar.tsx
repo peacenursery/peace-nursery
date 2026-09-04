@@ -7,7 +7,6 @@ import {
   Package,
   FolderTree,
   ShoppingBag,
-  Ticket,
   Scale,
   FlaskConical,
   Warehouse,
@@ -53,8 +52,7 @@ const navSections = [
     items: [
       { title: "Orders", href: "/admin/orders", icon: ShoppingBag },
       { title: "Quick Ops", href: "/admin/quick", icon: Zap },
-      { title: "Coupons", href: "/admin/coupons", icon: Ticket },
-      { title: "Rules", href: "/admin/rules", icon: Scale },
+      { title: "Rules & Coupons", href: "/admin/rules", icon: Scale },
       { title: "Simulator", href: "/admin/rules/simulate", icon: FlaskConical },
     ],
   },
