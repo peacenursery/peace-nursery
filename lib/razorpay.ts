@@ -25,6 +25,18 @@ export async function createRazorpayOrder(
   };
 }
 
+/**
+ * Constant-time HMAC comparison. `crypto.timingSafeEqual` throws on
+ * unequal-length buffers, so a malformed/truncated signature must be
+ * rejected up front rather than allowed to throw (and 500) the caller.
+ */
+function timingSafeEqualHex(expectedHex: string, actualHex: string): boolean {
+  const expected = Buffer.from(expectedHex, "hex");
+  const actual = Buffer.from(actualHex, "hex");
+  if (expected.length !== actual.length || expected.length === 0) return false;
+  return crypto.timingSafeEqual(expected, actual);
+}
+
 export function verifyPaymentSignature(
   razorpayOrderId: string,
   razorpayPaymentId: string,
@@ -36,7 +48,7 @@ export function verifyPaymentSignature(
     .update(body)
     .digest("hex");
 
-  return expectedSignature === razorpaySignature;
+  return timingSafeEqualHex(expectedSignature, razorpaySignature);
 }
 
 export function verifyWebhookSignature(
@@ -48,7 +60,7 @@ export function verifyWebhookSignature(
     .update(body)
     .digest("hex");
 
-  return expectedSignature === signature;
+  return timingSafeEqualHex(expectedSignature, signature);
 }
 
 export { razorpay };

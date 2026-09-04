@@ -64,7 +64,15 @@ export function generateStorageKey(
   folder: string,
   filename: string
 ): string {
+  // Defence in depth: callers are expected to allowlist `folder` against
+  // MEDIA_FOLDERS (see app/api/upload/route.ts) before this runs, but strip
+  // anything path-traversal-shaped here too so a future caller that forgets
+  // that check still can't escape the intended prefix (e.g. "../../etc").
+  const sanitizedFolder = folder.replace(/[^a-zA-Z0-9_-]/g, "");
+  if (!sanitizedFolder) {
+    throw new Error("Invalid folder");
+  }
   const timestamp = Date.now();
   const sanitized = filename.replace(/[^a-zA-Z0-9.-]/g, "_");
-  return `${folder}/${timestamp}-${sanitized}`;
+  return `${sanitizedFolder}/${timestamp}-${sanitized}`;
 }

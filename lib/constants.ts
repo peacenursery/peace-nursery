@@ -24,6 +24,7 @@ export const ORDER_STATUSES = {
   FULFILLED: "FULFILLED",
   CANCELLED: "CANCELLED",
   COMPLETED: "COMPLETED",
+  REFUNDED: "REFUNDED",
 } as const;
 
 export const PAYMENT_STATUSES = {
@@ -66,6 +67,20 @@ export const MEDIA_FOLDERS = {
   COLLECTIONS: "collections",
   BANNERS: "banners",
 } as const;
+
+/** Real image/video types accepted by app/api/upload/route.ts. Anything
+ * else (notably text/html, which would be stored-XSS on the public R2
+ * domain) is rejected before a presigned URL is ever issued. */
+export const ALLOWED_UPLOAD_CONTENT_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+] as const;
 
 export const RULE_TYPES = {
   PRICE_RULE: "PRICE_RULE",
@@ -147,3 +162,8 @@ export const QUICK_ETA = {
 export const STANDARD_ETA_DAYS = { MIN: 3, MAX: 6 } as const;
 
 export const DELIVERY_TIMEZONE = "Asia/Kolkata";
+
+/** PENDING orders older than this hold their inventory reservation forever
+ * unless released — see app/api/cron/release-reservations/route.ts and the
+ * lazy sweep in lib/actions/orders.ts (docs/REMAINING_FEATURES.md §2.5). */
+export const RESERVATION_TIMEOUT_MINUTES = 15;

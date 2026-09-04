@@ -3,9 +3,11 @@
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { createOrder } from "@/lib/actions/orders";
-import { createRazorpayOrder, verifyPaymentSignature } from "@/lib/razorpay";
+import { createRazorpayOrder, verifyPaymentSignature, razorpay } from "@/lib/razorpay";
 import { toPaise } from "@/lib/commerce";
+import type { Payments } from "razorpay/dist/types/payments";
 import { revalidatePath } from "next/cache";
+import { captureOrderInventory, releaseOrderInventory } from "@/lib/inventory-reservation";
 
 export interface PaymentInitResult {
   orderId: string;
@@ -84,18 +86,31 @@ export async function verifyPayment(data: {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
 
-  const isValid = verifyPaymentSignature(
-    data.razorpayOrderId,
-    data.razorpayPaymentId,
-    data.razorpaySignature
-  );
-
   const payment = await prisma.payment.findFirst({
     where: { razorpayOrderId: data.razorpayOrderId },
     include: { order: true },
   });
 
   if (!payment) throw new Error("Payment record not found");
+
+  // Tie the caller to the payment: the signature check proves the
+  // (order_id, payment_id) pair came from Razorpay checkout, but not that
+  // the session user is the one who owns this order.
+  if (payment.order.userId !== session.user.id) {
+    throw new Error("Not authorized to verify this payment");
+  }
+
+  // Idempotent: already confirmed by a previous call (or the webhook) —
+  // don't re-run signature/capture verification or re-decrement inventory.
+  if (payment.status === "CAPTURED") {
+    return { success: true, orderId: payment.orderId };
+  }
+
+  const isValid = verifyPaymentSignature(
+    data.razorpayOrderId,
+    data.razorpayPaymentId,
+    data.razorpaySignature
+  );
 
   if (!isValid) {
     await prisma.payment.update({
@@ -106,10 +121,64 @@ export async function verifyPayment(data: {
       },
     });
 
+    // Idempotent — a no-op if this order's stock was already released
+    // (e.g. by the webhook's payment.failed handler, or a stale sweep).
+    await releaseOrderInventory(payment.orderId);
+
     return {
       success: false,
       orderId: payment.orderId,
       error: "Payment verification failed",
+    };
+  }
+
+  // A valid signature only proves the (order_id, payment_id) pair
+  // originated from Razorpay checkout — it does NOT prove the payment was
+  // actually captured, nor that its amount matches the order. Fetch the
+  // payment from Razorpay's API server-side and assert both before
+  // confirming the order.
+  //
+  // Money: razorpayPayment.amount is in PAISE (Razorpay's native unit).
+  // payment.order.total is a Decimal in RUPEES. We convert the order total
+  // to paise exactly once (toPaise) and compare integer paise to integer
+  // paise — never comparing a paise value to a rupee value directly.
+  let razorpayPayment: Payments.RazorpayPayment;
+  try {
+    razorpayPayment = await razorpay.payments.fetch(data.razorpayPaymentId);
+  } catch {
+    // The API call itself failed (network/timeout/etc). We cannot confirm
+    // capture, so we must NOT mark the order CONFIRMED or capture
+    // inventory — that would trust the client-supplied signature alone,
+    // exactly the gap this fix closes. Leave payment/order as-is (PENDING)
+    // so a client retry, or the razorpay webhook's own signed
+    // payment.captured delivery, can confirm it later.
+    return {
+      success: false,
+      orderId: payment.orderId,
+      error: "Could not verify payment with Razorpay. Please try again.",
+    };
+  }
+
+  const capturedAmountPaise = Number(razorpayPayment.amount);
+  const expectedAmountPaise = toPaise(Number(payment.order.total));
+  const isCaptured = razorpayPayment.status === "captured";
+  const amountMatches = capturedAmountPaise === expectedAmountPaise;
+
+  if (!isCaptured || !amountMatches) {
+    await prisma.payment.update({
+      where: { id: payment.id },
+      data: {
+        status: "FAILED",
+        razorpayPaymentId: data.razorpayPaymentId,
+      },
+    });
+
+    await releaseOrderInventory(payment.orderId);
+
+    return {
+      success: false,
+      orderId: payment.orderId,
+      error: "Payment could not be confirmed",
     };
   }
 
@@ -127,6 +196,11 @@ export async function verifyPayment(data: {
       data: { status: "CONFIRMED" },
     }),
   ]);
+
+  // Idempotent — the razorpay webhook's payment.captured handler can also
+  // fire for this same payment; only the first to see inventoryStatus
+  // "RESERVED" decrements `reserved`.
+  await captureOrderInventory(payment.orderId);
 
   revalidatePath("/account/orders");
   revalidatePath("/admin/orders");

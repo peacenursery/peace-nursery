@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import type {
   CommerceContext,
   CouponResult,
@@ -267,9 +268,39 @@ export async function getEligibleCoupons(
 }
 
 /**
- * Record a coupon redemption transactionally with race-condition protection.
+ * Record a coupon redemption with race-condition protection. Runs INSIDE
+ * the caller's transaction (same pattern as reserveOrderInventory in
+ * lib/inventory-reservation.ts) so that a redemption failure — usage limit
+ * or per-user limit reached — rolls back the order and its inventory
+ * reservation together instead of stranding a PENDING order that already
+ * holds stock (see docs on commit 4dd6b87 / d9dd54c). This function no
+ * longer opens its own `prisma.$transaction`; the caller must pass its
+ * transaction client.
+ *
+ * Usage limit: enforced with a conditional `updateMany` — the WHERE carries
+ * the limit condition (same pattern as lib/inventory-reservation.ts), so the
+ * check-then-increment is one atomic UPDATE under concurrent transactions.
+ * A zero affected-count means another transaction claimed the last slot
+ * first; that's treated as "limit reached", not silently ignored.
+ *
+ * Per-user limit: a unique constraint on (couponCodeId, userId) would be a
+ * cleaner fit for this pattern, but perUserLimit is not always 1 (seed data
+ * has coupons with perUserLimit: 2), so a single-row uniqueness constraint
+ * would wrongly block a user's legitimate second redemption. Instead we take
+ * a Postgres advisory lock scoped to (couponCodeId, userId) for the
+ * transaction's lifetime, which serializes concurrent redemption attempts by
+ * the same user for the same coupon so the count check below can't race.
+ *
+ * Lock ordering / deadlock note: this always runs AFTER
+ * reserveOrderInventory within createOrder's transaction, and the advisory
+ * lock key (couponCodeId + userId) never overlaps the inventory rows'
+ * (variantId + fulfilmentLocationId) or the CommerceRule row locked here, so
+ * there is no resource acquired in reverse order across concurrent
+ * transactions — both always take inventory rows first, then the coupon's
+ * advisory lock/CommerceRule row, in that order.
  */
 export async function redeemCoupon(
+  tx: Prisma.TransactionClient,
   couponCodeStr: string,
   userId: string,
   orderId: string,
@@ -277,41 +308,59 @@ export async function redeemCoupon(
 ): Promise<void> {
   const normalizedCode = couponCodeStr.trim().toUpperCase();
 
-  await prisma.$transaction(async (tx) => {
-    const couponCode = await tx.couponCode.findUnique({
-      where: { code: normalizedCode },
-      include: { rule: true },
-    });
+  const couponCode = await tx.couponCode.findUnique({
+    where: { code: normalizedCode },
+    include: { rule: true },
+  });
 
-    if (couponCode) {
-      const rule = couponCode.rule;
-      if (rule.usageLimit !== null && rule.usedCount >= rule.usageLimit) {
-        throw new Error("Coupon usage limit reached");
-      }
+  if (couponCode) {
+    const rule = couponCode.rule;
 
-      await tx.commerceRule.update({
-        where: { id: rule.id },
-        data: { usedCount: { increment: 1 } },
-      });
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${couponCode.id} || ':' || ${userId}))`;
 
-      await tx.couponRedemption.create({
-        data: {
-          couponCodeId: couponCode.id,
-          userId,
-          orderId,
-          amount: amountPaise / 100,
-        },
+    if (rule.perUserLimit !== null) {
+      const priorRedemptions = await tx.couponRedemption.count({
+        where: { couponCodeId: couponCode.id, userId },
       });
-    } else {
-      const legacyCoupon = await tx.coupon.findUnique({
-        where: { code: normalizedCode },
-      });
-      if (legacyCoupon) {
-        await tx.coupon.update({
-          where: { id: legacyCoupon.id },
-          data: { usedCount: { increment: 1 } },
-        });
+      if (priorRedemptions >= rule.perUserLimit) {
+        throw new Error("You've already used this coupon");
       }
     }
-  });
+
+    const result = await tx.commerceRule.updateMany({
+      where: {
+        id: rule.id,
+        OR: [{ usageLimit: null }, { usedCount: { lt: rule.usageLimit ?? 0 } }],
+      },
+      data: { usedCount: { increment: 1 } },
+    });
+    if (result.count === 0) {
+      throw new Error("Coupon usage limit reached");
+    }
+
+    await tx.couponRedemption.create({
+      data: {
+        couponCodeId: couponCode.id,
+        userId,
+        orderId,
+        amount: amountPaise / 100,
+      },
+    });
+  } else {
+    const legacyCoupon = await tx.coupon.findUnique({
+      where: { code: normalizedCode },
+    });
+    if (legacyCoupon) {
+      const legacyResult = await tx.coupon.updateMany({
+        where: {
+          id: legacyCoupon.id,
+          OR: [{ usageLimit: null }, { usedCount: { lt: legacyCoupon.usageLimit ?? 0 } }],
+        },
+        data: { usedCount: { increment: 1 } },
+      });
+      if (legacyResult.count === 0) {
+        throw new Error("Coupon usage limit reached");
+      }
+    }
+  }
 }
