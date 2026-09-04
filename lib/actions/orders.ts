@@ -224,9 +224,13 @@ export async function createOrder(data: {
     checkout.items.map((ip) => [ip.variantId, ip])
   );
 
-  // Reserve inventory and create the order atomically: if any line item
-  // can't be reserved, the throw inside reserveOrderInventory rolls back
-  // the whole transaction — no order and no partial reservation.
+  // Reserve inventory, create the order, and redeem the coupon (if any)
+  // atomically: if any line item can't be reserved, or the coupon has hit
+  // its usage/per-user limit, the throw rolls back the whole transaction —
+  // no order, no partial reservation, and no orphaned redemption. This
+  // keeps the order and its coupon redemption an all-or-nothing unit
+  // instead of the old two-step (order commits, then redeemCoupon runs
+  // separately and can strand a PENDING order holding reserved stock).
   const order = await prisma.$transaction(async (tx) => {
     const locationByVariant = await reserveOrderInventory(
       tx,
@@ -239,7 +243,7 @@ export async function createOrder(data: {
       location.fulfilmentLocationId
     );
 
-    return tx.order.create({
+    const createdOrder = await tx.order.create({
       data: {
         orderNumber: generateOrderNumber(),
         userId,
@@ -298,16 +302,19 @@ export async function createOrder(data: {
       },
       include: { items: true, ruleSnapshots: true },
     });
-  });
 
-  if (checkout.couponCode) {
-    await redeemCoupon(
-      checkout.couponCode,
-      userId,
-      order.id,
-      checkout.couponDiscount
-    );
-  }
+    if (checkout.couponCode) {
+      await redeemCoupon(
+        tx,
+        checkout.couponCode,
+        userId,
+        createdOrder.id,
+        checkout.couponDiscount
+      );
+    }
+
+    return createdOrder;
+  });
 
   await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
 
