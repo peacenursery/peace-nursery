@@ -77,6 +77,26 @@ export async function resolveCustomerLocation(): Promise<ResolvedLocation | null
 const NEGATIVE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const unresolvedPincodes = new Map<string, number>();
 
+// Unlike lib/rate-limit.ts's buckets (which self-expire in size because
+// every key is re-created on its own fixed window), unresolvedPincodes
+// entries are only ever added or refreshed, never removed except on a
+// successful geocode -- a permanently-unresolvable pincode would otherwise
+// sit in the map forever. Sweep it on the same cadence lib/rate-limit.ts
+// uses for its buckets.
+let opsSinceSweep = 0;
+const SWEEP_EVERY = 500;
+
+function sweepUnresolvedPincodes() {
+  opsSinceSweep += 1;
+  if (opsSinceSweep < SWEEP_EVERY) return;
+  opsSinceSweep = 0;
+
+  const now = Date.now();
+  for (const [pincode, since] of unresolvedPincodes) {
+    if (now - since >= NEGATIVE_CACHE_TTL_MS) unresolvedPincodes.delete(pincode);
+  }
+}
+
 // Dedupes concurrent lookups for the same pincode (e.g. two first-ever
 // requests racing) down to a single geocode attempt, and — combined with
 // the negative cache above — collapses the sequential setLocation →
@@ -92,19 +112,21 @@ const inFlightGeocodes = new Map<string, Promise<PincodeGeo | null>>();
  * here must not take down DeliveryPromise or any other caller (spec §7).
  */
 export async function getPincodeGeo(pincode: string): Promise<PincodeGeo | null> {
-  const cached = await prisma.pincodeGeo.findUnique({ where: { pincode } });
-  if (cached) return cached;
-
-  const negativeSince = unresolvedPincodes.get(pincode);
-  if (negativeSince !== undefined && Date.now() - negativeSince < NEGATIVE_CACHE_TTL_MS) {
-    return null;
-  }
+  sweepUnresolvedPincodes();
 
   const inFlight = inFlightGeocodes.get(pincode);
   if (inFlight) return inFlight;
 
   const attempt = (async (): Promise<PincodeGeo | null> => {
     try {
+      const cached = await prisma.pincodeGeo.findUnique({ where: { pincode } });
+      if (cached) return cached;
+
+      const negativeSince = unresolvedPincodes.get(pincode);
+      if (negativeSince !== undefined && Date.now() - negativeSince < NEGATIVE_CACHE_TTL_MS) {
+        return null;
+      }
+
       const geo = await geocodePincode(pincode);
       if (!geo) {
         unresolvedPincodes.set(pincode, Date.now());
