@@ -59,7 +59,7 @@ export default async function ContentPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {blocks.map((block: any) => (
+                {blocks.map((block) => (
                   <TableRow key={block.id}>
                     <TableCell className="font-medium">{block.title}</TableCell>
                     <TableCell>

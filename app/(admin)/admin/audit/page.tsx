@@ -92,7 +92,7 @@ export default async function AuditPage(
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {result.data.map((log: any) => (
+                {result.data.map((log) => (
                   <TableRow key={log.id}>
                     <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
                       {log.createdAt.toLocaleString("en-IN", {
