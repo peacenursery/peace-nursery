@@ -372,21 +372,26 @@ export function RuleEditForm({ mode, ruleId, initialData }: RuleEditFormProps) {
                   placeholder="Leave empty for no cap"
                 />
               </div>
-              {form.action.type === "BUY_X_GET_Y" && (
+              {/* FREE_ITEM needs a Get quantity too — it is "the N cheapest
+                  matching units are free", just without a purchase threshold. */}
+              {(form.action.type === "BUY_X_GET_Y" ||
+                form.action.type === "FREE_ITEM") && (
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="buyQty">Buy Quantity</Label>
-                    <Input
-                      id="buyQty"
-                      type="number"
-                      value={form.action.buyQuantity || ""}
-                      onChange={(e) =>
-                        patch({
-                          action: { ...form.action, buyQuantity: Number(e.target.value) },
-                        })
-                      }
-                    />
-                  </div>
+                  {form.action.type === "BUY_X_GET_Y" && (
+                    <div className="space-y-2">
+                      <Label htmlFor="buyQty">Buy Quantity</Label>
+                      <Input
+                        id="buyQty"
+                        type="number"
+                        value={form.action.buyQuantity || ""}
+                        onChange={(e) =>
+                          patch({
+                            action: { ...form.action, buyQuantity: Number(e.target.value) },
+                          })
+                        }
+                      />
+                    </div>
+                  )}
                   <div className="space-y-2">
                     <Label htmlFor="getQty">Get Quantity</Label>
                     <Input
