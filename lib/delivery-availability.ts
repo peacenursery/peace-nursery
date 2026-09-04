@@ -1,9 +1,14 @@
 import { prisma } from "@/lib/prisma";
 import { resolveServiceZone, getPincodeGeo, isValidPincode } from "@/lib/location";
-import { travelMinutes } from "@/lib/maps";
+
 import { calculateDelivery, decimalToPaise, toRupees } from "@/lib/commerce";
 import type { CommerceContext } from "@/lib/commerce";
-import { QUICK_ETA, STANDARD_ETA_DAYS, DELIVERY_TIMEZONE } from "@/lib/constants";
+import {
+  QUICK_ETA_DEFAULT_MINUTES,
+  formatQuickEta,
+  STANDARD_ETA_DAYS,
+  DELIVERY_TIMEZONE,
+} from "@/lib/constants";
 import type { ServiceZone } from "@/generated/prisma/client";
 
 type GridZoneInput = Pick<
@@ -80,7 +85,6 @@ export type ModeAvailability =
       etaDays?: [number, number];
       fee: number;
       freeAbove: number | null;
-      estimated?: boolean;
     }
   | { available: false; reason: string };
 
@@ -132,47 +136,21 @@ export function isWithinOperatingHours(
     : nowMinutes >= openMinutes || nowMinutes < closeMinutes; // window crosses midnight
 }
 
-function roundToFive(minutes: number): number {
-  return Math.ceil(minutes / 5) * 5;
-}
 
 /**
- * Quick ETA. Travel time comes from Distance Matrix; when that is
- * unavailable the result is flagged `estimated` so the UI can say so rather
- * than presenting a fabricated precise figure (Design_System_Guide §13).
+ * Quick ETA: a flat per-zone preset the operator configures, falling back to
+ * the global default.
+ *
+ * Deliberately not computed. A previous version summed picking, packing,
+ * rider assignment and a Distance Matrix travel time — a paid external call
+ * on the product-page path, producing precision finer than the range shown,
+ * and leaving Quick ETAs dead whenever the Maps key was missing. What a
+ * customer needs is the promise the business intends to keep, which is an
+ * operational decision, not a routing calculation.
  */
-async function quickEta(
-  zone: ServiceZone & {
-    fulfilmentLocation: { latitude: number | null; longitude: number | null } | null;
-  },
-  customer: { lat: number; lng: number } | null,
-  itemCount: number
-): Promise<{ minutes: number; label: string; estimated: boolean }> {
-  const base =
-    (itemCount * QUICK_ETA.PICK_SECONDS_PER_ITEM) / 60 +
-    QUICK_ETA.PACK_MINUTES +
-    QUICK_ETA.RIDER_ASSIGN_MINUTES +
-    QUICK_ETA.BUFFER_MINUTES;
-
-  const origin =
-    zone.fulfilmentLocation?.latitude != null &&
-    zone.fulfilmentLocation?.longitude != null
-      ? { lat: zone.fulfilmentLocation.latitude, lng: zone.fulfilmentLocation.longitude }
-      : null;
-
-  let travel: number | null = null;
-  if (origin && customer) {
-    travel = await travelMinutes(origin, customer);
-  }
-
-  const estimated = travel === null;
-  const total = roundToFive(base + (travel ?? QUICK_ETA.FALLBACK_TRAVEL_MINUTES));
-
-  return {
-    minutes: total,
-    label: estimated ? `about ${total}–${total + 15} min` : `${total}–${total + 5} min`,
-    estimated,
-  };
+function quickEta(zone: ServiceZone): { minutes: number; label: string } {
+  const minutes = zone.quickEtaMinutes ?? QUICK_ETA_DEFAULT_MINUTES;
+  return { minutes, label: formatQuickEta(minutes) };
 }
 
 /**
@@ -336,8 +314,7 @@ export async function checkDeliveryAvailability(
     if ((localStock._sum.available ?? 0) <= 0) {
       quick = { available: false, reason: "Out of stock near you" };
     } else {
-      const customerPoint = geo ? { lat: geo.lat, lng: geo.lng } : null;
-      const eta = await quickEta(zone, customerPoint, 1);
+      const eta = quickEta(zone);
       const { fee, freeAbove } = await feeForMode("QUICK", zone, pincode, unitPricePaise);
       quick = {
         available: true,
@@ -345,7 +322,6 @@ export async function checkDeliveryAvailability(
         etaMinutes: eta.minutes,
         fee,
         freeAbove,
-        estimated: eta.estimated,
       };
     }
   }

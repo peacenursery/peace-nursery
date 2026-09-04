@@ -154,18 +154,35 @@ export const SCOPE_TYPES = {
 } as const;
 
 /**
- * Quick ETA components, in minutes unless named otherwise.
- * Features_V2 §60: picking + packing + rider assignment + travel + buffer.
- * These live here so they are one edit from becoming admin settings.
+ * Quick delivery promise when a zone has no preset of its own, in minutes.
+ *
+ * The ETA is a flat per-zone number the operator sets, not a computed figure.
+ * An earlier version summed picking + packing + rider assignment + travel +
+ * buffer, with travel coming from the Google Distance Matrix API — that put a
+ * paid external call in the product-page render path to produce a number
+ * finer-grained than the range actually shown to the customer, and made Quick
+ * ETAs depend on a working Maps key. A preset is honest about what it is: an
+ * operational promise, not a prediction.
  */
-export const QUICK_ETA = {
-  PICK_SECONDS_PER_ITEM: 45,
-  PACK_MINUTES: 4,
-  RIDER_ASSIGN_MINUTES: 6,
-  BUFFER_MINUTES: 8,
-  /** Used when Distance Matrix is unavailable. Presented as an estimate. */
-  FALLBACK_TRAVEL_MINUTES: 15,
-} as const;
+export const QUICK_ETA_DEFAULT_MINUTES = 24 * 60;
+
+/**
+ * Turn a minutes preset into something a customer reads naturally.
+ *
+ * Lives in constants rather than lib/delivery-availability.ts because both a
+ * client component (the admin zone form) and server code need it — and that
+ * module imports Prisma, so pulling it into a client bundle breaks the build.
+ */
+export function formatQuickEta(minutes: number): string {
+  if (minutes < 60) return `~${minutes} min`;
+  if (minutes < 24 * 60) {
+    const hours = Math.round(minutes / 60);
+    return hours === 1 ? "~1 hour" : `~${hours} hours`;
+  }
+  if (minutes === 24 * 60) return "within 24 hours";
+  const days = Math.round(minutes / (24 * 60));
+  return days === 1 ? "within a day" : `within ${days} days`;
+}
 
 /** Standard delivery day range when no service zone matched. */
 export const STANDARD_ETA_DAYS = { MIN: 3, MAX: 6 } as const;

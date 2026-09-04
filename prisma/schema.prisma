@@ -363,6 +363,10 @@ model ServiceZone {
   centerLng            Float?
   standardEtaDaysMin   Int      @default(2)
   standardEtaDaysMax   Int      @default(4)
+  /// Quick delivery promise for this zone, in minutes. A flat preset the
+  /// operator sets per zone — deliberately NOT computed from distance or
+  /// traffic. Null falls back to QUICK_ETA_DEFAULT_MINUTES.
+  quickEtaMinutes      Int?
   fulfilmentLocationId String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt

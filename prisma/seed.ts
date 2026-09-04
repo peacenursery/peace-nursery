@@ -263,6 +263,10 @@ async function main() {
     ),
     standardEtaDaysMin: 2,
     standardEtaDaysMax: 4,
+    // Flat operator-set promise for this zone, not a computed figure.
+    // Hazaribagh is the local Quick zone, so 45 minutes; a zone left null
+    // falls back to QUICK_ETA_DEFAULT_MINUTES (24 hours).
+    quickEtaMinutes: 45,
   };
 
   await prisma.serviceZone.upsert({
