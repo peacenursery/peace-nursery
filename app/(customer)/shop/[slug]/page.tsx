@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ProductActions } from "@/components/customer/product-actions";
 import { PincodeChecker } from "@/components/customer/pincode-checker";
+import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
 import { resolveCustomerLocation } from "@/lib/location";
 import { getProductRating } from "@/lib/actions/reviews";
 import { prisma } from "@/lib/prisma";
@@ -270,6 +271,15 @@ export default async function ProductPage(
                         </div>
                         {review.comment && (
                           <p className="mt-1 text-sm">{review.comment}</p>
+                        )}
+                        {review.images.length > 0 && (
+                          <div className="mt-2">
+                            <PrivateImageGallery
+                              keys={review.images}
+                              alt={`Photo from ${review.user.name ?? "a customer"}'s review`}
+                              size={80}
+                            />
+                          </div>
                         )}
                       </div>
                     ))}

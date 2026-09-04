@@ -12,6 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ReturnActions } from "@/components/admin/return-actions";
+import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
 
 function typeBadgeColor(type: string) {
   const colors: Record<string, string> = {
@@ -84,8 +85,19 @@ export default async function ReturnsPage(
                         {req.type}
                       </Badge>
                     </TableCell>
-                    <TableCell className="max-w-50 text-sm text-muted-foreground truncate">
-                      {req.reason}
+                    <TableCell className="max-w-50 text-sm text-muted-foreground">
+                      <span className="block truncate">{req.reason}</span>
+                      {/* The evidence is the whole point of a damage claim —
+                          an agent should not have to open another screen. */}
+                      {req.images.length > 0 && (
+                        <div className="mt-1.5">
+                          <PrivateImageGallery
+                            keys={req.images}
+                            alt="Return evidence"
+                            size={56}
+                          />
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Badge
