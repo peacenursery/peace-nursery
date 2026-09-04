@@ -15,18 +15,22 @@ import {
   getNotifications,
   getUnreadNotificationCount,
 } from "@/lib/actions/in-app-notifications";
+import { ChatWidget } from "@/components/customer/chat-widget";
+import { getUnreadSupportCount } from "@/lib/actions/support";
 
 export default async function CustomerLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [session, cartCount, notifications, unreadCount] = await Promise.all([
-    auth(),
-    getCartItemCount(),
-    getNotifications(),
-    getUnreadNotificationCount(),
-  ]);
+  const [session, cartCount, notifications, unreadCount, unreadSupport] =
+    await Promise.all([
+      auth(),
+      getCartItemCount(),
+      getNotifications(),
+      getUnreadNotificationCount(),
+      getUnreadSupportCount(),
+    ]);
 
   return (
     <>
@@ -98,6 +102,10 @@ export default async function CustomerLayout({
       </header>
 
       <main className="flex-1">{children}</main>
+
+      {/* Signed-in only: a ticket needs an owner, and the actions reject
+          anonymous callers anyway. */}
+      {session?.user && <ChatWidget unreadCount={unreadSupport} />}
 
       <footer className="border-t bg-card">
         <div className="pn-container py-8">

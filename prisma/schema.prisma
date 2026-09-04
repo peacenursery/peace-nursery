@@ -77,6 +77,7 @@ model User {
   wishlistItems          WishlistItem[]
   notificationPreference NotificationPreference?
   notifications          Notification[]
+  supportTickets         SupportTicket[]
 }
 
 model Role {
@@ -455,6 +456,7 @@ model Order {
   payments       Payment[]
   ruleSnapshots  OrderRuleSnapshot[]
   returnRequests ReturnRequest[]
+  supportTickets SupportTicket[]
 }
 
 model OrderItem {
@@ -772,6 +774,51 @@ model AuditLog {
 // ─────────────────────────────────────────────
 // NOTIFICATION PREFERENCES
 // ─────────────────────────────────────────────
+
+/// Support conversation lifecycle.
+///
+/// docs/Features_V2.md §64 separates the realtime conversation from the
+/// ticket: the ticket is the issue's lifecycle, the messages are the talking.
+/// Both live in Postgres here because that is where the app's authorisation
+/// actually works — Firestore mirrors messages for realtime delivery, but it
+/// is never the source of truth (Features_V2 §2).
+model SupportTicket {
+  id         String    @id @default(cuid())
+  userId     String
+  orderId    String? // set when a customer opens a ticket from an order
+  subject    String
+  status     String    @default("OPEN") // OPEN, ASSIGNED, IN_PROGRESS, WAITING_CUSTOMER, RESOLVED, CLOSED
+  assignedTo String? // admin user id
+  /// Firestore document id for the realtime mirror, when one exists.
+  channelId  String?   @unique
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  closedAt   DateTime?
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order    Order?          @relation(fields: [orderId], references: [id])
+  messages SupportMessage[]
+
+  @@index([userId, status])
+  @@index([status, updatedAt])
+}
+
+model SupportMessage {
+  id        String   @id @default(cuid())
+  ticketId  String
+  senderId  String // user id of whoever wrote it (customer or agent)
+  isStaff   Boolean  @default(false)
+  body      String
+  /// R2 URLs for attachments.
+  images    String[]
+  readByUser  Boolean @default(false)
+  readByStaff Boolean @default(false)
+  createdAt DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+}
 
 /// In-app notification shown in the customer header bell.
 /// Distinct from NotificationPreference, which is the per-channel opt-in

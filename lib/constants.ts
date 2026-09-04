@@ -183,6 +183,22 @@ export const RESERVATION_TIMEOUT_MINUTES = 15;
  * CustomerSegment rows seeded in prisma/seed.ts — a typo here silently stops
  * a targeted rule from ever matching.
  */
+/**
+ * Support ticket lifecycle (docs/Features_V2.md §64).
+ *
+ * Lives here rather than in lib/actions/support.ts because a "use server"
+ * file may only export async functions — exporting this const from there
+ * throws "A 'use server' file can only export async functions" at runtime.
+ */
+export const TICKET_STATUSES = [
+  "OPEN",
+  "ASSIGNED",
+  "IN_PROGRESS",
+  "WAITING_CUSTOMER",
+  "RESOLVED",
+  "CLOSED",
+] as const;
+
 export const SEGMENT_SLUGS = {
   NEW_USER: "NEW_USER",
   FIRST_ORDER: "FIRST_ORDER",
