@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { ITEMS_PER_PAGE } from "@/lib/constants";
 import { requireAdmin } from "@/lib/auth-guard";
+import { deleteObject } from "@/lib/storage";
 
 // getProducts, getProductBySlug, getProductById, getFeaturedProducts and
 // getProductCount are shared with the public shop/search pages — they are
@@ -245,6 +246,72 @@ export async function addProductMedia(data: {
   const media = await prisma.productMedia.create({ data });
   revalidatePath("/admin/products");
   return media;
+}
+
+/**
+ * Remove a product image, and delete the underlying object from storage so a
+ * removed image does not linger in the bucket costing money and remaining
+ * publicly fetchable by URL.
+ *
+ * If the deleted image was the primary one, promote the next remaining image
+ * rather than leaving the product with no primary — listings and cards read
+ * `media: { where: { isPrimary: true }, take: 1 }`, so a product with none
+ * silently renders without an image.
+ */
+export async function deleteProductMedia(mediaId: string) {
+  await requireAdmin();
+
+  const media = await prisma.productMedia.findUnique({ where: { id: mediaId } });
+  if (!media) return;
+
+  await prisma.productMedia.delete({ where: { id: mediaId } });
+
+  if (media.storageKey) {
+    try {
+      await deleteObject(media.storageKey);
+    } catch (error) {
+      // The database row is already gone, which is the part that matters for
+      // the UI. A failed bucket delete leaves an orphaned object — worth a
+      // log, not worth failing the request and telling the admin nothing
+      // happened when the image did in fact disappear.
+      console.warn("[media] storage delete failed", media.storageKey, error);
+    }
+  }
+
+  if (media.isPrimary) {
+    const next = await prisma.productMedia.findFirst({
+      where: { productId: media.productId },
+      orderBy: { sortOrder: "asc" },
+    });
+    if (next) {
+      await prisma.productMedia.update({
+        where: { id: next.id },
+        data: { isPrimary: true },
+      });
+    }
+  }
+
+  revalidatePath("/admin/products");
+}
+
+export async function setPrimaryProductMedia(mediaId: string) {
+  await requireAdmin();
+
+  const media = await prisma.productMedia.findUnique({ where: { id: mediaId } });
+  if (!media) throw new Error("Media not found");
+
+  await prisma.$transaction([
+    prisma.productMedia.updateMany({
+      where: { productId: media.productId },
+      data: { isPrimary: false },
+    }),
+    prisma.productMedia.update({
+      where: { id: mediaId },
+      data: { isPrimary: true },
+    }),
+  ]);
+
+  revalidatePath("/admin/products");
 }
 
 export async function getFeaturedProducts(limit = 8) {

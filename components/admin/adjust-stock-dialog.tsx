@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -26,6 +27,7 @@ export function AdjustStockDialog({
   available: number;
   label: string;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [delta, setDelta] = useState("");
   const [reason, setReason] = useState("");
@@ -37,6 +39,10 @@ export function AdjustStockDialog({
       toast.error("Enter a non-zero whole number");
       return;
     }
+    // A convenience pre-check only. `available` is whatever the page rendered
+    // with, so it can be stale — the authority is adjustInventory's own
+    // below-zero throw on the server, surfaced in the catch below. Never
+    // treat this branch as the thing that protects stock integrity.
     if (available + adjustment < 0) {
       toast.error(`Cannot reduce below zero — only ${available} available`);
       return;
@@ -49,6 +55,9 @@ export function AdjustStockDialog({
         setOpen(false);
         setDelta("");
         setReason("");
+        // Pull fresh counts so a second adjustment on the same row is checked
+        // against the new number rather than the one this dialog opened with.
+        router.refresh();
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Adjustment failed");
       }
