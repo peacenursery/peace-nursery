@@ -140,10 +140,16 @@ export async function updateAddress(id: string, data: {
     });
   }
 
-  const address = await prisma.address.update({
-    where: { id },
+  // updateMany scopes by userId directly rather than fetch-then-compare, and
+  // a 0-count result (id exists but belongs to someone else, or doesn't
+  // exist at all) becomes one generic error — never a leak of which.
+  const result = await prisma.address.updateMany({
+    where: { id, userId: session.user.id },
     data,
   });
+  if (result.count === 0) throw new Error("Address not found");
+
+  const address = await prisma.address.findUniqueOrThrow({ where: { id } });
 
   revalidatePath("/account");
   return address;
@@ -153,7 +159,11 @@ export async function deleteAddress(id: string) {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
 
-  await prisma.address.delete({ where: { id } });
+  const result = await prisma.address.deleteMany({
+    where: { id, userId: session.user.id },
+  });
+  if (result.count === 0) throw new Error("Address not found");
+
   revalidatePath("/account");
 }
 
