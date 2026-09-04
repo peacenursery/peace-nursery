@@ -35,7 +35,7 @@ One account, one cart architecture, one commerce engine; two fulfilment experien
 | Realtime | Firebase (config only) | see §7 |
 | Runtime | Bun 1.3.13 | `bun --bun run prisma <cmd>` |
 
-**Scale today:** 37 pages · 25 server-action modules · 79 components · 7 API routes · 46 Prisma models · 12 migrations.
+**Scale today:** 36 pages · 24 server-action modules · 78 components · 7 API routes · 45 Prisma models · 1 migration (squashed to `init`, 5 September 2026).
 
 ---
 
@@ -127,8 +127,7 @@ Reserve at order creation (inside the same transaction as the order and the coup
 
 - **Firebase carries no data.** Wired and initialised, but support messages live in Postgres. Adding a service account activates realtime without touching the data model.
 - **Rate limiting is in-process.** Resets on deploy, doesn't coordinate across instances. Proportionate now; not a security boundary.
-- **Two coupon systems coexist.** Legacy `Coupon` at `/admin/coupons`, rule-engine coupons at `/admin/rules`. A banner explains the split.
-- **Auth is Google-only.** No email, no mobile OTP, no guest checkout.
+- **Auth is Google-only.** No email, no mobile OTP, no guest checkout. This is a settled decision, not a gap.
 - **No fulfilment/shipment model.** `Order.status` plus a free-text delivery assignee. No tracking numbers, no split shipments.
 - **The admin zone map has never been run by a human** — built and compiling, but it needs a session nobody has yet.
 - **Roughly the last 25 commits had no independent review.** Written and self-verified. The money and auth paths deserve a second opinion before real customers.

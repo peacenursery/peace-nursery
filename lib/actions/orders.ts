@@ -110,7 +110,6 @@ export async function getOrderById(id: string) {
         },
       },
       payments: true,
-      coupon: true,
     },
   });
 }

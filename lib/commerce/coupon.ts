@@ -10,11 +10,12 @@ import type {
 } from "./types";
 import { evaluateConditions } from "./evaluator";
 import { matchesScope } from "./loader";
-import { applyPercentage, applyFlat, toPaise, clampNonNegative } from "./money";
+import { applyPercentage, applyFlat, toPaise } from "./money";
 
 /**
  * Validate a coupon code against the current commerce context.
- * Supports both new CommerceRule-based coupons and legacy Coupon model.
+ * Coupons are CommerceRule-backed only — a code is a CouponCode row
+ * pointing at a COUPON_RULE. There is no other coupon store.
  */
 export async function validateCoupon(
   code: string,
@@ -23,7 +24,6 @@ export async function validateCoupon(
 ): Promise<CouponResult> {
   const normalizedCode = code.trim().toUpperCase();
 
-  // Try new CommerceRule-based coupon first
   const couponCode = await prisma.couponCode.findUnique({
     where: { code: normalizedCode },
     include: {
@@ -32,20 +32,11 @@ export async function validateCoupon(
     },
   });
 
-  if (couponCode) {
-    return validateRuleBasedCoupon(couponCode, context, subtotalPaise);
+  if (!couponCode) {
+    return { valid: false, discount: 0, error: "Coupon not found" };
   }
 
-  // Fallback to legacy Coupon model
-  const legacyCoupon = await prisma.coupon.findUnique({
-    where: { code: normalizedCode },
-  });
-
-  if (legacyCoupon) {
-    return validateLegacyCoupon(legacyCoupon, context, subtotalPaise);
-  }
-
-  return { valid: false, discount: 0, error: "Coupon not found" };
+  return validateRuleBasedCoupon(couponCode, context, subtotalPaise);
 }
 
 async function validateRuleBasedCoupon(
@@ -143,85 +134,6 @@ async function validateRuleBasedCoupon(
   };
 }
 
-function validateLegacyCoupon(
-  coupon: {
-    id: string;
-    code: string;
-    type: string;
-    value: unknown;
-    minCartValue: unknown;
-    maxDiscount: unknown;
-    commerceMode: string | null;
-    usageLimit: number | null;
-    usedCount: number;
-    isActive: boolean;
-    startDate: Date | null;
-    endDate: Date | null;
-  },
-  context: CommerceContext,
-  subtotalPaise: number
-): CouponResult {
-  if (!coupon.isActive) return { valid: false, discount: 0, error: "Coupon is inactive" };
-
-  const now = context.dateTime;
-  if (coupon.startDate && now < coupon.startDate) {
-    return { valid: false, discount: 0, error: "Coupon is not yet active" };
-  }
-  if (coupon.endDate && now > coupon.endDate) {
-    return { valid: false, discount: 0, error: "Coupon has expired" };
-  }
-  if (coupon.usageLimit && coupon.usedCount >= coupon.usageLimit) {
-    return { valid: false, discount: 0, error: "Coupon usage limit reached" };
-  }
-
-  if (
-    coupon.commerceMode &&
-    coupon.commerceMode !== "BOTH" &&
-    coupon.commerceMode !== context.commerceMode
-  ) {
-    return {
-      valid: false,
-      discount: 0,
-      error: `This coupon is only valid for ${coupon.commerceMode} commerce`,
-    };
-  }
-
-  const minCart = coupon.minCartValue ? toPaise(Number(coupon.minCartValue)) : 0;
-  if (subtotalPaise < minCart) {
-    return {
-      valid: false,
-      discount: 0,
-      error: `Minimum cart value ₹${Number(coupon.minCartValue)}`,
-    };
-  }
-
-  const maxPaise = coupon.maxDiscount
-    ? toPaise(Number(coupon.maxDiscount))
-    : undefined;
-  let discount = 0;
-  const value = Number(coupon.value);
-
-  if (coupon.type === "PERCENTAGE") {
-    discount = applyPercentage(subtotalPaise, value, maxPaise);
-  } else if (coupon.type === "FLAT") {
-    discount = applyFlat(subtotalPaise, toPaise(value));
-  }
-
-  const appliedRule: AppliedRule = {
-    ruleId: coupon.id,
-    ruleName: `Coupon ${coupon.code}`,
-    ruleType: "COUPON_RULE",
-    action: {
-      type: coupon.type === "PERCENTAGE" ? "PERCENT_DISCOUNT" : "FLAT_DISCOUNT",
-      value,
-    },
-    discountAmount: discount,
-    reason: `Coupon ${coupon.code}`,
-  };
-
-  return { valid: true, discount, couponCode: coupon.code, appliedRule };
-}
-
 /**
  * Get eligible coupons for the current context.
  */
@@ -313,54 +225,44 @@ export async function redeemCoupon(
     include: { rule: true },
   });
 
-  if (couponCode) {
-    const rule = couponCode.rule;
+  // Fail closed. The caller only reaches here with a code that validateCoupon
+  // accepted moments earlier, so an unknown code means the discount on the
+  // order has no coupon behind it — roll the order back rather than commit a
+  // discount nothing can be redeemed against.
+  if (!couponCode) {
+    throw new Error("Coupon not found");
+  }
 
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${couponCode.id} || ':' || ${userId}))`;
+  const rule = couponCode.rule;
 
-    if (rule.perUserLimit !== null) {
-      const priorRedemptions = await tx.couponRedemption.count({
-        where: { couponCodeId: couponCode.id, userId },
-      });
-      if (priorRedemptions >= rule.perUserLimit) {
-        throw new Error("You've already used this coupon");
-      }
-    }
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${couponCode.id} || ':' || ${userId}))`;
 
-    const result = await tx.commerceRule.updateMany({
-      where: {
-        id: rule.id,
-        OR: [{ usageLimit: null }, { usedCount: { lt: rule.usageLimit ?? 0 } }],
-      },
-      data: { usedCount: { increment: 1 } },
+  if (rule.perUserLimit !== null) {
+    const priorRedemptions = await tx.couponRedemption.count({
+      where: { couponCodeId: couponCode.id, userId },
     });
-    if (result.count === 0) {
-      throw new Error("Coupon usage limit reached");
-    }
-
-    await tx.couponRedemption.create({
-      data: {
-        couponCodeId: couponCode.id,
-        userId,
-        orderId,
-        amount: amountPaise / 100,
-      },
-    });
-  } else {
-    const legacyCoupon = await tx.coupon.findUnique({
-      where: { code: normalizedCode },
-    });
-    if (legacyCoupon) {
-      const legacyResult = await tx.coupon.updateMany({
-        where: {
-          id: legacyCoupon.id,
-          OR: [{ usageLimit: null }, { usedCount: { lt: legacyCoupon.usageLimit ?? 0 } }],
-        },
-        data: { usedCount: { increment: 1 } },
-      });
-      if (legacyResult.count === 0) {
-        throw new Error("Coupon usage limit reached");
-      }
+    if (priorRedemptions >= rule.perUserLimit) {
+      throw new Error("You've already used this coupon");
     }
   }
+
+  const result = await tx.commerceRule.updateMany({
+    where: {
+      id: rule.id,
+      OR: [{ usageLimit: null }, { usedCount: { lt: rule.usageLimit ?? 0 } }],
+    },
+    data: { usedCount: { increment: 1 } },
+  });
+  if (result.count === 0) {
+    throw new Error("Coupon usage limit reached");
+  }
+
+  await tx.couponRedemption.create({
+    data: {
+      couponCodeId: couponCode.id,
+      userId,
+      orderId,
+      amount: amountPaise / 100,
+    },
+  });
 }
