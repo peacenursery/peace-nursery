@@ -34,6 +34,10 @@ export interface ConditionGroup {
 export function isConditionGroup(
   item: RuleCondition | ConditionGroup
 ): item is ConditionGroup {
+  // Guard the null/non-object case first: `"rules" in item` throws a
+  // TypeError on null, and rule conditions come from a Json column, so a
+  // hand-edited or imported row can legitimately contain a null element.
+  if (item === null || typeof item !== "object") return false;
   return "rules" in item && "operator" in item && Array.isArray((item as ConditionGroup).rules);
 }
 
