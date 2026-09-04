@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { createReview } from "@/lib/actions/reviews";
+import { ImageUpload } from "@/components/customer/image-upload";
+import { MEDIA_FOLDERS } from "@/lib/constants";
 import { StarRating } from "@/components/customer/star-rating";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,6 +20,7 @@ export function ReviewForm({ productId, onSuccess }: ReviewFormProps) {
   const [rating, setRating] = useState(0);
   const [title, setTitle] = useState("");
   const [comment, setComment] = useState("");
+  const [images, setImages] = useState<string[]>([]);
   const [isPending, startTransition] = useTransition();
 
   function handleSubmit(e: React.FormEvent) {
@@ -34,6 +37,7 @@ export function ReviewForm({ productId, onSuccess }: ReviewFormProps) {
         rating,
         title: title || undefined,
         comment: comment || undefined,
+        images,
       });
 
       if (result.success) {
@@ -41,6 +45,7 @@ export function ReviewForm({ productId, onSuccess }: ReviewFormProps) {
         setRating(0);
         setTitle("");
         setComment("");
+        setImages([]);
         onSuccess?.();
       } else {
         toast.error(result.error ?? "Failed to submit review");
@@ -71,6 +76,18 @@ export function ReviewForm({ productId, onSuccess }: ReviewFormProps) {
           onChange={(e) => setComment(e.target.value)}
           placeholder="What did you like or dislike?"
           rows={4}
+        />
+      </div>
+
+      <div className="space-y-2">
+        <Label>Photos (optional)</Label>
+        <ImageUpload
+          folder={MEDIA_FOLDERS.REVIEWS}
+          value={images}
+          onChange={setImages}
+          max={4}
+          label="Add photos"
+          hint="Show us how it's settling in"
         />
       </div>
 

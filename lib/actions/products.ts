@@ -6,6 +6,8 @@ import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { ITEMS_PER_PAGE } from "@/lib/constants";
 import { requireAdmin } from "@/lib/auth-guard";
 import { deleteObject } from "@/lib/storage";
+import { notifyPriceDrop } from "@/lib/actions/wishlist-alerts";
+import { decimalToPaise, toPaise } from "@/lib/commerce";
 
 // getProducts, getProductBySlug, getProductById, getFeaturedProducts and
 // getProductCount are shared with the public shop/search pages — they are
@@ -255,6 +257,58 @@ export async function createVariant(data: {
   await requireAdmin();
   const variant = await prisma.productVariant.create({ data });
   revalidatePath("/admin/products");
+  return variant;
+}
+
+/**
+ * Edit a variant.
+ *
+ * There was no way to change a variant's price at all before this — variants
+ * could only be created — so a price correction meant editing the database by
+ * hand. A price CUT also notifies anyone with the product wishlisted, which
+ * is the moment a wishlist earns its keep.
+ */
+export async function updateVariant(
+  variantId: string,
+  data: {
+    name?: string;
+    sku?: string;
+    price?: number;
+    comparePrice?: number | null;
+    quickPrice?: number | null;
+    costPrice?: number | null;
+    weight?: number | null;
+    isActive?: boolean;
+  }
+) {
+  await requireAdmin();
+
+  const before = await prisma.productVariant.findUnique({
+    where: { id: variantId },
+    include: { product: { select: { id: true, slug: true, name: true } } },
+  });
+  if (!before) throw new Error("Variant not found");
+
+  const variant = await prisma.productVariant.update({
+    where: { id: variantId },
+    data,
+  });
+
+  if (data.price !== undefined) {
+    // decimalToPaise on both sides so the comparison is integer-to-integer;
+    // comparing a Decimal to a JS number is how rounding bugs start.
+    await notifyPriceDrop({
+      productId: before.product.id,
+      productSlug: before.product.slug,
+      productName: before.product.name,
+      oldPricePaise: decimalToPaise(before.price),
+      newPricePaise: toPaise(data.price),
+    });
+  }
+
+  revalidatePath("/admin/products");
+  revalidatePath("/shop");
+  revalidatePath(`/shop/${before.product.slug}`);
   return variant;
 }
 

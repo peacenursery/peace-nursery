@@ -9,6 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { AddressManager } from "@/components/customer/address-manager";
+import { NotificationSettings } from "@/components/customer/notification-settings";
+import { PushOptIn } from "@/components/customer/push-optin";
+import { hasPushSubscription } from "@/lib/actions/push";
 import { Package, Heart, Bell } from "lucide-react";
 
 export const metadata = { title: "My Account" };
@@ -16,6 +19,8 @@ export const metadata = { title: "My Account" };
 export default async function AccountPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/auth/login");
+
+  const pushSubscribed = await hasPushSubscription();
 
   return (
     <section className="py-8">
@@ -73,6 +78,16 @@ export default async function AccountPage() {
 
         {/* Addresses */}
         <AddressManager addresses={user.addresses} />
+
+        <Separator className="my-8" />
+
+        {/* Notification preferences. The settings component existed but was
+            rendered nowhere, so a customer had no way to change any of this. */}
+        <div className="space-y-4">
+          <h2 className="font-display text-xl font-semibold">Notifications</h2>
+          <NotificationSettings />
+          <PushOptIn initiallySubscribed={pushSubscribed} />
+        </div>
       </div>
     </section>
   );

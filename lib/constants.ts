@@ -75,7 +75,47 @@ export const MEDIA_FOLDERS = {
   CATEGORIES: "categories",
   COLLECTIONS: "collections",
   BANNERS: "banners",
+  REVIEWS: "reviews",
+  RETURNS: "returns",
+  SUPPORT: "support",
 } as const;
+
+/**
+ * Catalogue media. Staff-only to upload, served from the public R2 URL.
+ *
+ * Public on purpose: these are the images in product pages, Open Graph
+ * previews and the Product JSON-LD. A presigned URL expires, so it cannot be
+ * cached by a browser or CDN and is useless to a social scraper or to Google.
+ */
+export const STAFF_MEDIA_FOLDERS: readonly string[] = [
+  MEDIA_FOLDERS.PRODUCTS,
+  MEDIA_FOLDERS.CATEGORIES,
+  MEDIA_FOLDERS.COLLECTIONS,
+  MEDIA_FOLDERS.BANNERS,
+];
+
+/**
+ * Customer-uploaded media: review photos, damage-claim evidence, chat
+ * attachments. Any signed-in user may upload; reads go through short-lived
+ * presigned GET URLs so a damage photo is not readable by anyone who guesses
+ * the path.
+ *
+ * These are stored as STORAGE KEYS in the database, not URLs — a URL would
+ * expire and be useless the moment it was saved.
+ */
+export const CUSTOMER_MEDIA_FOLDERS: readonly string[] = [
+  MEDIA_FOLDERS.REVIEWS,
+  MEDIA_FOLDERS.RETURNS,
+  MEDIA_FOLDERS.SUPPORT,
+  MEDIA_FOLDERS.AVATARS,
+];
+
+/** How long a presigned read URL stays valid. Long enough to load a page,
+ *  short enough that a leaked link stops working quickly. */
+export const SIGNED_READ_TTL_SECONDS = 15 * 60;
+
+/** Ceiling per uploaded file, enforced before a presigned URL is issued. */
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 /** Real image/video types accepted by app/api/upload/route.ts. Anything
  * else (notably text/html, which would be stored-XSS on the public R2

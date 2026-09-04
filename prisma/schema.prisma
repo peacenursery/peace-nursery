@@ -78,6 +78,7 @@ model User {
   notificationPreference NotificationPreference?
   notifications          Notification[]
   supportTickets         SupportTicket[]
+  pushSubscriptions      PushSubscription[]
 }
 
 model Role {
@@ -484,6 +485,14 @@ model Order {
   coupon         Coupon?             @relation(fields: [couponId], references: [id])
   items          OrderItem[]
   payments       Payment[]
+  /// Who is physically delivering this order. Free text on purpose: there is
+  /// no Rider model, no accounts and no app — an operator types the name and
+  /// number of whoever is taking it out, and moves the status by hand.
+  deliveryAssignee      String?
+  deliveryAssigneePhone String?
+  deliveryNotes         String?
+  deliveryAssignedAt    DateTime?
+
   ruleSnapshots  OrderRuleSnapshot[]
   returnRequests ReturnRequest[]
   supportTickets SupportTicket[]
@@ -848,6 +857,25 @@ model SupportMessage {
   ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
 
   @@index([ticketId, createdAt])
+}
+
+/// A browser's FCM registration token, for web push.
+///
+/// One row per device/browser, not per user — the same customer on a phone
+/// and a laptop is two tokens. Tokens are rotated by FCM and go stale when
+/// permission is revoked or the browser clears storage, so a send that comes
+/// back UNREGISTERED deletes the row rather than retrying forever.
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  userAgent String?
+  createdAt DateTime @default(now())
+  lastSeen  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 /// In-app notification shown in the customer header bell.

@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { getOrders } from "@/lib/actions/orders";
+import { DeliveryAssignDialog } from "@/components/admin/delivery-assign-dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -73,6 +74,7 @@ export default async function OrdersPage(
                   <TableHead>Total</TableHead>
                   <TableHead>Mode</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead>Delivery</TableHead>
                   <TableHead>Date</TableHead>
                 </TableRow>
               </TableHeader>
@@ -108,6 +110,15 @@ export default async function OrdersPage(
                       >
                         {order.status}
                       </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <DeliveryAssignDialog
+                        orderId={order.id}
+                        orderNumber={order.orderNumber}
+                        assignee={order.deliveryAssignee}
+                        phone={order.deliveryAssigneePhone}
+                        notes={order.deliveryNotes}
+                      />
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {order.createdAt.toLocaleDateString("en-IN")}

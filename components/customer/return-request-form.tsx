@@ -3,6 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createReturnRequest } from "@/lib/actions/returns";
+import { ImageUpload } from "@/components/customer/image-upload";
+import { MEDIA_FOLDERS } from "@/lib/constants";
 import {
   Select,
   SelectTrigger,
@@ -38,6 +40,7 @@ export function ReturnRequestForm({ orderId }: ReturnRequestFormProps) {
   const [type, setType] = useState("");
   const [reason, setReason] = useState("");
   const [description, setDescription] = useState("");
+  const [images, setImages] = useState<string[]>([]);
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
 
@@ -55,6 +58,7 @@ export function ReturnRequestForm({ orderId }: ReturnRequestFormProps) {
         type,
         reason,
         description: description || undefined,
+        images,
       });
 
       if (result.success) {
@@ -113,10 +117,15 @@ export function ReturnRequestForm({ orderId }: ReturnRequestFormProps) {
           </div>
 
           <div className="space-y-2">
-            <Label>Images (optional)</Label>
-            <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-              Image upload coming soon
-            </div>
+            <Label>Photos</Label>
+            <ImageUpload
+              folder={MEDIA_FOLDERS.RETURNS}
+              value={images}
+              onChange={setImages}
+              max={6}
+              label="Add photos"
+              hint="Photos speed this up a lot"
+            />
           </div>
 
           <Button
