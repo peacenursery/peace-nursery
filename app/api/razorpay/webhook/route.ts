@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyWebhookSignature } from "@/lib/razorpay";
 import { captureOrderInventory, releaseOrderInventory } from "@/lib/inventory-reservation";
+import { toPaise, toRupees } from "@/lib/commerce/money";
 
 export async function POST(request: NextRequest) {
   const body = await request.text();
@@ -15,7 +16,22 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
-  const event = JSON.parse(body);
+  let event: {
+    event?: string;
+    payload?: {
+      payment?: { entity?: Record<string, unknown> };
+      refund?: { entity?: Record<string, unknown> };
+    };
+  };
+  try {
+    event = JSON.parse(body);
+  } catch {
+    // Signature verification passed but the body isn't valid JSON — a
+    // malformed request, not an auth failure. Must not 500 a payment
+    // endpoint.
+    return NextResponse.json({ error: "Malformed request body" }, { status: 400 });
+  }
+
   const eventType = event.event as string;
   const payloadEntity = event.payload?.payment?.entity;
 
@@ -61,14 +77,27 @@ export async function POST(request: NextRequest) {
     }
 
     case "payment.failed": {
-      await prisma.payment.update({
-        where: { id: payment.id },
-        data: {
-          status: "FAILED",
-          razorpayPaymentId,
-          method,
-        },
-      });
+      await prisma.$transaction([
+        prisma.payment.update({
+          where: { id: payment.id },
+          data: {
+            status: "FAILED",
+            razorpayPaymentId,
+            method,
+          },
+        }),
+        // Guarded on status: PENDING so we don't clobber an order that's
+        // already CONFIRMED (e.g. a race with a captured payment) — this
+        // orphaned a PENDING order forever before this fix.
+        prisma.order.updateMany({
+          where: { id: payment.orderId, status: "PENDING" },
+          data: {
+            status: "CANCELLED",
+            cancelledAt: new Date(),
+            cancellationReason: "Payment failed",
+          },
+        }),
+      ]);
       // Idempotent — no-op if already released by verifyPayment or a sweep.
       await releaseOrderInventory(payment.orderId);
       break;
@@ -76,23 +105,53 @@ export async function POST(request: NextRequest) {
 
     case "refund.created":
     case "refund.processed": {
-      const refundAmount = payloadEntity.amount;
       const currentPayment = await prisma.payment.findUnique({
         where: { id: payment.id },
       });
-      if (
-        currentPayment &&
-        refundAmount >= Number(currentPayment.amount) * 100
-      ) {
-        await prisma.payment.update({
+      if (!currentPayment) break;
+
+      // `amount_refunded` on the payment entity is Razorpay's authoritative
+      // CUMULATIVE refunded total in paise. Using it (rather than the
+      // amount on a single refund event, or on this one webhook delivery)
+      // is what makes two partial refunds that together equal the full
+      // amount correctly resolve to a full refund instead of getting stuck
+      // in PARTIALLY_REFUNDED forever. Fall back to our own running total
+      // plus this event's refund amount if Razorpay ever omits the field.
+      const refundEntity = event.payload?.refund?.entity;
+      const amountRefundedField = payloadEntity.amount_refunded;
+      const cumulativeRefundedPaise =
+        typeof amountRefundedField === "number"
+          ? amountRefundedField
+          : toPaise(Number(currentPayment.refundedAmount)) +
+            Number((refundEntity?.amount as number | undefined) ?? 0);
+
+      const totalPaise = toPaise(Number(currentPayment.amount));
+      const isFullRefund = cumulativeRefundedPaise >= totalPaise;
+
+      await prisma.$transaction([
+        prisma.payment.update({
           where: { id: payment.id },
-          data: { status: "REFUNDED" },
-        });
-      } else {
-        await prisma.payment.update({
-          where: { id: payment.id },
-          data: { status: "PARTIALLY_REFUNDED" },
-        });
+          data: {
+            status: isFullRefund ? "REFUNDED" : "PARTIALLY_REFUNDED",
+            refundedAmount: toRupees(cumulativeRefundedPaise),
+          },
+        }),
+        // Reflect a full refund at the order level too — previously nothing
+        // did, and Order.status stayed CONFIRMED forever.
+        prisma.order.updateMany({
+          where: { id: payment.orderId },
+          data: isFullRefund ? { status: "REFUNDED" } : {},
+        }),
+      ]);
+
+      if (isFullRefund) {
+        // Only restock on a FULL refund. A partial refund in this app has
+        // no concept of "which line item(s)" it covers (no partial-quantity
+        // cancellation flow), so guessing what to put back into `available`
+        // would risk restocking more than was actually returned. A full
+        // refund unambiguously means the whole order's reservation should
+        // be released the same way a cancellation does.
+        await releaseOrderInventory(payment.orderId);
       }
       break;
     }

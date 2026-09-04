@@ -487,6 +487,10 @@ model Payment {
   currency          String   @default("INR")
   status            String   @default("PENDING")
   method            String?
+  // Cumulative amount refunded so far (rupees), tracked across possibly
+  // multiple partial refund webhook events so a full refund can be detected
+  // by summing rather than comparing a single event's amount.
+  refundedAmount    Decimal  @default(0) @db.Decimal(10, 2)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
