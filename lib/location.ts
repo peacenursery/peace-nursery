@@ -68,27 +68,82 @@ export async function resolveCustomerLocation(): Promise<ResolvedLocation | null
   };
 }
 
+// A well-formed pincode Google cannot resolve (or that fails while Maps is
+// unreachable) is negatively cached for this long, so repeated lookups for
+// the same anonymous visitor's cookie — every page render, every "Check
+// delivery" click — don't re-hit the geocoder. In-process only: worst case
+// each server instance re-learns a dead pincode once per TTL, which is fine
+// for a cost guard, not a correctness guarantee.
+const NEGATIVE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const unresolvedPincodes = new Map<string, number>();
+
+// Dedupes concurrent lookups for the same pincode (e.g. two first-ever
+// requests racing) down to a single geocode attempt, and — combined with
+// the negative cache above — collapses the sequential setLocation →
+// checkDeliveryAvailability → resolveServiceZone chain from up to three
+// geocode calls per user action down to at most one.
+const inFlightGeocodes = new Map<string, Promise<PincodeGeo | null>>();
+
 /**
- * Geocode a pincode once, ever. Subsequent lookups hit PincodeGeo.
- * Returns null if Maps is unavailable — callers fall back to pincode matching.
+ * Geocode a pincode once, ever. Subsequent lookups hit PincodeGeo, or the
+ * negative cache if Google could not resolve it last time.
+ * Returns null if Maps is unavailable or the pincode is unresolvable —
+ * callers fall back to pincode matching. Never throws: a geocode/DB failure
+ * here must not take down DeliveryPromise or any other caller (spec §7).
  */
 export async function getPincodeGeo(pincode: string): Promise<PincodeGeo | null> {
   const cached = await prisma.pincodeGeo.findUnique({ where: { pincode } });
   if (cached) return cached;
 
-  const geo = await geocodePincode(pincode);
-  if (!geo) return null;
+  const negativeSince = unresolvedPincodes.get(pincode);
+  if (negativeSince !== undefined && Date.now() - negativeSince < NEGATIVE_CACHE_TTL_MS) {
+    return null;
+  }
 
-  return prisma.pincodeGeo.create({
-    data: {
-      pincode,
-      lat: geo.lat,
-      lng: geo.lng,
-      h3Cell: cellForPoint(geo.lat, geo.lng, DEFAULT_H3_RESOLUTION),
-      city: geo.city,
-      state: geo.state,
-    },
-  });
+  const inFlight = inFlightGeocodes.get(pincode);
+  if (inFlight) return inFlight;
+
+  const attempt = (async (): Promise<PincodeGeo | null> => {
+    try {
+      const geo = await geocodePincode(pincode);
+      if (!geo) {
+        unresolvedPincodes.set(pincode, Date.now());
+        return null;
+      }
+
+      // upsert, not create: two concurrent first-ever requests for the same
+      // pincode must not race to a P2002 unique-constraint violation.
+      const record = await prisma.pincodeGeo.upsert({
+        where: { pincode },
+        create: {
+          pincode,
+          lat: geo.lat,
+          lng: geo.lng,
+          h3Cell: cellForPoint(geo.lat, geo.lng, DEFAULT_H3_RESOLUTION),
+          city: geo.city,
+          state: geo.state,
+        },
+        update: {
+          lat: geo.lat,
+          lng: geo.lng,
+          h3Cell: cellForPoint(geo.lat, geo.lng, DEFAULT_H3_RESOLUTION),
+          city: geo.city,
+          state: geo.state,
+        },
+      });
+      unresolvedPincodes.delete(pincode);
+      return record;
+    } catch (error) {
+      console.warn("[location] pincode geocode/persist failed", pincode, error);
+      unresolvedPincodes.set(pincode, Date.now());
+      return null;
+    } finally {
+      inFlightGeocodes.delete(pincode);
+    }
+  })();
+
+  inFlightGeocodes.set(pincode, attempt);
+  return attempt;
 }
 
 /** Great-circle distance in km. */
