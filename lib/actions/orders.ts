@@ -242,11 +242,20 @@ export async function createOrder(data: {
         }),
       },
       ruleSnapshots: {
+        // rule.discountAmount is signed paise from the pricing engine
+        // (lib/commerce/pricing.ts does effectivePrice -= discountAmount,
+        // so a negative value is a surcharge). Store it as an unsigned
+        // rupee magnitude plus an explicit isSurcharge flag rather than
+        // persisting the raw sign, so the permanent audit record can't be
+        // misread the way a bare negative "discount" would be. Mirrors the
+        // explicit surcharge/discount direction introduced for the rule
+        // editor and simulator in commit 1b4df09.
         create: checkout.appliedRules.map((rule) => ({
           ruleId: rule.ruleId,
           ruleName: rule.ruleName,
           ruleType: rule.ruleType,
-          discountAmount: rule.discountAmount / 100,
+          discountAmount: Math.abs(rule.discountAmount) / 100,
+          isSurcharge: rule.discountAmount < 0,
           details: JSON.parse(JSON.stringify({
             action: rule.action,
             reason: rule.reason,

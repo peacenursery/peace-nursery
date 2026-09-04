@@ -615,7 +615,13 @@ model OrderRuleSnapshot {
   ruleId         String?
   ruleName       String
   ruleType       String
+  // Always a non-negative magnitude in rupees. Direction lives in
+  // `isSurcharge` — do not encode it back into this field's sign.
+  // See lib/actions/orders.ts for the write side and pricing.ts for
+  // why ADJUST_PRICE actions can produce a negative discountAmount
+  // (a surcharge) upstream in the engine.
   discountAmount Decimal  @db.Decimal(10, 2)
+  isSurcharge    Boolean  @default(false)
   details        Json     @default("{}")
   createdAt      DateTime @default(now())
 
