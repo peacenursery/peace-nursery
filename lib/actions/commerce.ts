@@ -13,6 +13,7 @@ import {
 } from "@/lib/commerce";
 import type { CommerceContext, CartItemContext, CheckoutResult } from "@/lib/commerce";
 import { resolveCustomerLocation } from "@/lib/location";
+import { evaluateUserSegments } from "@/lib/segments";
 
 async function buildCommerceContext(
   couponCode?: string,
@@ -95,6 +96,10 @@ async function buildCommerceContext(
     0
   );
 
+  // Segment membership drives `user.segments` conditions in the rule engine.
+  // This was hardcoded to [], so every segment-targeted rule matched nothing.
+  const segments = user ? await evaluateUserSegments(user.id) : [];
+
   return {
     user: user
       ? {
@@ -102,7 +107,7 @@ async function buildCommerceContext(
           isNew: user._count.orders === 0,
           orderCount: user._count.orders,
           isFirstOrder: user._count.orders === 0,
-          segments: [],
+          segments,
         }
       : undefined,
     cart: {

@@ -176,3 +176,29 @@ export const DELIVERY_TIMEZONE = "Asia/Kolkata";
  * unless released — see app/api/cron/release-reservations/route.ts and the
  * lazy sweep in lib/actions/orders.ts (docs/REMAINING_FEATURES.md §2.5). */
 export const RESERVATION_TIMEOUT_MINUTES = 15;
+
+/**
+ * Customer segment slugs. These are the values the rule engine matches on via
+ * the `user.segments` condition field, so they must stay in sync with the
+ * CustomerSegment rows seeded in prisma/seed.ts — a typo here silently stops
+ * a targeted rule from ever matching.
+ */
+export const SEGMENT_SLUGS = {
+  NEW_USER: "NEW_USER",
+  FIRST_ORDER: "FIRST_ORDER",
+  REPEAT_CUSTOMER: "REPEAT_CUSTOMER",
+  HIGH_VALUE: "HIGH_VALUE",
+  VIP: "VIP",
+  QUICK_CUSTOMER: "QUICK_CUSTOMER",
+} as const;
+
+/**
+ * Business policy, not implementation detail — expect these to change, and
+ * change them here rather than inline. Spend figures are in RUPEES, matching
+ * Order.total (a Decimal in rupees), not the engine's paise.
+ */
+export const SEGMENT_THRESHOLDS = {
+  REPEAT_CUSTOMER_ORDERS: 3,
+  HIGH_VALUE_RUPEES: 5_000,
+  VIP_RUPEES: 20_000,
+} as const;
