@@ -40,6 +40,10 @@ const productSchema = z.object({
   productTypeId: z.string().optional(),
   standardEnabled: z.boolean(),
   quickEnabled: z.boolean(),
+  // Not .default([]) — that makes the field optional on the schema's input
+  // type, which breaks zodResolver's generic inference for the whole form.
+  // defaultValues supplies the empty array instead.
+  quickZoneIds: z.array(z.string()),
   isFeatured: z.boolean(),
   seoTitle: z.string().optional(),
   seoDescription: z.string().optional(),
@@ -91,15 +95,18 @@ interface ProductFormProps {
     seoDescription: string | null
     categories: { category: { id: string; name: string } }[]
     variants: ExistingVariant[]
+    quickZones: { serviceZoneId: string }[]
   }
   productTypes: { id: string; name: string; slug: string }[]
   categories: { id: string; name: string }[]
+  quickZones: { id: string; name: string; city: string; cellCount: number }[]
 }
 
 export function ProductForm({
   initialData,
   productTypes,
   categories,
+  quickZones,
 }: ProductFormProps) {
   const router = useRouter()
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -122,6 +129,7 @@ export function ProductForm({
       productTypeId: initialData?.productTypeId ?? "",
       standardEnabled: initialData?.standardEnabled ?? true,
       quickEnabled: initialData?.quickEnabled ?? false,
+      quickZoneIds: initialData?.quickZones.map((z) => z.serviceZoneId) ?? [],
       isFeatured: initialData?.isFeatured ?? false,
       seoTitle: initialData?.seoTitle ?? "",
       seoDescription: initialData?.seoDescription ?? "",
@@ -326,9 +334,13 @@ export function ProductForm({
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
                 checked={watch("quickEnabled")}
-                onCheckedChange={(checked: boolean) =>
-                  setValue("quickEnabled", checked)
-                }
+                onCheckedChange={(checked: boolean) => {
+                  setValue("quickEnabled", checked);
+                  // Turning Quick off clears the zone selection rather than
+                  // leaving orphan rows that would reappear if it were
+                  // switched back on months later.
+                  if (!checked) setValue("quickZoneIds", []);
+                }}
               />
               Quick Commerce
             </label>
@@ -342,6 +354,60 @@ export function ProductForm({
               Featured
             </label>
           </div>
+
+          {/* Quick assortment: which zones actually stock this product.
+              Product.quickEnabled alone used to mean "Quick everywhere", with
+              no way to run a different assortment per area. */}
+          {watch("quickEnabled") && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Quick delivery zones</CardTitle>
+                <p className="text-sm text-muted-foreground">
+                  Pick the zones that stock this product. Leave none selected
+                  and it will not appear in Quick anywhere.
+                </p>
+              </CardHeader>
+              <CardContent>
+                {quickZones.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No Quick-enabled zones yet — create one under Locations &
+                    Zones first.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {quickZones.map((zone) => {
+                      const selected = (watch("quickZoneIds") ?? []).includes(
+                        zone.id
+                      );
+                      return (
+                        <label
+                          key={zone.id}
+                          className="flex items-center gap-2 text-sm"
+                        >
+                          <Checkbox
+                            checked={selected}
+                            onCheckedChange={(checked: boolean) => {
+                              const current = watch("quickZoneIds") ?? [];
+                              setValue(
+                                "quickZoneIds",
+                                checked
+                                  ? [...current, zone.id]
+                                  : current.filter((id) => id !== zone.id)
+                              );
+                            }}
+                          />
+                          <span>{zone.name}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {zone.city} · {zone.cellCount} cells
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
         </TabsContent>
 
         {/* Variants Tab */}

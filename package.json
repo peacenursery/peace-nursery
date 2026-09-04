@@ -25,6 +25,7 @@
     "dotenv": "^17.4.2",
     "firebase": "^12.18.0",
     "h3-js": "^4.5.0",
+    "leaflet": "^1.9.4",
     "lucide-react": "^1.39.0",
     "next": "16.3.4",
     "next-auth": "^5.0.0-beta.32",
@@ -36,6 +37,7 @@
     "react-day-picker": "^10.0.1",
     "react-dom": "19.2.8",
     "react-hook-form": "^7.87.0",
+    "react-leaflet": "^5.0.0",
     "resend": "^6.26.0",
     "shadcn": "^4.19.1",
     "sonner": "^2.0.8",
@@ -46,6 +48,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "@types/leaflet": "^1.9.22",
     "@types/node": "^26.4.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",

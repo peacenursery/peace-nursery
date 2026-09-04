@@ -13,7 +13,7 @@ import type { ServiceZone } from "@/generated/prisma/client";
 
 type GridZoneInput = Pick<
   ServiceZone,
-  "quickEnabled" | "fulfilmentLocationId" | "operatingHours"
+  "id" | "quickEnabled" | "fulfilmentLocationId" | "operatingHours"
 > | null;
 
 type GridProductInput = {
@@ -40,9 +40,25 @@ export async function resolveQuickBadgeAvailability(
     return new Set();
   }
 
-  const eligible = products.filter(
+  const candidates = products.filter(
     (p) => p.quickEnabled && p.variants.length > 0
   );
+  if (candidates.length === 0) return new Set();
+
+  // quickEnabled is only the master switch — a product also has to be in this
+  // zone's assortment (ProductQuickZone). Without this check a product would
+  // show as Quick in every zone, which is exactly what the assortment model
+  // replaced.
+  const assorted = await prisma.productQuickZone.findMany({
+    where: {
+      serviceZoneId: zone.id,
+      productId: { in: candidates.map((p) => p.id) },
+    },
+    select: { productId: true },
+  });
+  const assortedIds = new Set(assorted.map((a) => a.productId));
+
+  const eligible = candidates.filter((p) => assortedIds.has(p.id));
   if (eligible.length === 0) return new Set();
 
   const variantToProduct = new Map<string, string>();
@@ -297,6 +313,15 @@ export async function checkDeliveryAvailability(
       `[availability] zone ${zone.id} (${zone.name}) has quickEnabled but no fulfilmentLocationId`
     );
     quick = { available: false, reason: "Quick isn't available here right now" };
+  } else if (
+    // Assortment: quickEnabled says "sell via Quick at all", these rows say
+    // where. A zone that does not stock it is a different answer from a zone
+    // where it is merely out of stock, so it gets its own reason.
+    (await prisma.productQuickZone.count({
+      where: { productId: product.id, serviceZoneId: zone.id },
+    })) === 0
+  ) {
+    quick = { available: false, reason: "Not stocked for Quick in your area" };
   } else if (!isWithinOperatingHours(zone.operatingHours)) {
     quick = {
       available: false,
