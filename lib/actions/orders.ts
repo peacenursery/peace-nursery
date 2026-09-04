@@ -7,6 +7,8 @@ import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
 import { requireAdmin } from "@/lib/auth-guard";
 import { createNotification } from "@/lib/actions/in-app-notifications";
+import { sendOrderConfirmationEmail, sendOrderStatusEmail } from "@/lib/email";
+import { evaluateUserSegments } from "@/lib/segments";
 
 /** Customer-facing wording for order states, so a notification reads like a
  *  sentence rather than an enum. */
@@ -18,6 +20,16 @@ const ORDER_STATUS_LABELS: Record<string, string> = {
   FULFILLED: "on its way",
   COMPLETED: "delivered",
   CANCELLED: "cancelled",
+};
+
+/** Sentence fragments completing "order PN1234 …" in the status email. */
+const ORDER_STATUS_MESSAGES: Record<string, string> = {
+  CONFIRMED: "is confirmed and we're getting it ready.",
+  PROCESSING: "is being prepared for dispatch.",
+  PARTIALLY_FULFILLED: "is partly on its way — the rest follows shortly.",
+  FULFILLED: "is on its way to you.",
+  COMPLETED: "has been delivered. We hope it settles in well.",
+  CANCELLED: "has been cancelled. Any payment will be refunded.",
 };
 import {
   calculateCheckout,
@@ -209,6 +221,12 @@ export async function createOrder(data: {
     0
   );
 
+  // Must match what buildCommerceContext computes for the cart. Leaving this
+  // hardcoded to [] while the cart resolved real segments would mean a
+  // VIP-only discount showed at checkout and then silently failed to apply at
+  // order creation — the customer charged more than the page quoted.
+  const segments = user ? await evaluateUserSegments(user.id) : [];
+
   const context: CommerceContext = {
     user: user
       ? {
@@ -216,7 +234,7 @@ export async function createOrder(data: {
           isNew: user._count.orders === 0,
           orderCount: user._count.orders,
           isFirstOrder: user._count.orders === 0,
-          segments: [],
+          segments,
         }
       : undefined,
     cart: {
@@ -331,6 +349,32 @@ export async function createOrder(data: {
 
   await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
 
+  // Deliberately outside the transaction and after the cart is cleared: the
+  // order is already durable, and sendOrderConfirmationEmail never throws, so
+  // a mail failure cannot undo a paid-for order.
+  const recipient = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { email: true, name: true },
+  });
+  if (recipient?.email) {
+    await sendOrderConfirmationEmail({
+      to: recipient.email,
+      customerName: recipient.name,
+      orderNumber: order.orderNumber,
+      orderId: order.id,
+      total: Number(order.total),
+      deliveryFee: Number(order.deliveryFee),
+      discount:
+        Number(order.promotionDiscount) + Number(order.couponDiscount),
+      items: order.items.map((item) => ({
+        name: item.name,
+        variantName: item.sku,
+        quantity: item.quantity,
+        lineTotal: Number(item.total),
+      })),
+    });
+  }
+
   revalidatePath("/cart");
   revalidatePath("/account/orders");
   revalidatePath("/admin/orders");
@@ -347,13 +391,30 @@ export async function updateOrderStatus(id: string, status: string) {
   // The customer, not the admin performing the change, is the recipient.
   // createNotification swallows its own failures — a notification that fails
   // to record must not undo a status change that already committed.
+  const statusLabel = ORDER_STATUS_LABELS[status] ?? status.toLowerCase();
+
   await createNotification({
     userId: order.userId,
     type: "ORDER_UPDATE",
-    title: `Order ${order.orderNumber} is ${ORDER_STATUS_LABELS[status] ?? status.toLowerCase()}`,
+    title: `Order ${order.orderNumber} is ${statusLabel}`,
     message: `We'll keep you posted as it moves along.`,
     link: `/account/orders/${order.id}`,
   });
+
+  const recipient = await prisma.user.findUnique({
+    where: { id: order.userId },
+    select: { email: true, name: true },
+  });
+  if (recipient?.email) {
+    await sendOrderStatusEmail({
+      to: recipient.email,
+      customerName: recipient.name,
+      orderNumber: order.orderNumber,
+      orderId: order.id,
+      statusLabel,
+      message: ORDER_STATUS_MESSAGES[status] ?? `is now ${statusLabel}.`,
+    });
+  }
 
   revalidatePath("/admin/orders");
   revalidatePath("/account/orders");
