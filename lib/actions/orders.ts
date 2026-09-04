@@ -421,6 +421,52 @@ export async function updateOrderStatus(id: string, status: string) {
   return order;
 }
 
+/**
+ * Record who is delivering an order.
+ *
+ * Deliberately free text rather than a Rider table: there is no rider app,
+ * no accounts and no dispatch flow — an operator types who took it out and
+ * moves the status by hand. Clearing the name clears the whole assignment
+ * rather than leaving a stale phone number attached.
+ *
+ * The customer is told only once the order is actually on its way; being
+ * given a courier's number for a parcel still sitting in the store invites
+ * calls nobody can answer.
+ */
+export async function assignDelivery(
+  orderId: string,
+  data: { assignee: string | null; phone?: string | null; notes?: string | null }
+) {
+  await requireAdmin();
+
+  const assignee = data.assignee?.trim() || null;
+  const order = await prisma.order.update({
+    where: { id: orderId },
+    data: {
+      deliveryAssignee: assignee,
+      deliveryAssigneePhone: assignee ? data.phone?.trim() || null : null,
+      deliveryNotes: assignee ? data.notes?.trim() || null : null,
+      deliveryAssignedAt: assignee ? new Date() : null,
+    },
+  });
+
+  if (assignee && ["FULFILLED", "PARTIALLY_FULFILLED"].includes(order.status)) {
+    await createNotification({
+      userId: order.userId,
+      type: "ORDER_UPDATE",
+      title: `${order.orderNumber} is out for delivery`,
+      message: data.phone
+        ? `${assignee} is bringing it — ${data.phone}`
+        : `${assignee} is bringing it over.`,
+      link: `/account/orders/${order.id}`,
+    });
+  }
+
+  revalidatePath("/admin/orders");
+  revalidatePath(`/account/orders/${orderId}`);
+  return order;
+}
+
 export async function getOrderCount() {
   await requireAdmin();
   return prisma.order.count();

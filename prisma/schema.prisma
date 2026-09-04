@@ -485,6 +485,14 @@ model Order {
   coupon         Coupon?             @relation(fields: [couponId], references: [id])
   items          OrderItem[]
   payments       Payment[]
+  /// Who is physically delivering this order. Free text on purpose: there is
+  /// no Rider model, no accounts and no app — an operator types the name and
+  /// number of whoever is taking it out, and moves the status by hand.
+  deliveryAssignee      String?
+  deliveryAssigneePhone String?
+  deliveryNotes         String?
+  deliveryAssignedAt    DateTime?
+
   ruleSnapshots  OrderRuleSnapshot[]
   returnRequests ReturnRequest[]
   supportTickets SupportTicket[]
