@@ -14,6 +14,14 @@ import {
 import type { CommerceContext, CartItemContext, CheckoutResult } from "@/lib/commerce";
 import { resolveCustomerLocation } from "@/lib/location";
 import { evaluateUserSegments } from "@/lib/segments";
+import { rateLimit, userKey } from "@/lib/rate-limit";
+
+/**
+ * Generous enough that a customer trying a few codes from an email never
+ * notices, tight enough that enumeration is pointless.
+ */
+const COUPON_ATTEMPT_LIMIT = 15;
+const COUPON_ATTEMPT_WINDOW_MS = 60_000;
 
 async function buildCommerceContext(
   couponCode?: string,
@@ -150,7 +158,29 @@ export async function calculateCartTotalForAddress(
   return checkoutResultToRupees(result);
 }
 
+/**
+ * Applying a coupon is the one endpoint here worth rate limiting: it is an
+ * oracle that answers "is this a real code?" for any string, so unthrottled it
+ * lets someone enumerate the coupon space at full speed.
+ *
+ * Keyed by user id rather than IP. This path requires a session, and a user id
+ * cannot be rotated the way an IP can — an attacker would need a fresh account
+ * per bucket, which is a far higher bar than a fresh IP.
+ */
 export async function applyCoupon(code: string): Promise<CheckoutResult | null> {
+  const session = await auth();
+  if (!session?.user?.id) return null;
+
+  if (
+    !rateLimit(
+      `applyCoupon:${userKey(session.user.id)}`,
+      COUPON_ATTEMPT_LIMIT,
+      COUPON_ATTEMPT_WINDOW_MS
+    )
+  ) {
+    throw new Error("Too many coupon attempts — please try again in a minute");
+  }
+
   return calculateCartTotal(code);
 }
 
