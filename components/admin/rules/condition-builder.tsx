@@ -78,6 +78,24 @@ function getOperators(field: string) {
   return OPERATORS_BY_TYPE[getFieldType(field)] ?? OPERATORS_BY_TYPE.string
 }
 
+// The raw stored value's unit depends on the field's type (e.g. "money"
+// fields store paise, "number" fields store a bare count) -- carrying a
+// value over across a field switch would reinterpret it through the new
+// type's display/conversion (a quantity of 5 becomes ₹0.05 once shown
+// through the money field's toRupees). Always reset to a safe, correctly
+// typed default instead.
+function defaultValueForType(type: FieldType): unknown {
+  switch (type) {
+    case "boolean":
+      return true
+    case "number":
+    case "money":
+      return 0
+    default:
+      return ""
+  }
+}
+
 interface ConditionBuilderProps {
   value: ConditionGroup
   onChange: (group: ConditionGroup) => void
@@ -114,7 +132,7 @@ export function ConditionBuilder({ value, onChange }: ConditionBuilderProps) {
       if (patch.field && patch.field !== c.field) {
         const ops = getOperators(patch.field)
         merged.operator = ops[0].value
-        merged.value = getFieldType(patch.field) === "boolean" ? true : ""
+        merged.value = defaultValueForType(getFieldType(patch.field))
       }
       return merged
     })
