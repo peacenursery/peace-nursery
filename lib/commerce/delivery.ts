@@ -3,37 +3,45 @@ import type {
   DeliveryResult,
   AppliedRule,
   RejectedRule,
+  ConditionGroup,
+  RuleWithScopes,
 } from "./types";
 import { loadCandidateRules, matchesScope } from "./loader";
 import { resolveRules } from "./resolver";
+import { evaluateConditions } from "./evaluator";
 import { toPaise, clampNonNegative } from "./money";
-import { prisma } from "@/lib/prisma";
 
 /** Last-resort fee when no global DELIVERY_RULE exists. Logged when hit. */
 const FALLBACK_DELIVERY_FEE_PAISE = toPaise(49);
 
 /**
  * The base fee before any rule fires: an ACTIVE, unscoped SET_DELIVERY_FEE
- * rule acts as the configurable global default.
+ * rule acts as the configurable global default. Picked from the same
+ * candidate pool `calculateDelivery` uses for everything else, so an
+ * EXPIRED (endAt passed), scheduled-out, or condition-gated rule can never
+ * keep setting the base fee — schedule/status/conditions all apply here too.
  */
-async function resolveBaseDeliveryFee(context: CommerceContext): Promise<number> {
-  const globalRule = await prisma.commerceRule.findFirst({
-    where: {
-      type: "DELIVERY_RULE",
-      status: "ACTIVE",
-      scopes: { none: {} },
-      actions: { path: ["type"], equals: "SET_DELIVERY_FEE" },
-      OR: [
-        { commerceMode: null },
-        { commerceMode: "BOTH" },
-        { commerceMode: context.commerceMode },
-      ],
-    },
-    // Highest priority first, same convention as loadCandidateRules; break ties
-    // deterministically on id rather than leaving the pick unspecified.
-    orderBy: [{ priority: "desc" }, { id: "asc" }],
+function resolveBaseDeliveryFee(
+  context: CommerceContext,
+  candidates: RuleWithScopes[]
+): number {
+  const eligible = candidates.filter((rule) => {
+    if (rule.scopes.length > 0) return false; // global default must be unscoped
+    const action = rule.actions as { type?: string } | undefined;
+    if (action?.type !== "SET_DELIVERY_FEE") return false;
+    if (!matchesScope(rule, context)) return false;
+    const conditions = rule.conditions as unknown as ConditionGroup;
+    return evaluateConditions(conditions, context);
   });
 
+  // Highest priority first, same convention as loadCandidateRules; break ties
+  // deterministically on id rather than leaving the pick unspecified.
+  eligible.sort((a, b) => {
+    if (b.priority !== a.priority) return b.priority - a.priority;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+
+  const globalRule = eligible[0];
   const action = globalRule?.actions as { type?: string; value?: number } | undefined;
   if (action?.type === "SET_DELIVERY_FEE" && typeof action.value === "number") {
     return toPaise(action.value);
@@ -53,11 +61,11 @@ export async function calculateDelivery(
   context: CommerceContext,
   subtotalPaise: number
 ): Promise<DeliveryResult & { rejectedRules: RejectedRule[] }> {
-  const baseDeliveryFee = await resolveBaseDeliveryFee(context);
   const allApplied: AppliedRule[] = [];
   const allRejected: RejectedRule[] = [];
 
   const candidates = await loadCandidateRules("DELIVERY_RULE", context);
+  const baseDeliveryFee = resolveBaseDeliveryFee(context, candidates);
 
   const { applied, rejected } = resolveRules(candidates, context, baseDeliveryFee);
   allRejected.push(...rejected);

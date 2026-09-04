@@ -142,7 +142,11 @@ export async function calculateCheckout(
     subtotal: pricingResult.subtotal,
     promotionDiscount,
     couponDiscount,
-    deliveryFee: deliveryResult.baseDeliveryFee,
+    // The amount actually charged (post SET/ADD/FREE delivery rules and
+    // free-delivery promotions) — what's added into grandTotal below, and
+    // what cart/checkout display and order records must agree on. The
+    // pre-rule number lives only in deliveryDiscount's derivation.
+    deliveryFee: finalDeliveryFee,
     deliveryDiscount: deliveryResult.deliveryDiscount + (promotionResult.freeDelivery ? deliveryResult.finalDeliveryFee : 0),
     tax,
     grandTotal,
