@@ -13,6 +13,7 @@
     "@aws-sdk/client-s3": "^3.1124.0",
     "@aws-sdk/s3-request-presigner": "^3.1124.0",
     "@base-ui/react": "^1.7.0",
+    "@googlemaps/js-api-loader": "^2.1.1",
     "@hookform/resolvers": "^5.9.1",
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "7.10.0",
@@ -48,6 +49,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "@types/google.maps": "^3.66.2",
     "@types/leaflet": "^1.9.22",
     "@types/node": "^26.4.1",
     "@types/react": "^19",

@@ -5,6 +5,7 @@ import { createAddress, updateAddress } from "@/lib/actions/users";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { GooglePlacesInput } from "@/components/customer/google-places-input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -30,6 +31,11 @@ interface AddressData {
   state: string;
   pincode: string;
   isDefault?: boolean;
+  /** Filled by Places autocomplete; these columns existed but the UI never
+   *  populated them, so zone matching had only the pincode to work with. */
+  latitude?: number | null;
+  longitude?: number | null;
+  googlePlaceId?: string | null;
 }
 
 interface AddressFormProps {
@@ -51,6 +57,9 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
     city: initialData?.city ?? "",
     state: initialData?.state ?? "",
     pincode: initialData?.pincode ?? "",
+    latitude: initialData?.latitude ?? null as number | null,
+    longitude: initialData?.longitude ?? null as number | null,
+    googlePlaceId: initialData?.googlePlaceId ?? "",
     isDefault: initialData?.isDefault ?? false,
   });
 
@@ -74,6 +83,9 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
         state: form.state,
         pincode: form.pincode,
         isDefault: form.isDefault,
+        latitude: form.latitude ?? undefined,
+        longitude: form.longitude ?? undefined,
+        googlePlaceId: form.googlePlaceId || undefined,
       };
 
       let address;
@@ -144,11 +156,26 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
 
             <div className="grid gap-1.5">
               <Label htmlFor="addr-line1">Address Line 1 *</Label>
-              <Input
+              <GooglePlacesInput
                 id="addr-line1"
-                required
                 value={form.addressLine1}
-                onChange={(e) => update("addressLine1", e.target.value)}
+                onChange={(v) => update("addressLine1", v)}
+                onSelect={(place) => {
+                  // Fill everything we got, but never blank a field the
+                  // customer already typed — Places often omits the pincode
+                  // for rural addresses, and clearing it would be worse than
+                  // leaving their own value alone.
+                  setForm((prev) => ({
+                    ...prev,
+                    addressLine1: place.addressLine1 || prev.addressLine1,
+                    city: place.city || prev.city,
+                    state: place.state || prev.state,
+                    pincode: place.pincode || prev.pincode,
+                    latitude: place.latitude,
+                    longitude: place.longitude,
+                    googlePlaceId: place.googlePlaceId,
+                  }));
+                }}
               />
             </div>
 
