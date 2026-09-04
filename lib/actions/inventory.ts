@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { cellsCoveringDisk, DEFAULT_H3_RESOLUTION } from "@/lib/h3";
+import { notifyBackInStock } from "@/lib/actions/wishlist-alerts";
 import { requireAdmin } from "@/lib/auth-guard";
 
 export async function getInventory(locationId?: string) {
@@ -71,6 +72,35 @@ export async function adjustInventory(
     where: { id: inventory.id },
     data: { available: newAvailable },
   });
+
+  // Back-in-stock alert, but only on a genuine 0 → available transition for
+  // the product as a WHOLE. Topping up an item that already had stock
+  // elsewhere is not news, and firing per restock would spam everyone who
+  // ever wishlisted it.
+  if (inventory.available === 0 && newAvailable > 0) {
+    const variant = await prisma.productVariant.findUnique({
+      where: { id: variantId },
+      include: { product: { select: { id: true, slug: true, name: true } } },
+    });
+
+    if (variant?.product) {
+      const otherStock = await prisma.inventory.aggregate({
+        where: {
+          variant: { productId: variant.product.id, isActive: true },
+          id: { not: inventory.id },
+        },
+        _sum: { available: true },
+      });
+
+      if ((otherStock._sum.available ?? 0) === 0) {
+        await notifyBackInStock({
+          productId: variant.product.id,
+          productSlug: variant.product.slug,
+          productName: variant.product.name,
+        });
+      }
+    }
+  }
 
   revalidatePath("/admin/products");
   revalidatePath("/admin/stock");
