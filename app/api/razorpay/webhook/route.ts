@@ -4,6 +4,8 @@ import { verifyWebhookSignature } from "@/lib/razorpay";
 import { captureOrderInventory, releaseOrderInventory } from "@/lib/inventory-reservation";
 import { toPaise, toRupees } from "@/lib/commerce/money";
 import { rateLimit, clientKey } from "@/lib/rate-limit";
+import { reversePointsForOrder } from "@/lib/loyalty";
+import { refundGiftCardForOrder } from "@/lib/gift-cards";
 
 /**
  * Razorpay delivers a modest number of events; anything far above this is not
@@ -166,6 +168,14 @@ export async function POST(request: NextRequest) {
         // refund unambiguously means the whole order's reservation should
         // be released the same way a cancellation does.
         await releaseOrderInventory(payment.orderId);
+
+        // This path sets Order.status directly rather than going through
+        // updateOrderStatus, so the loyalty and gift-card reversals that
+        // hang off a REFUNDED transition have to be invoked here too — a
+        // refund issued from the Razorpay dashboard is still a refund. Both
+        // are idempotent, so a later admin-side REFUNDED does nothing twice.
+        await reversePointsForOrder(payment.orderId);
+        await refundGiftCardForOrder(payment.orderId);
       }
       break;
     }

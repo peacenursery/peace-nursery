@@ -25,7 +25,8 @@ const COUPON_ATTEMPT_WINDOW_MS = 60_000;
 
 async function buildCommerceContext(
   couponCode?: string,
-  addressId?: string
+  addressId?: string,
+  redeemPoints?: number
 ): Promise<CommerceContext | null> {
   const session = await auth();
   if (!session?.user?.id) return null;
@@ -128,13 +129,15 @@ async function buildCommerceContext(
     commerceMode: cart.commerceMode,
     dateTime: new Date(),
     couponCode,
+    redeemPoints,
   };
 }
 
 export async function calculateCartTotal(
-  couponCode?: string
+  couponCode?: string,
+  redeemPoints?: number
 ): Promise<CheckoutResult | null> {
-  const context = await buildCommerceContext(couponCode);
+  const context = await buildCommerceContext(couponCode, undefined, redeemPoints);
   if (!context) return null;
 
   const result = await calculateCheckout(context);
@@ -149,9 +152,10 @@ export async function calculateCartTotal(
  */
 export async function calculateCartTotalForAddress(
   addressId: string,
-  couponCode?: string
+  couponCode?: string,
+  redeemPoints?: number
 ): Promise<CheckoutResult | null> {
-  const context = await buildCommerceContext(couponCode, addressId);
+  const context = await buildCommerceContext(couponCode, addressId, redeemPoints);
   if (!context) return null;
 
   const result = await calculateCheckout(context);

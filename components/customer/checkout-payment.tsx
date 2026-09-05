@@ -19,6 +19,10 @@ declare global {
 interface CheckoutPaymentProps {
   addressId: string | null;
   couponCode?: string;
+  /** Points the server confirmed can be spent on this cart. */
+  redeemPoints?: number;
+  /** Gift card code to put towards the bill. */
+  giftCardCode?: string;
   disabled?: boolean;
   total: number;
 }
@@ -47,6 +51,8 @@ const formatter = new Intl.NumberFormat("en-IN", {
 export function CheckoutPayment({
   addressId,
   couponCode,
+  redeemPoints,
+  giftCardCode,
   disabled,
   total,
 }: CheckoutPaymentProps) {
@@ -62,7 +68,19 @@ export function CheckoutPayment({
     setLoading(true);
 
     try {
-      const result = await initiatePayment({ addressId, couponCode });
+      const result = await initiatePayment({
+        addressId,
+        couponCode,
+        redeemPoints,
+        giftCardCode,
+      });
+
+      // A gift card covered the whole bill, so there is nothing to charge and
+      // no Razorpay dialog to open — the server already confirmed the order.
+      if (result.fullySettled) {
+        router.push(`/order-confirmation/${result.orderId}`);
+        return;
+      }
 
       await loadRazorpayScript();
 

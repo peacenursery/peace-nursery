@@ -285,6 +285,7 @@ async function main() {
     {
       name: "Snake Plant",
       slug: "snake-plant",
+      wateringIntervalDays: 18,
       description: "One of the most popular and hardy indoor plants. The Snake Plant (Sansevieria) is known for its striking vertical leaves and air-purifying qualities. Perfect for beginners and experienced plant parents alike.",
       shortDescription: "Hardy air-purifying indoor plant",
       careGuide: "Light: Low to bright indirect light\nWater: Every 2-3 weeks, let soil dry completely\nTemperature: 15-30°C\nHumidity: Average household humidity",
@@ -303,6 +304,7 @@ async function main() {
     {
       name: "Money Plant Golden",
       slug: "money-plant-golden",
+      wateringIntervalDays: 7,
       description: "The Money Plant (Epipremnum aureum) is a fast-growing vine with heart-shaped leaves. Its golden-green foliage brings warmth to any space. Believed to bring prosperity and good fortune.",
       shortDescription: "Golden trailing vine for prosperity",
       careGuide: "Light: Indirect light to low light\nWater: Weekly, keep soil moist\nTemperature: 15-30°C\nHumidity: Average to high",
@@ -320,6 +322,7 @@ async function main() {
     {
       name: "Peace Lily",
       slug: "peace-lily",
+      wateringIntervalDays: 5,
       description: "The Peace Lily (Spathiphyllum) is an elegant indoor plant with glossy dark green leaves and beautiful white blooms. One of the best air-purifying plants recommended by NASA.",
       shortDescription: "Elegant blooming air purifier",
       careGuide: "Light: Low to medium indirect light\nWater: Keep soil consistently moist\nTemperature: 18-27°C\nHumidity: High humidity preferred",
@@ -337,6 +340,7 @@ async function main() {
     {
       name: "ZZ Plant",
       slug: "zz-plant",
+      wateringIntervalDays: 18,
       description: "The ZZ Plant (Zamioculcas zamiifolia) is virtually indestructible with its thick, waxy dark green leaves. Perfect for low-light offices and rooms where other plants struggle.",
       shortDescription: "Low-maintenance office plant",
       careGuide: "Light: Low to bright indirect light\nWater: Every 2-3 weeks\nTemperature: 15-28°C\nHumidity: Tolerates dry air",
@@ -353,6 +357,7 @@ async function main() {
     {
       name: "Jade Plant",
       slug: "jade-plant",
+      wateringIntervalDays: 18,
       description: "The Jade Plant (Crassula ovata) is a beautiful succulent with thick, fleshy, oval-shaped leaves. Often called the 'money tree' or 'lucky plant', it symbolizes growth and renewal.",
       shortDescription: "Lucky succulent for your desk",
       careGuide: "Light: Bright direct or indirect light\nWater: Every 2-3 weeks, let soil dry\nTemperature: 15-25°C\nHumidity: Low to average",
@@ -370,6 +375,7 @@ async function main() {
     {
       name: "Hibiscus",
       slug: "hibiscus",
+      wateringIntervalDays: 3,
       description: "The Hibiscus plant produces stunning trumpet-shaped flowers in vibrant colours. A popular outdoor plant that attracts butterflies and hummingbirds to your garden.",
       shortDescription: "Vibrant flowering garden plant",
       careGuide: "Light: Full sun (6+ hours)\nWater: Regular watering, keep soil moist\nTemperature: 20-35°C\nHumidity: High humidity preferred",
@@ -438,6 +444,7 @@ async function main() {
     {
       name: "Bougainvillea",
       slug: "bougainvillea",
+      wateringIntervalDays: 10,
       description: "The Bougainvillea is a showstopper outdoor plant known for cascades of colourful papery bracts. Drought-tolerant and perfect for Indian gardens and balconies.",
       shortDescription: "Colourful cascading outdoor beauty",
       careGuide: "Light: Full sun (6+ hours)\nWater: Moderate, drought-tolerant once established\nTemperature: 20-35°C\nSoil: Well-draining",
@@ -460,7 +467,19 @@ async function main() {
 
     const product = await prisma.product.upsert({
       where: { slug: data.slug },
-      update: {},
+      // Converge the catalogue copy the seed owns, rather than `update: {}`.
+      // With an empty update, a column added after a database was first
+      // seeded never lands on the existing rows — wateringIntervalDays was
+      // silently null on all ten products until this was fixed. Pricing,
+      // status and the Quick flags are deliberately NOT touched here: those
+      // are operational settings an admin may have changed on purpose.
+      update: {
+        description: data.description,
+        shortDescription: data.shortDescription,
+        careGuide: data.careGuide,
+        wateringIntervalDays:
+          "wateringIntervalDays" in data ? data.wateringIntervalDays : null,
+      },
       create: data,
     });
 

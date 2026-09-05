@@ -3,7 +3,11 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
-import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
+import {
+  ADMIN_ITEMS_PER_PAGE,
+  RULE_APPROVAL_STATUSES,
+  isHighRiskRule,
+} from "@/lib/constants";
 import { requireAdmin } from "@/lib/auth-guard";
 import {
   calculateCheckout,
@@ -194,6 +198,47 @@ export async function updateRule(
 export async function publishRule(id: string) {
   const session = await requireAdmin();
   const actorId = session.user!.id!;
+
+  // A high-risk rule needs a second admin's approval, granted against the
+  // exact action the rule now carries. Checked here, in the action that
+  // actually makes a rule live — hiding the button would not stop a replayed
+  // request, and this is the control that money depends on.
+  const existing = await prisma.commerceRule.findUnique({
+    where: { id },
+    include: {
+      scopes: true,
+      approvals: {
+        where: { status: RULE_APPROVAL_STATUSES.APPROVED },
+        orderBy: { decidedAt: "desc" },
+      },
+    },
+  });
+  if (!existing) throw new Error("Rule not found");
+
+  const highRisk = isHighRiskRule({
+    actions: existing.actions,
+    conditions: existing.conditions,
+    maximumDiscount: existing.maximumDiscount
+      ? Number(existing.maximumDiscount)
+      : null,
+    scopeCount: existing.scopes.length,
+  });
+
+  if (highRisk) {
+    const valid = existing.approvals.find(
+      (a) =>
+        a.decidedBy !== null &&
+        a.decidedBy !== a.requestedBy &&
+        JSON.stringify(a.approvedActions) === JSON.stringify(existing.actions)
+    );
+    if (!valid) {
+      throw new Error(
+        existing.approvals.length > 0
+          ? "This rule changed after it was approved — request approval again"
+          : "This is a high-risk rule and needs a second admin to approve it before it can go live"
+      );
+    }
+  }
 
   const rule = await prisma.commerceRule.update({
     where: { id },
@@ -390,4 +435,136 @@ export async function getRuleStats() {
     prisma.commerceRule.count({ where: { status: "PAUSED" } }),
   ]);
   return { total, active, draft, paused };
+}
+
+// ─────────────────────────────────────────────
+// TWO-PERSON APPROVAL FOR HIGH-RISK RULES
+// ─────────────────────────────────────────────
+
+/**
+ * Whether this rule needs a second admin, and whether it currently has one.
+ * The admin UI asks this to decide what to show; publishRule asks the same
+ * question before letting a rule go live.
+ */
+export async function getRuleApprovalState(ruleId: string) {
+  await requireAdmin();
+
+  const rule = await prisma.commerceRule.findUnique({
+    where: { id: ruleId },
+    include: {
+      scopes: true,
+      approvals: { orderBy: { requestedAt: "desc" }, take: 10 },
+    },
+  });
+  if (!rule) return null;
+
+  const highRisk = isHighRiskRule({
+    actions: rule.actions,
+    conditions: rule.conditions,
+    maximumDiscount: rule.maximumDiscount ? Number(rule.maximumDiscount) : null,
+    scopeCount: rule.scopes.length,
+  });
+
+  const approved = rule.approvals.find(
+    (a) =>
+      a.status === RULE_APPROVAL_STATUSES.APPROVED &&
+      // An approval only counts for the action it was granted against.
+      JSON.stringify(a.approvedActions) === JSON.stringify(rule.actions)
+  );
+  const pending = rule.approvals.find(
+    (a) => a.status === RULE_APPROVAL_STATUSES.PENDING
+  );
+
+  return {
+    highRisk,
+    approvals: rule.approvals,
+    hasValidApproval: !!approved,
+    pendingApproval: pending ?? null,
+    // A stale approval — granted, then the rule was edited underneath it.
+    staleApproval:
+      !approved &&
+      rule.approvals.some((a) => a.status === RULE_APPROVAL_STATUSES.APPROVED),
+  };
+}
+
+/** Ask for a second pair of eyes. Idempotent: one PENDING request per rule. */
+export async function requestRuleApproval(ruleId: string, note?: string) {
+  const session = await requireAdmin();
+  const actorId = session.user!.id!;
+
+  const existing = await prisma.ruleApproval.findFirst({
+    where: { ruleId, status: RULE_APPROVAL_STATUSES.PENDING },
+  });
+  if (existing) return existing;
+
+  const approval = await prisma.ruleApproval.create({
+    data: {
+      ruleId,
+      requestedBy: actorId,
+      note: note?.trim() || null,
+      status: RULE_APPROVAL_STATUSES.PENDING,
+    },
+  });
+
+  await prisma.ruleAuditLog.create({
+    data: { ruleId, action: "APPROVAL_REQUESTED", actor: actorId },
+  });
+
+  revalidatePath(`/admin/rules/${ruleId}`);
+  return approval;
+}
+
+/**
+ * Approve or reject someone else's request.
+ *
+ * The requester may not be the approver — that is the entire control, so it
+ * is checked here rather than left to the UI to hide a button.
+ */
+export async function decideRuleApproval(
+  approvalId: string,
+  decision: "APPROVED" | "REJECTED",
+  note?: string
+) {
+  const session = await requireAdmin();
+  const actorId = session.user!.id!;
+
+  const approval = await prisma.ruleApproval.findUnique({
+    where: { id: approvalId },
+    include: { rule: true },
+  });
+  if (!approval) throw new Error("Approval request not found");
+  if (approval.status !== RULE_APPROVAL_STATUSES.PENDING) {
+    throw new Error("This request has already been decided");
+  }
+  if (approval.requestedBy === actorId) {
+    throw new Error(
+      "A high-risk rule needs a second person — you cannot approve your own request"
+    );
+  }
+
+  const updated = await prisma.ruleApproval.update({
+    where: { id: approval.id },
+    data: {
+      status: decision,
+      decidedBy: actorId,
+      decidedAt: new Date(),
+      note: note?.trim() || approval.note,
+      // Pin the action approved, so a later edit invalidates this approval.
+      approvedActions:
+        decision === RULE_APPROVAL_STATUSES.APPROVED
+          ? approval.rule.actions ?? undefined
+          : undefined,
+    },
+  });
+
+  await prisma.ruleAuditLog.create({
+    data: {
+      ruleId: approval.ruleId,
+      action: decision === "APPROVED" ? "APPROVAL_GRANTED" : "APPROVAL_REJECTED",
+      actor: actorId,
+    },
+  });
+
+  revalidatePath(`/admin/rules/${approval.ruleId}`);
+  return updated;
 }

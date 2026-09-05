@@ -75,11 +75,23 @@ All five items previously listed here were done on 5 September 2026: review-mode
 
 ---
 
-## 4. Phase 3 — not started, business-need driven
+## 4. Phase 3
 
-Services marketplace · loyalty/Peace Points · My Plants · AI personalisation · community/UGC · gift cards · bundles as products · two-person approval for high-risk rules · payment-method promotions.
+**Built 5 September 2026:** My Plants and plant-care reminders · loyalty/Peace Points · two-person approval for high-risk rules · gift cards · bundles as products.
 
-Each is specced in `docs/Features_V2.md`. None is blocking.
+**Not built, deliberately:**
+- **AI personalisation** and **community/UGC** — both need behaviour and an audience the database does not have. A recommender trained on no orders and a feed with no posts are worse than shipping neither.
+- **Services marketplace** — providers, scheduling, availability and payouts. A second business, not a feature of this one.
+- **Payment-method promotions** — blocked on a product decision, not on effort. See below.
+
+### Payment-method promotions — needs a decision first
+
+The rule engine can express "5% off on UPI" trivially. The problem is ordering: `calculateCheckout()` computes the total before the customer reaches Razorpay, and the payment method is only known after. Two ways out, and they are different products:
+
+1. **Ask for the method up front** in our own UI and pass it into the rule context. Accurate discount shown before payment, but it changes the checkout flow and the customer can pick UPI, get the discount, then pay by card unless we re-verify and re-price after the fact.
+2. **Pay it back as Peace Points** after the payment method is known. No change to checkout or to `calculateCheckout()`, and the loyalty ledger already exists — but it is cashback, not a discount, and reads differently to a customer comparing prices.
+
+The owner should pick. Until then this stays unbuilt rather than guessed at.
 
 ---
 

@@ -311,3 +311,189 @@ export const SEGMENT_THRESHOLDS = {
   HIGH_VALUE_RUPEES: 5_000,
   VIP_RUPEES: 20_000,
 } as const;
+
+/**
+ * What a customer can record against a plant they own. WATERED is the only
+ * one that moves the reminder clock — fertilising does not reset when the
+ * plant next needs water.
+ */
+export const PLANT_CARE_ACTIONS = {
+  WATERED: "WATERED",
+  FERTILISED: "FERTILISED",
+  REPOTTED: "REPOTTED",
+  PRUNED: "PRUNED",
+  NOTE: "NOTE",
+} as const;
+
+export type PlantCareAction =
+  (typeof PLANT_CARE_ACTIONS)[keyof typeof PLANT_CARE_ACTIONS];
+
+export const PLANT_CARE_ACTION_LABELS: Record<string, string> = {
+  WATERED: "Watered",
+  FERTILISED: "Fertilised",
+  REPOTTED: "Repotted",
+  PRUNED: "Pruned",
+  NOTE: "Note",
+};
+
+export function isPlantCareAction(value: string): value is PlantCareAction {
+  return (Object.values(PLANT_CARE_ACTIONS) as string[]).includes(value);
+}
+
+/** Guard rails on a customer-supplied watering interval. */
+export const MIN_WATERING_INTERVAL_DAYS = 1;
+export const MAX_WATERING_INTERVAL_DAYS = 120;
+
+// ─────────────────────────────────────────────
+// LOYALTY — PEACE POINTS
+// ─────────────────────────────────────────────
+
+/**
+ * The whole economics of the scheme, in one place, so changing what the
+ * business gives away is a one-line edit and not an archaeology exercise.
+ *
+ * These are placeholder rates chosen to be defensible, NOT a business
+ * decision anyone has signed off: ₹10 spent earns 1 point, a point is worth
+ * ₹0.50, and at most 20% of a cart can be paid in points. That is roughly 5%
+ * back, capped. The owner should set the real numbers before launch.
+ */
+export const POINTS_EARNED_PER_RUPEE_SPENT = 1 / 10;
+
+/** What one point is worth when spent, in paise. Engine money is paise. */
+export const POINT_VALUE_PAISE = 50;
+
+/** Below this, redemption is more friction than it's worth. */
+export const MIN_REDEEMABLE_POINTS = 100;
+
+/** Points can never pay for the whole cart; this caps their share of it. */
+export const MAX_POINTS_SHARE_OF_SUBTOTAL = 0.2;
+
+/** Points expire this long after they are earned. */
+export const POINTS_EXPIRY_MONTHS = 12;
+
+/**
+ * Why a ledger row exists. The ledger is append-only and a balance is the
+ * sum of its deltas, so every change to someone's points is explainable.
+ */
+export const POINTS_REASONS = {
+  EARNED_ORDER: "EARNED_ORDER",
+  REDEEMED_ORDER: "REDEEMED_ORDER",
+  REFUNDED_ORDER: "REFUNDED_ORDER",
+  EXPIRED: "EXPIRED",
+  ADMIN_ADJUSTMENT: "ADMIN_ADJUSTMENT",
+} as const;
+
+export type PointsReason =
+  (typeof POINTS_REASONS)[keyof typeof POINTS_REASONS];
+
+export const POINTS_REASON_LABELS: Record<string, string> = {
+  EARNED_ORDER: "Earned on an order",
+  REDEEMED_ORDER: "Spent on an order",
+  REFUNDED_ORDER: "Returned after a refund",
+  EXPIRED: "Expired",
+  ADMIN_ADJUSTMENT: "Adjusted by Peace Nursery",
+};
+
+/**
+ * How many points may actually be spent on a cart of this size, given the
+ * balance, the minimum and the cap on points' share of a cart.
+ *
+ * Pure, and here rather than in lib/loyalty.ts, so the checkout UI can reason
+ * about the cap without importing a Prisma-touching module.
+ */
+export function maxRedeemablePoints(
+  balance: number,
+  subtotalPaise: number
+): number {
+  if (balance < MIN_REDEEMABLE_POINTS) return 0;
+  if (subtotalPaise <= 0) return 0;
+
+  const capPaise = Math.floor(subtotalPaise * MAX_POINTS_SHARE_OF_SUBTOTAL);
+  const capPoints = Math.floor(capPaise / POINT_VALUE_PAISE);
+  const spendable = Math.min(balance, capPoints);
+
+  // Below the minimum after capping, there is nothing worth redeeming.
+  return spendable >= MIN_REDEEMABLE_POINTS ? spendable : 0;
+}
+
+/** What a number of points is worth, in paise. Engine money is paise. */
+export function pointsToPaise(points: number): number {
+  return Math.max(0, Math.floor(points) * POINT_VALUE_PAISE);
+}
+
+/** Points earned by an order of this rupee value. Always a whole number. */
+export function pointsForOrderValue(rupees: number): number {
+  if (!Number.isFinite(rupees) || rupees <= 0) return 0;
+  return Math.floor(rupees * POINTS_EARNED_PER_RUPEE_SPENT);
+}
+
+// ─────────────────────────────────────────────
+// HIGH-RISK RULE APPROVAL
+// ─────────────────────────────────────────────
+
+/**
+ * A rule is high-risk when a mistake in it is expensive and hard to undo:
+ * a big percentage off, a big flat amount, or free delivery for everyone.
+ * These are the shapes that caused the pre-existing "free delivery applying
+ * to every cart" defect, which is exactly what a second pair of eyes is for.
+ */
+export const HIGH_RISK_PERCENT_DISCOUNT = 25;
+export const HIGH_RISK_FLAT_DISCOUNT_RUPEES = 1000;
+
+export const RULE_APPROVAL_STATUSES = {
+  PENDING: "PENDING",
+  APPROVED: "APPROVED",
+  REJECTED: "REJECTED",
+} as const;
+
+export type RuleApprovalStatus =
+  (typeof RULE_APPROVAL_STATUSES)[keyof typeof RULE_APPROVAL_STATUSES];
+
+/**
+ * Whether a rule needs a second admin before it can go live.
+ *
+ * Pure so both the server action and the admin UI can ask the same question
+ * and never disagree about whether a rule is high-risk.
+ *
+ * `scopeCount` of 0 means the rule is unscoped — it applies to every product
+ * in every zone, which is how a discount meant for one category ends up on
+ * the whole catalogue.
+ */
+export function isHighRiskRule(input: {
+  actions: unknown;
+  conditions?: unknown;
+  maximumDiscount?: number | null;
+  scopeCount: number;
+}): boolean {
+  const action = input.actions as { type?: string; value?: number } | null;
+  if (!action || typeof action !== "object") return false;
+
+  const value = typeof action.value === "number" ? action.value : 0;
+
+  if (action.type === "PERCENT_DISCOUNT" || action.type === "PERCENT_PRICE_DISCOUNT") {
+    if (value >= HIGH_RISK_PERCENT_DISCOUNT) return true;
+  }
+  if (action.type === "FLAT_DISCOUNT" || action.type === "FLAT_PRICE_DISCOUNT") {
+    if (value >= HIGH_RISK_FLAT_DISCOUNT_RUPEES) return true;
+  }
+  if (
+    input.maximumDiscount != null &&
+    input.maximumDiscount >= HIGH_RISK_FLAT_DISCOUNT_RUPEES
+  ) {
+    return true;
+  }
+  // Free delivery for everybody, with NOTHING narrowing who gets it — no
+  // scope and no condition. A threshold offer ("free over ₹499") is scoped by
+  // its condition and is ordinary business, not high-risk; treating those as
+  // high-risk would put a second approver on every routine promotion and
+  // train people to rubber-stamp. This unscoped, unconditional shape is
+  // exactly the pre-existing "free delivery applying to every cart" defect.
+  if (action.type === "FREE_DELIVERY" || action.type === "REMOVE_DELIVERY_FEE") {
+    const conditions = input.conditions as { rules?: unknown[] } | null;
+    const conditionCount = Array.isArray(conditions?.rules)
+      ? conditions.rules.length
+      : 0;
+    if (input.scopeCount === 0 && conditionCount === 0) return true;
+  }
+  return false;
+}

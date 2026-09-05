@@ -13,6 +13,17 @@ import {
 import { requireAdmin } from "@/lib/auth-guard";
 import { createNotification } from "@/lib/actions/in-app-notifications";
 import { createAuditLog } from "@/lib/actions/audit";
+import {
+  awardPointsForOrder,
+  redeemPointsForOrder,
+  reversePointsForOrder,
+} from "@/lib/loyalty";
+import {
+  applicableGiftCardPaise,
+  getGiftCardState,
+  refundGiftCardForOrder,
+  spendGiftCardForOrder,
+} from "@/lib/gift-cards";
 import { sendOrderConfirmationEmail, sendOrderStatusEmail } from "@/lib/email";
 import { evaluateUserSegments } from "@/lib/segments";
 
@@ -146,6 +157,9 @@ export async function createOrder(data: {
   addressId: string;
   commerceMode?: string;
   couponCode?: string;
+  redeemPoints?: number;
+  /** Gift card code to put towards the bill. A tender, not a discount. */
+  giftCardCode?: string;
 }) {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
@@ -254,9 +268,27 @@ export async function createOrder(data: {
     commerceMode,
     dateTime: new Date(),
     couponCode: data.couponCode,
+    redeemPoints: data.redeemPoints,
   };
 
   const checkout = await calculateCheckout(context);
+
+  // A gift card pays part of the bill; it does not change the bill. Resolve
+  // it against the grand total AFTER every discount, and re-resolve it here
+  // server-side rather than trusting whatever the checkout page displayed.
+  let giftCardId: string | null = null;
+  let giftCardPaise = 0;
+  if (data.giftCardCode) {
+    const state = await getGiftCardState(data.giftCardCode);
+    if (!state || !state.usable) {
+      throw new Error("That gift card can't be used. Check the code and try again.");
+    }
+    giftCardId = state.id;
+    giftCardPaise = applicableGiftCardPaise(
+      state.balancePaise,
+      checkout.grandTotal
+    );
+  }
 
   const itemPricingMap = new Map(
     checkout.items.map((ip) => [ip.variantId, ip])
@@ -270,7 +302,7 @@ export async function createOrder(data: {
   // instead of the old two-step (order commits, then redeemCoupon runs
   // separately and can strand a PENDING order holding reserved stock).
   const order = await prisma.$transaction(async (tx) => {
-    const locationByVariant = await reserveOrderInventory(
+    const reservation = await reserveOrderInventory(
       tx,
       commerceMode,
       cartItems.map((item) => ({
@@ -291,6 +323,9 @@ export async function createOrder(data: {
         deliveryFee: checkout.deliveryFee / 100,
         promotionDiscount: checkout.promotionDiscount / 100,
         couponDiscount: checkout.couponDiscount / 100,
+        pointsRedeemed: checkout.pointsRedeemed,
+        pointsDiscount: checkout.pointsDiscount / 100,
+        giftCardAmount: giftCardPaise / 100,
         deliveryDiscount: checkout.deliveryDiscount / 100,
         tax: checkout.tax / 100,
         total: checkout.grandTotal / 100,
@@ -319,10 +354,14 @@ export async function createOrder(data: {
               unitDiscount: pricing ? pricing.discount / 100 : 0,
               quantity: item.quantity,
               total: lineTotalPaise / 100,
-              fulfilmentLocationId: locationByVariant.get(item.variantId) ?? null,
+              fulfilmentLocationId:
+                reservation.locationByOrderLine.get(item.variantId) ?? null,
             };
           }),
         },
+        // What stock actually moved, which is not the same as what the
+        // customer bought once bundles exist. capture/release read these.
+        stockMovements: { create: reservation.movements },
         ruleSnapshots: {
           // rule.discountAmount is signed paise from the pricing engine
           // (lib/commerce/pricing.ts does effectivePrice -= discountAmount,
@@ -355,6 +394,31 @@ export async function createOrder(data: {
         userId,
         createdOrder.id,
         checkout.couponDiscount
+      );
+    }
+
+    // Same transaction as the order, the reservation and the coupon: an
+    // order discounted with points that were never debited would be free
+    // money, so the debit either commits with the order or not at all.
+    if (checkout.pointsRedeemed > 0) {
+      await redeemPointsForOrder(
+        tx,
+        userId,
+        createdOrder.id,
+        checkout.pointsRedeemed
+      );
+    }
+
+    // Same transaction again: a gift card is bearer stored value, so the same
+    // code really can be spent from two places at once. The debit re-checks
+    // the balance under a per-card lock and rolls the order back if it lost.
+    if (giftCardId && giftCardPaise > 0) {
+      await spendGiftCardForOrder(
+        tx,
+        giftCardId,
+        userId,
+        createdOrder.id,
+        giftCardPaise
       );
     }
 
@@ -422,6 +486,21 @@ export async function updateOrderStatus(id: string, status: string) {
         : {}),
     },
   });
+
+  // Points are earned on delivery, not on payment: a refunded or undelivered
+  // order should never have paid out. awardPointsForOrder is idempotent
+  // through a unique (orderId, reason) constraint, so re-marking an order
+  // DELIVERED cannot credit it twice.
+  if (status === ORDER_STATUSES.DELIVERED) {
+    await awardPointsForOrder(order.id);
+  }
+  // A refund takes back what the order earned and returns what it spent.
+  if (status === ORDER_STATUSES.REFUNDED) {
+    await reversePointsForOrder(order.id);
+    // Gift-card value goes back on the card, not to the payment method — it
+    // never came from the payment method in the first place.
+    await refundGiftCardForOrder(order.id);
+  }
 
   // A status change is the operator action most worth being able to trace
   // later — "who marked this delivered, and when" is the first question

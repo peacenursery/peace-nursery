@@ -5,6 +5,11 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { AddressSelector } from "@/components/customer/address-selector";
 import { CheckoutPayment } from "@/components/customer/checkout-payment";
+import { PointsRedeem } from "@/components/customer/points-redeem";
+import {
+  GiftCardInput,
+  type AppliedGiftCard,
+} from "@/components/customer/gift-card-input";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +47,10 @@ interface CheckoutData {
   subtotal: number;
   promotionDiscount: number;
   couponDiscount: number;
+  pointsRedeemed: number;
+  pointsDiscount: number;
+  maxRedeemablePoints: number;
+  pointsBalance: number;
   deliveryFee: number;
   freeDelivery: boolean;
   grandTotal: number;
@@ -85,33 +94,46 @@ export function CheckoutClient({
   // current selection (during render, not via an effect-driven setState)
   // both tells us whether a spinner is warranted and lets the effect below
   // skip re-fetching a quote the server already produced for us.
+  // How many points the customer has asked to spend. A request only — the
+  // server re-resolves it against the live ledger on every quote, so this
+  // number can never grant more than they hold.
+  const [redeemPoints, setRedeemPoints] = useState(0);
+
+  // A gift card pays part of the bill rather than changing it, so it never
+  // triggers a re-quote — the total is the same either way. It only changes
+  // what is charged, which initiatePayment works out server-side.
+  const [giftCard, setGiftCard] = useState<AppliedGiftCard | null>(null);
+
   const [quotedFor, setQuotedFor] = useState<{
     addressId: string | null;
     couponCode?: string;
-  }>({ addressId: initialAddressId ?? null, couponCode });
+    redeemPoints: number;
+  }>({ addressId: initialAddressId ?? null, couponCode, redeemPoints: 0 });
   const requoting =
     selectedAddressId !== quotedFor.addressId ||
-    couponCode !== quotedFor.couponCode;
+    couponCode !== quotedFor.couponCode ||
+    redeemPoints !== quotedFor.redeemPoints;
   const requestId = useRef(0);
 
   useEffect(() => {
     if (!selectedAddressId) return;
     if (
       selectedAddressId === quotedFor.addressId &&
-      couponCode === quotedFor.couponCode
+      couponCode === quotedFor.couponCode &&
+      redeemPoints === quotedFor.redeemPoints
     ) {
-      return; // already have a server quote for this address + coupon
+      return; // already have a server quote for this address + coupon + points
     }
 
     const id = ++requestId.current;
-    calculateCartTotalForAddress(selectedAddressId, couponCode).then(
+    calculateCartTotalForAddress(selectedAddressId, couponCode, redeemPoints).then(
       (result) => {
         if (requestId.current !== id) return; // superseded by a newer selection
         if (result) setQuote(result);
-        setQuotedFor({ addressId: selectedAddressId, couponCode });
+        setQuotedFor({ addressId: selectedAddressId, couponCode, redeemPoints });
       }
     );
-  }, [selectedAddressId, couponCode, quotedFor]);
+  }, [selectedAddressId, couponCode, redeemPoints, quotedFor]);
 
   return (
     <div className="grid gap-8 lg:grid-cols-3">
@@ -240,6 +262,40 @@ export function CheckoutClient({
               </>
             )}
 
+            {quote.pointsDiscount > 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">
+                  Peace Points ({quote.pointsRedeemed})
+                </span>
+                <span className="text-green-600">
+                  -<PriceDisplay price={quote.pointsDiscount} />
+                </span>
+              </div>
+            )}
+
+            <GiftCardInput
+              applied={giftCard}
+              onChange={setGiftCard}
+              disabled={requoting}
+            />
+
+            {giftCard && (
+              <p className="text-xs text-muted-foreground">
+                Up to ₹
+                {Math.min(giftCard.balance, quote.grandTotal).toLocaleString("en-IN")}{" "}
+                of this order will be paid by gift card. Anything left is
+                charged as usual.
+              </p>
+            )}
+
+            <PointsRedeem
+              balance={quote.pointsBalance}
+              maxRedeemable={quote.maxRedeemablePoints}
+              applied={quote.pointsRedeemed}
+              onChange={setRedeemPoints}
+              disabled={requoting}
+            />
+
             <Separator />
 
             <div className="flex justify-between font-semibold">
@@ -250,6 +306,8 @@ export function CheckoutClient({
             <CheckoutPayment
               addressId={selectedAddressId}
               couponCode={couponCode}
+              redeemPoints={quote.pointsRedeemed}
+              giftCardCode={giftCard?.code}
               total={quote.grandTotal}
               disabled={requoting}
             />

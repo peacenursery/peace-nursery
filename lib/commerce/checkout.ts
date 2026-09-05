@@ -10,6 +10,11 @@ import { evaluatePromotions } from "./promotion";
 import { validateCoupon } from "./coupon";
 import { calculateDelivery } from "./delivery";
 import { clampNonNegative, toRupees } from "./money";
+import {
+  getPointsBalance,
+  maxRedeemablePoints,
+  resolveRedemption,
+} from "@/lib/loyalty";
 
 /**
  * The single authoritative checkout calculation pipeline.
@@ -96,7 +101,42 @@ export async function calculateCheckout(
 
   const afterCouponSubtotal = clampNonNegative(subtotal - couponDiscount);
 
-  // Step 6-7: Calculate delivery fee
+  // Step 5b: Peace Points.
+  //
+  // Applied after the coupon and before delivery, on the goods subtotal only:
+  // points buy plants, they do not buy delivery. The requested amount is a
+  // request — resolveRedemption re-checks it against the live ledger and the
+  // cap, so a client asking to spend points it does not have gets nothing.
+  let pointsRedeemed = 0;
+  let pointsDiscount = 0;
+  let pointsBalance = 0;
+  let maxPoints = 0;
+
+  if (context.user) {
+    pointsBalance = await getPointsBalance(context.user.id);
+    maxPoints = maxRedeemablePoints(pointsBalance, afterCouponSubtotal);
+
+    if (context.redeemPoints && context.redeemPoints > 0) {
+      const resolved = await resolveRedemption(
+        context.user.id,
+        context.redeemPoints,
+        afterCouponSubtotal
+      );
+      pointsRedeemed = resolved.points;
+      pointsDiscount = resolved.discountPaise;
+    }
+  }
+
+  const afterPointsSubtotal = clampNonNegative(
+    afterCouponSubtotal - pointsDiscount
+  );
+
+  // Step 6-7: Calculate delivery fee.
+  //
+  // Measured against the pre-points subtotal on purpose. A free-delivery
+  // threshold rewards how much of a cart the customer committed to, and
+  // paying part of it with points should not push them back below the line
+  // and cost them the free delivery they had a moment earlier.
   const deliveryResult = await calculateDelivery(
     { ...context, cart: { ...context.cart, subtotal: afterCouponSubtotal } },
     afterCouponSubtotal
@@ -113,7 +153,7 @@ export async function calculateCheckout(
   const tax = 0;
 
   // Step 9: Grand total
-  const grandTotal = clampNonNegative(afterCouponSubtotal + finalDeliveryFee + tax);
+  const grandTotal = clampNonNegative(afterPointsSubtotal + finalDeliveryFee + tax);
 
   // Build items result
   const items: ItemPricingResult[] = pricingResult.items.map((item) => {
@@ -142,6 +182,10 @@ export async function calculateCheckout(
     subtotal: pricingResult.subtotal,
     promotionDiscount,
     couponDiscount,
+    pointsRedeemed,
+    pointsDiscount,
+    maxRedeemablePoints: maxPoints,
+    pointsBalance,
     // The amount actually charged (post SET/ADD/FREE delivery rules and
     // free-delivery promotions) — what's added into grandTotal below, and
     // what cart/checkout display and order records must agree on. The
@@ -168,6 +212,9 @@ export function checkoutResultToRupees(result: CheckoutResult): CheckoutResult {
     subtotal: toRupees(result.subtotal),
     promotionDiscount: toRupees(result.promotionDiscount),
     couponDiscount: toRupees(result.couponDiscount),
+    // pointsRedeemed, maxRedeemablePoints and pointsBalance are counts, not
+    // money — they must NOT be divided by 100 on the way to the UI.
+    pointsDiscount: toRupees(result.pointsDiscount),
     deliveryFee: toRupees(result.deliveryFee),
     deliveryDiscount: toRupees(result.deliveryDiscount),
     tax: toRupees(result.tax),

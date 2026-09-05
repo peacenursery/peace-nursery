@@ -79,6 +79,47 @@ model User {
   notifications          Notification[]
   supportTickets         SupportTicket[]
   pushSubscriptions      PushSubscription[]
+  plants                 UserPlant[]
+  pointsLedger           PointsLedger[]
+  giftCardTransactions   GiftCardTransaction[]
+}
+
+// ─────────────────────────────────────────────
+// LOYALTY — PEACE POINTS
+// ─────────────────────────────────────────────
+
+/// Append-only ledger. A balance is the sum of a user's deltas, never a
+/// stored counter — a counter and a history that disagree is the classic
+/// loyalty bug, and there is no way to tell which one lied.
+///
+/// Positive delta earns, negative spends or expires. Every row says why.
+model PointsLedger {
+  id        String    @id @default(cuid())
+  userId    String
+  /// Signed. Positive = earned, negative = spent/expired.
+  delta     Int
+  /// EARNED_ORDER, REDEEMED_ORDER, REFUNDED_ORDER, EXPIRED, ADMIN_ADJUSTMENT
+  reason    String
+  orderId   String?
+  note      String?
+  /// When this batch of earned points expires. Null for spends and expiries,
+  /// which have nothing left to expire.
+  expiresAt DateTime?
+  /// Set on an EARNED_ORDER row once its remainder has been expired, so the
+  /// expiry sweep can never charge the same batch twice.
+  expiredAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  /// Drives the expiry sweep: earned batches, not yet expired, past their date.
+  @@index([reason, expiredAt, expiresAt])
+  /// One earn row and one redeem row per order, enforced rather than hoped
+  /// for — this is what makes awarding points idempotent when an order's
+  /// status is moved to DELIVERED twice.
+  @@unique([orderId, reason])
 }
 
 model Role {
@@ -202,6 +243,12 @@ model Product {
   description      String?  @db.Text
   shortDescription String?
   careGuide        String?  @db.Text
+  /// How often this plant wants water, in days. Nullable on purpose: the
+  /// catalogue also sells pots, soil and tools, which have no watering
+  /// schedule. When set, adding the plant to My Plants seeds its reminder
+  /// interval from here; the customer can override it per plant afterwards,
+  /// because a pothos in a Hazaribagh summer is not a pothos in December.
+  wateringIntervalDays Int?
   status           String   @default("DRAFT") // DRAFT, PUBLISHED, ARCHIVED
   productTypeId    String?
   standardEnabled  Boolean  @default(true)
@@ -220,6 +267,65 @@ model Product {
   reviews            Review[]
   wishlistItems      WishlistItem[]
   quickZones         ProductQuickZone[]
+  userPlants         UserPlant[]
+}
+
+// ─────────────────────────────────────────────
+// MY PLANTS
+// ─────────────────────────────────────────────
+
+/// A plant a customer actually owns, usually created from a delivered order
+/// item but addable by hand for plants bought elsewhere — the care reminders
+/// are the reason to come back, and gating them behind "did you buy it here"
+/// would make the feature useless to exactly the people it should win over.
+///
+/// productId is nullable and set null on product deletion: someone's plant
+/// does not stop existing because the catalogue entry was removed.
+model UserPlant {
+  id                   String    @id @default(cuid())
+  userId               String
+  productId            String?
+  /// What the customer calls it. Falls back to the product name in the UI.
+  nickname             String?
+  acquiredAt           DateTime  @default(now())
+  /// Copied from Product.wateringIntervalDays at add time, then owned by the
+  /// customer. Null means "no reminders for this plant".
+  wateringIntervalDays Int?
+  lastWateredAt        DateTime?
+  /// Denormalised so the reminder sweep is one indexed range scan instead of
+  /// recomputing lastWateredAt + interval for every plant in the table.
+  nextWaterAt          DateTime?
+  notes                String?   @db.Text
+  /// Storage key in the private bucket, signed on read — same contract as
+  /// review and support images. Not a URL.
+  imageKey             String?
+  isArchived           Boolean   @default(false)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
+  careLog PlantCareLog[]
+
+  @@index([userId, isArchived])
+  /// Drives the reminder sweep: "due, not archived, oldest first".
+  @@index([isArchived, nextWaterAt])
+}
+
+/// Append-only history of what the customer did to a plant. Kept separate
+/// from UserPlant so "watered it twice today" is two facts, not one
+/// overwritten timestamp.
+model PlantCareLog {
+  id          String   @id @default(cuid())
+  userPlantId String
+  /// WATERED, FERTILISED, REPOTTED, PRUNED, NOTE
+  action      String
+  note        String?
+  createdAt   DateTime @default(now())
+
+  userPlant UserPlant @relation(fields: [userPlantId], references: [id], onDelete: Cascade)
+
+  @@index([userPlantId, createdAt])
 }
 
 /// Which Quick zones a product is actually stocked for (Features_V2.md §41).
@@ -268,10 +374,60 @@ model ProductVariant {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  /// A bundle is sold as one line but is made of other variants and holds no
+  /// stock of its own. Its availability is derived from its components.
+  isBundle     Boolean  @default(false)
+
   product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
   inventory  Inventory[]
   cartItems  CartItem[]
   orderItems OrderItem[]
+  bundleComponents    BundleComponent[] @relation("BundleParent")
+  partOfBundles       BundleComponent[] @relation("BundleChild")
+  stockMovements      OrderStockMovement[]
+}
+
+/// What a bundle contains. One row per component variant and how many of it
+/// go in the box.
+///
+/// Nesting is deliberately not supported: a bundle's component may not itself
+/// be a bundle. Allowing it would make availability a recursive computation
+/// on the product-page path, and nobody has asked for a bundle of bundles.
+model BundleComponent {
+  id                 String @id @default(cuid())
+  bundleVariantId    String
+  componentVariantId String
+  quantity           Int    @default(1)
+
+  bundleVariant    ProductVariant @relation("BundleParent", fields: [bundleVariantId], references: [id], onDelete: Cascade)
+  componentVariant ProductVariant @relation("BundleChild", fields: [componentVariantId], references: [id], onDelete: Restrict)
+
+  @@unique([bundleVariantId, componentVariantId])
+  @@index([componentVariantId])
+}
+
+/// What stock actually moved for an order, as opposed to what the customer
+/// bought.
+///
+/// These differ the moment bundles exist: the customer buys one "Beginner
+/// Set", but the stock that moves is a pothos, a pot and a bag of soil. The
+/// capture and release paths read THIS, not OrderItem — a bundle variant has
+/// no Inventory row at all, so keying stock movements off OrderItem would
+/// silently match nothing and leak the components' stock forever.
+model OrderStockMovement {
+  id                   String   @id @default(cuid())
+  orderId              String
+  variantId            String
+  fulfilmentLocationId String
+  quantity             Int
+  createdAt            DateTime @default(now())
+
+  order              Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant            ProductVariant     @relation(fields: [variantId], references: [id])
+  fulfilmentLocation FulfilmentLocation @relation(fields: [fulfilmentLocationId], references: [id])
+
+  @@unique([orderId, variantId, fulfilmentLocationId])
+  @@index([orderId])
 }
 
 model ProductMedia {
@@ -344,8 +500,9 @@ model FulfilmentLocation {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  inventory    Inventory[]
-  serviceZones ServiceZone[]
+  inventory      Inventory[]
+  serviceZones   ServiceZone[]
+  stockMovements OrderStockMovement[]
 }
 
 model Inventory {
@@ -458,6 +615,17 @@ model Order {
   discount          Decimal  @default(0) @db.Decimal(10, 2)
   promotionDiscount Decimal  @default(0) @db.Decimal(10, 2)
   couponDiscount    Decimal  @default(0) @db.Decimal(10, 2)
+  /// Points spent on this order, and what they were worth in rupees. Both
+  /// stored: the point count is what the customer sees in their history, the
+  /// rupee value is what the order arithmetic needs, and the conversion rate
+  /// may change between one order and the next.
+  pointsRedeemed    Int      @default(0)
+  pointsDiscount    Decimal  @default(0) @db.Decimal(10, 2)
+  /// Paid by gift card. NOT a discount — it does not reduce `total`, it
+  /// reduces what the customer is charged through Razorpay. An order settled
+  /// entirely by gift card still records its full total; the difference is
+  /// who paid it.
+  giftCardAmount    Decimal  @default(0) @db.Decimal(10, 2)
   deliveryDiscount  Decimal  @default(0) @db.Decimal(10, 2)
   tax               Decimal  @default(0) @db.Decimal(10, 2)
   total             Decimal  @db.Decimal(10, 2)
@@ -501,6 +669,64 @@ model Order {
   ruleSnapshots  OrderRuleSnapshot[]
   returnRequests ReturnRequest[]
   supportTickets SupportTicket[]
+  pointsLedger   PointsLedger[]
+  giftCardTransactions GiftCardTransaction[]
+  stockMovements OrderStockMovement[]
+}
+
+// ─────────────────────────────────────────────
+// GIFT CARDS
+// ─────────────────────────────────────────────
+
+/// Stored value someone can spend here. The balance is derived from the
+/// transaction ledger, never held as a mutable column — same reasoning as
+/// PointsLedger: a balance column and a history that disagree cannot be
+/// reconciled after the fact.
+///
+/// `code` is what the recipient types. It is generated with crypto random
+/// bytes, not Math.random, because a guessable gift-card code is money.
+model GiftCard {
+  id           String    @id @default(cuid())
+  code         String    @unique
+  initialAmount Decimal  @db.Decimal(10, 2)
+  currency     String    @default("INR")
+  /// ACTIVE, DISABLED. Exhausted and expired are derived, not stored: a card
+  /// with no balance left is simply spent, and an expired one is past its
+  /// date — neither needs a status that could drift from the truth.
+  status       String    @default("ACTIVE")
+  issuedToEmail String?
+  note         String?
+  expiresAt    DateTime?
+  createdBy    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  transactions GiftCardTransaction[]
+
+  @@index([status])
+}
+
+/// Signed movements against a card. Negative spends, positive returns value
+/// on a refund. The card's balance is initialAmount + SUM(amount).
+model GiftCardTransaction {
+  id         String   @id @default(cuid())
+  giftCardId String
+  userId     String?
+  orderId    String?
+  /// Signed rupees. Negative = spent, positive = returned.
+  amount     Decimal  @db.Decimal(10, 2)
+  /// SPEND, REFUND
+  reason     String
+  createdAt  DateTime @default(now())
+
+  giftCard GiftCard @relation(fields: [giftCardId], references: [id], onDelete: Cascade)
+  user     User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  order    Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([giftCardId, createdAt])
+  /// One SPEND and one REFUND per card per order, so applying a card twice to
+  /// the same order is impossible rather than merely unlikely.
+  @@unique([giftCardId, orderId, reason])
 }
 
 model OrderItem {
@@ -581,6 +807,7 @@ model CommerceRule {
   scopes     RuleScope[]
   couponCode CouponCode?
   auditLogs  RuleAuditLog[]
+  approvals  RuleApproval[]
 
   @@index([type, status])
   @@index([status, priority])
@@ -647,6 +874,35 @@ model RuleAuditLog {
   rule CommerceRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
 
   @@index([ruleId])
+}
+
+/// A request for a second admin to sign off a high-risk rule before it goes
+/// live. One PENDING request per rule at a time; approving it is what lets
+/// publishRule succeed.
+///
+/// `requestedBy` and `approvedBy` are user ids and MUST differ — that is the
+/// whole point, and it is enforced in the action rather than by a constraint
+/// because Postgres cannot express "different from another column" in a
+/// unique index.
+model RuleApproval {
+  id          String    @id @default(cuid())
+  ruleId      String
+  /// PENDING, APPROVED, REJECTED
+  status      String    @default("PENDING")
+  requestedBy String
+  requestedAt DateTime  @default(now())
+  decidedBy   String?
+  decidedAt   DateTime?
+  note        String?
+  /// The action the rule carried when approval was granted. If the rule is
+  /// edited afterwards the approval no longer matches what would go live,
+  /// and publishRule refuses it — otherwise "approve a 5% discount, then
+  /// change it to 50% and publish" would defeat the whole control.
+  approvedActions Json?
+
+  rule CommerceRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@index([ruleId, status])
 }
 
 model OrderRuleSnapshot {
@@ -866,7 +1122,7 @@ model PushSubscription {
 model Notification {
   id        String   @id @default(cuid())
   userId    String
-  type      String // ORDER_UPDATE, PAYMENT, RETURN_UPDATE, PROMOTION, SYSTEM
+  type      String // ORDER_UPDATE, PAYMENT, RETURN_UPDATE, PROMOTION, PLANT_CARE, SYSTEM
   title     String
   message   String
   link      String? // where clicking it should take the customer

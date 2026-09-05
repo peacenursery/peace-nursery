@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { bundleAvailability } from "@/lib/bundles";
 import { resolveServiceZone, getPincodeGeo, isValidPincode } from "@/lib/location";
 
 import { calculateDelivery, decimalToPaise, toRupees } from "@/lib/commerce";
@@ -231,7 +232,10 @@ export async function checkDeliveryAvailability(
       id: true,
       standardEnabled: true,
       quickEnabled: true,
-      variants: { where: { isActive: true }, select: { id: true, price: true } },
+      variants: {
+        where: { isActive: true },
+        select: { id: true, price: true, isBundle: true },
+      },
     },
   });
 
@@ -245,6 +249,35 @@ export async function checkDeliveryAvailability(
   }
 
   const variantIds = product.variants.map((v) => v.id);
+
+  // A bundle holds no inventory of its own, so an Inventory aggregate over
+  // its variant ids returns 0 and the product would always read as out of
+  // stock. Its real availability is what its components can build.
+  const bundleVariantIds = product.variants
+    .filter((v) => v.isBundle)
+    .map((v) => v.id);
+  const plainVariantIds = variantIds.filter(
+    (id) => !bundleVariantIds.includes(id)
+  );
+
+  async function stockFor(locationId?: string): Promise<number> {
+    const plain =
+      plainVariantIds.length > 0
+        ? await prisma.inventory.aggregate({
+            where: {
+              variantId: { in: plainVariantIds },
+              ...(locationId ? { fulfilmentLocationId: locationId } : {}),
+            },
+            _sum: { available: true },
+          })
+        : null;
+
+    let total = plain?._sum.available ?? 0;
+    for (const id of bundleVariantIds) {
+      total += await bundleAvailability(id, locationId);
+    }
+    return total;
+  }
   const unitPricePaise = decimalToPaise(product.variants[0].price);
 
   const geo = await getPincodeGeo(pincode);
@@ -270,12 +303,7 @@ export async function checkDeliveryAvailability(
   if (!product.standardEnabled) {
     standard = { available: false, reason: "Not available for standard delivery" };
   } else {
-    const anyStock = await prisma.inventory.aggregate({
-      where: { variantId: { in: variantIds } },
-      _sum: { available: true },
-    });
-
-    if ((anyStock._sum.available ?? 0) <= 0) {
+    if ((await stockFor()) <= 0) {
       standard = { available: false, reason: "Out of stock" };
     } else {
       const { fee, freeAbove } = await feeForMode("STANDARD", zone, pincode, unitPricePaise);
@@ -328,15 +356,7 @@ export async function checkDeliveryAvailability(
       reason: `Quick delivers ${zone.operatingHours}`,
     };
   } else {
-    const localStock = await prisma.inventory.aggregate({
-      where: {
-        variantId: { in: variantIds },
-        fulfilmentLocationId: zone.fulfilmentLocationId,
-      },
-      _sum: { available: true },
-    });
-
-    if ((localStock._sum.available ?? 0) <= 0) {
+    if ((await stockFor(zone.fulfilmentLocationId)) <= 0) {
       quick = { available: false, reason: "Out of stock near you" };
     } else {
       const eta = quickEta(zone);
