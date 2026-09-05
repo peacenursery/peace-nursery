@@ -298,19 +298,26 @@ export async function createOrder(data: {
         items: {
           create: cart.items.map((item) => {
             const pricing = itemPricingMap.get(item.variantId);
-            const effectivePrice = pricing
-              ? pricing.effectivePrice / 100
-              : Number(item.variant.price);
-            const unitDiscount = pricing ? pricing.discount / 100 : 0;
+            // lineTotal is the engine's promotion-adjusted figure for this
+            // line; pricing.effectivePrice is only the PRICE_RULE result and
+            // does not carry item-level PROMOTION_RULE discounts. Multiplying
+            // effectivePrice by quantity therefore overstated the line
+            // whenever an item promotion fired, so the order's line items
+            // summed to more than its own subtotal minus promotionDiscount.
+            // Derive both fields from lineTotal so they always reconcile.
+            const lineTotalPaise = pricing
+              ? pricing.lineTotal
+              : decimalToPaise(item.variant.price) * item.quantity;
+            const effectiveUnitPaise = Math.round(lineTotalPaise / item.quantity);
             return {
               variantId: item.variantId,
               name: `${item.variant.product.name} — ${item.variant.name}`,
               sku: item.variant.sku,
               price: item.variant.price,
-              effectivePrice,
-              unitDiscount,
+              effectivePrice: effectiveUnitPaise / 100,
+              unitDiscount: pricing ? pricing.discount / 100 : 0,
               quantity: item.quantity,
-              total: effectivePrice * item.quantity,
+              total: lineTotalPaise / 100,
               fulfilmentLocationId: locationByVariant.get(item.variantId) ?? null,
             };
           }),
