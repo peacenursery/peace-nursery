@@ -81,17 +81,18 @@ export function ContentActions({
             : null,
         }}
         trigger={
-          <Button variant="ghost" size="icon-sm">
-            <Pencil className="h-4 w-4" />
+          <Button variant="ghost" size="icon" aria-label={`Edit ${block.title}`}>
+            <Pencil className="size-4" aria-hidden />
           </Button>
         }
       />
       <Button
         variant="ghost"
-        size="icon-sm"
+        size="icon"
         onClick={handleDelete}
+        aria-label={`Delete ${block.title}`}
       >
-        <Trash2 className="h-4 w-4 text-destructive" />
+        <Trash2 className="size-4 text-destructive" aria-hidden />
       </Button>
     </div>
   )

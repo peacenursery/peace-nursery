@@ -19,6 +19,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { IndianRupee, ShoppingBag, TrendingUp } from "lucide-react";
+import { statusBarClass } from "@/components/admin/status-pill";
+import { PageHeader } from "@/components/admin/page-header";
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-IN", {
@@ -26,20 +28,6 @@ function formatCurrency(amount: number) {
     currency: "INR",
     maximumFractionDigits: 0,
   }).format(amount);
-}
-
-function statusBarColor(status: string) {
-  const colors: Record<string, string> = {
-    PENDING: "bg-yellow-400",
-    CONFIRMED: "bg-blue-400",
-    PROCESSING: "bg-purple-400",
-    PACKED: "bg-indigo-400",
-    OUT_FOR_DELIVERY: "bg-sky-400",
-    DELIVERED: "bg-emerald-500",
-    CANCELLED: "bg-red-400",
-    REFUNDED: "bg-orange-400",
-  };
-  return colors[status] ?? "bg-gray-400";
 }
 
 export default async function AnalyticsPage() {
@@ -78,7 +66,7 @@ export default async function AnalyticsPage() {
 
   return (
     <div className="space-y-6">
-      <h2 className="font-display text-2xl font-semibold">Analytics</h2>
+      <PageHeader title="Analytics" />
 
       {/* Stats cards */}
       <div className="grid gap-4 sm:grid-cols-3">
@@ -89,18 +77,18 @@ export default async function AnalyticsPage() {
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Total Orders</p>
-              <p className="text-2xl font-semibold font-display">{totalOrders}</p>
+              <p className="text-2xl font-semibold">{totalOrders}</p>
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="flex items-center gap-4 p-6">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-green-100">
-              <IndianRupee className="h-5 w-5 text-green-700" />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-pn-success-tint">
+              <IndianRupee className="h-5 w-5 text-pn-success-ink" />
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Revenue (30d)</p>
-              <p className="text-2xl font-semibold font-display">
+              <p className="text-2xl font-semibold">
                 {formatCurrency(totalRevenue)}
               </p>
             </div>
@@ -108,12 +96,12 @@ export default async function AnalyticsPage() {
         </Card>
         <Card>
           <CardContent className="flex items-center gap-4 p-6">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-100">
-              <TrendingUp className="h-5 w-5 text-blue-700" />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-pn-info-tint">
+              <TrendingUp className="h-5 w-5 text-pn-info-ink" />
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Avg Order Value</p>
-              <p className="text-2xl font-semibold font-display">
+              <p className="text-2xl font-semibold">
                 {formatCurrency(avgOrderValue)}
               </p>
             </div>
@@ -136,7 +124,7 @@ export default async function AnalyticsPage() {
                 </div>
                 <div className="h-2 w-full rounded-full bg-muted">
                   <div
-                    className={`h-2 rounded-full ${statusBarColor(item.status)}`}
+                    className={`h-2 rounded-full ${statusBarClass(item.status)}`}
                     style={{
                       width: `${(item.count / maxStatusCount) * 100}%`,
                     }}
@@ -159,7 +147,7 @@ export default async function AnalyticsPage() {
             <div className="flex gap-6">
               {byMode.map((item) => (
                 <div key={item.commerceMode} className="text-center">
-                  <p className="text-3xl font-semibold font-display">
+                  <p className="text-3xl font-semibold">
                     {item.count}
                   </p>
                   <Badge variant="outline" className="mt-1">

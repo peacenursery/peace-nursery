@@ -1,6 +1,8 @@
 "use client"
 
+import { useTransition } from "react"
 import { useRouter } from "next/navigation"
+import { toast } from "sonner"
 import { updateOrderStatus } from "@/lib/actions/orders"
 import {
   Select,
@@ -9,37 +11,64 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { ORDER_STATUSES } from "@/lib/constants"
-import { toast } from "sonner"
+import { ORDER_STATUSES, orderStatusLabel } from "@/lib/constants"
 
+/**
+ * Move an order along.
+ *
+ * Labels come from `ORDER_STEP_LABELS` in the order's own commerce mode, so
+ * an operator sees "Picking" on a Quick order and "Processing" on a standard
+ * one — the same words the customer is shown. It used to print the raw enum
+ * with underscores swapped for spaces.
+ *
+ * `onValueChange` returns `string | null`, so the null is guarded before it
+ * ever reaches the server action.
+ */
 export function OrderStatusDropdown({
   orderId,
   currentStatus,
+  commerceMode = "STANDARD",
 }: {
   orderId: string
   currentStatus: string
+  commerceMode?: string
 }) {
   const router = useRouter()
+  const [pending, startTransition] = useTransition()
 
-  async function handleChange(newStatus: string) {
-    try {
-      await updateOrderStatus(orderId, newStatus)
-      router.refresh()
-      toast.success(`Order status updated to ${newStatus}`)
-    } catch {
-      toast.error("Failed to update order status")
-    }
+  function handleChange(newStatus: string | null) {
+    if (!newStatus || newStatus === currentStatus) return
+
+    startTransition(async () => {
+      try {
+        await updateOrderStatus(orderId, newStatus)
+        router.refresh()
+        toast.success(
+          `Moved to ${orderStatusLabel(newStatus, commerceMode).toLowerCase()}`
+        )
+      } catch {
+        toast.error("Could not update that order")
+      }
+    })
   }
 
   return (
-    <Select value={currentStatus} onValueChange={(val) => val && handleChange(val)}>
-      <SelectTrigger size="sm" className="w-[150px]">
+    <Select
+      value={currentStatus}
+      onValueChange={handleChange}
+      disabled={pending}
+    >
+      <SelectTrigger
+        size="sm"
+        className="w-[150px]"
+        aria-label="Change order status"
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
         {Object.values(ORDER_STATUSES).map((status) => (
           <SelectItem key={status} value={status}>
-            {status.replace(/_/g, " ")}
+            {orderStatusLabel(status, commerceMode)}
           </SelectItem>
         ))}
       </SelectContent>

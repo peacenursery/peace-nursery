@@ -1,32 +1,69 @@
 "use client"
 
+import { useEffect, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Input } from "@/components/ui/input"
 import { Search } from "lucide-react"
+import { Input } from "@/components/ui/input"
+import { cn } from "@/lib/utils"
 
-export function SearchInput({ placeholder = "Search..." }: { placeholder?: string }) {
+/**
+ * Search that writes to the URL, so a filtered list stays shareable and the
+ * back button works.
+ *
+ * Debounced at 300ms. It previously called `router.replace` on every
+ * keystroke, which meant a server round trip and a full list re-query per
+ * character typed.
+ */
+export function SearchInput({
+  placeholder = "Search…",
+  label,
+  className,
+}: {
+  placeholder?: string
+  /** Accessible name. Falls back to the placeholder. */
+  label?: string
+  className?: string
+}) {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const [value, setValue] = useState(searchParams.get("search") ?? "")
+  const timer = useRef<ReturnType<typeof setTimeout>>(null)
+  const current = searchParams.get("search") ?? ""
 
-  function handleSearch(term: string) {
-    const params = new URLSearchParams(searchParams.toString())
-    if (term) {
-      params.set("search", term)
-      params.set("page", "1")
-    } else {
-      params.delete("search")
+  useEffect(() => {
+    if (value === current) return
+
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => {
+      const params = new URLSearchParams(searchParams.toString())
+      if (value) {
+        params.set("search", value)
+        params.set("page", "1")
+      } else {
+        params.delete("search")
+        params.delete("page")
+      }
+      router.replace(`?${params.toString()}`)
+    }, 300)
+
+    return () => {
+      if (timer.current) clearTimeout(timer.current)
     }
-    router.replace(`?${params.toString()}`)
-  }
+  }, [value, current, router, searchParams])
 
   return (
-    <div className="relative max-w-sm">
-      <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+    <div className={cn("relative max-w-sm flex-1", className)}>
+      <Search
+        className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+        aria-hidden
+      />
       <Input
+        type="search"
         placeholder={placeholder}
-        defaultValue={searchParams.get("search") ?? ""}
-        onChange={(e) => handleSearch(e.target.value)}
-        className="pl-8"
+        aria-label={label ?? placeholder}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        className="pl-9"
       />
     </div>
   )

@@ -257,7 +257,7 @@ export function ProductForm({
 
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label>Product Type</Label>
+              <Label id="product-type">Product type</Label>
               <Controller
                 control={control}
                 name="productTypeId"
@@ -266,8 +266,8 @@ export function ProductForm({
                     value={field.value}
                     onValueChange={field.onChange}
                   >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select type..." />
+                    <SelectTrigger aria-labelledby="product-type">
+                      <SelectValue placeholder="Choose a type…" />
                     </SelectTrigger>
                     <SelectContent>
                       {productTypes.map((type) => (
@@ -283,12 +283,16 @@ export function ProductForm({
           </div>
 
           <div className="space-y-3">
-            <Label>Categories</Label>
+            <Label id="product-categories">Categories</Label>
             <Controller
               control={control}
               name="categoryIds"
               render={({ field }) => (
-                <div className="grid gap-2 md:grid-cols-3">
+                <div
+                  role="group"
+                  aria-labelledby="product-categories"
+                  className="grid gap-2 md:grid-cols-3"
+                >
                   {categories.map((cat) => (
                     <label
                       key={cat.id}
@@ -529,10 +533,11 @@ export function ProductForm({
                           <Button
                             type="button"
                             variant="ghost"
-                            size="icon-sm"
+                            size="icon"
                             onClick={() => removeVariant(index)}
+                            aria-label={`Remove variant ${index + 1}`}
                           >
-                            <Trash2 />
+                            <Trash2 aria-hidden />
                           </Button>
                         </TableCell>
                       </TableRow>

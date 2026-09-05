@@ -5,9 +5,10 @@ import { getRuleById, getRuleApprovalState } from "@/lib/actions/rules"
 import { auth } from "@/lib/auth"
 import { RuleApprovalPanel } from "@/components/admin/rules/rule-approval-panel"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { RuleEditForm, toDatetimeLocal } from "@/components/admin/rules/rule-edit-form"
+import { PageHeader } from "@/components/admin/page-header"
+import { StatusPill } from "@/components/admin/status-pill"
 import type { RuleAction, ConditionGroup } from "@/lib/commerce/types"
 
 function formatLogDate(date: Date | string) {
@@ -18,11 +19,11 @@ function formatLogDate(date: Date | string) {
 }
 
 const LOG_ACTION_COLORS: Record<string, string> = {
-  CREATED: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-  UPDATED: "bg-blue-500/10 text-blue-700 dark:text-blue-400",
-  PUBLISHED: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
-  PAUSED: "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400",
-  ARCHIVED: "bg-red-500/10 text-red-700 dark:text-red-400",
+  CREATED: "bg-pn-success-tint text-pn-success-ink",
+  UPDATED: "bg-pn-info-tint text-pn-info-ink",
+  PUBLISHED: "bg-pn-success-tint text-pn-success-ink",
+  PAUSED: "bg-pn-warning-tint text-pn-warning-ink",
+  ARCHIVED: "bg-pn-danger-tint text-pn-danger-ink",
 }
 
 export default async function EditRulePage(
@@ -66,26 +67,11 @@ export default async function EditRulePage(
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="font-display text-2xl font-bold">{rule.name}</h2>
-          <p className="text-sm text-muted-foreground">
-            Version {rule.version} &middot; Last updated{" "}
-            {formatLogDate(rule.updatedAt)}
-          </p>
-        </div>
-        <Badge
-          className={
-            rule.status === "ACTIVE"
-              ? "bg-emerald-500/10 text-emerald-700"
-              : rule.status === "PAUSED"
-                ? "bg-yellow-500/10 text-yellow-700"
-                : ""
-          }
-        >
-          {rule.status}
-        </Badge>
-      </div>
+      <PageHeader
+        title={rule.name}
+        description={`Version ${rule.version} · last updated ${formatLogDate(rule.updatedAt)}`}
+        actions={<StatusPill status={rule.status} />}
+      />
 
       {approval && session?.user?.id && (
         <RuleApprovalPanel

@@ -1,14 +1,13 @@
 "use client"
 
-import { useState } from "react"
+import { useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { updateOrderStatus } from "@/lib/actions/orders"
-import { Card, CardContent } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import { ChevronRight, Clock } from "lucide-react"
 import { toast } from "sonner"
+import { updateOrderStatus } from "@/lib/actions/orders"
+import { Button } from "@/components/ui/button"
 import { ORDER_STATUSES, ORDER_STEP_LABELS } from "@/lib/constants"
+import { cn } from "@/lib/utils"
 
 // Advances along the shared ORDER_STATUSES vocabulary. This board used to
 // write PACKED then SHIPPED, neither of which existed in ORDER_STATUSES, so
@@ -21,22 +20,18 @@ const QUICK_STATUS_FLOW: Record<string, string> = {
 
 const STATUS_LABELS = ORDER_STEP_LABELS.QUICK
 
-function timeAgo(date: Date): string {
-  const ms = Date.now() - new Date(date).getTime()
-  const mins = Math.floor(ms / 60000)
-  if (mins < 60) return `${mins}m ago`
-  const hrs = Math.floor(mins / 60)
-  if (hrs < 24) return `${hrs}h ${mins % 60}m ago`
-  return `${Math.floor(hrs / 24)}d ago`
-}
-
 interface QuickOrderCardProps {
   orderId: string
   orderNumber: string
   itemsCount: number
   customerName: string
   status: string
-  createdAt: Date
+  /** Wall-clock time the order was placed, formatted server-side in IST. */
+  placedAt: string
+  /** Age in minutes at render time, also computed server-side. */
+  ageMinutes: number
+  /** The zone's Quick promise, so a card can show when it is running late. */
+  promiseMinutes: number
 }
 
 export function QuickOrderCard({
@@ -45,60 +40,71 @@ export function QuickOrderCard({
   itemsCount,
   customerName,
   status,
-  createdAt,
+  placedAt,
+  ageMinutes,
+  promiseMinutes,
 }: QuickOrderCardProps) {
-  const [loading, setLoading] = useState(false)
+  const [pending, startTransition] = useTransition()
   const router = useRouter()
 
   const nextStatus = QUICK_STATUS_FLOW[status]
-  const nextLabel = nextStatus ? STATUS_LABELS[nextStatus] ?? nextStatus : null
+  const nextLabel = nextStatus ? (STATUS_LABELS[nextStatus] ?? nextStatus) : null
+  const late = ageMinutes > promiseMinutes
 
-  async function advanceStatus() {
+  function advanceStatus() {
     if (!nextStatus) return
-    setLoading(true)
-    try {
-      await updateOrderStatus(orderId, nextStatus)
-      router.refresh()
-      toast.success(`Order ${orderNumber} → ${nextLabel}`)
-    } catch {
-      toast.error("Failed to update order")
-    } finally {
-      setLoading(false)
-    }
+    startTransition(async () => {
+      try {
+        await updateOrderStatus(orderId, nextStatus)
+        router.refresh()
+        toast.success(`${orderNumber} moved to ${nextLabel?.toLowerCase()}`)
+      } catch {
+        toast.error("Could not update that order")
+      }
+    })
   }
 
   return (
-    <Card className="transition-shadow hover:shadow-md">
-      <CardContent className="p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="font-mono text-sm font-medium">{orderNumber}</span>
-          <Badge variant="outline" className="text-xs">
-            {STATUS_LABELS[status] ?? status}
-          </Badge>
-        </div>
-
-        <div className="text-sm text-muted-foreground">{customerName}</div>
-
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>{itemsCount} item{itemsCount !== 1 ? "s" : ""}</span>
-          <span className="flex items-center gap-1">
-            <Clock className="h-3 w-3" />
-            {timeAgo(createdAt)}
+    <article
+      className={cn(
+        "rounded-xl bg-pn-ivory p-4 ring-1 transition-shadow hover:shadow-pn-sm",
+        late ? "ring-pn-warning" : "ring-foreground/8"
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <span className="font-mono text-sm font-medium">{orderNumber}</span>
+        {/* Late is stated in words as well as by the ring, and the promise it
+            is being measured against is named rather than implied. */}
+        {late && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-pn-warning-tint px-2 py-0.5 text-[0.6875rem] font-semibold text-pn-warning-ink">
+            <Clock className="size-3" aria-hidden />
+            Past {promiseMinutes} min
           </span>
-        </div>
-
-        {nextStatus && (
-          <Button
-            size="sm"
-            className="w-full"
-            disabled={loading}
-            onClick={advanceStatus}
-          >
-            {loading ? "Updating..." : `Move to ${nextLabel}`}
-            {!loading && <ChevronRight className="ml-1 h-4 w-4" />}
-          </Button>
         )}
-      </CardContent>
-    </Card>
+      </div>
+
+      <p className="mt-1 text-sm text-muted-foreground">{customerName}</p>
+
+      <p className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
+        <span>
+          {itemsCount} item{itemsCount !== 1 ? "s" : ""}
+        </span>
+        <span>
+          {placedAt} · {ageMinutes} min ago
+        </span>
+      </p>
+
+      {nextStatus && (
+        <Button
+          size="lg"
+          className="mt-4 w-full"
+          disabled={pending}
+          onClick={advanceStatus}
+        >
+          {pending ? "Updating…" : `Move to ${nextLabel}`}
+          {!pending && <ChevronRight data-icon="inline-end" />}
+        </Button>
+      )}
+    </article>
   )
 }

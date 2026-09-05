@@ -241,8 +241,14 @@ function ConditionRow({
         onChange={(val) => onChange({ value: val })}
       />
 
-      <Button type="button" variant="ghost" size="icon-sm" onClick={onRemove}>
-        <Trash2 className="h-4 w-4 text-muted-foreground" />
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        onClick={onRemove}
+        aria-label="Remove this condition"
+      >
+        <Trash2 className="size-4 text-muted-foreground" aria-hidden />
       </Button>
     </div>
   )

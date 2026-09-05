@@ -1,8 +1,6 @@
 export const dynamic = "force-dynamic";
 
 import { getGiftCards } from "@/lib/actions/gift-cards";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import {
   Table,
   TableBody,
@@ -12,6 +10,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { IssueGiftCardDialog, GiftCardRowActions } from "@/components/admin/gift-card-dialog";
+import {
+  EmptyRow,
+  PageHeader,
+  Panel,
+  StatTile,
+} from "@/components/admin/page-header";
+import { StatusPill } from "@/components/admin/status-pill";
 
 export default async function GiftCardsPage() {
   const cards = await getGiftCards();
@@ -21,39 +26,27 @@ export default async function GiftCardsPage() {
     .reduce((sum, c) => sum + c.balance, 0);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="font-display text-2xl font-semibold">Gift Cards</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Stored value customers can spend here. A gift card pays part of an
-            order — it does not discount it.
-          </p>
-        </div>
-        <IssueGiftCardDialog />
+    <>
+      <PageHeader
+        title="Gift cards"
+        description="Stored value customers can spend here. A gift card pays part of an order — it does not discount it."
+        actions={<IssueGiftCardDialog />}
+      />
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatTile
+          label="Outstanding liability"
+          value={`₹${outstanding.toLocaleString("en-IN")}`}
+          hint="Unspent balance on active cards — money already promised."
+        />
       </div>
 
-      <Card>
-        <CardContent className="p-6">
-          <p className="text-sm text-muted-foreground">Outstanding liability</p>
-          <p className="font-display text-2xl font-semibold">
-            ₹{outstanding.toLocaleString("en-IN")}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Unspent balance on active cards — money already promised.
-          </p>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">All cards</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <Panel title="All cards" bodyClassName="p-0">
           {cards.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              No gift cards issued yet
-            </p>
+            <EmptyRow
+              message="No gift cards issued yet"
+              hint="Issuing one creates a code with a balance a customer can spend at checkout."
+            />
           ) : (
             <Table>
               <TableHeader>
@@ -83,11 +76,18 @@ export default async function GiftCardsPage() {
                       ₹{c.balance.toLocaleString("en-IN")}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={c.status === "ACTIVE" ? "secondary" : "outline"}>
-                        {c.balance <= 0 && c.status === "ACTIVE"
-                          ? "SPENT"
-                          : c.status}
-                      </Badge>
+                      {/* A fully-spent active card is neither active nor
+                          cancelled, so it gets its own wording rather than
+                          claiming to still be usable. */}
+                      {c.balance <= 0 && c.status === "ACTIVE" ? (
+                        <StatusPill
+                          status="SPENT"
+                          tone="neutral"
+                          label="Fully spent"
+                        />
+                      ) : (
+                        <StatusPill status={c.status} />
+                      )}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {c.expiresAt
@@ -102,8 +102,7 @@ export default async function GiftCardsPage() {
               </TableBody>
             </Table>
           )}
-        </CardContent>
-      </Card>
-    </div>
+      </Panel>
+    </>
   );
 }

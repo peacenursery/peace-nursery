@@ -30,7 +30,7 @@ export default async function TicketPage(props: PageProps<"/admin/support/[id]">
 
       <Card>
         <CardHeader>
-          <CardTitle className="font-display text-xl">{ticket.subject}</CardTitle>
+          <CardTitle className="text-xl">{ticket.subject}</CardTitle>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <span>{ticket.user.name ?? ticket.user.email}</span>
             {ticket.order && (

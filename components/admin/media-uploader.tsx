@@ -187,7 +187,7 @@ export function MediaUploader({ productId, existingMedia = [] }: MediaUploaderPr
 
       {(media.length > 0 || pending.length > 0) && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-          {media.map((item) => (
+          {media.map((item, index) => (
             <Card key={item.id} className="relative group overflow-hidden">
               <CardContent className="p-0">
                 <div className="relative aspect-square bg-muted">
@@ -205,22 +205,27 @@ export function MediaUploader({ productId, existingMedia = [] }: MediaUploaderPr
                   {item.isPrimary && (
                     <Badge className="absolute top-1 left-1 text-[10px]">Primary</Badge>
                   )}
-                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                  {/* `focus-within` matters as much as `hover` here: these
+                      controls only appeared on mouse-over, so a keyboard user
+                      could tab to them and never see what was focused. */}
+                  <div className="absolute inset-0 flex items-center justify-center gap-2 bg-pn-charcoal/50 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                     {!item.isPrimary && (
                       <Button
-                        size="icon-sm"
+                        size="icon"
                         variant="secondary"
                         onClick={() => handleSetPrimary(item.id)}
+                        aria-label={`Make image ${index + 1} the main one`}
                       >
-                        <Star className="h-3.5 w-3.5" />
+                        <Star className="size-4" aria-hidden />
                       </Button>
                     )}
                     <Button
-                      size="icon-sm"
+                      size="icon"
                       variant="destructive"
                       onClick={() => handleDelete(item.id)}
+                      aria-label={`Delete image ${index + 1}`}
                     >
-                      <X className="h-3.5 w-3.5" />
+                      <X className="size-4" aria-hidden />
                     </Button>
                   </div>
                 </div>

@@ -6,6 +6,7 @@ import { getProductById } from "@/lib/actions/products"
 import { getAllCategories } from "@/lib/actions/categories"
 import { getQuickZonesForAssortment } from "@/lib/actions/inventory"
 import { ProductForm } from "@/components/admin/product-form"
+import { PageHeader } from "@/components/admin/page-header";
 
 export default async function EditProductPage(
   props: PageProps<"/admin/products/[id]">
@@ -23,7 +24,7 @@ export default async function EditProductPage(
 
   return (
     <div className="space-y-6">
-      <h2 className="font-display text-2xl font-bold">Edit Product</h2>
+      <PageHeader title="Edit product" />
       <ProductForm
         initialData={product}
         productTypes={productTypes}

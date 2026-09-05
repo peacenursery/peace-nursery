@@ -1,12 +1,6 @@
 export const dynamic = "force-dynamic";
 
-import {
-  getAllContentBlocks,
-  deleteContentBlock,
-  toggleContentBlock,
-} from "@/lib/actions/content";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { getAllContentBlocks } from "@/lib/actions/content";
 import {
   Table,
   TableBody,
@@ -17,45 +11,51 @@ import {
 } from "@/components/ui/table";
 import { ContentForm } from "@/components/admin/content-form";
 import { ContentActions } from "./content-actions";
+import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
+import { StatusPill } from "@/components/admin/status-pill";
 
-function typeBadgeColor(type: string) {
-  const colors: Record<string, string> = {
-    HERO: "bg-purple-100 text-purple-800",
-    BANNER: "bg-blue-100 text-blue-800",
-    SECTION: "bg-green-100 text-green-800",
-    PROMO: "bg-orange-100 text-orange-800",
-    ANNOUNCEMENT: "bg-yellow-100 text-yellow-800",
-  };
-  return colors[type] ?? "bg-gray-100 text-gray-800";
-}
+/**
+ * A block's type is a category, not a state, so all five are neutral. They
+ * previously had purple, blue, green, orange and yellow, which read as five
+ * different severities.
+ */
+const TYPE_LABELS: Record<string, string> = {
+  HERO: "Hero",
+  BANNER: "Banner",
+  SECTION: "Section",
+  PROMO: "Promo",
+  ANNOUNCEMENT: "Announcement",
+};
 
 export default async function ContentPage() {
   const blocks = await getAllContentBlocks();
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="font-display text-2xl font-semibold">Content Blocks</h2>
-        <ContentForm />
-      </div>
+    <>
+      <PageHeader
+        title="Content blocks"
+        description="Editable copy and banners. Nothing here creates a page of its own."
+        actions={<ContentForm />}
+      />
 
-      <Card>
-        <CardContent className="pt-6">
-          {blocks.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              No content blocks yet
-            </p>
-          ) : (
+      <Panel bodyClassName="p-0">
+        {blocks.length === 0 ? (
+          <EmptyRow
+            message="No content blocks yet"
+            hint="Create one to put editable copy on a page."
+          />
+        ) : (
+          <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Title</TableHead>
                   <TableHead>Type</TableHead>
                   <TableHead>Page</TableHead>
-                  <TableHead>Sort</TableHead>
-                  <TableHead>Active</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Actions</TableHead>
+                  <TableHead className="text-right">Sort</TableHead>
+                  <TableHead>Live</TableHead>
+                  <TableHead>Created</TableHead>
+                  <TableHead />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -63,17 +63,16 @@ export default async function ContentPage() {
                   <TableRow key={block.id}>
                     <TableCell className="font-medium">{block.title}</TableCell>
                     <TableCell>
-                      <Badge
-                        variant="secondary"
-                        className={typeBadgeColor(block.type)}
-                      >
-                        {block.type}
-                      </Badge>
+                      <StatusPill
+                        status={block.type}
+                        tone="neutral"
+                        label={TYPE_LABELS[block.type] ?? block.type}
+                      />
                     </TableCell>
                     <TableCell className="text-sm capitalize">
                       {block.page}
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
+                    <TableCell className="text-right text-sm tabular-nums text-muted-foreground">
                       {block.sortOrder}
                     </TableCell>
                     <TableCell>
@@ -83,7 +82,7 @@ export default async function ContentPage() {
                         block={block}
                       />
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
+                    <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
                       {block.createdAt.toLocaleDateString("en-IN")}
                     </TableCell>
                     <TableCell>
@@ -98,9 +97,9 @@ export default async function ContentPage() {
                 ))}
               </TableBody>
             </Table>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+          </div>
+        )}
+      </Panel>
+    </>
   );
 }

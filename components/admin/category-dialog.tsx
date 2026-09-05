@@ -100,9 +100,9 @@ export function AddCategoryDialog({
           </div>
           {parentCategories.length > 0 && (
             <div className="space-y-2">
-              <Label>Parent Category</Label>
+              <Label id="cat-parent">Parent category</Label>
               <Select value={parentId} onValueChange={(val) => setParentId(val ?? "")}>
-                <SelectTrigger>
+                <SelectTrigger aria-labelledby="cat-parent">
                   <SelectValue placeholder="None (root category)" />
                 </SelectTrigger>
                 <SelectContent>
@@ -126,11 +126,23 @@ export function AddCategoryDialog({
   )
 }
 
-export function DeleteCategoryButton({ categoryId }: { categoryId: string }) {
+export function DeleteCategoryButton({
+  categoryId,
+  categoryName,
+}: {
+  categoryId: string
+  /** Names the button, so it does not just announce as "button". */
+  categoryName?: string
+}) {
   const router = useRouter()
 
   async function handleDelete() {
-    if (!confirm("Are you sure you want to delete this category?")) return
+    if (
+      !confirm(
+        `Delete ${categoryName ? `"${categoryName}"` : "this category"}? This cannot be undone.`
+      )
+    )
+      return
     try {
       await deleteCategory(categoryId)
       router.refresh()
@@ -143,8 +155,15 @@ export function DeleteCategoryButton({ categoryId }: { categoryId: string }) {
   }
 
   return (
-    <Button variant="ghost" size="icon-sm" onClick={handleDelete}>
-      <Trash2 className="h-4 w-4 text-destructive" />
+    <Button
+      variant="ghost"
+      size="icon"
+      onClick={handleDelete}
+      aria-label={
+        categoryName ? `Delete ${categoryName}` : "Delete this category"
+      }
+    >
+      <Trash2 className="size-4 text-destructive" aria-hidden />
     </Button>
   )
 }

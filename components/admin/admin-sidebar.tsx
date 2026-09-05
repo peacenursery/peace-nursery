@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
@@ -52,9 +53,9 @@ const navSections = [
     label: "COMMERCE",
     items: [
       { title: "Orders", href: "/admin/orders", icon: ShoppingBag },
-      { title: "Quick Ops", href: "/admin/quick", icon: Zap },
-      { title: "Rules & Coupons", href: "/admin/rules", icon: Scale },
-      { title: "Gift Cards", href: "/admin/gift-cards", icon: Gift },
+      { title: "Quick ops", href: "/admin/quick", icon: Zap },
+      { title: "Rules & coupons", href: "/admin/rules", icon: Scale },
+      { title: "Gift cards", href: "/admin/gift-cards", icon: Gift },
       { title: "Simulator", href: "/admin/rules/simulate", icon: FlaskConical },
     ],
   },
@@ -90,7 +91,7 @@ const navSections = [
     label: "SETTINGS",
     items: [
       { title: "Settings", href: "/admin/settings", icon: Settings },
-      { title: "Audit Log", href: "/admin/audit", icon: ScrollText },
+      { title: "Audit log", href: "/admin/audit", icon: ScrollText },
     ],
   },
 ]
@@ -101,15 +102,26 @@ export function AdminSidebar() {
   return (
     <Sidebar>
       <SidebarHeader className="border-b border-sidebar-border px-4 py-3">
-        <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground font-display font-bold text-sm">
-            PN
-          </div>
-          <div className="flex flex-col">
-            <span className="font-display text-sm font-semibold">Peace Nursery</span>
-            <span className="text-xs text-muted-foreground">Admin Panel</span>
-          </div>
-        </div>
+        {/* Links back to the shop. Staff open the storefront constantly and
+            the only way out of /admin was the browser's address bar. */}
+        <Link href="/" className="flex items-center gap-2.5">
+          <Image
+            src="/assets/01_logo_mark.png"
+            alt=""
+            width={160}
+            height={180}
+            aria-hidden
+            className="size-8 shrink-0 rounded-md object-contain"
+          />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-sm font-semibold">
+              Peace Nursery
+            </span>
+            <span className="text-xs text-muted-foreground">
+              Admin · view shop
+            </span>
+          </span>
+        </Link>
       </SidebarHeader>
       <SidebarContent>
         {navSections.map((section, i) => (

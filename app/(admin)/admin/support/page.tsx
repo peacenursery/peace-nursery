@@ -1,11 +1,12 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
-import { MessageCircle, Inbox } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import { getSupportQueue } from "@/lib/actions/support";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
+import { StatusPill } from "@/components/admin/status-pill";
+import { FilterTabs } from "@/components/admin/admin-pagination";
 import {
   Table,
   TableBody,
@@ -16,7 +17,6 @@ import {
 } from "@/components/ui/table";
 
 const STATUS_FILTERS = [
-  { label: "Active", value: undefined },
   { label: "Open", value: "OPEN" },
   { label: "In progress", value: "IN_PROGRESS" },
   { label: "Waiting on customer", value: "WAITING_CUSTOMER" },
@@ -25,49 +25,41 @@ const STATUS_FILTERS = [
 ];
 
 export default async function SupportPage(props: PageProps<"/admin/support">) {
-  const searchParams = await props.searchParams;
+  const searchParams = (await props.searchParams) ?? {};
   const status = (searchParams?.status as string) ?? undefined;
 
   const tickets = await getSupportQueue(status);
 
   return (
-    <div className="space-y-6">
-      <h2 className="font-display text-2xl font-semibold">Support</h2>
+    <>
+      <PageHeader
+        title="Support"
+        description="Messages live in Postgres and the customer's chat polls every eight seconds, so a reply here reaches them shortly after you send it."
+      />
 
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap gap-2">
-            {STATUS_FILTERS.map((filter) => {
-              const isActive = status === filter.value;
-              return (
-                <Button
-                  key={filter.label}
-                  variant={isActive ? "default" : "outline"}
-                  size="sm"
-                  asChild
-                >
-                  <Link
-                    href={
-                      filter.value
-                        ? `/admin/support?status=${filter.value}`
-                        : "/admin/support"
-                    }
-                  >
-                    {filter.label}
-                  </Link>
-                </Button>
-              );
-            })}
-          </div>
-        </CardHeader>
+      <Panel bodyClassName="p-0">
+        <div className="border-b border-border p-4">
+          <FilterTabs
+            param="status"
+            label="Filter by ticket status"
+            options={STATUS_FILTERS}
+            active={status}
+            pathname="/admin/support"
+            searchParams={searchParams}
+          />
+        </div>
 
-        <CardContent>
-          {tickets.length === 0 ? (
-            <p className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
-              <Inbox className="size-4" aria-hidden />
-              Nothing in this queue
-            </p>
-          ) : (
+        {tickets.length === 0 ? (
+          <EmptyRow
+            message="Nothing in this queue"
+            hint={
+              status
+                ? "No tickets in that state. Clear the filter to see the rest."
+                : "Tickets appear here when a customer opens the chat widget."
+            }
+          />
+        ) : (
+          <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -86,12 +78,17 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
                   return (
                     <TableRow key={ticket.id}>
                       <TableCell className="font-medium">
-                        {ticket.subject}
+                        <Link
+                          href={`/admin/support/${ticket.id}`}
+                          className="hover:underline"
+                        >
+                          {ticket.subject}
+                        </Link>
                         {unread > 0 && (
-                          <Badge variant="default" className="ml-2 gap-1">
+                          <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-pn-marigold px-2 py-0.5 text-xs font-semibold text-pn-charcoal">
                             <MessageCircle className="size-3" aria-hidden />
                             {unread} new
-                          </Badge>
+                          </span>
                         )}
                       </TableCell>
                       <TableCell className="text-sm">
@@ -101,14 +98,24 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
                         {ticket.order?.orderNumber ?? "—"}
                       </TableCell>
                       <TableCell>
-                        <Badge variant="secondary">
-                          {ticket.status.replace(/_/g, " ").toLowerCase()}
-                        </Badge>
+                        <StatusPill
+                          status={ticket.status}
+                          label={
+                            ticket.status === "WAITING_CUSTOMER"
+                              ? "Waiting on customer"
+                              : undefined
+                          }
+                          tone={
+                            ticket.status === "WAITING_CUSTOMER"
+                              ? "info"
+                              : undefined
+                          }
+                        />
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right tabular-nums">
                         {ticket._count.messages}
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
+                      <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
                         {ticket.updatedAt.toLocaleString("en-IN", {
                           dateStyle: "medium",
                           timeStyle: "short",
@@ -116,7 +123,13 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
                       </TableCell>
                       <TableCell>
                         <Button variant="outline" size="sm" asChild>
-                          <Link href={`/admin/support/${ticket.id}`}>Open</Link>
+                          <Link href={`/admin/support/${ticket.id}`}>
+                            Open
+                            <span className="sr-only">
+                              {" "}
+                              ticket: {ticket.subject}
+                            </span>
+                          </Link>
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -124,9 +137,9 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
                 })}
               </TableBody>
             </Table>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+          </div>
+        )}
+      </Panel>
+    </>
   );
 }

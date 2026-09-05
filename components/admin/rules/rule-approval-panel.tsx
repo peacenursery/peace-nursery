@@ -79,10 +79,10 @@ export function RuleApprovalPanel({
   }
 
   return (
-    <Card className="border-amber-300 bg-amber-50/50">
+    <Card className="border-pn-warning bg-pn-warning-tint">
       <CardContent className="space-y-3 p-4">
         <div className="flex items-start gap-3">
-          <ShieldAlert className="mt-0.5 size-5 shrink-0 text-amber-700" />
+          <ShieldAlert className="mt-0.5 size-5 shrink-0 text-pn-warning-ink" />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium">High-risk rule</p>
             <p className="text-xs text-muted-foreground">
