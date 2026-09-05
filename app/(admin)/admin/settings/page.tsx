@@ -5,6 +5,7 @@ import { getFulfilmentLocations, getServiceZones } from "@/lib/actions/inventory
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PageHeader } from "@/components/admin/page-header";
 import {
   Table,
   TableBody,
@@ -26,7 +27,7 @@ export default async function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl font-semibold">Settings</h2>
+      <PageHeader title="Settings" />
 
       <Tabs defaultValue="roles">
         <TabsList>

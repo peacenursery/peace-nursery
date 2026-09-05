@@ -15,6 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AdjustStockDialog } from "@/components/admin/adjust-stock-dialog";
+import { PageHeader } from "@/components/admin/page-header";
 
 export default async function StockPage(props: PageProps<"/admin/stock">) {
   const searchParams = await props.searchParams;
@@ -27,7 +28,7 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
 
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl font-semibold">Stock</h2>
+      <PageHeader title="Stock" />
 
       <Card>
         <CardHeader>

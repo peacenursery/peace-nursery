@@ -28,6 +28,7 @@ import type { CheckoutResult } from "@/lib/commerce/types"
 import { FlaskConical, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
+import { PageHeader } from "@/components/admin/page-header";
 
 interface CartItem {
   variantId: string
@@ -99,7 +100,7 @@ export default function SimulatorPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold">Rule Simulator</h2>
+        <PageHeader title="Rule simulator" />
         <Button variant="outline" asChild>
           <Link href="/admin/rules">Back to Rules</Link>
         </Button>
@@ -234,20 +235,20 @@ export default function SimulatorPage() {
                     </span>
                   </div>
                   {result.promotionDiscount > 0 && (
-                    <div className="flex justify-between text-sm text-emerald-600">
+                    <div className="flex justify-between text-sm text-pn-success-ink">
                       <span>Promotion Discount</span>
                       <span>−{formatCurrency(result.promotionDiscount)}</span>
                     </div>
                   )}
                   {result.couponDiscount > 0 && (
-                    <div className="flex justify-between text-sm text-emerald-600">
+                    <div className="flex justify-between text-sm text-pn-success-ink">
                       <span>Coupon Discount ({result.couponCode})</span>
                       <span>−{formatCurrency(result.couponDiscount)}</span>
                     </div>
                   )}
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Delivery Fee</span>
-                    <span className={result.freeDelivery ? "text-emerald-600" : ""}>
+                    <span className={result.freeDelivery ? "text-pn-success-ink" : ""}>
                       {result.freeDelivery
                         ? "FREE"
                         : formatCurrency(result.deliveryFee)}
@@ -301,14 +302,14 @@ export default function SimulatorPage() {
                             </TableCell>
                             <TableCell className="font-mono">
                               {rule.discountAmount < 0 ? (
-                                <span className="text-amber-600">
+                                <span className="text-pn-warning-ink">
                                   +{formatCurrency(Math.abs(rule.discountAmount))}{" "}
                                   <span className="text-xs font-sans text-muted-foreground">
                                     surcharge
                                   </span>
                                 </span>
                               ) : (
-                                <span className="text-emerald-600">
+                                <span className="text-pn-success-ink">
                                   −{formatCurrency(rule.discountAmount)}
                                 </span>
                               )}

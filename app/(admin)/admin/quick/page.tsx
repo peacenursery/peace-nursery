@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { QuickOrderCard } from "@/components/admin/quick-order-card";
 import { Zap } from "lucide-react";
 import { ORDER_STATUSES, ORDER_STEP_LABELS } from "@/lib/constants";
+import { PageHeader } from "@/components/admin/page-header";
 
 // Orders still physically in the store. Once an order goes OUT_FOR_DELIVERY
 // it has left the building and drops off this board.
@@ -42,8 +43,8 @@ export default async function QuickOpsPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <Zap className="h-6 w-6 text-amber-500" />
-        <h2 className="text-2xl font-semibold">Quick Commerce Ops</h2>
+        <Zap className="h-6 w-6 text-pn-marigold" />
+        <PageHeader title="Quick commerce" />
         <Badge variant="outline" className="ml-2">
           {totalActive} active
         </Badge>

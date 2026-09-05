@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { PageHeader } from "@/components/admin/page-header";
 import {
   Table,
   TableBody,
@@ -33,7 +34,7 @@ export default async function CustomersPage(
 
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl font-semibold">Customers</h2>
+      <PageHeader title="Customers" />
 
       <Card>
         <CardHeader>

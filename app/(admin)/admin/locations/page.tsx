@@ -18,6 +18,7 @@ import { RegenerateCoverageButton } from "@/components/admin/regenerate-coverage
 import { ZoneDeliveryForm } from "@/components/admin/zone-delivery-form";
 
 import { QUICK_ETA_DEFAULT_MINUTES, formatQuickEta } from "@/lib/constants";
+import { PageHeader } from "@/components/admin/page-header";
 
 export default async function LocationsPage() {
   const [locations, zones] = await Promise.all([
@@ -27,7 +28,7 @@ export default async function LocationsPage() {
 
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl font-semibold">Locations & Zones</h2>
+      <PageHeader title="Locations and zones" />
 
       <Tabs defaultValue="locations">
         <TabsList>

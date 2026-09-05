@@ -17,16 +17,17 @@ import {
 } from "@/components/ui/table";
 import { ContentForm } from "@/components/admin/content-form";
 import { ContentActions } from "./content-actions";
+import { PageHeader } from "@/components/admin/page-header";
 
 function typeBadgeColor(type: string) {
   const colors: Record<string, string> = {
-    HERO: "bg-purple-100 text-purple-800",
-    BANNER: "bg-blue-100 text-blue-800",
-    SECTION: "bg-green-100 text-green-800",
-    PROMO: "bg-orange-100 text-orange-800",
-    ANNOUNCEMENT: "bg-yellow-100 text-yellow-800",
+    HERO: "bg-pn-neutral-200 text-pn-neutral-700",
+    BANNER: "bg-pn-info-tint text-pn-info-ink",
+    SECTION: "bg-pn-success-tint text-pn-success-ink",
+    PROMO: "bg-pn-warning-tint text-pn-warning-ink",
+    ANNOUNCEMENT: "bg-pn-warning-tint text-pn-warning-ink",
   };
-  return colors[type] ?? "bg-gray-100 text-gray-800";
+  return colors[type] ?? "bg-pn-neutral-200 text-pn-neutral-700";
 }
 
 export default async function ContentPage() {
@@ -35,7 +36,7 @@ export default async function ContentPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-semibold">Content Blocks</h2>
+        <PageHeader title="Content blocks" />
         <ContentForm />
       </div>
 

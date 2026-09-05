@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import { Plus } from "lucide-react"
 import { SearchInput } from "@/components/admin/search-input"
 import { ProductTableActions } from "@/components/admin/products-table-actions"
+import { PageHeader } from "@/components/admin/page-header";
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-IN", {
@@ -44,17 +45,20 @@ export default async function ProductsPage(
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold">Products</h2>
-        <Button asChild>
-          <Link href="/admin/products/new">
-            <Plus />
-            Add Product
-          </Link>
-        </Button>
-      </div>
+      <PageHeader
+        title="Products"
+        description="Ten products, one nursery. Status controls whether a product is visible in the shop at all."
+        actions={
+          <Button size="sm" asChild>
+            <Link href="/admin/products/new">
+              <Plus data-icon="inline-start" />
+              New product
+            </Link>
+          </Button>
+        }
+      />
 
-      <SearchInput placeholder="Search products..." />
+      <SearchInput placeholder="Search products…" label="Search products" />
 
       <div className="rounded-md border">
         <Table>

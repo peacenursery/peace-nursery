@@ -13,6 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ScrollText } from "lucide-react";
+import { PageHeader } from "@/components/admin/page-header";
 
 const RESOURCE_TYPES = [
   "product",
@@ -28,12 +29,12 @@ const RESOURCE_TYPES = [
 
 function actionBadgeColor(action: string) {
   const colors: Record<string, string> = {
-    CREATED: "bg-green-100 text-green-800",
-    UPDATED: "bg-blue-100 text-blue-800",
-    DELETED: "bg-red-100 text-red-800",
-    STATUS_CHANGED: "bg-purple-100 text-purple-800",
+    CREATED: "bg-pn-success-tint text-pn-success-ink",
+    UPDATED: "bg-pn-info-tint text-pn-info-ink",
+    DELETED: "bg-pn-danger-tint text-pn-danger-ink",
+    STATUS_CHANGED: "bg-pn-neutral-200 text-pn-neutral-700",
   };
-  return colors[action] ?? "bg-gray-100 text-gray-800";
+  return colors[action] ?? "bg-pn-neutral-200 text-pn-neutral-700";
 }
 
 export default async function AuditPage(
@@ -49,7 +50,7 @@ export default async function AuditPage(
     <div className="space-y-6">
       <div className="flex items-center gap-3">
         <ScrollText className="h-6 w-6 text-muted-foreground" />
-        <h2 className="text-2xl font-semibold">Audit Log</h2>
+        <PageHeader title="Audit log" />
       </div>
 
       <Card>

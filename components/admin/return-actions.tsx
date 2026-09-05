@@ -38,8 +38,12 @@ export function ReturnActions({
 
   return (
     <Select onValueChange={(v: string | null) => v && handleChange(v)}>
-      <SelectTrigger size="sm" className="w-32.5">
-        <SelectValue placeholder="Action…" />
+      <SelectTrigger
+        size="sm"
+        className="w-32.5"
+        aria-label="Decide this return request"
+      >
+        <SelectValue placeholder="Decide…" />
       </SelectTrigger>
       <SelectContent>
         {RETURN_STATUSES.filter((s) => s !== currentStatus).map((status) => (

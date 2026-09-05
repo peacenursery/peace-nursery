@@ -111,6 +111,29 @@ export function statusTone(status: string): StatusTone {
   return STATUS_TONES[status]?.tone ?? "neutral";
 }
 
+/**
+ * Solid fills for the analytics bars, from the same tones.
+ *
+ * Two statuses that share a tone get the same bar colour, which is fine and
+ * deliberate: every bar is labelled with its status and its count, so colour
+ * is redundant encoding rather than the only thing carrying the meaning
+ * (Guide §27). The alternative was the eight-colour rainbow that was there
+ * before — yellow, blue, purple, indigo, sky, emerald, red and orange — which
+ * implied eight unrelated categories and matched nothing else in the product.
+ */
+const TONE_FILLS: Record<StatusTone, string> = {
+  neutral: "bg-pn-neutral-400",
+  info: "bg-pn-info",
+  progress: "bg-pn-sage-500",
+  success: "bg-pn-success",
+  warning: "bg-pn-warning",
+  danger: "bg-pn-danger",
+};
+
+export function statusBarClass(status: string): string {
+  return TONE_FILLS[statusTone(status)];
+}
+
 export function StatusPill({
   status,
   label,

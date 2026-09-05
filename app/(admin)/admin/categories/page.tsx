@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { getAllCategories } from "@/lib/actions/categories";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { PageHeader } from "@/components/admin/page-header";
 import {
   Table,
   TableBody,
@@ -21,7 +22,7 @@ export default async function CategoriesPage() {
 
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl font-semibold">Categories</h2>
+      <PageHeader title="Categories" />
 
       <Card>
         <CardHeader>

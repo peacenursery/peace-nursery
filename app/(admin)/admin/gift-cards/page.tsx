@@ -12,6 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { IssueGiftCardDialog, GiftCardRowActions } from "@/components/admin/gift-card-dialog";
+import { PageHeader } from "@/components/admin/page-header";
 
 export default async function GiftCardsPage() {
   const cards = await getGiftCards();
@@ -24,7 +25,7 @@ export default async function GiftCardsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-2xl font-semibold">Gift Cards</h2>
+          <PageHeader title="Gift cards" />
           <p className="mt-1 text-sm text-muted-foreground">
             Stored value customers can spend here. A gift card pays part of an
             order — it does not discount it.
