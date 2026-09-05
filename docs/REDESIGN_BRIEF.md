@@ -2,7 +2,7 @@
 
 **Paste this whole file as the opening prompt for the redesign session.**
 
-**Written:** 5 September 2026 · **Scope:** the entire customer-facing frontend
+**Written:** 5 September 2026 · **Scope:** the entire customer-facing and admin frontend
 · **Not in scope:** the admin panel, the commerce engine, the data model
 
 ---
@@ -12,15 +12,15 @@
 Do not skip this and do not skim. Every one of these documents exists because
 something went wrong without it.
 
-| Read | Why it matters to you specifically |
-|---|---|
-| `AGENTS.md` | This is **Next.js 16**, which differs from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before touching anything Next-specific. |
-| `docs/PROJECT_CONTEXT.md` **§3** | Twelve conventions that have each already caused a real production bug. §3 is the one section you must be able to recite. |
-| `docs/Design_System_Guide.md` | The approved brand system. §6 colour budget, §11 homepage, §31 hard rules, §38 the twelve-question screen test. |
-| `docs/Master_Prompt_To_Generate_Assets.md` | The visual universe every image, illustration and icon must belong to. Read it even if you are not generating assets — it tells you what the brand looks like. |
-| `docs/FUTURE_FEATURES.md` | Four features are **dropped, not pending**. Do not design surfaces for them. |
-| `docs/REMAINING_FEATURES.md` §1 | The redesign entry, with what already exists to build on. |
-| `docs/design-reference-images/` | Twelve screenshots, **reference only — not a spec and not a target**. Read §14 before opening them: they mix a competitor with our own old sketches, and several show behaviour the product cannot do. |
+| Read                                       | Why it matters to you specifically                                                                                                                                                                     |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `AGENTS.md`                                | This is **Next.js 16**, which differs from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before touching anything Next-specific.                                       |
+| `docs/PROJECT_CONTEXT.md` **§3**           | Twelve conventions that have each already caused a real production bug. §3 is the one section you must be able to recite.                                                                              |
+| `docs/Design_System_Guide.md`              | The approved brand system. §6 colour budget, §11 homepage, §31 hard rules, §38 the twelve-question screen test.                                                                                        |
+| `docs/Master_Prompt_To_Generate_Assets.md` | The visual universe every image, illustration and icon must belong to. Read it even if you are not generating assets — it tells you what the brand looks like.                                         |
+| `docs/FUTURE_FEATURES.md`                  | Four features are **dropped, not pending**. Do not design surfaces for them.                                                                                                                           |
+| `docs/REMAINING_FEATURES.md` §1            | The redesign entry, with what already exists to build on.                                                                                                                                              |
+| `docs/design-reference-images/`            | Twelve screenshots, **reference only — not a spec and not a target**. Read §14 before opening them: they mix a competitor with our own old sketches, and several show behaviour the product cannot do. |
 
 When these documents and this brief disagree, **this brief wins on scope and
 sequencing; the Design System Guide wins on every visual decision.**
@@ -41,7 +41,7 @@ or the accessibility floor underneath it.
 **Primary audience: Gen Z and aesthetically-led urban Indian shoppers.**
 People who buy a plant the way they buy a lamp or a poster — because of how it
 will make a corner of their room feel, not because they set out to acquire a
-*Sansevieria trifasciata*.
+_Sansevieria trifasciata_.
 
 They decide in seconds, on a phone, usually in bed. They care about how a page
 feels before they read a word of it. They are fluent in good design and
@@ -55,7 +55,7 @@ brief.
 
 > **Gen Z is the audience, not the aesthetic.**
 
-Designing *for* Gen Z means: image-led, fast, opinionated, emotionally
+Designing _for_ Gen Z means: image-led, fast, opinionated, emotionally
 specific, mobile-first, worth sharing.
 
 It does **not** mean chasing whatever is currently trending. Specifically, do
@@ -95,7 +95,7 @@ believe it should be, stop and raise it with the owner rather than acting.
   3–5% marigold (Guide §6). The current build is nowhere near this — it is
   mostly white. Fixing that is one of your main jobs.
 - **Semantic tokens.** Use `bg-primary` / `text-muted-foreground` etc. Reach
-  for `bg-pn-marigold` only when the specific brand colour *is* the design
+  for `bg-pn-marigold` only when the specific brand colour _is_ the design
   decision (Guide §8).
 
 **You may freely change:** layout, composition, section order, spacing rhythm,
@@ -343,24 +343,24 @@ tried, borrow a composition idea, and move on. Then design the thing properly.
 
 Worth knowing before you look, because the folder was handed over as
 "competitor sites" and half of it isn't. Six of the twelve carry the Peace
-Nursery wordmark and the footer line *"Cultivating tranquility in every
-home"* — they are our own earlier sketches. The other six are a competitor,
+Nursery wordmark and the footer line _"Cultivating tranquility in every
+home"_ — they are our own earlier sketches. The other six are a competitor,
 **GreenHaus**.
 
-| File (by time) | Brand | Screen |
-|---|---|---|
-| `203658` | GreenHaus | Product detail — Peace Lily |
-| `203713` | GreenHaus | Seeds collection, filter rail |
-| `203728` | GreenHaus | Landing / hero + curated collections |
-| `203742` | GreenHaus | "Most Loved" row, brand-story band, footer |
-| `203813` | GreenHaus | Shop by Material, size guide |
-| `203836` | *(unbranded)* | "Buy Any 4 @ ₹999" bundle promo banner |
-| `203859` | **Peace Nursery** | Cart — "Your Green Sanctuary" |
-| `203906` | **Peace Nursery** | Checkout — "Secure Checkout" |
-| `203915` | **Peace Nursery** | Order tracking — "Track Your Order" |
-| `203924` | **Peace Nursery** | Account — "My Living Sanctuary" |
-| `203938` | **Peace Nursery** | Service — "Dr. Green Diagnosis" |
-| `204003` | **Peace Nursery** | Product detail — Peace Lily |
+| File (by time) | Brand             | Screen                                     |
+| -------------- | ----------------- | ------------------------------------------ |
+| `203658`       | GreenHaus         | Product detail — Peace Lily                |
+| `203713`       | GreenHaus         | Seeds collection, filter rail              |
+| `203728`       | GreenHaus         | Landing / hero + curated collections       |
+| `203742`       | GreenHaus         | "Most Loved" row, brand-story band, footer |
+| `203813`       | GreenHaus         | Shop by Material, size guide               |
+| `203836`       | _(unbranded)_     | "Buy Any 4 @ ₹999" bundle promo banner     |
+| `203859`       | **Peace Nursery** | Cart — "Your Green Sanctuary"              |
+| `203906`       | **Peace Nursery** | Checkout — "Secure Checkout"               |
+| `203915`       | **Peace Nursery** | Order tracking — "Track Your Order"        |
+| `203924`       | **Peace Nursery** | Account — "My Living Sanctuary"            |
+| `203938`       | **Peace Nursery** | Service — "Dr. Green Diagnosis"            |
+| `204003`       | **Peace Nursery** | Product detail — Peace Lily                |
 
 Neither set carries authority.
 

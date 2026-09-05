@@ -134,6 +134,35 @@
 
   --radius: 0.75rem;
 
+  /* ---------------------------------------------------------
+     TYPE SCALE (Guide §18, responsive per its closing note)
+     Every display size is a clamp so a 72px headline never
+     lands on a 360px phone.
+     --------------------------------------------------------- */
+
+  --pn-text-display: clamp(2.75rem, 7vw, 5.25rem);
+  --pn-text-h1: clamp(2.125rem, 5vw, 3.5rem);
+  --pn-text-h2: clamp(1.75rem, 3.5vw, 2.5rem);
+  --pn-text-h3: clamp(1.375rem, 2.2vw, 1.75rem);
+  --pn-text-h4: clamp(1.125rem, 1.6vw, 1.375rem);
+
+  /* Fraunces variable-axis presets. `WONK` swaps in the swashed
+     single-storey forms; it is legible at display size and muddy
+     below ~20px, which is why editorial drops it. */
+  --pn-fraunces-display: "opsz" 144, "SOFT" 44, "WONK" 1;
+  --pn-fraunces-editorial: "opsz" 72, "SOFT" 24, "WONK" 0;
+
+  /* ---------------------------------------------------------
+     SHAPE — the arch
+     The logo is a sun rising behind foliage. The arch is that
+     silhouette turned into a container: semi-elliptical top,
+     card radius at the foot.
+     --------------------------------------------------------- */
+
+  --pn-arch-foot: 1rem;
+  --pn-arch-radius: 50% 50% var(--pn-arch-foot) var(--pn-arch-foot) / 34% 34%
+    var(--pn-arch-foot) var(--pn-arch-foot);
+
   --pn-container: 1200px;
   --pn-container-wide: 1440px;
   --pn-mobile-nav-height: 64px;
@@ -341,26 +370,28 @@ h4,
 h5,
 h6 {
   font-family: var(--font-display);
+  font-variation-settings: var(--pn-fraunces-editorial);
   color: var(--foreground);
   font-weight: 600;
   line-height: 1.08;
   letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 
 h1 {
-  font-size: clamp(2.5rem, 5vw, 4.5rem);
+  font-size: var(--pn-text-h1);
 }
 
 h2 {
-  font-size: clamp(2rem, 4vw, 3.25rem);
+  font-size: var(--pn-text-h2);
 }
 
 h3 {
-  font-size: clamp(1.5rem, 2.5vw, 2.25rem);
+  font-size: var(--pn-text-h3);
 }
 
 h4 {
-  font-size: 1.5rem;
+  font-size: var(--pn-text-h4);
 }
 
 h5 {
@@ -369,6 +400,16 @@ h5 {
 
 h6 {
   font-size: 1.125rem;
+}
+
+/* Guide §3: Fraunces never touches admin. The heading rule above is a global
+   element selector, so admin has been rendering display type since day one.
+   `.pn-admin` on the admin shell opts the whole subtree back to Jakarta. */
+.pn-admin :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-sans);
+  font-variation-settings: normal;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
 }
 
 ::selection {
@@ -385,12 +426,84 @@ h6 {
    PEACE NURSERY UTILITY CLASSES
    --------------------------------------------------------- */
 
+/* --- Type roles -------------------------------------------------------- */
+
+/* Hero and campaign headlines only. WONK + a large optical size is the one
+   place the brand's serif is allowed to be loud. */
 .pn-display {
   font-family: var(--font-display);
+  font-variation-settings: var(--pn-fraunces-display);
+  font-size: var(--pn-text-display);
+  font-weight: 600;
+  line-height: 0.94;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+/* Section headings and pull quotes: same family, calmer axes. */
+.pn-editorial {
+  font-family: var(--font-display);
+  font-variation-settings: var(--pn-fraunces-editorial);
+  text-wrap: balance;
 }
 
 .pn-body {
   font-family: var(--font-sans);
+}
+
+/* The logo sets "N U R S E R Y" in wide-tracked caps. Section labels reuse
+   that spacing so the smallest type on the page is still brand-specific. */
+.pn-eyebrow {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+/* --- Shape ------------------------------------------------------------- */
+
+/* Greenhouse glazing / seed-packet arch. Used for every image well so a
+   product tile reads as designed even before real photography exists. */
+.pn-arch {
+  border-radius: var(--pn-arch-radius);
+  overflow: hidden;
+}
+
+/* --- Grounds ----------------------------------------------------------- */
+
+/* A deep band that keeps the semantic tokens working inside it, so children
+   written with `text-muted-foreground` / `border-border` stay legible instead
+   of needing a parallel set of dark-band classes. */
+.pn-band-pine {
+  background: var(--pn-forest-pine);
+  --foreground: var(--pn-neutral-50);
+  --card: color-mix(in oklch, var(--pn-forest-pine), #ffffff 8%);
+  --card-foreground: var(--pn-neutral-50);
+  --muted: color-mix(in oklch, var(--pn-forest-pine), #ffffff 12%);
+  --muted-foreground: var(--pn-sage-300);
+  --border: color-mix(in oklch, var(--pn-forest-pine), #ffffff 18%);
+  --primary: var(--pn-marigold);
+  --primary-foreground: var(--pn-charcoal);
+  color: var(--foreground);
+}
+
+/* Soft botanical field for supporting sections (Guide §5, Sage). */
+.pn-band-sage {
+  background: var(--pn-sage-100);
+}
+
+/* --- Signature: the rising sun ---------------------------------------- */
+
+/* A marigold disc cropped by its container, echoing the logo's sun behind the
+   foliage. Marigold is 3–5% of the palette (Guide §6) — one of these per
+   section, never more. */
+.pn-sun {
+  position: absolute;
+  border-radius: 9999px;
+  background: var(--pn-marigold);
+  pointer-events: none;
 }
 
 .pn-container {
@@ -426,6 +539,26 @@ h6 {
   box-shadow: var(--pn-shadow-lg);
 }
 
+/* --- Motion ------------------------------------------------------------ */
+
+/* One entrance, used for the hero's opening sequence. Set `--pn-delay` on
+   each child to stagger. The reduced-motion block below collapses it. */
+@keyframes pn-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.pn-rise {
+  animation: pn-rise 500ms var(--pn-ease-emphasis) both;
+  animation-delay: var(--pn-delay, 0ms);
+}
+
 /* ---------------------------------------------------------
    REDUCED MOTION
    --------------------------------------------------------- */
@@ -441,6 +574,10 @@ h6 {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    /* Without this a staggered `animation-delay` still holds the element at
+       its `both`-filled start frame — invisible content, not just no motion. */
+    animation-delay: 0ms !important;
+    transition-delay: 0ms !important;
   }
 }
 
