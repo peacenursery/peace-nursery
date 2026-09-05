@@ -2,21 +2,42 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Check, MapPin } from "lucide-react";
 import { getOrderByIdForCustomer } from "@/lib/actions/orders";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
-import { CheckCircle2, MapPin } from "lucide-react";
+import { PriceDisplay } from "@/components/customer/price-display";
+import { LeafMark } from "@/components/shared/leaf-mark";
+import { orderStatusLabel } from "@/lib/constants";
 
 export const metadata = { title: "Order Confirmed" };
 
-const formatter = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 0,
-});
+const PAYMENT_LABELS: Record<string, string> = {
+  PENDING: "Payment pending",
+  AUTHORIZED: "Payment authorised",
+  CAPTURED: "Paid",
+  FAILED: "Payment failed",
+  REFUNDED: "Refunded",
+};
+
+function Panel({
+  title,
+  action,
+  children,
+}: {
+  title: React.ReactNode;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-2xl bg-pn-ivory p-6 ring-1 ring-foreground/8">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-medium">{title}</h2>
+        {action}
+      </div>
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
 
 export default async function OrderConfirmationPage({
   params,
@@ -27,154 +48,162 @@ export default async function OrderConfirmationPage({
   const order = await getOrderByIdForCustomer(id);
   if (!order) notFound();
 
-  const subtotal = Number(order.subtotal);
-  const promotionDiscount = Number(order.promotionDiscount);
-  const couponDiscount = Number(order.couponDiscount);
   const deliveryFee = Number(order.deliveryFee);
-  const total = Number(order.total);
-
   const latestPayment = order.payments[order.payments.length - 1];
-  const paymentStatus = latestPayment?.status ?? "UNKNOWN";
+  const paymentStatus = latestPayment?.status;
 
   return (
-    <section className="py-12">
-      <div className="pn-container max-w-2xl">
-        {/* Success Header */}
-        <div className="flex flex-col items-center text-center">
-          <CheckCircle2 className="size-16 text-green-600" />
-          <h1 className="font-display mt-4 text-3xl font-semibold">
-            Order Confirmed!
-          </h1>
-          <p className="mt-2 text-muted-foreground">
-            Thank you for your order. We&apos;ll start preparing it right away.
-          </p>
-          <p className="mt-1 font-mono text-sm text-muted-foreground">
-            {order.orderNumber}
-          </p>
-        </div>
+    <div className="pn-container max-w-2xl py-12 md:py-20">
+      {/* A new leaf, not a green tick — the asset prompt's own success
+          direction, and it keeps the one moment of celebration on brand. */}
+      <div className="flex flex-col items-center text-center">
+        <span className="pn-arch relative flex size-24 items-center justify-center bg-pn-sage-100 text-pn-green-700">
+          <span aria-hidden className="pn-sun -top-4 -right-3 size-12" />
+          <LeafMark className="relative size-9" strokeWidth={1.4} />
+        </span>
 
-        {/* Order Items */}
-        <Card className="mt-8">
-          <CardHeader>
-            <CardTitle>Items Ordered</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
+        <p className="pn-eyebrow mt-6 text-pn-green-700">
+          {orderStatusLabel(order.status, order.commerceMode)}
+        </p>
+        <h1 className="mt-3">That is on its way</h1>
+        <p className="mt-3 max-w-md text-muted-foreground">
+          {order.commerceMode === "QUICK"
+            ? "We are picking it at the nursery now. You will get a message when it leaves."
+            : "We will pot it, pack it and send you a message when it leaves the nursery."}
+        </p>
+        <p className="mt-4 font-mono text-sm text-muted-foreground">
+          {order.orderNumber}
+        </p>
+      </div>
+
+      <div className="mt-10 space-y-4">
+        <Panel title="What you ordered">
+          <ul className="space-y-3 text-sm">
             {order.items.map((item) => (
-              <div key={item.id} className="flex justify-between text-sm">
-                <div>
-                  <p className="font-medium">{item.name}</p>
-                  <p className="text-muted-foreground">Qty: {item.quantity}</p>
-                </div>
-                <p className="font-medium">
-                  {formatter.format(Number(item.effectivePrice) * item.quantity)}
-                </p>
-              </div>
+              <li key={item.id} className="flex justify-between gap-4">
+                <span className="min-w-0">
+                  <span className="block font-medium">{item.name}</span>
+                  <span className="text-muted-foreground">
+                    {item.quantity}
+                    {item.quantity === 1 ? " unit" : " units"}
+                  </span>
+                </span>
+                <PriceDisplay
+                  price={Number(item.effectivePrice) * item.quantity}
+                />
+              </li>
             ))}
-          </CardContent>
-        </Card>
+          </ul>
+        </Panel>
 
-        {/* Delivery Address */}
         {order.address && (
-          <Card className="mt-4">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <MapPin className="size-4" />
-                Delivery Address
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-sm text-muted-foreground">
-              <p className="font-medium text-foreground">{order.address.name}</p>
-              <p>{order.address.phone}</p>
-              <p>
+          <Panel
+            title={
+              <span className="flex items-center gap-2">
+                <MapPin className="size-4 text-pn-green-700" aria-hidden />
+                Delivering to
+              </span>
+            }
+          >
+            <address className="text-sm not-italic">
+              <span className="font-medium">{order.address.name}</span>
+              <span className="mt-1 block text-muted-foreground">
+                {order.address.phone}
+                <br />
                 {order.address.addressLine1}
                 {order.address.addressLine2 &&
                   `, ${order.address.addressLine2}`}
-              </p>
-              <p>
-                {order.address.city}, {order.address.state} &mdash;{" "}
+                <br />
+                {order.address.city}, {order.address.state} —{" "}
                 {order.address.pincode}
-              </p>
-            </CardContent>
-          </Card>
+              </span>
+            </address>
+          </Panel>
         )}
 
-        {/* Price Breakdown */}
-        <Card className="mt-4">
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>Payment Summary</CardTitle>
-              <Badge
-                variant={
-                  paymentStatus === "CAPTURED" ? "default" : "secondary"
+        <Panel
+          title="What you paid"
+          action={
+            paymentStatus && (
+              <span
+                className={
+                  paymentStatus === "CAPTURED"
+                    ? "inline-flex items-center gap-1.5 text-sm text-pn-green-700"
+                    : "text-sm text-muted-foreground"
                 }
               >
-                {paymentStatus}
-              </Badge>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Subtotal</span>
-              <span>{formatter.format(subtotal)}</span>
-            </div>
-
-            {promotionDiscount > 0 && (
-              <div className="flex justify-between text-sm text-green-600">
-                <span>Promotion Discount</span>
-                <span>-{formatter.format(promotionDiscount)}</span>
-              </div>
-            )}
-
-            {couponDiscount > 0 && (
-              <div className="flex justify-between text-sm text-green-600">
-                <span>
-                  Coupon Discount
-                  {order.couponCode && (
-                    <Badge variant="outline" className="ml-2 text-xs">
-                      {order.couponCode}
-                    </Badge>
-                  )}
-                </span>
-                <span>-{formatter.format(couponDiscount)}</span>
-              </div>
-            )}
-
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Delivery Fee</span>
-              <span>
-                {deliveryFee === 0 ? (
-                  <Badge variant="secondary" className="text-green-600">
-                    FREE
-                  </Badge>
-                ) : (
-                  formatter.format(deliveryFee)
+                {paymentStatus === "CAPTURED" && (
+                  <Check className="size-4" aria-hidden />
                 )}
+                {PAYMENT_LABELS[paymentStatus] ?? paymentStatus}
               </span>
+            )
+          }
+        >
+          <dl className="space-y-2.5 text-sm">
+            <div className="flex justify-between gap-4">
+              <dt className="text-muted-foreground">Subtotal</dt>
+              <dd>
+                <PriceDisplay price={Number(order.subtotal)} />
+              </dd>
+            </div>
+
+            {Number(order.promotionDiscount) > 0 && (
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Offer applied</dt>
+                <dd className="text-pn-green-700">
+                  −<PriceDisplay price={Number(order.promotionDiscount)} />
+                </dd>
+              </div>
+            )}
+
+            {Number(order.couponDiscount) > 0 && (
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">
+                  Coupon{order.couponCode && ` ${order.couponCode}`}
+                </dt>
+                <dd className="text-pn-green-700">
+                  −<PriceDisplay price={Number(order.couponDiscount)} />
+                </dd>
+              </div>
+            )}
+
+            <div className="flex justify-between gap-4">
+              <dt className="text-muted-foreground">Delivery</dt>
+              <dd>
+                {deliveryFee === 0 ? (
+                  <span className="inline-flex items-center gap-1.5 text-pn-green-700">
+                    <Check className="size-4" aria-hidden />
+                    Free
+                  </span>
+                ) : (
+                  <PriceDisplay price={deliveryFee} />
+                )}
+              </dd>
             </div>
 
             {/* order.deliveryFee is already the FINAL fee (post delivery-rule
-                discount) -- a separate discount line would double-count it
+                discount) — a separate discount line would double-count it
                 against the total. See the matching note in cart/page.tsx. */}
 
-            <Separator />
-
-            <div className="flex justify-between font-semibold">
-              <span>Total Paid</span>
-              <span>{formatter.format(total)}</span>
+            <div className="flex justify-between gap-4 border-t border-border pt-3 font-medium">
+              <dt>Total</dt>
+              <dd>
+                <PriceDisplay price={Number(order.total)} />
+              </dd>
             </div>
-          </CardContent>
-        </Card>
-
-        {/* Actions */}
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
-          <Button asChild>
-            <Link href="/shop">Continue Shopping</Link>
-          </Button>
-          <Button variant="outline" asChild>
-            <Link href="/account/orders">View Orders</Link>
-          </Button>
-        </div>
+          </dl>
+        </Panel>
       </div>
-    </section>
+
+      <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
+        <Button size="lg" asChild>
+          <Link href={`/account/orders/${order.id}`}>Track this order</Link>
+        </Button>
+        <Button variant="outline" size="lg" asChild>
+          <Link href="/shop">Keep browsing</Link>
+        </Button>
+      </div>
+    </div>
   );
 }

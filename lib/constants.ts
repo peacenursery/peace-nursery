@@ -85,6 +85,30 @@ export const ORDER_STEP_LABELS: Record<"STANDARD" | "QUICK", Record<string, stri
 };
 
 /**
+ * The two terminal exits, which are not part of ORDER_STEP_LABELS because
+ * they are not steps.
+ */
+const ORDER_EXIT_LABELS: Record<string, string> = {
+  CANCELLED: "Cancelled",
+  REFUNDED: "Refunded",
+};
+
+/**
+ * A customer-facing label for any order status, in the right mode's wording.
+ *
+ * Exists because the account pages were rendering the raw enum — a customer
+ * was being shown "OUT_FOR_DELIVERY".
+ */
+export function orderStatusLabel(
+  status: string,
+  mode: string = "STANDARD"
+): string {
+  const table =
+    ORDER_STEP_LABELS[mode === "QUICK" ? "QUICK" : "STANDARD"];
+  return table[status] ?? ORDER_EXIT_LABELS[status] ?? status;
+}
+
+/**
  * Statuses at which an operator can name the person delivering, and at which
  * the customer is shown that name. Before PACKED there is nothing to hand
  * over; after DELIVERED it is history but still worth showing.

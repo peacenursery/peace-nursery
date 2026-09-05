@@ -1,31 +1,44 @@
 import { signIn } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { APP_NAME } from "@/lib/constants";
+import { LeafMark } from "@/components/shared/leaf-mark";
 
-export const metadata = { title: "Sign In" };
+export const metadata = { title: "Sign in" };
 
 export default function LoginPage() {
   return (
-    <section className="flex min-h-[60vh] items-center justify-center py-16">
-      <Card className="w-full max-w-sm">
-        <CardHeader className="text-center">
-          <CardTitle className="font-display text-2xl">
-            Welcome to {APP_NAME}
-          </CardTitle>
-          <CardDescription>
-            Sign in to manage your orders, save addresses, and more.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
+    <div className="pn-container flex min-h-[70vh] max-w-md flex-col justify-center py-16">
+      <div className="relative">
+        {/* The signature, at its smallest: a sun rising behind an arch. */}
+        <span aria-hidden className="pn-sun -top-6 right-8 size-24" />
+
+        <div className="pn-arch relative bg-pn-ivory px-8 pt-14 pb-8 ring-1 ring-foreground/8">
+          <div className="flex flex-col items-center text-center">
+            <LeafMark className="size-9 text-pn-green-700" strokeWidth={1.4} />
+            <p className="pn-eyebrow mt-5 text-pn-green-700">Peace Nursery</p>
+            <h1 className="mt-3 text-3xl">Good to see you</h1>
+            <p className="mt-3 text-sm text-muted-foreground">
+              Sign in to follow your orders, save addresses, and keep track of
+              what you are growing.
+            </p>
+          </div>
+
           <form
+            className="mt-8"
             action={async () => {
               "use server";
               await signIn("google", { redirectTo: "/" });
             }}
           >
-            <Button type="submit" variant="outline" className="w-full" size="lg">
-              <svg className="mr-2 size-5" viewBox="0 0 24 24">
+            <Button
+              type="submit"
+              variant="outline"
+              className="w-full bg-pn-neutral-0"
+              size="lg"
+            >
+              {/* Google's own mark, in Google's own colours — their brand
+                  guidelines require it, so it is not a palette exception we
+                  get to make. */}
+              <svg className="size-5" viewBox="0 0 24 24" aria-hidden>
                 <path
                   d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"
                   fill="#4285F4"
@@ -46,8 +59,14 @@ export default function LoginPage() {
               Continue with Google
             </Button>
           </form>
-        </CardContent>
-      </Card>
-    </section>
+        </div>
+      </div>
+
+      {/* Google is the only way in, by decision rather than omission — say so
+          rather than leaving someone hunting for an email field. */}
+      <p className="mt-6 text-center text-xs text-muted-foreground">
+        Google is the only sign-in we offer. No passwords to forget.
+      </p>
+    </div>
   );
 }
