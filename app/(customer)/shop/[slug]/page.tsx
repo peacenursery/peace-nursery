@@ -10,7 +10,9 @@ import { ProductActions } from "@/components/customer/product-actions";
 import { PincodeChecker } from "@/components/customer/pincode-checker";
 import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
 import { StarRating } from "@/components/customer/star-rating";
+import { ReviewForm } from "@/components/customer/review-form";
 import { LeafMark } from "@/components/shared/leaf-mark";
+import { auth } from "@/lib/auth";
 import { resolveCustomerLocation } from "@/lib/location";
 import { getProductRating } from "@/lib/actions/reviews";
 import { isInWishlist } from "@/lib/actions/wishlist";
@@ -128,7 +130,8 @@ export default async function ProductPage(
     (lowest, v) => (lowest === null || Number(v.price) < Number(lowest.price) ? v : lowest),
     null
   );
-  const [rating, stockTotal, inWishlist] = await Promise.all([
+  const [session, rating, stockTotal, inWishlist] = await Promise.all([
+    auth(),
     getProductRating(product.id),
     prisma.inventory.aggregate({
       where: { variantId: { in: activeVariants.map((v) => v.id) } },
@@ -333,6 +336,31 @@ export default async function ProductPage(
               </TabsContent>
 
               <TabsContent value="reviews" className="mt-5">
+                {/* `ReviewForm` was built, wired to `createReview`, and
+                    rendered by nothing — so no customer could leave a review,
+                    while the admin had a moderation queue and the PDP's
+                    JSON-LD read an aggregate rating that could never exist.
+                    `createReview` marks a reviewer verified when they have a
+                    delivered order, so it is safe to offer to any signed-in
+                    customer. */}
+                {session?.user ? (
+                  <details className="mb-6 rounded-2xl bg-pn-ivory p-5 ring-1 ring-foreground/8">
+                    <summary className="cursor-pointer text-sm font-medium">
+                      Write a review
+                    </summary>
+                    <div className="mt-4">
+                      <ReviewForm productId={product.id} />
+                    </div>
+                  </details>
+                ) : (
+                  <p className="mb-6 text-sm text-muted-foreground">
+                    <Link href="/auth/login" className="font-medium text-primary">
+                      Sign in
+                    </Link>{" "}
+                    to leave a review.
+                  </p>
+                )}
+
                 {product.reviews && product.reviews.length > 0 ? (
                   <ul className="space-y-4">
                     {product.reviews.map((review) => (

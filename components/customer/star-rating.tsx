@@ -58,7 +58,7 @@ export function StarRating({
 
   return (
     <div
-      className={cn("flex gap-1", className)}
+      className={cn("-ml-2 flex gap-1", className)}
       role="radiogroup"
       aria-label="Rating"
     >

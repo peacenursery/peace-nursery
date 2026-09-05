@@ -8,6 +8,7 @@ import { auth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { OrderStatusBadge } from "@/components/customer/order-status-badge";
+import { BuyAgain } from "@/components/customer/buy-again";
 import { LeafMark } from "@/components/shared/leaf-mark";
 
 export const metadata = { title: "My Orders" };
@@ -80,6 +81,15 @@ export default async function OrdersPage() {
             );
           })}
         </ul>
+      )}
+
+      {/* `BuyAgain` was built against delivered orders and rendered nowhere.
+          The orders list is where someone is already thinking about a repeat,
+          so it goes here. It returns null when there is nothing to repeat. */}
+      {orders.length > 0 && (
+        <div className="mt-12 border-t border-border pt-10">
+          <BuyAgain />
+        </div>
       )}
     </div>
   );
