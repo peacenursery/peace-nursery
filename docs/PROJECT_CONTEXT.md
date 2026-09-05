@@ -131,6 +131,7 @@ Reserve at order creation (inside the same transaction as the order and the coup
 - **No fulfilment/shipment model.** `Order.status` plus a free-text delivery assignee. No tracking numbers, no split shipments.
 - **The admin zone map has never been run by a human** — built and compiling, but it needs a session nobody has yet.
 - **Roughly the last 25 commits had no independent review.** Written and self-verified. The money and auth paths deserve a second opinion before real customers.
+- **Some features in `docs/Features_V2.md` are dropped, not pending.** Payment-method promotions, AI personalisation, community/UGC and the services marketplace were considered and set aside on 5 September 2026. `docs/FUTURE_FEATURES.md` has the reasons and the conditions for revisiting each. The spec predates that decision, so read the spec as history, not as a plan.
 
 ---
 

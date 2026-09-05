@@ -6,6 +6,8 @@ Everything in `docs/Features_V2.md` Phase 2 is now built. This file is what rema
 
 Read `docs/PROJECT_CONTEXT.md` §3 (conventions) before writing any code here. Several of those rules exist because breaking them took the site down during this build.
 
+Ideas deliberately **not** on the plan live in `docs/FUTURE_FEATURES.md`. Check there before starting anything that isn't listed below — several plausible-sounding features were considered and dropped on purpose.
+
 ---
 
 ## Settled — do not reopen
@@ -15,6 +17,7 @@ Decided 5 September 2026, so nobody re-proposes them:
 - **Auth is Google-only.** Mobile OTP and email sign-in are out of scope, not deferred.
 - **One coupon system.** The legacy `Coupon` model is gone. Coupons are a `COUPON_RULE` plus a `CouponCode`, managed at `/admin/rules`.
 - **No rider flow.** Status plus delivery-person name and phone is the whole delivery experience.
+- **Payment-method promotions, AI personalisation, community/UGC and the services marketplace are dropped.** Not deferred — dropped. Reasons and revisit conditions in `docs/FUTURE_FEATURES.md`.
 
 ---
 
@@ -79,19 +82,9 @@ All five items previously listed here were done on 5 September 2026: review-mode
 
 **Built 5 September 2026:** My Plants and plant-care reminders · loyalty/Peace Points · two-person approval for high-risk rules · gift cards · bundles as products.
 
-**Not built, deliberately:**
-- **AI personalisation** and **community/UGC** — both need behaviour and an audience the database does not have. A recommender trained on no orders and a feed with no posts are worse than shipping neither.
-- **Services marketplace** — providers, scheduling, availability and payouts. A second business, not a feature of this one.
-- **Payment-method promotions** — blocked on a product decision, not on effort. See below.
+**Dropped:** payment-method promotions, AI personalisation, community/UGC and the services marketplace are no longer on the plan. Each is written up in `docs/FUTURE_FEATURES.md` with the reason and what would have to change to revisit it. Don't rebuild them from `docs/Features_V2.md` §107, which predates that decision.
 
-### Payment-method promotions — needs a decision first
-
-The rule engine can express "5% off on UPI" trivially. The problem is ordering: `calculateCheckout()` computes the total before the customer reaches Razorpay, and the payment method is only known after. Two ways out, and they are different products:
-
-1. **Ask for the method up front** in our own UI and pass it into the rule context. Accurate discount shown before payment, but it changes the checkout flow and the customer can pick UPI, get the discount, then pay by card unless we re-verify and re-price after the fact.
-2. **Pay it back as Peace Points** after the payment method is known. No change to checkout or to `calculateCheckout()`, and the loyalty ledger already exists — but it is cashback, not a discount, and reads differently to a customer comparing prices.
-
-The owner should pick. Until then this stays unbuilt rather than guessed at.
+Phase 3 is finished. Nothing here is outstanding.
 
 ---
 
