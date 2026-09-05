@@ -18,6 +18,7 @@ import { decimalToPaise, toPaise } from "@/lib/commerce";
 
 export async function getProducts(params: PaginationParams & {
   category?: string;
+  collection?: string;
   type?: string;
   status?: string;
   commerceMode?: string;
@@ -32,6 +33,7 @@ export async function getProducts(params: PaginationParams & {
     sort = "createdAt",
     order = "desc",
     category,
+    collection,
     type,
     status,
     commerceMode,
@@ -59,6 +61,15 @@ export async function getProducts(params: PaginationParams & {
   if (category) {
     where.categories = {
       some: { category: { slug: category } },
+    };
+  }
+
+  // Collections were curated in the admin and stored, but nothing in the
+  // customer UI could filter by one — there was no collection route and no
+  // collection param, so every collection was unreachable.
+  if (collection) {
+    where.collectionProducts = {
+      some: { collection: { slug: collection, isActive: true } },
     };
   }
 

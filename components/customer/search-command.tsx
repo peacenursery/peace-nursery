@@ -148,7 +148,7 @@ export function SearchCommand({
           id="pn-search-results"
           role="listbox"
           aria-label="Product suggestions"
-          className="pn-shadow-md absolute top-full left-0 z-50 mt-2 w-full overflow-hidden rounded-2xl border border-border bg-popover"
+          className="shadow-pn-md absolute top-full left-0 z-50 mt-2 w-full overflow-hidden rounded-2xl border border-border bg-popover"
         >
           {results.map((item, i) => (
             <li key={item.id} role="none">

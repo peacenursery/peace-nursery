@@ -336,6 +336,14 @@
   --color-pn-neutral-800: var(--pn-neutral-800);
   --color-pn-neutral-900: var(--pn-neutral-900);
 
+  /* Exposed as Tailwind utilities so they can carry variants — the `.pn-shadow-*`
+     helper classes below cannot be prefixed with `hover:`. */
+  --shadow-pn-xs: var(--pn-shadow-xs);
+  --shadow-pn-sm: var(--pn-shadow-sm);
+  --shadow-pn-md: var(--pn-shadow-md);
+  --shadow-pn-lg: var(--pn-shadow-lg);
+  --shadow-pn-xl: var(--pn-shadow-xl);
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

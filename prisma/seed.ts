@@ -524,6 +524,33 @@ async function main() {
   }
   console.log(`  Seeded ${products.length} products with variants and inventory`);
 
+  // ── Quick assortment ──
+  // `Product.quickEnabled` is only the master switch. A product also has to be
+  // in a zone's assortment (ProductQuickZone) before it can show a Quick badge
+  // or be bought on the Quick path — see resolveQuickBadgeAvailability.
+  //
+  // The seed created a Quick-enabled zone and seven Quick-enabled products but
+  // never linked them, so a freshly seeded install had Quick switched on
+  // everywhere and available nowhere: every gate passed except the assortment,
+  // and every product reported "not stocked in your area".
+  const quickProducts = await prisma.product.findMany({
+    where: { quickEnabled: true, status: "PUBLISHED" },
+    select: { id: true },
+  });
+
+  for (const { id } of quickProducts) {
+    await prisma.productQuickZone.upsert({
+      where: {
+        productId_serviceZoneId: { productId: id, serviceZoneId: "hzb-zone-a" },
+      },
+      update: {},
+      create: { productId: id, serviceZoneId: "hzb-zone-a" },
+    });
+  }
+  console.log(
+    `  Assorted ${quickProducts.length} products into Hazaribagh Zone A for Quick`
+  );
+
   // ── Collections ──
   const bedroomPlants = await prisma.collection.upsert({
     where: { slug: "bedroom-plants" },
@@ -560,7 +587,61 @@ async function main() {
       commerceMode: "BOTH",
     },
   });
-  console.log("  Seeded collections");
+  // Membership. Without this the three collections shipped empty — created,
+  // active, and containing nothing — which is why `bedroomPlants`,
+  // `beginnerPicks` and `under500` were assigned and never read. Each list is
+  // curated to match the collection's own description rather than generated,
+  // because at ten products a human ordering beats any rule.
+  const collectionMembership: { collection: { id: string }; slugs: string[] }[] =
+    [
+      {
+        collection: bedroomPlants,
+        // Air-purifying and content in low light.
+        slugs: ["snake-plant", "peace-lily", "zz-plant", "money-plant-golden"],
+      },
+      {
+        collection: beginnerPicks,
+        // Hardy, forgiving of a missed watering.
+        slugs: ["snake-plant", "zz-plant", "money-plant-golden", "jade-plant"],
+      },
+      {
+        collection: under500,
+        // Verified against the seeded variant prices above: each of these has
+        // a variant below ₹500.
+        slugs: [
+          "money-plant-golden",
+          "jade-plant",
+          "snake-plant",
+          "hibiscus",
+          "peace-lily",
+          "bougainvillea",
+        ],
+      },
+    ];
+
+  for (const { collection, slugs } of collectionMembership) {
+    for (const [index, slug] of slugs.entries()) {
+      const product = await prisma.product.findUnique({ where: { slug } });
+      if (!product) continue;
+
+      await prisma.collectionProduct.upsert({
+        where: {
+          collectionId_productId: {
+            collectionId: collection.id,
+            productId: product.id,
+          },
+        },
+        update: { sortOrder: index },
+        create: {
+          collectionId: collection.id,
+          productId: product.id,
+          sortOrder: index,
+        },
+      });
+    }
+  }
+
+  console.log("  Seeded collections and their products");
 
   // ── Customer Segments ──
   // These describe the segments lib/segments.ts computes, so an admin
