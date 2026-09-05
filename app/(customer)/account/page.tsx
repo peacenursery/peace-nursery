@@ -12,7 +12,7 @@ import { AddressManager } from "@/components/customer/address-manager";
 import { NotificationSettings } from "@/components/customer/notification-settings";
 import { PushOptIn } from "@/components/customer/push-optin";
 import { hasPushSubscription } from "@/lib/actions/push";
-import { Package, Heart, Bell, Leaf } from "lucide-react";
+import { Package, Heart, Bell, Leaf, Sparkles } from "lucide-react";
 
 export const metadata = { title: "My Account" };
 
@@ -76,6 +76,12 @@ export default async function AccountPage() {
             <Link href="/account/plants">
               <Leaf data-icon="inline-start" />
               My Plants
+            </Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link href="/account/points">
+              <Sparkles data-icon="inline-start" />
+              Peace Points
             </Link>
           </Button>
         </div>

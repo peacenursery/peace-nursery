@@ -80,6 +80,45 @@ model User {
   supportTickets         SupportTicket[]
   pushSubscriptions      PushSubscription[]
   plants                 UserPlant[]
+  pointsLedger           PointsLedger[]
+}
+
+// ─────────────────────────────────────────────
+// LOYALTY — PEACE POINTS
+// ─────────────────────────────────────────────
+
+/// Append-only ledger. A balance is the sum of a user's deltas, never a
+/// stored counter — a counter and a history that disagree is the classic
+/// loyalty bug, and there is no way to tell which one lied.
+///
+/// Positive delta earns, negative spends or expires. Every row says why.
+model PointsLedger {
+  id        String    @id @default(cuid())
+  userId    String
+  /// Signed. Positive = earned, negative = spent/expired.
+  delta     Int
+  /// EARNED_ORDER, REDEEMED_ORDER, REFUNDED_ORDER, EXPIRED, ADMIN_ADJUSTMENT
+  reason    String
+  orderId   String?
+  note      String?
+  /// When this batch of earned points expires. Null for spends and expiries,
+  /// which have nothing left to expire.
+  expiresAt DateTime?
+  /// Set on an EARNED_ORDER row once its remainder has been expired, so the
+  /// expiry sweep can never charge the same batch twice.
+  expiredAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  /// Drives the expiry sweep: earned batches, not yet expired, past their date.
+  @@index([reason, expiredAt, expiresAt])
+  /// One earn row and one redeem row per order, enforced rather than hoped
+  /// for — this is what makes awarding points idempotent when an order's
+  /// status is moved to DELIVERED twice.
+  @@unique([orderId, reason])
 }
 
 model Role {
@@ -524,6 +563,12 @@ model Order {
   discount          Decimal  @default(0) @db.Decimal(10, 2)
   promotionDiscount Decimal  @default(0) @db.Decimal(10, 2)
   couponDiscount    Decimal  @default(0) @db.Decimal(10, 2)
+  /// Points spent on this order, and what they were worth in rupees. Both
+  /// stored: the point count is what the customer sees in their history, the
+  /// rupee value is what the order arithmetic needs, and the conversion rate
+  /// may change between one order and the next.
+  pointsRedeemed    Int      @default(0)
+  pointsDiscount    Decimal  @default(0) @db.Decimal(10, 2)
   deliveryDiscount  Decimal  @default(0) @db.Decimal(10, 2)
   tax               Decimal  @default(0) @db.Decimal(10, 2)
   total             Decimal  @db.Decimal(10, 2)
@@ -567,6 +612,7 @@ model Order {
   ruleSnapshots  OrderRuleSnapshot[]
   returnRequests ReturnRequest[]
   supportTickets SupportTicket[]
+  pointsLedger   PointsLedger[]
 }
 
 model OrderItem {

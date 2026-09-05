@@ -13,6 +13,11 @@ import {
 import { requireAdmin } from "@/lib/auth-guard";
 import { createNotification } from "@/lib/actions/in-app-notifications";
 import { createAuditLog } from "@/lib/actions/audit";
+import {
+  awardPointsForOrder,
+  redeemPointsForOrder,
+  reversePointsForOrder,
+} from "@/lib/loyalty";
 import { sendOrderConfirmationEmail, sendOrderStatusEmail } from "@/lib/email";
 import { evaluateUserSegments } from "@/lib/segments";
 
@@ -146,6 +151,7 @@ export async function createOrder(data: {
   addressId: string;
   commerceMode?: string;
   couponCode?: string;
+  redeemPoints?: number;
 }) {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
@@ -254,6 +260,7 @@ export async function createOrder(data: {
     commerceMode,
     dateTime: new Date(),
     couponCode: data.couponCode,
+    redeemPoints: data.redeemPoints,
   };
 
   const checkout = await calculateCheckout(context);
@@ -291,6 +298,8 @@ export async function createOrder(data: {
         deliveryFee: checkout.deliveryFee / 100,
         promotionDiscount: checkout.promotionDiscount / 100,
         couponDiscount: checkout.couponDiscount / 100,
+        pointsRedeemed: checkout.pointsRedeemed,
+        pointsDiscount: checkout.pointsDiscount / 100,
         deliveryDiscount: checkout.deliveryDiscount / 100,
         tax: checkout.tax / 100,
         total: checkout.grandTotal / 100,
@@ -358,6 +367,18 @@ export async function createOrder(data: {
       );
     }
 
+    // Same transaction as the order, the reservation and the coupon: an
+    // order discounted with points that were never debited would be free
+    // money, so the debit either commits with the order or not at all.
+    if (checkout.pointsRedeemed > 0) {
+      await redeemPointsForOrder(
+        tx,
+        userId,
+        createdOrder.id,
+        checkout.pointsRedeemed
+      );
+    }
+
     return createdOrder;
   });
 
@@ -422,6 +443,18 @@ export async function updateOrderStatus(id: string, status: string) {
         : {}),
     },
   });
+
+  // Points are earned on delivery, not on payment: a refunded or undelivered
+  // order should never have paid out. awardPointsForOrder is idempotent
+  // through a unique (orderId, reason) constraint, so re-marking an order
+  // DELIVERED cannot credit it twice.
+  if (status === ORDER_STATUSES.DELIVERED) {
+    await awardPointsForOrder(order.id);
+  }
+  // A refund takes back what the order earned and returns what it spent.
+  if (status === ORDER_STATUSES.REFUNDED) {
+    await reversePointsForOrder(order.id);
+  }
 
   // A status change is the operator action most worth being able to trace
   // later — "who marked this delivered, and when" is the first question

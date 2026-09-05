@@ -27,6 +27,7 @@ export async function initiatePayment(data: {
   addressId: string;
   couponCode?: string;
   commerceMode?: string;
+  redeemPoints?: number;
 }): Promise<PaymentInitResult> {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
@@ -35,6 +36,7 @@ export async function initiatePayment(data: {
     addressId: data.addressId,
     couponCode: data.couponCode,
     commerceMode: data.commerceMode,
+    redeemPoints: data.redeemPoints,
   });
 
   const amountPaise = toPaise(Number(order.total));

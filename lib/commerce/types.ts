@@ -142,6 +142,13 @@ export interface CommerceContext {
   commerceMode: string;
   dateTime: Date;
   couponCode?: string;
+  /**
+   * Peace Points the customer wants to spend on this cart. A request, not a
+   * grant: calculateCheckout resolves it against the live ledger balance and
+   * the cap, so a tampered client value can only ever redeem what the
+   * customer actually holds.
+   */
+  redeemPoints?: number;
 }
 
 // ─── Rule with Relations ─────────────────────
@@ -225,6 +232,14 @@ export interface CheckoutResult {
   subtotal: number;
   promotionDiscount: number;
   couponDiscount: number;
+  /** Points actually spent, after balance and cap are applied. */
+  pointsRedeemed: number;
+  /** What those points took off the cart, in paise. */
+  pointsDiscount: number;
+  /** The most this customer could spend here — drives the checkout UI. */
+  maxRedeemablePoints: number;
+  /** Their whole balance, so the UI can say what they have. */
+  pointsBalance: number;
   deliveryFee: number;
   deliveryDiscount: number;
   tax: number;

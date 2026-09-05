@@ -343,3 +343,86 @@ export function isPlantCareAction(value: string): value is PlantCareAction {
 /** Guard rails on a customer-supplied watering interval. */
 export const MIN_WATERING_INTERVAL_DAYS = 1;
 export const MAX_WATERING_INTERVAL_DAYS = 120;
+
+// ─────────────────────────────────────────────
+// LOYALTY — PEACE POINTS
+// ─────────────────────────────────────────────
+
+/**
+ * The whole economics of the scheme, in one place, so changing what the
+ * business gives away is a one-line edit and not an archaeology exercise.
+ *
+ * These are placeholder rates chosen to be defensible, NOT a business
+ * decision anyone has signed off: ₹10 spent earns 1 point, a point is worth
+ * ₹0.50, and at most 20% of a cart can be paid in points. That is roughly 5%
+ * back, capped. The owner should set the real numbers before launch.
+ */
+export const POINTS_EARNED_PER_RUPEE_SPENT = 1 / 10;
+
+/** What one point is worth when spent, in paise. Engine money is paise. */
+export const POINT_VALUE_PAISE = 50;
+
+/** Below this, redemption is more friction than it's worth. */
+export const MIN_REDEEMABLE_POINTS = 100;
+
+/** Points can never pay for the whole cart; this caps their share of it. */
+export const MAX_POINTS_SHARE_OF_SUBTOTAL = 0.2;
+
+/** Points expire this long after they are earned. */
+export const POINTS_EXPIRY_MONTHS = 12;
+
+/**
+ * Why a ledger row exists. The ledger is append-only and a balance is the
+ * sum of its deltas, so every change to someone's points is explainable.
+ */
+export const POINTS_REASONS = {
+  EARNED_ORDER: "EARNED_ORDER",
+  REDEEMED_ORDER: "REDEEMED_ORDER",
+  REFUNDED_ORDER: "REFUNDED_ORDER",
+  EXPIRED: "EXPIRED",
+  ADMIN_ADJUSTMENT: "ADMIN_ADJUSTMENT",
+} as const;
+
+export type PointsReason =
+  (typeof POINTS_REASONS)[keyof typeof POINTS_REASONS];
+
+export const POINTS_REASON_LABELS: Record<string, string> = {
+  EARNED_ORDER: "Earned on an order",
+  REDEEMED_ORDER: "Spent on an order",
+  REFUNDED_ORDER: "Returned after a refund",
+  EXPIRED: "Expired",
+  ADMIN_ADJUSTMENT: "Adjusted by Peace Nursery",
+};
+
+/**
+ * How many points may actually be spent on a cart of this size, given the
+ * balance, the minimum and the cap on points' share of a cart.
+ *
+ * Pure, and here rather than in lib/loyalty.ts, so the checkout UI can reason
+ * about the cap without importing a Prisma-touching module.
+ */
+export function maxRedeemablePoints(
+  balance: number,
+  subtotalPaise: number
+): number {
+  if (balance < MIN_REDEEMABLE_POINTS) return 0;
+  if (subtotalPaise <= 0) return 0;
+
+  const capPaise = Math.floor(subtotalPaise * MAX_POINTS_SHARE_OF_SUBTOTAL);
+  const capPoints = Math.floor(capPaise / POINT_VALUE_PAISE);
+  const spendable = Math.min(balance, capPoints);
+
+  // Below the minimum after capping, there is nothing worth redeeming.
+  return spendable >= MIN_REDEEMABLE_POINTS ? spendable : 0;
+}
+
+/** What a number of points is worth, in paise. Engine money is paise. */
+export function pointsToPaise(points: number): number {
+  return Math.max(0, Math.floor(points) * POINT_VALUE_PAISE);
+}
+
+/** Points earned by an order of this rupee value. Always a whole number. */
+export function pointsForOrderValue(rupees: number): number {
+  if (!Number.isFinite(rupees) || rupees <= 0) return 0;
+  return Math.floor(rupees * POINTS_EARNED_PER_RUPEE_SPENT);
+}

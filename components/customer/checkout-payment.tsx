@@ -19,6 +19,8 @@ declare global {
 interface CheckoutPaymentProps {
   addressId: string | null;
   couponCode?: string;
+  /** Points the server confirmed can be spent on this cart. */
+  redeemPoints?: number;
   disabled?: boolean;
   total: number;
 }
@@ -47,6 +49,7 @@ const formatter = new Intl.NumberFormat("en-IN", {
 export function CheckoutPayment({
   addressId,
   couponCode,
+  redeemPoints,
   disabled,
   total,
 }: CheckoutPaymentProps) {
@@ -62,7 +65,7 @@ export function CheckoutPayment({
     setLoading(true);
 
     try {
-      const result = await initiatePayment({ addressId, couponCode });
+      const result = await initiatePayment({ addressId, couponCode, redeemPoints });
 
       await loadRazorpayScript();
 
