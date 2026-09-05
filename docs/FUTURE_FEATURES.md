@@ -95,8 +95,7 @@ customers a way to post, and that surface is live.
 
 ## Services marketplace
 
-**Set aside 5 September 2026.** Moved here for the same reason as the others,
-though it was not part of the same decision — flagged to the owner separately.
+**Dropped 5 September 2026.**
 
 Plant care visits, installation, maintenance contracts — third parties
 booking work through the platform.
