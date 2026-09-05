@@ -124,9 +124,9 @@ export function ContentForm({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>Type</Label>
+              <Label id="content-type">Type</Label>
               <Select value={type} onValueChange={(v) => v && setType(v)}>
-                <SelectTrigger>
+                <SelectTrigger aria-labelledby="content-type">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -139,9 +139,9 @@ export function ContentForm({
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Page</Label>
+              <Label id="content-page">Page</Label>
               <Select value={page} onValueChange={(v) => v && setPage(v)}>
-                <SelectTrigger>
+                <SelectTrigger aria-labelledby="content-page">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

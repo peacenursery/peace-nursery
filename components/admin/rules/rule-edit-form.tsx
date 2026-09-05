@@ -21,7 +21,7 @@ import { ConditionBuilder } from "@/components/admin/rules/condition-builder"
 import { createRule, updateRule, publishRule } from "@/lib/actions/rules"
 import type { ConditionGroup, RuleAction } from "@/lib/commerce/types"
 import { toast } from "sonner"
-import { Save, Rocket } from "lucide-react"
+import { Save, Rocket, X } from "lucide-react"
 
 const RULE_TYPES = [
   { value: "PRICE_RULE", label: "Pricing Rule" },
@@ -453,13 +453,16 @@ export function RuleEditForm({ mode, ruleId, initialData }: RuleEditFormProps) {
                     />
                     Exclude
                   </label>
+                  {/* Was a literal "×" character, which a screen reader
+                      announces as "multiplication sign". */}
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-sm"
+                    size="icon"
                     onClick={() => removeScope(index)}
+                    aria-label={`Remove scope ${index + 1}`}
                   >
-                    ×
+                    <X aria-hidden />
                   </Button>
                 </div>
               ))}
@@ -499,22 +502,33 @@ export function RuleEditForm({ mode, ruleId, initialData }: RuleEditFormProps) {
               </div>
               <Separator />
               <div className="space-y-2">
-                <Label>Active Days</Label>
-                <div className="flex flex-wrap gap-2">
-                  {DAYS_OF_WEEK.map((day) => (
-                    <button
-                      key={day}
-                      type="button"
-                      onClick={() => toggleDay(day)}
-                      className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
-                        form.daysOfWeek.includes(day)
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "hover:bg-muted"
-                      }`}
-                    >
-                      {day}
-                    </button>
-                  ))}
+                <Label id="rule-active-days">Active days</Label>
+                {/* Toggles, so they announce as pressed or not. Selection was
+                    previously carried by fill alone with no state in the
+                    accessibility tree at all. */}
+                <div
+                  role="group"
+                  aria-labelledby="rule-active-days"
+                  className="flex flex-wrap gap-2"
+                >
+                  {DAYS_OF_WEEK.map((day) => {
+                    const on = form.daysOfWeek.includes(day)
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => toggleDay(day)}
+                        className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
+                          on
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border hover:bg-muted"
+                        }`}
+                      >
+                        {day}
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -681,10 +695,13 @@ function AdjustPriceValueField({
 
   return (
     <div className="space-y-2 sm:col-span-2">
-      <Label>Price Adjustment</Label>
+      <Label id="rule-price-adjustment">Price adjustment</Label>
       <div className="flex items-center gap-2">
         <Select value={direction} onValueChange={setDirection}>
-          <SelectTrigger className="w-[180px]">
+          <SelectTrigger
+            className="w-[180px]"
+            aria-labelledby="rule-price-adjustment"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

@@ -1,9 +1,13 @@
 export const dynamic = "force-dynamic";
 
+import { Fragment } from "react";
 import { getAllCategories } from "@/lib/actions/categories";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { PageHeader } from "@/components/admin/page-header";
+import {
+  AddCategoryDialog,
+  DeleteCategoryButton,
+} from "@/components/admin/category-dialog";
+import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
+import { StatusPill } from "@/components/admin/status-pill";
 import {
   Table,
   TableBody,
@@ -21,62 +25,106 @@ export default async function CategoriesPage() {
     categories.filter((c) => c.parentId === parentId);
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="Categories" />
+    <>
+      <PageHeader
+        title="Categories"
+        description="Only active categories appear in the shop's filters."
+        actions={
+          // `AddCategoryDialog` and `DeleteCategoryButton` both existed and
+          // were rendered by nothing, so `createCategory` and `deleteCategory`
+          // had no UI: this page was read-only and categories could only be
+          // changed through the seed.
+          <AddCategoryDialog
+            parentCategories={topLevel.map((c) => ({
+              id: c.id,
+              name: c.name,
+            }))}
+          />
+        }
+      />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Category Tree</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Slug</TableHead>
-                <TableHead>Products</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {topLevel.map((cat) => (
-                <>
-                  <TableRow key={cat.id}>
-                    <TableCell className="font-medium">{cat.name}</TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {cat.slug}
-                    </TableCell>
-                    <TableCell>{cat._count.products}</TableCell>
-                    <TableCell>
-                      <Badge variant={cat.isActive ? "default" : "secondary"}>
-                        {cat.isActive ? "Active" : "Inactive"}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                  {getChildren(cat.id).map((child) => (
-                    <TableRow key={child.id} className="bg-muted/30">
-                      <TableCell className="pl-8 font-medium">
-                        ├ {child.name}
-                      </TableCell>
+      <Panel bodyClassName="p-0">
+        {topLevel.length === 0 ? (
+          <EmptyRow
+            message="No categories yet"
+            hint="Add one to start grouping the catalogue."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Slug</TableHead>
+                  <TableHead className="text-right">Products</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="w-[60px]" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {topLevel.map((cat) => (
+                  // A keyed Fragment. The key used to sit on the inner
+                  // TableRow while the mapped element was a bare `<>`, which
+                  // React cannot reconcile and warns about on every render.
+                  <Fragment key={cat.id}>
+                    <TableRow>
+                      <TableCell className="font-medium">{cat.name}</TableCell>
                       <TableCell className="font-mono text-xs">
-                        {child.slug}
+                        {cat.slug}
                       </TableCell>
-                      <TableCell>{child._count.products}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {cat._count.products}
+                      </TableCell>
                       <TableCell>
-                        <Badge
-                          variant={child.isActive ? "default" : "secondary"}
-                        >
-                          {child.isActive ? "Active" : "Inactive"}
-                        </Badge>
+                        <StatusPill
+                          status={cat.isActive ? "ACTIVE" : "ARCHIVED"}
+                          label={cat.isActive ? "Active" : "Hidden"}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <DeleteCategoryButton
+                          categoryId={cat.id}
+                          categoryName={cat.name}
+                        />
                       </TableCell>
                     </TableRow>
-                  ))}
-                </>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-    </div>
+
+                    {getChildren(cat.id).map((child) => (
+                      <TableRow key={child.id} className="bg-pn-sage-50">
+                        <TableCell className="pl-8 font-medium">
+                          <span aria-hidden className="mr-1 opacity-50">
+                            └
+                          </span>
+                          {child.name}
+                          <span className="sr-only"> (inside {cat.name})</span>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">
+                          {child.slug}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {child._count.products}
+                        </TableCell>
+                        <TableCell>
+                          <StatusPill
+                            status={child.isActive ? "ACTIVE" : "ARCHIVED"}
+                            label={child.isActive ? "Active" : "Hidden"}
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <DeleteCategoryButton
+                            categoryId={child.id}
+                            categoryName={child.name}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </Fragment>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </Panel>
+    </>
   );
 }
