@@ -44,6 +44,8 @@ Location resolution · delivery availability · per-zone Quick assortment with a
 - **Do not break the JSON-LD or Open Graph tags** on the PDP while restyling. The structured-data price must keep matching the rendered price.
 - Mobile is the primary experience: 44px targets, sticky add-to-cart, one-thumb nav.
 
+**Start here:** `docs/REDESIGN_BRIEF.md` is the full brief — audience, inherited brand constraints, technical rules, what must not break, and a slice-by-slice sequence. Paste it as the opening prompt for the redesign session.
+
 **Effort:** large. This is its own multi-slice project.
 
 ---
