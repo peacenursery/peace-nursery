@@ -33,24 +33,21 @@ export default async function ReturnPage(props: {
   }
 
   return (
-    <section className="py-8">
-      <div className="pn-container max-w-xl">
-        <Button variant="ghost" size="sm" asChild className="mb-4">
-          <Link href={`/account/orders/${id}`}>
-            <ArrowLeft data-icon="inline-start" />
-            Back to Order
-          </Link>
-        </Button>
+    <div className="max-w-xl">
+      <Button variant="ghost" size="lg" asChild className="-ml-3 mb-4">
+        <Link href={`/account/orders/${id}`}>
+          <ArrowLeft data-icon="inline-start" />
+          Back to the order
+        </Link>
+      </Button>
 
-        <h1 className="font-display text-2xl font-semibold">
-          Report Issue — #{order.orderNumber}
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Let us know what went wrong with your order.
-        </p>
+      <p className="pn-eyebrow text-pn-green-700">Order {order.orderNumber}</p>
+      <h1 className="mt-3">Tell us what went wrong</h1>
+      <p className="mt-3 text-muted-foreground">
+        Photographs help — the more we can see, the faster we can put it right.
+      </p>
 
-        <ReturnRequestForm orderId={order.id} />
-      </div>
-    </section>
+      <ReturnRequestForm orderId={order.id} />
+    </div>
   );
 }

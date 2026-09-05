@@ -5,18 +5,21 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { APP_NAME, SITE_URL } from "@/lib/constants";
 import "./globals.css";
 
+// Both families load as variable fonts (no `weight` key), which is what lets
+// the theme reach Fraunces' optical-size, SOFT and WONK axes. The display
+// treatment in globals.css depends on those axes existing — pinning static
+// weights here would silently flatten every headline back to a default serif.
 const fraunces = Fraunces({
   subsets: ["latin"],
   variable: "--font-display",
   display: "swap",
-  weight: ["400", "500", "600", "700"],
+  axes: ["SOFT", "WONK", "opsz"],
 });
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
   variable: "--font-sans",
   display: "swap",
-  weight: ["400", "500", "600", "700", "800"],
 });
 
 export const metadata: Metadata = {

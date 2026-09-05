@@ -13,14 +13,16 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   // rendering anything under /admin.
   await requireAdminOrRedirect()
 
+  // `pn-admin` opts the whole admin subtree out of the global Fraunces heading
+  // rule — Guide §3 keeps display type off admin UI.
   return (
-    <SidebarProvider>
+    <SidebarProvider className="pn-admin">
       <AdminSidebar />
       <SidebarInset>
         <header className="flex h-14 items-center gap-2 border-b px-4">
           <SidebarTrigger />
           <Separator orientation="vertical" className="h-6" />
-          <h1 className="font-display text-lg font-semibold">
+          <h1 className="text-lg font-semibold">
             Peace Nursery Admin
           </h1>
         </header>

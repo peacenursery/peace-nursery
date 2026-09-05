@@ -63,14 +63,14 @@ export function OrderStatusTimeline({
 
   if (currentStatus === ORDER_STATUSES.CANCELLED) {
     return (
-      <div className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
-        <div className="flex size-8 items-center justify-center rounded-full bg-destructive text-destructive-foreground">
-          <Package className="size-4" />
-        </div>
+      <div className="flex items-center gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-4">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-destructive text-destructive-foreground">
+          <Package className="size-4" aria-hidden />
+        </span>
         <div>
-          <p className="font-medium text-destructive">Order Cancelled</p>
+          <p className="font-medium text-destructive">Cancelled</p>
           <p className="text-sm text-muted-foreground">
-            This order has been cancelled.
+            This order was cancelled and will not be delivered.
           </p>
         </div>
       </div>
@@ -81,14 +81,14 @@ export function OrderStatusTimeline({
   // panel rather than a timeline with nothing highlighted.
   if (currentStatus === ORDER_STATUSES.REFUNDED) {
     return (
-      <div className="flex items-center gap-3 rounded-lg border bg-muted/40 p-4">
-        <div className="flex size-8 items-center justify-center rounded-full bg-muted-foreground text-background">
-          <Package className="size-4" />
-        </div>
+      <div className="flex items-center gap-3 rounded-2xl border border-border bg-pn-sage-100 p-4">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-pn-neutral-600 text-white">
+          <Package className="size-4" aria-hidden />
+        </span>
         <div>
-          <p className="font-medium">Order Refunded</p>
+          <p className="font-medium">Refunded</p>
           <p className="text-sm text-muted-foreground">
-            This order has been refunded.
+            The money for this order has gone back to you.
           </p>
         </div>
       </div>
@@ -98,7 +98,7 @@ export function OrderStatusTimeline({
   const currentIndex = steps.findIndex((s) => s.key === currentStatus);
 
   return (
-    <div className="space-y-1">
+    <ol className="space-y-1">
       {steps.map((step, i) => {
         const isComplete = i < currentIndex;
         const isCurrent = i === currentIndex;
@@ -106,48 +106,70 @@ export function OrderStatusTimeline({
         const Icon = step.icon;
 
         return (
-          <div key={step.key} className="flex gap-3">
+          <li
+            key={step.key}
+            className="flex gap-3"
+            aria-current={isCurrent ? "step" : undefined}
+          >
             <div className="flex flex-col items-center">
-              <div
+              <span
                 className={cn(
-                  "flex size-8 shrink-0 items-center justify-center rounded-full",
+                  "flex size-9 shrink-0 items-center justify-center rounded-full",
                   isComplete && "bg-primary text-primary-foreground",
-                  isCurrent && "bg-primary text-primary-foreground ring-4 ring-primary/20",
-                  isFuture && "bg-muted text-muted-foreground"
+                  isCurrent &&
+                    "bg-primary text-primary-foreground ring-4 ring-pn-marigold",
+                  isFuture &&
+                    "border border-border bg-pn-ivory text-muted-foreground"
                 )}
               >
                 {isComplete ? (
-                  <CheckCircle2 className="size-4" />
+                  <CheckCircle2 className="size-4" aria-hidden />
                 ) : (
-                  <Icon className="size-4" />
+                  <Icon className="size-4" aria-hidden />
                 )}
-              </div>
+              </span>
               {i < steps.length - 1 && (
-                <div
+                <span
                   className={cn(
                     "my-1 h-6 w-0.5 rounded-full",
-                    isComplete ? "bg-primary" : "bg-muted"
+                    isComplete ? "bg-primary" : "bg-border"
                   )}
                 />
               )}
             </div>
-            <div className={cn("pt-1", isFuture && "opacity-50")}>
-              <p className={cn("text-sm font-medium", isCurrent && "text-primary")}>
+
+            <div className="pt-1.5">
+              {/* The state is written out, not just drawn — a step's status
+                  must not depend on reading a fill colour (Guide §27). Future
+                  steps use a muted token rather than opacity, which would drop
+                  them below the contrast floor. */}
+              <p
+                className={cn(
+                  "text-sm font-medium",
+                  isCurrent && "text-primary",
+                  isFuture && "text-muted-foreground"
+                )}
+              >
                 {step.label}
+                <span className="sr-only">
+                  {isComplete ? " — done" : isCurrent ? " — current step" : " — still to come"}
+                </span>
               </p>
-              {isCurrent && step.key === ORDER_STATUSES.OUT_FOR_DELIVERY && estimatedDeliveryAt && (
-                <p className="text-xs text-muted-foreground">
-                  Est. delivery:{" "}
-                  {new Date(estimatedDeliveryAt).toLocaleDateString("en-IN", {
-                    month: "short",
-                    day: "numeric",
-                  })}
-                </p>
-              )}
+              {isCurrent &&
+                step.key === ORDER_STATUSES.OUT_FOR_DELIVERY &&
+                estimatedDeliveryAt && (
+                  <p className="text-xs text-muted-foreground">
+                    Expected{" "}
+                    {new Date(estimatedDeliveryAt).toLocaleDateString("en-IN", {
+                      month: "short",
+                      day: "numeric",
+                    })}
+                  </p>
+                )}
             </div>
-          </div>
+          </li>
         );
       })}
-    </div>
+    </ol>
   );
 }

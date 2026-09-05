@@ -3,41 +3,23 @@ export const dynamic = "force-dynamic";
 import { redirect, notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
+import { AlertTriangle, ArrowLeft, Phone, User } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { getOrderByIdForCustomer } from "@/lib/actions/orders";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { OrderStatusTimeline } from "@/components/customer/order-status-timeline";
+import { OrderStatusBadge } from "@/components/customer/order-status-badge";
 import { CancelOrderDialog } from "@/components/customer/cancel-order-dialog";
-import { ArrowLeft, AlertTriangle, User, Phone } from "lucide-react";
+import { LeafMark } from "@/components/shared/leaf-mark";
 import { ORDER_STATUSES } from "@/lib/constants";
 
-const statusColors: Record<
-  string,
-  "default" | "secondary" | "outline" | "destructive"
-> = {
-  PENDING: "outline",
-  CONFIRMED: "secondary",
-  PROCESSING: "secondary",
-  PACKED: "secondary",
-  OUT_FOR_DELIVERY: "default",
-  DELIVERED: "default",
-  CANCELLED: "destructive",
-  REFUNDED: "destructive",
-};
-
-const paymentStatusColors: Record<
-  string,
-  "default" | "secondary" | "outline" | "destructive"
-> = {
-  PENDING: "outline",
-  AUTHORIZED: "secondary",
-  CAPTURED: "default",
-  FAILED: "destructive",
-  REFUNDED: "destructive",
+const PAYMENT_LABELS: Record<string, string> = {
+  PENDING: "Awaiting payment",
+  AUTHORIZED: "Authorised",
+  CAPTURED: "Paid",
+  FAILED: "Payment failed",
+  REFUNDED: "Refunded",
 };
 
 export async function generateMetadata(props: {
@@ -47,6 +29,21 @@ export async function generateMetadata(props: {
   const order = await getOrderByIdForCustomer(id);
   if (!order) return { title: "Order Not Found" };
   return { title: `Order #${order.orderNumber}` };
+}
+
+function Panel({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-2xl bg-pn-ivory p-6 ring-1 ring-foreground/8">
+      <h2 className="text-base font-medium">{title}</h2>
+      <div className="mt-4">{children}</div>
+    </section>
+  );
 }
 
 export default async function OrderDetailPage(props: {
@@ -80,241 +77,235 @@ export default async function OrderDetailPage(props: {
   });
 
   return (
-    <section className="py-8">
-      <div className="pn-container max-w-2xl">
-        <Button variant="ghost" size="sm" asChild className="mb-4">
-          <Link href="/account/orders">
-            <ArrowLeft data-icon="inline-start" />
-            Back to Orders
-          </Link>
-        </Button>
+    <div className="max-w-2xl">
+      <Button variant="ghost" size="lg" asChild className="-ml-3 mb-4">
+        <Link href="/account/orders">
+          <ArrowLeft data-icon="inline-start" />
+          All orders
+        </Link>
+      </Button>
 
-        {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="font-display text-2xl font-semibold">
-              Order #{order.orderNumber}
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">{createdAt}</p>
-          </div>
-          <Badge variant={statusColors[order.status] ?? "outline"}>
-            {order.status}
-          </Badge>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="pn-eyebrow text-pn-green-700">
+            Order {order.orderNumber}
+          </p>
+          <h1 className="mt-3 text-2xl">
+            {order.commerceMode === "QUICK" ? "Quick order" : "Standard order"}
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">{createdAt}</p>
         </div>
+        <OrderStatusBadge
+          status={order.status}
+          commerceMode={order.commerceMode}
+        />
+      </div>
 
-        {/* Status Timeline */}
-        <Card className="mt-6">
-          <CardContent>
-            <h2 className="mb-4 font-medium">Order Status</h2>
-            <OrderStatusTimeline
-              currentStatus={order.status}
-              commerceMode={order.commerceMode}
-              estimatedDeliveryAt={order.estimatedDeliveryAt?.toISOString()}
-            />
-          </CardContent>
-        </Card>
+      <div className="mt-8 space-y-4">
+        <Panel title="Where it has got to">
+          <OrderStatusTimeline
+            currentStatus={order.status}
+            commerceMode={order.commerceMode}
+            estimatedDeliveryAt={order.estimatedDeliveryAt?.toISOString()}
+          />
+        </Panel>
 
-        {/* Who's delivering */}
         {showDeliveryPerson && (
-          <Card className="mt-4">
-            <CardContent>
-              <h2 className="mb-3 font-medium">Your delivery partner</h2>
-              <div className="flex items-center gap-3">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                  <User className="size-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">{order.deliveryAssignee}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {order.status === ORDER_STATUSES.DELIVERED
-                      ? "Delivered your order"
-                      : "Bringing your order"}
-                  </p>
-                </div>
-                {order.deliveryAssigneePhone && (
-                  <Button variant="outline" size="sm" asChild>
-                    <a href={`tel:${order.deliveryAssigneePhone}`}>
-                      <Phone className="size-4" />
-                      Call
-                    </a>
-                  </Button>
-                )}
+          <Panel title="Who is bringing it">
+            <div className="flex items-center gap-3">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-pn-sage-100 text-pn-green-700">
+                <User className="size-5" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">{order.deliveryAssignee}</p>
+                <p className="text-sm text-muted-foreground">
+                  {order.status === ORDER_STATUSES.DELIVERED
+                    ? "Delivered your order"
+                    : "Bringing your order"}
+                </p>
               </div>
-            </CardContent>
-          </Card>
+              {order.deliveryAssigneePhone && (
+                <Button variant="outline" size="lg" asChild>
+                  <a href={`tel:${order.deliveryAssigneePhone}`}>
+                    <Phone data-icon="inline-start" />
+                    Call
+                  </a>
+                </Button>
+              )}
+            </div>
+          </Panel>
         )}
 
-        {/* Items */}
-        <Card className="mt-4">
-          <CardContent>
-            <h2 className="mb-4 font-medium">
-              Items ({order.items.length})
-            </h2>
-            <div className="space-y-4">
-              {order.items.map((item) => {
-                const media = item.variant.product.media[0];
-                return (
-                  <div key={item.id} className="flex gap-3">
-                    <div className="relative size-16 shrink-0 overflow-hidden rounded-lg bg-muted">
-                      {media ? (
-                        <Image
-                          src={media.url}
-                          alt={item.name}
-                          fill
-                          className="object-cover"
-                          sizes="64px"
-                        />
-                      ) : (
-                        <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                          No img
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex-1">
-                      <p className="text-sm font-medium leading-snug">
-                        {item.name}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Qty: {item.quantity}
-                        {Number(item.unitDiscount) > 0 && (
-                          <> &middot; Saved ₹{Number(item.unitDiscount)} each</>
-                        )}
-                      </p>
-                    </div>
-                    <PriceDisplay
-                      price={Number(item.effectivePrice) * item.quantity}
-                      comparePrice={
-                        Number(item.unitDiscount) > 0
-                          ? Number(item.price) * item.quantity
-                          : undefined
-                      }
-                      className="text-sm"
-                    />
+        <Panel title={`Items (${order.items.length})`}>
+          <ul className="space-y-4">
+            {order.items.map((item) => {
+              const media = item.variant.product.media[0];
+              return (
+                <li key={item.id} className="flex items-center gap-3">
+                  <div className="pn-arch relative size-16 shrink-0 bg-pn-sage-100">
+                    {media ? (
+                      <Image
+                        src={media.url}
+                        alt=""
+                        fill
+                        className="object-cover"
+                        sizes="64px"
+                      />
+                    ) : (
+                      <span className="flex h-full items-center justify-center text-pn-sage-400">
+                        <LeafMark className="size-5" />
+                      </span>
+                    )}
                   </div>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm leading-snug font-medium">
+                      {item.name}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {item.quantity}
+                      {item.quantity === 1 ? " unit" : " units"}
+                    </p>
+                  </div>
+                  <PriceDisplay
+                    price={Number(item.effectivePrice) * item.quantity}
+                    comparePrice={
+                      Number(item.unitDiscount) > 0
+                        ? Number(item.price) * item.quantity
+                        : undefined
+                    }
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
 
-        {/* Delivery Address */}
         {order.address && (
-          <Card className="mt-4">
-            <CardContent>
-              <h2 className="mb-2 font-medium">Delivery Address</h2>
-              <p className="text-sm">{order.address.name}</p>
-              <p className="text-sm text-muted-foreground">
+          <Panel title="Delivering to">
+            <address className="text-sm not-italic">
+              <span className="font-medium">{order.address.name}</span>
+              <span className="mt-1 block text-muted-foreground">
                 {order.address.addressLine1}
                 {order.address.addressLine2 &&
                   `, ${order.address.addressLine2}`}
-              </p>
-              <p className="text-sm text-muted-foreground">
+                <br />
                 {order.address.city}, {order.address.state}{" "}
                 {order.address.pincode}
-              </p>
-              <p className="text-sm text-muted-foreground">
+                <br />
                 {order.address.phone}
-              </p>
-            </CardContent>
-          </Card>
+              </span>
+            </address>
+          </Panel>
         )}
 
-        {/* Price Breakdown */}
-        <Card className="mt-4">
-          <CardContent>
-            <h2 className="mb-3 font-medium">Price Details</h2>
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Subtotal</span>
-                <span>₹{Number(order.subtotal)}</span>
-              </div>
-              {Number(order.promotionDiscount) > 0 && (
-                <div className="flex justify-between text-primary">
-                  <span>Promotion Discount</span>
-                  <span>-₹{Number(order.promotionDiscount)}</span>
-                </div>
-              )}
-              {Number(order.couponDiscount) > 0 && (
-                <div className="flex justify-between text-primary">
-                  <span>
-                    Coupon{order.couponCode && ` (${order.couponCode})`}
-                  </span>
-                  <span>-₹{Number(order.couponDiscount)}</span>
-                </div>
-              )}
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Delivery</span>
-                <span>
-                  {Number(order.deliveryFee) === 0
-                    ? "Free"
-                    : `₹${Number(order.deliveryFee)}`}
-                </span>
-              </div>
-              {Number(order.tax) > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Tax</span>
-                  <span>₹{Number(order.tax)}</span>
-                </div>
-              )}
-              <Separator />
-              <div className="flex justify-between font-semibold">
-                <span>Total</span>
-                <span>₹{Number(order.total)}</span>
-              </div>
+        <Panel title="What you paid">
+          {/* Every figure goes through PriceDisplay so the formatting matches
+              the rest of the site — these rows used to interpolate the raw
+              Decimal, which prints "₹1234.5". */}
+          <dl className="space-y-2.5 text-sm">
+            <div className="flex justify-between gap-4">
+              <dt className="text-muted-foreground">Subtotal</dt>
+              <dd>
+                <PriceDisplay price={Number(order.subtotal)} />
+              </dd>
             </div>
-          </CardContent>
-        </Card>
 
-        {/* Payment Info */}
+            {Number(order.promotionDiscount) > 0 && (
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Offer applied</dt>
+                <dd className="text-pn-green-700">
+                  −<PriceDisplay price={Number(order.promotionDiscount)} />
+                </dd>
+              </div>
+            )}
+
+            {Number(order.couponDiscount) > 0 && (
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">
+                  Coupon{order.couponCode && ` ${order.couponCode}`}
+                </dt>
+                <dd className="text-pn-green-700">
+                  −<PriceDisplay price={Number(order.couponDiscount)} />
+                </dd>
+              </div>
+            )}
+
+            <div className="flex justify-between gap-4">
+              <dt className="text-muted-foreground">Delivery</dt>
+              <dd>
+                {Number(order.deliveryFee) === 0 ? (
+                  "Free"
+                ) : (
+                  <PriceDisplay price={Number(order.deliveryFee)} />
+                )}
+              </dd>
+            </div>
+
+            {/* Only rendered when there is tax to show — `tax` is still a
+                hard-coded 0 in the engine and a permanent "₹0" row would be
+                noise pretending to be information. */}
+            {Number(order.tax) > 0 && (
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Tax</dt>
+                <dd>
+                  <PriceDisplay price={Number(order.tax)} />
+                </dd>
+              </div>
+            )}
+
+            <div className="flex justify-between gap-4 border-t border-border pt-3 font-medium">
+              <dt>Total</dt>
+              <dd>
+                <PriceDisplay price={Number(order.total)} />
+              </dd>
+            </div>
+          </dl>
+        </Panel>
+
         {order.payments.length > 0 && (
-          <Card className="mt-4">
-            <CardContent>
-              <h2 className="mb-3 font-medium">Payment</h2>
+          <Panel title="Payment">
+            <ul className="space-y-2 text-sm">
               {order.payments.map((payment) => (
-                <div
-                  key={payment.id}
-                  className="flex items-center justify-between text-sm"
-                >
+                <li key={payment.id} className="flex justify-between gap-4">
                   <span className="text-muted-foreground">
                     {payment.method ?? "Online"}
                   </span>
-                  <Badge
-                    variant={
-                      paymentStatusColors[payment.status] ?? "outline"
+                  <span
+                    className={
+                      payment.status === "FAILED" ? "text-destructive" : ""
                     }
                   >
-                    {payment.status}
-                  </Badge>
-                </div>
+                    {PAYMENT_LABELS[payment.status] ?? payment.status}
+                  </span>
+                </li>
               ))}
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Actions */}
-        {(canCancel || canReturn) && (
-          <div className="mt-6 flex flex-wrap gap-3">
-            {canCancel && (
-              <CancelOrderDialog
-                orderId={order.id}
-                trigger={
-                  <Button variant="destructive" size="sm">
-                    Cancel Order
-                  </Button>
-                }
-              />
-            )}
-            {canReturn && (
-              <Button variant="outline" size="sm" asChild>
-                <Link href={`/account/orders/${order.id}/return`}>
-                  <AlertTriangle data-icon="inline-start" />
-                  Report Issue
-                </Link>
-              </Button>
-            )}
-          </div>
+            </ul>
+          </Panel>
         )}
       </div>
-    </section>
+
+      {(canCancel || canReturn) && (
+        <div className="mt-8 flex flex-wrap gap-3">
+          {canCancel && (
+            <CancelOrderDialog
+              orderId={order.id}
+              trigger={
+                <Button variant="destructive" size="lg">
+                  Cancel this order
+                </Button>
+              }
+            />
+          )}
+          {canReturn && (
+            <Button variant="outline" size="lg" asChild>
+              <Link href={`/account/orders/${order.id}/return`}>
+                <AlertTriangle data-icon="inline-start" />
+                Something is wrong with it
+              </Link>
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

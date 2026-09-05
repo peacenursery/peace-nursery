@@ -117,7 +117,7 @@ export function ChatWidget({ unreadCount }: { unreadCount: number }) {
           setOpen(true);
           void refresh();
         }}
-        className="fixed right-4 bottom-4 z-50 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105"
+        className="fixed right-4 bottom-[calc(var(--pn-mobile-nav-height)+1rem)] z-50 flex size-12 md:bottom-4 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105"
         aria-label={
           unreadCount > 0
             ? `Support chat, ${unreadCount} unread`
@@ -135,7 +135,7 @@ export function ChatWidget({ unreadCount }: { unreadCount: number }) {
   }
 
   return (
-    <div className="fixed right-4 bottom-4 z-50 flex h-[28rem] w-[22rem] flex-col overflow-hidden rounded-xl border bg-card shadow-xl">
+    <div className="fixed right-4 bottom-[calc(var(--pn-mobile-nav-height)+1rem)] z-50 flex h-[28rem] w-[22rem] max-w-[calc(100vw-2rem)] md:bottom-4 flex-col overflow-hidden rounded-xl border bg-card shadow-xl">
       <div className="flex items-center justify-between border-b px-3 py-2">
         <div>
           <p className="text-sm font-medium">Help & support</p>

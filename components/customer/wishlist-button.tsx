@@ -35,17 +35,20 @@ export function WishlistButton({
 
   return (
     <Button
-      variant="ghost"
-      size="icon-sm"
+      variant="outline"
+      size="icon-lg"
       onClick={handleToggle}
       disabled={isPending}
+      aria-pressed={optimisticInWishlist}
       aria-label={optimisticInWishlist ? "Remove from wishlist" : "Add to wishlist"}
     >
+      {/* Botanical Green, not red-500: the palette has no red outside the
+          functional error family, and a saved item is not an error. */}
       <Heart
         className={cn(
           "size-5 transition-colors",
           optimisticInWishlist
-            ? "fill-red-500 text-red-500"
+            ? "fill-primary text-primary"
             : "text-muted-foreground"
         )}
       />

@@ -2,26 +2,22 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ChevronRight } from "lucide-react";
 import { getUserOrders } from "@/lib/actions/orders";
 import { auth } from "@/lib/auth";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PriceDisplay } from "@/components/customer/price-display";
-import { Package } from "lucide-react";
+import { OrderStatusBadge } from "@/components/customer/order-status-badge";
+import { BuyAgain } from "@/components/customer/buy-again";
+import { LeafMark } from "@/components/shared/leaf-mark";
 
 export const metadata = { title: "My Orders" };
 
-const statusColors: Record<string, "default" | "secondary" | "outline" | "destructive"> = {
-  PENDING: "outline",
-  CONFIRMED: "secondary",
-  PROCESSING: "secondary",
-  PACKED: "secondary",
-  OUT_FOR_DELIVERY: "default",
-  DELIVERED: "default",
-  CANCELLED: "destructive",
-  REFUNDED: "destructive",
-};
+const dateFormatter = new Intl.DateTimeFormat("en-IN", {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+});
 
 export default async function OrdersPage() {
   const session = await auth();
@@ -29,69 +25,72 @@ export default async function OrdersPage() {
 
   const orders = await getUserOrders();
 
-  if (orders.length === 0) {
-    return (
-      <section className="py-20">
-        <div className="pn-container flex flex-col items-center text-center">
-          <Package className="size-16 text-muted-foreground" />
-          <h1 className="font-display mt-4 text-2xl font-semibold">
-            No orders yet
-          </h1>
-          <p className="mt-2 text-muted-foreground">
-            Once you place an order, it will show up here.
+  return (
+    <div className="max-w-3xl">
+      <p className="pn-eyebrow text-pn-green-700">Orders</p>
+      <h1 className="mt-3">Everything you have ordered</h1>
+
+      {orders.length === 0 ? (
+        <div className="mt-8 flex flex-col items-center rounded-3xl border border-dashed border-border py-16 text-center">
+          <LeafMark className="size-10 text-pn-sage-400" strokeWidth={1.25} />
+          <p className="mt-4 text-lg">No orders yet</p>
+          <p className="mt-1 max-w-xs text-sm text-muted-foreground">
+            When you order something it will show up here, with where it has
+            got to.
           </p>
-          <Button className="mt-6" asChild>
+          <Button size="lg" className="mt-6" asChild>
             <Link href="/shop">Browse the shop</Link>
           </Button>
         </div>
-      </section>
-    );
-  }
-
-  return (
-    <section className="py-8">
-      <div className="pn-container max-w-2xl">
-        <h1 className="font-display text-3xl font-semibold">My Orders</h1>
-
-        <div className="mt-8 space-y-4">
+      ) : (
+        <ul className="mt-8 space-y-3">
           {orders.map((order) => {
-            const itemCount = order.items.length;
-            const createdAt = new Date(order.createdAt).toLocaleDateString(
-              "en-IN",
-              { year: "numeric", month: "short", day: "numeric" }
+            const itemCount = order.items.reduce(
+              (sum, item) => sum + item.quantity,
+              0
             );
 
             return (
-              <Link key={order.id} href={`/account/orders/${order.id}`}>
-                <Card className="transition-shadow hover:shadow-md">
-                  <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-sm font-medium">
-                          {order.orderNumber}
-                        </span>
-                        <Badge
-                          variant={statusColors[order.status] ?? "outline"}
-                        >
-                          {order.status}
-                        </Badge>
-                      </div>
-                      <p className="text-sm text-muted-foreground">
-                        {createdAt} &middot; {itemCount}{" "}
-                        {itemCount === 1 ? "item" : "items"}
-                      </p>
+              <li key={order.id}>
+                <Link
+                  href={`/account/orders/${order.id}`}
+                  className="flex items-center gap-4 rounded-2xl bg-pn-ivory p-5 ring-1 ring-foreground/8 transition-shadow hover:shadow-pn-sm"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <span className="font-mono text-sm font-medium">
+                        {order.orderNumber}
+                      </span>
+                      <OrderStatusBadge
+                        status={order.status}
+                        commerceMode={order.commerceMode}
+                      />
                     </div>
-                    <PriceDisplay
-                      price={Number(order.total)}
-                      className="text-base font-semibold"
-                    />
-                  </CardContent>
-                </Card>
-              </Link>
+                    <p className="mt-1.5 text-sm text-muted-foreground">
+                      {dateFormatter.format(new Date(order.createdAt))} ·{" "}
+                      {itemCount} {itemCount === 1 ? "item" : "items"}
+                    </p>
+                  </div>
+                  <PriceDisplay price={Number(order.total)} />
+                  <ChevronRight
+                    className="size-5 shrink-0 text-muted-foreground"
+                    aria-hidden
+                  />
+                </Link>
+              </li>
             );
           })}
+        </ul>
+      )}
+
+      {/* `BuyAgain` was built against delivered orders and rendered nowhere.
+          The orders list is where someone is already thinking about a repeat,
+          so it goes here. It returns null when there is nothing to repeat. */}
+      {orders.length > 0 && (
+        <div className="mt-12 border-t border-border pt-10">
+          <BuyAgain />
         </div>
-      </div>
-    </section>
+      )}
+    </div>
   );
 }

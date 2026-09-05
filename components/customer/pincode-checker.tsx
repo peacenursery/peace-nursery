@@ -72,11 +72,11 @@ export function PincodeChecker({
   }
 
   return (
-    <div className="rounded-xl border bg-card p-4">
-      <div className="flex items-center gap-2 text-sm font-medium">
-        <MapPin className="size-4" aria-hidden />
+    <div className="rounded-2xl bg-pn-ivory p-5 ring-1 ring-foreground/8">
+      <p className="pn-eyebrow text-pn-green-700">
+        <MapPin className="mr-1.5 inline size-3.5 align-[-2px]" aria-hidden />
         Check delivery
-      </div>
+      </p>
 
       <div className="mt-3 flex gap-2">
         <Input
@@ -87,7 +87,7 @@ export function PincodeChecker({
           onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))}
           aria-label="Delivery pincode"
         />
-        <Button onClick={check} disabled={pending || pincode.length !== 6}>
+        <Button size="lg" onClick={check} disabled={pending || pincode.length !== 6}>
           {pending ? "Checking…" : "Check"}
         </Button>
       </div>

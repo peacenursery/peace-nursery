@@ -55,14 +55,17 @@ export function ReviewForm({ productId, onSuccess }: ReviewFormProps) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {/* Every Label here was floating free with no `htmlFor`, so none of
+          these fields had a programmatic name. */}
       <div className="space-y-2">
-        <Label>Your Rating *</Label>
+        <Label id="pn-review-rating-label">How was it?</Label>
         <StarRating value={rating} onChange={setRating} size="lg" />
       </div>
 
       <div className="space-y-2">
-        <Label>Title (optional)</Label>
+        <Label htmlFor="pn-review-title">Title (optional)</Label>
         <Input
+          id="pn-review-title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Sum it up in a few words"
@@ -70,11 +73,12 @@ export function ReviewForm({ productId, onSuccess }: ReviewFormProps) {
       </div>
 
       <div className="space-y-2">
-        <Label>Your Review (optional)</Label>
+        <Label htmlFor="pn-review-comment">Your review (optional)</Label>
         <Textarea
+          id="pn-review-comment"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
-          placeholder="What did you like or dislike?"
+          placeholder="How is it settling in?"
           rows={4}
         />
       </div>
@@ -91,9 +95,12 @@ export function ReviewForm({ productId, onSuccess }: ReviewFormProps) {
         />
       </div>
 
-      <Button type="submit" disabled={isPending || rating === 0}>
-        {isPending ? "Submitting…" : "Submit Review"}
+      <Button type="submit" size="lg" disabled={isPending || rating === 0}>
+        {isPending ? "Sending…" : "Post review"}
       </Button>
+      <p className="text-xs text-muted-foreground">
+        Reviews are read by a person before they appear.
+      </p>
     </form>
   );
 }

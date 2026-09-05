@@ -75,6 +75,11 @@
   --pn-neutral-400: #c5c0b5;
   --pn-neutral-500: #9b978e;
   --pn-neutral-600: #77736c;
+  /* Contrast-safe secondary ink — see --muted-foreground below. */
+  --pn-neutral-650: #6e6a62;
+  /* Lightest line that still clears 3:1 on Cream, for form-field borders
+     (WCAG 1.4.11). The decorative --border stays lighter on purpose. */
+  --pn-line-strong: #85817a;
   --pn-neutral-700: #57544f;
   --pn-neutral-800: #373a36;
   --pn-neutral-900: #202722;
@@ -99,7 +104,11 @@
   --secondary-foreground: var(--pn-charcoal);
 
   --muted: var(--pn-sage-100);
-  --muted-foreground: var(--pn-neutral-600);
+  /* Measured, not chosen by eye: neutral-600 (#77736c) reaches only 4.33:1 on
+     Cream and 4.09:1 on the Sage-100 band, under the 4.5:1 floor for body
+     text, and it carries most of the secondary copy on the site. This value
+     clears 4.5 on Cream, Ivory, Sage-100 and Gold-50. */
+  --muted-foreground: var(--pn-neutral-650);
 
   --accent: var(--pn-gold-100);
   --accent-foreground: var(--pn-charcoal);
@@ -108,8 +117,13 @@
   --destructive-foreground: #ffffff;
 
   --border: var(--pn-neutral-300);
-  --input: var(--pn-neutral-300);
+  --input: var(--pn-line-strong);
   --ring: var(--pn-botanical-green);
+
+  /* Focus indicator colour, swapped per ground. Marigold reaches only 1.78:1
+     on Cream — as the sole focus indicator that failed 1.4.11 on every light
+     page. Botanical Green is 7.16:1 on Cream and 6.77:1 on Sage. */
+  --pn-focus: var(--pn-botanical-green);
 
   /* Charts */
   --chart-1: var(--pn-botanical-green);
@@ -133,6 +147,35 @@
      --------------------------------------------------------- */
 
   --radius: 0.75rem;
+
+  /* ---------------------------------------------------------
+     TYPE SCALE (Guide §18, responsive per its closing note)
+     Every display size is a clamp so a 72px headline never
+     lands on a 360px phone.
+     --------------------------------------------------------- */
+
+  --pn-text-display: clamp(2.75rem, 7vw, 5.25rem);
+  --pn-text-h1: clamp(2.125rem, 5vw, 3.5rem);
+  --pn-text-h2: clamp(1.75rem, 3.5vw, 2.5rem);
+  --pn-text-h3: clamp(1.375rem, 2.2vw, 1.75rem);
+  --pn-text-h4: clamp(1.125rem, 1.6vw, 1.375rem);
+
+  /* Fraunces variable-axis presets. `WONK` swaps in the swashed
+     single-storey forms; it is legible at display size and muddy
+     below ~20px, which is why editorial drops it. */
+  --pn-fraunces-display: "opsz" 144, "SOFT" 44, "WONK" 1;
+  --pn-fraunces-editorial: "opsz" 72, "SOFT" 24, "WONK" 0;
+
+  /* ---------------------------------------------------------
+     SHAPE — the arch
+     The logo is a sun rising behind foliage. The arch is that
+     silhouette turned into a container: semi-elliptical top,
+     card radius at the foot.
+     --------------------------------------------------------- */
+
+  --pn-arch-foot: 1rem;
+  --pn-arch-radius: 50% 50% var(--pn-arch-foot) var(--pn-arch-foot) / 34% 34%
+    var(--pn-arch-foot) var(--pn-arch-foot);
 
   --pn-container: 1200px;
   --pn-container-wide: 1440px;
@@ -174,8 +217,9 @@
   --destructive-foreground: #ffffff;
 
   --border: #30463a;
-  --input: #30463a;
+  --input: #5c7a68;
   --ring: #8faf8a;
+  --pn-focus: var(--pn-marigold);
 
   --chart-1: #8faf8a;
   --chart-2: #f2ad35;
@@ -248,6 +292,57 @@
   --color-pn-ivory: var(--pn-ivory);
   --color-pn-forest-pine: var(--pn-forest-pine);
   --color-pn-charcoal: var(--pn-charcoal);
+
+  /* The 50–900 ramps existed as custom properties but were never exposed to
+     Tailwind, so every tint had to be written as an arbitrary value. */
+  --color-pn-green-50: var(--pn-green-50);
+  --color-pn-green-100: var(--pn-green-100);
+  --color-pn-green-200: var(--pn-green-200);
+  --color-pn-green-300: var(--pn-green-300);
+  --color-pn-green-400: var(--pn-green-400);
+  --color-pn-green-500: var(--pn-green-500);
+  --color-pn-green-600: var(--pn-green-600);
+  --color-pn-green-700: var(--pn-green-700);
+  --color-pn-green-800: var(--pn-green-800);
+  --color-pn-green-900: var(--pn-green-900);
+
+  --color-pn-sage-50: var(--pn-sage-50);
+  --color-pn-sage-100: var(--pn-sage-100);
+  --color-pn-sage-200: var(--pn-sage-200);
+  --color-pn-sage-300: var(--pn-sage-300);
+  --color-pn-sage-400: var(--pn-sage-400);
+  --color-pn-sage-500: var(--pn-sage-500);
+  --color-pn-sage-600: var(--pn-sage-600);
+  --color-pn-sage-700: var(--pn-sage-700);
+
+  --color-pn-gold-50: var(--pn-gold-50);
+  --color-pn-gold-100: var(--pn-gold-100);
+  --color-pn-gold-200: var(--pn-gold-200);
+  --color-pn-gold-300: var(--pn-gold-300);
+  --color-pn-gold-400: var(--pn-gold-400);
+  --color-pn-gold-500: var(--pn-gold-500);
+  --color-pn-gold-600: var(--pn-gold-600);
+  --color-pn-gold-700: var(--pn-gold-700);
+
+  --color-pn-neutral-0: var(--pn-neutral-0);
+  --color-pn-neutral-50: var(--pn-neutral-50);
+  --color-pn-neutral-100: var(--pn-neutral-100);
+  --color-pn-neutral-200: var(--pn-neutral-200);
+  --color-pn-neutral-300: var(--pn-neutral-300);
+  --color-pn-neutral-400: var(--pn-neutral-400);
+  --color-pn-neutral-500: var(--pn-neutral-500);
+  --color-pn-neutral-600: var(--pn-neutral-600);
+  --color-pn-neutral-700: var(--pn-neutral-700);
+  --color-pn-neutral-800: var(--pn-neutral-800);
+  --color-pn-neutral-900: var(--pn-neutral-900);
+
+  /* Exposed as Tailwind utilities so they can carry variants — the `.pn-shadow-*`
+     helper classes below cannot be prefixed with `hover:`. */
+  --shadow-pn-xs: var(--pn-shadow-xs);
+  --shadow-pn-sm: var(--pn-shadow-sm);
+  --shadow-pn-md: var(--pn-shadow-md);
+  --shadow-pn-lg: var(--pn-shadow-lg);
+  --shadow-pn-xl: var(--pn-shadow-xl);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -341,26 +436,28 @@ h4,
 h5,
 h6 {
   font-family: var(--font-display);
+  font-variation-settings: var(--pn-fraunces-editorial);
   color: var(--foreground);
   font-weight: 600;
   line-height: 1.08;
   letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 
 h1 {
-  font-size: clamp(2.5rem, 5vw, 4.5rem);
+  font-size: var(--pn-text-h1);
 }
 
 h2 {
-  font-size: clamp(2rem, 4vw, 3.25rem);
+  font-size: var(--pn-text-h2);
 }
 
 h3 {
-  font-size: clamp(1.5rem, 2.5vw, 2.25rem);
+  font-size: var(--pn-text-h3);
 }
 
 h4 {
-  font-size: 1.5rem;
+  font-size: var(--pn-text-h4);
 }
 
 h5 {
@@ -371,13 +468,23 @@ h6 {
   font-size: 1.125rem;
 }
 
+/* Guide §3: Fraunces never touches admin. The heading rule above is a global
+   element selector, so admin has been rendering display type since day one.
+   `.pn-admin` on the admin shell opts the whole subtree back to Jakarta. */
+.pn-admin :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-sans);
+  font-variation-settings: normal;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
 ::selection {
   background: var(--pn-sage);
   color: var(--pn-charcoal);
 }
 
 :focus-visible {
-  outline: 3px solid var(--pn-marigold);
+  outline: 3px solid var(--pn-focus);
   outline-offset: 3px;
 }
 
@@ -385,12 +492,86 @@ h6 {
    PEACE NURSERY UTILITY CLASSES
    --------------------------------------------------------- */
 
+/* --- Type roles -------------------------------------------------------- */
+
+/* Hero and campaign headlines only. WONK + a large optical size is the one
+   place the brand's serif is allowed to be loud. */
 .pn-display {
   font-family: var(--font-display);
+  font-variation-settings: var(--pn-fraunces-display);
+  font-size: var(--pn-text-display);
+  font-weight: 600;
+  line-height: 0.94;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+/* Section headings and pull quotes: same family, calmer axes. */
+.pn-editorial {
+  font-family: var(--font-display);
+  font-variation-settings: var(--pn-fraunces-editorial);
+  text-wrap: balance;
 }
 
 .pn-body {
   font-family: var(--font-sans);
+}
+
+/* The logo sets "N U R S E R Y" in wide-tracked caps. Section labels reuse
+   that spacing so the smallest type on the page is still brand-specific. */
+.pn-eyebrow {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+/* --- Shape ------------------------------------------------------------- */
+
+/* Greenhouse glazing / seed-packet arch. Used for every image well so a
+   product tile reads as designed even before real photography exists. */
+.pn-arch {
+  border-radius: var(--pn-arch-radius);
+  overflow: hidden;
+}
+
+/* --- Grounds ----------------------------------------------------------- */
+
+/* A deep band that keeps the semantic tokens working inside it, so children
+   written with `text-muted-foreground` / `border-border` stay legible instead
+   of needing a parallel set of dark-band classes. */
+.pn-band-pine {
+  background: var(--pn-forest-pine);
+  --foreground: var(--pn-neutral-50);
+  --card: color-mix(in oklch, var(--pn-forest-pine), #ffffff 8%);
+  --card-foreground: var(--pn-neutral-50);
+  --muted: color-mix(in oklch, var(--pn-forest-pine), #ffffff 12%);
+  --muted-foreground: var(--pn-sage-300);
+  --border: color-mix(in oklch, var(--pn-forest-pine), #ffffff 18%);
+  --primary: var(--pn-marigold);
+  --primary-foreground: var(--pn-charcoal);
+  /* Green-on-Pine is 1.4:1 and invisible; Marigold-on-Pine is 4.88:1. */
+  --pn-focus: var(--pn-marigold);
+  color: var(--foreground);
+}
+
+/* Soft botanical field for supporting sections (Guide §5, Sage). */
+.pn-band-sage {
+  background: var(--pn-sage-100);
+}
+
+/* --- Signature: the rising sun ---------------------------------------- */
+
+/* A marigold disc cropped by its container, echoing the logo's sun behind the
+   foliage. Marigold is 3–5% of the palette (Guide §6) — one of these per
+   section, never more. */
+.pn-sun {
+  position: absolute;
+  border-radius: 9999px;
+  background: var(--pn-marigold);
+  pointer-events: none;
 }
 
 .pn-container {
@@ -426,6 +607,26 @@ h6 {
   box-shadow: var(--pn-shadow-lg);
 }
 
+/* --- Motion ------------------------------------------------------------ */
+
+/* One entrance, used for the hero's opening sequence. Set `--pn-delay` on
+   each child to stagger. The reduced-motion block below collapses it. */
+@keyframes pn-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.pn-rise {
+  animation: pn-rise 500ms var(--pn-ease-emphasis) both;
+  animation-delay: var(--pn-delay, 0ms);
+}
+
 /* ---------------------------------------------------------
    REDUCED MOTION
    --------------------------------------------------------- */
@@ -441,6 +642,10 @@ h6 {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    /* Without this a staggered `animation-delay` still holds the element at
+       its `both`-filled start frame — invisible content, not just no motion. */
+    animation-delay: 0ms !important;
+    transition-delay: 0ms !important;
   }
 }
 

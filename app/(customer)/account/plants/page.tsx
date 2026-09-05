@@ -7,7 +7,7 @@ import { getMyPlants, getAddablePurchasedPlants } from "@/lib/actions/plants";
 import { Button } from "@/components/ui/button";
 import { PlantCard } from "@/components/customer/plant-card";
 import { AddPlantForm } from "@/components/customer/add-plant-form";
-import { Leaf } from "lucide-react";
+import { LeafMark } from "@/components/shared/leaf-mark";
 
 export const metadata = { title: "My Plants" };
 
@@ -27,13 +27,13 @@ export default async function PlantsPage() {
   ).length;
 
   return (
-    <section className="py-10">
-      <div className="pn-container space-y-6">
+    <div className="space-y-6">
         <div>
-          <h1 className="font-display text-2xl font-semibold">My Plants</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="pn-eyebrow text-pn-green-700">My plants</p>
+          <h1 className="mt-3">What you are growing</h1>
+          <p className="mt-3 text-muted-foreground">
             {active.length === 0
-              ? "Track what you're growing and we'll remind you when to water."
+              ? "Tell us what you are growing and we will remind you when to water it."
               : dueCount > 0
                 ? `${dueCount} of your ${active.length} plants ${dueCount === 1 ? "needs" : "need"} water.`
                 : `All ${active.length} of your plants are watered.`}
@@ -49,14 +49,15 @@ export default async function PlantsPage() {
         />
 
         {plants.length === 0 ? (
-          <div className="flex flex-col items-center py-16 text-center">
-            <Leaf className="size-16 text-muted-foreground" />
-            <p className="mt-4 font-medium">No plants yet</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Add one above, or find something to grow.
+          <div className="flex flex-col items-center rounded-3xl border border-dashed border-border py-16 text-center">
+            <LeafMark className="size-10 text-pn-sage-400" strokeWidth={1.25} />
+            <p className="mt-4 text-lg">No plants tracked yet</p>
+            <p className="mt-1 max-w-xs text-sm text-muted-foreground">
+              Add one above — anything you own, whether you bought it here or
+              not.
             </p>
-            <Button className="mt-6" asChild>
-              <Link href="/shop">Browse the shop</Link>
+            <Button size="lg" className="mt-6" asChild>
+              <Link href="/shop">Find something to grow</Link>
             </Button>
           </div>
         ) : (
@@ -115,7 +116,6 @@ export default async function PlantsPage() {
             )}
           </div>
         )}
-      </div>
-    </section>
+    </div>
   );
 }
