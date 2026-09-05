@@ -3,9 +3,9 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
 import { getFulfilmentLocations, getServiceZones } from "@/lib/actions/inventory";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/admin/page-header";
+import { StatusPill } from "@/components/admin/status-pill";
 import {
   Table,
   TableBody,
@@ -14,6 +14,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+
+/** NURSERY / STORE / WAREHOUSE / DARK_STORE, in words. */
+const LOCATION_TYPE_LABELS: Record<string, string> = {
+  NURSERY: "Nursery",
+  STORE: "Store",
+  WAREHOUSE: "Warehouse",
+  DARK_STORE: "Dark store",
+};
 
 export default async function SettingsPage() {
   const [roles, locations, zones] = await Promise.all([
@@ -33,13 +41,13 @@ export default async function SettingsPage() {
         <TabsList>
           <TabsTrigger value="roles">Roles</TabsTrigger>
           <TabsTrigger value="locations">Locations</TabsTrigger>
-          <TabsTrigger value="zones">Service Zones</TabsTrigger>
+          <TabsTrigger value="zones">Service zones</TabsTrigger>
         </TabsList>
 
         <TabsContent value="roles" className="mt-4">
           <Card>
             <CardHeader>
-              <CardTitle>Roles & Permissions</CardTitle>
+              <CardTitle>Roles and permissions</CardTitle>
             </CardHeader>
             <CardContent>
               <Table>
@@ -73,7 +81,7 @@ export default async function SettingsPage() {
         <TabsContent value="locations" className="mt-4">
           <Card>
             <CardHeader>
-              <CardTitle>Fulfilment Locations</CardTitle>
+              <CardTitle>Fulfilment locations</CardTitle>
             </CardHeader>
             <CardContent>
               {locations.length === 0 ? (
@@ -88,7 +96,7 @@ export default async function SettingsPage() {
                       <TableHead>Type</TableHead>
                       <TableHead>City</TableHead>
                       <TableHead>Pincode</TableHead>
-                      <TableHead>Inventory Items</TableHead>
+                      <TableHead className="text-right">Stock lines</TableHead>
                       <TableHead>Status</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -97,15 +105,22 @@ export default async function SettingsPage() {
                       <TableRow key={loc.id}>
                         <TableCell className="font-medium">{loc.name}</TableCell>
                         <TableCell>
-                          <Badge variant="outline">{loc.type}</Badge>
+                          <StatusPill
+                            status={loc.type}
+                            tone="neutral"
+                            label={LOCATION_TYPE_LABELS[loc.type] ?? loc.type}
+                          />
                         </TableCell>
                         <TableCell>{loc.city}</TableCell>
                         <TableCell>{loc.pincode}</TableCell>
-                        <TableCell>{loc._count.inventory}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {loc._count.inventory}
+                        </TableCell>
                         <TableCell>
-                          <Badge variant={loc.isActive ? "default" : "secondary"}>
-                            {loc.isActive ? "Active" : "Inactive"}
-                          </Badge>
+                          <StatusPill
+                            status={loc.isActive ? "ACTIVE" : "ARCHIVED"}
+                            label={loc.isActive ? "Active" : "Inactive"}
+                          />
                         </TableCell>
                       </TableRow>
                     ))}
@@ -119,7 +134,7 @@ export default async function SettingsPage() {
         <TabsContent value="zones" className="mt-4">
           <Card>
             <CardHeader>
-              <CardTitle>Service Zones</CardTitle>
+              <CardTitle>Service zones</CardTitle>
             </CardHeader>
             <CardContent>
               {zones.length === 0 ? (
@@ -151,15 +166,20 @@ export default async function SettingsPage() {
                         </TableCell>
                         <TableCell>
                           {zone.quickEnabled ? (
-                            <Badge variant="secondary">Quick</Badge>
+                            <StatusPill
+                              status="QUICK"
+                              tone="info"
+                              label="Quick live"
+                            />
                           ) : (
-                            "—"
+                            <span className="text-muted-foreground">Off</span>
                           )}
                         </TableCell>
                         <TableCell>
-                          <Badge variant={zone.isActive ? "default" : "secondary"}>
-                            {zone.isActive ? "Active" : "Inactive"}
-                          </Badge>
+                          <StatusPill
+                            status={zone.isActive ? "ACTIVE" : "ARCHIVED"}
+                            label={zone.isActive ? "Active" : "Inactive"}
+                          />
                         </TableCell>
                       </TableRow>
                     ))}

@@ -4,7 +4,6 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { getFulfilmentLocations, getServiceZones } from "@/lib/actions/inventory";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   Table,
@@ -19,6 +18,15 @@ import { ZoneDeliveryForm } from "@/components/admin/zone-delivery-form";
 
 import { QUICK_ETA_DEFAULT_MINUTES, formatQuickEta } from "@/lib/constants";
 import { PageHeader } from "@/components/admin/page-header";
+import { StatusPill } from "@/components/admin/status-pill";
+
+/** NURSERY / STORE / WAREHOUSE / DARK_STORE, in words. */
+const LOCATION_TYPE_LABELS: Record<string, string> = {
+  NURSERY: "Nursery",
+  STORE: "Store",
+  WAREHOUSE: "Warehouse",
+  DARK_STORE: "Dark store",
+};
 
 export default async function LocationsPage() {
   const [locations, zones] = await Promise.all([
@@ -33,9 +41,9 @@ export default async function LocationsPage() {
       <Tabs defaultValue="locations">
         <TabsList>
           <TabsTrigger value="locations">
-            Fulfilment Locations ({locations.length})
+            Fulfilment locations ({locations.length})
           </TabsTrigger>
-          <TabsTrigger value="zones">Service Zones ({zones.length})</TabsTrigger>
+          <TabsTrigger value="zones">Service zones ({zones.length})</TabsTrigger>
         </TabsList>
 
         <TabsContent value="locations">
@@ -62,7 +70,11 @@ export default async function LocationsPage() {
                       <TableRow key={loc.id}>
                         <TableCell className="font-medium">{loc.name}</TableCell>
                         <TableCell>
-                          <Badge variant="secondary">{loc.type}</Badge>
+                          <StatusPill
+                            status={loc.type}
+                            tone="neutral"
+                            label={LOCATION_TYPE_LABELS[loc.type] ?? loc.type}
+                          />
                         </TableCell>
                         <TableCell>{loc.city}</TableCell>
                         <TableCell>{loc.pincode}</TableCell>
@@ -119,9 +131,11 @@ export default async function LocationsPage() {
                           {zone.pincodes.join(", ") || "—"}
                         </TableCell>
                         <TableCell>
-                          <Badge variant={zone.quickEnabled ? "default" : "secondary"}>
-                            {zone.quickEnabled ? "Enabled" : "Off"}
-                          </Badge>
+                          <StatusPill
+                            status={zone.quickEnabled ? "ACTIVE" : "PAUSED"}
+                            tone={zone.quickEnabled ? "success" : "neutral"}
+                            label={zone.quickEnabled ? "Quick live" : "Quick off"}
+                          />
                         </TableCell>
                         <TableCell>
                           {zone.deliveryFee != null ? `₹${Number(zone.deliveryFee)}` : "—"}
