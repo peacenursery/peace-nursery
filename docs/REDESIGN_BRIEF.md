@@ -20,7 +20,7 @@ something went wrong without it.
 | `docs/Master_Prompt_To_Generate_Assets.md` | The visual universe every image, illustration and icon must belong to. Read it even if you are not generating assets — it tells you what the brand looks like. |
 | `docs/FUTURE_FEATURES.md` | Four features are **dropped, not pending**. Do not design surfaces for them. |
 | `docs/REMAINING_FEATURES.md` §1 | The redesign entry, with what already exists to build on. |
-| `docs/design-reference-images/` | Twelve screenshots. **Read §14 of this brief before you open them** — they are a mix of a competitor and our own concept mockups, and several show behaviour the system cannot do. |
+| `docs/design-reference-images/` | Twelve screenshots, **reference only — not a spec and not a target**. Read §14 before opening them: they mix a competitor with our own old sketches, and several show behaviour the product cannot do. |
 
 When these documents and this brief disagree, **this brief wins on scope and
 sequencing; the Design System Guide wins on every visual decision.**
@@ -325,17 +325,27 @@ anyone noticing, it is not done.
 
 ## 14. Reference images — `docs/design-reference-images/`
 
-Twelve screenshots. **Read this section before opening them**, because they
-are not all what they appear to be.
+Twelve screenshots.
+
+> **These are reference only.** Loose inspiration — not a specification, not
+> a target, not a checklist. Nothing in this folder is a requirement, and
+> nothing in it has been approved. No screen here has to be reproduced, and
+> matching one is never a reason to do anything.
+>
+> Where a reference and `docs/Design_System_Guide.md` disagree, **the Guide
+> wins, every time.** Where a reference and this brief disagree, the brief
+> wins. A reference image is the weakest input in the room.
+
+Use them the way you would use a mood board: to see what has already been
+tried, borrow a composition idea, and move on. Then design the thing properly.
 
 ### 14.1 They are not all competitors
 
-The folder was handed over as "competitor sites". Six of the twelve are
-**Peace Nursery's own concept mockups** — they carry the Peace Nursery
-wordmark and the footer line *"Cultivating tranquility in every home."* The
-other six are a competitor, **GreenHaus**.
-
-That distinction changes how you use each one:
+Worth knowing before you look, because the folder was handed over as
+"competitor sites" and half of it isn't. Six of the twelve carry the Peace
+Nursery wordmark and the footer line *"Cultivating tranquility in every
+home"* — they are our own earlier sketches. The other six are a competitor,
+**GreenHaus**.
 
 | File (by time) | Brand | Screen |
 |---|---|---|
@@ -352,15 +362,22 @@ That distinction changes how you use each one:
 | `203938` | **Peace Nursery** | Service — "Dr. Green Diagnosis" |
 | `204003` | **Peace Nursery** | Product detail — Peace Lily |
 
-- **The GreenHaus six are competitive intelligence.** Study their structure.
-  `Design_System_Guide.md` §31 forbids copying a competitor's visual
-  identity — that rule stands. Take composition, never their look.
-- **The Peace Nursery six are direction.** They are the closest thing to a
-  visual target anyone has produced for this product. Treat them as intent to
-  build toward, not as pixel specs — several contain things the system cannot
-  currently do (§14.4).
+Neither set carries authority.
 
-### 14.2 Worth taking — composition only
+- **The GreenHaus six** show what a competitor chose to do. Useful for
+  spotting a good composition and for knowing what to avoid looking like.
+  `Design_System_Guide.md` §31 forbids copying a competitor's visual identity;
+  that rule stands regardless of how good a screen looks.
+- **The Peace Nursery six** are earlier internal sketches, not an approved
+  design. They were not built against the current system and several show
+  behaviour the product does not have (§14.4). Being "ours" does not make them
+  right — treat them as one more opinion.
+
+### 14.2 Ideas worth a look — composition only
+
+None of these is a requirement. They are simply the compositions in the folder
+that survive contact with the brand system, listed so you don't have to hunt
+for them. Take one, adapt it, or ignore all of them and do better.
 
 - **PDP care-attribute chips** (`203658`, `204003`). A row of small chips —
   Light · Water · Soil · Pet-safe — sitting above the buy button. This is the
@@ -414,10 +431,15 @@ across, and do not let "but the reference does it" override §3 of this brief.
 - **Competitor wordmark treatment.** The oversized lime GreenHaus footer
   logotype (`203742`) is their identity. Ours is fixed (Guide §28).
 
-### 14.4 What the mockups show that the system cannot currently do
+### 14.4 Things in the images the product cannot actually do
 
-Every one of these is a real gap between the picture and the product. Do not
-build the picture and leave the behaviour fake.
+This is the reason to read §14 before the folder. These screens show
+behaviour that does not exist, and a reference image is never a reason to
+build one — **the risk is producing a screen that looks finished and lies to
+the customer.**
+
+If you want any of these for real, it is a conversation with the owner and a
+separate piece of work. Do not fake it to match a picture.
 
 1. **"Dr. Green Diagnosis" service (`203938`) — do not build.** Services are
    **dropped**, see `docs/FUTURE_FEATURES.md`. There is no provider model, no
@@ -465,7 +487,10 @@ build the picture and leave the behaviour fake.
 
 ### 14.5 How to use them, in one line
 
-> Take the **composition** from all twelve, the **intent** from the six Peace
-> Nursery ones, the **colour and type from neither** — those come from
-> `Design_System_Guide.md` — and treat every §14.4 item as a conversation
-> with the owner rather than something to fake.
+> Glance at them, take a composition idea if one is genuinely better than
+> yours, take **colour and type from neither**, build nothing from §14.4, and
+> do not let a screenshot outrank the Design System Guide or your own
+> judgement.
+
+If you finish the redesign without having opened this folder again after the
+first pass, that is a perfectly good outcome.
