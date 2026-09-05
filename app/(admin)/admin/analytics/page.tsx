@@ -27,9 +27,11 @@ function statusBarColor(status: string) {
     PENDING: "bg-yellow-400",
     CONFIRMED: "bg-blue-400",
     PROCESSING: "bg-purple-400",
-    FULFILLED: "bg-green-400",
-    COMPLETED: "bg-emerald-500",
+    PACKED: "bg-indigo-400",
+    OUT_FOR_DELIVERY: "bg-sky-400",
+    DELIVERED: "bg-emerald-500",
     CANCELLED: "bg-red-400",
+    REFUNDED: "bg-orange-400",
   };
   return colors[status] ?? "bg-gray-400";
 }

@@ -52,7 +52,7 @@ Location resolution · delivery availability · per-zone Quick assortment with a
 **How to implement:**
 - New models: `Fulfilment` (orderId, type STANDARD|QUICK, locationId, status) and `Shipment` (fulfilmentId, courier, trackingNumber, trackingUrl, dispatchedAt, deliveredAt)
 - `OrderItem` already carries `fulfilmentLocationId` from the reservation work — that's your grouping key for splitting an order into fulfilments
-- Statuses already enumerated in `lib/constants.ts` as `FULFILMENT_STATUSES.STANDARD` / `.QUICK`
+- Statuses live in `lib/constants.ts` as `ORDER_STATUSES` / `ORDER_PROGRESS_ORDER`, one vocabulary shared by both modes with per-mode wording in `ORDER_STEP_LABELS`. The old aspirational `FULFILMENT_STATUSES` constant was deleted on 5 September 2026 — it had no callers and contradicted the vocabulary the app actually writes.
 - Customer-facing timeline: `components/customer/order-status-timeline.tsx` exists and currently renders order status; extend it to walk fulfilments
 
 **Remember:**

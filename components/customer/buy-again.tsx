@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { RefreshCw } from "lucide-react";
+import { ORDER_STATUSES } from "@/lib/constants";
 
 export async function BuyAgain() {
   const session = await auth();
@@ -15,7 +16,7 @@ export async function BuyAgain() {
     where: {
       order: {
         userId: session.user.id,
-        status: { in: ["DELIVERED", "COMPLETED"] },
+        status: ORDER_STATUSES.DELIVERED,
       },
     },
     include: {

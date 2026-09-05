@@ -12,7 +12,8 @@ import { Separator } from "@/components/ui/separator";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { OrderStatusTimeline } from "@/components/customer/order-status-timeline";
 import { CancelOrderDialog } from "@/components/customer/cancel-order-dialog";
-import { ArrowLeft, AlertTriangle } from "lucide-react";
+import { ArrowLeft, AlertTriangle, User, Phone } from "lucide-react";
+import { ORDER_STATUSES } from "@/lib/constants";
 
 const statusColors: Record<
   string,
@@ -22,9 +23,10 @@ const statusColors: Record<
   CONFIRMED: "secondary",
   PROCESSING: "secondary",
   PACKED: "secondary",
-  SHIPPED: "default",
+  OUT_FOR_DELIVERY: "default",
   DELIVERED: "default",
   CANCELLED: "destructive",
+  REFUNDED: "destructive",
 };
 
 const paymentStatusColors: Record<
@@ -58,8 +60,17 @@ export default async function OrderDetailPage(props: {
 
   if (!order) notFound();
 
-  const canCancel = ["PENDING", "CONFIRMED"].includes(order.status);
-  const canReturn = order.status === "DELIVERED";
+  const canCancel = [ORDER_STATUSES.PENDING, ORDER_STATUSES.CONFIRMED].includes(
+    order.status as (typeof ORDER_STATUSES)["PENDING" | "CONFIRMED"]
+  );
+  const canReturn = order.status === ORDER_STATUSES.DELIVERED;
+  // Who is bringing it. Shown once an operator has named someone and the
+  // order is still live — deliveryNotes is deliberately not surfaced here,
+  // it is labelled internal in the admin dialog.
+  const showDeliveryPerson =
+    !!order.deliveryAssignee &&
+    order.status !== ORDER_STATUSES.CANCELLED &&
+    order.status !== ORDER_STATUSES.REFUNDED;
   const createdAt = new Date(order.createdAt).toLocaleDateString("en-IN", {
     year: "numeric",
     month: "long",
@@ -102,6 +113,36 @@ export default async function OrderDetailPage(props: {
             />
           </CardContent>
         </Card>
+
+        {/* Who's delivering */}
+        {showDeliveryPerson && (
+          <Card className="mt-4">
+            <CardContent>
+              <h2 className="mb-3 font-medium">Your delivery partner</h2>
+              <div className="flex items-center gap-3">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                  <User className="size-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">{order.deliveryAssignee}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {order.status === ORDER_STATUSES.DELIVERED
+                      ? "Delivered your order"
+                      : "Bringing your order"}
+                  </p>
+                </div>
+                {order.deliveryAssigneePhone && (
+                  <Button variant="outline" size="sm" asChild>
+                    <a href={`tel:${order.deliveryAssigneePhone}`}>
+                      <Phone className="size-4" />
+                      Call
+                    </a>
+                  </Button>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Items */}
         <Card className="mt-4">

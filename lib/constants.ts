@@ -25,16 +25,75 @@ export const PRODUCT_STATUSES = {
   ARCHIVED: "ARCHIVED",
 } as const;
 
+/**
+ * The one vocabulary for Order.status. Both commerce modes share these keys;
+ * only the customer-facing labels differ (see ORDER_STEP_LABELS below), so a
+ * Quick order and a Standard order can never drift into separate state
+ * machines the way they did before.
+ *
+ * PROGRESS_ORDER is the happy path, in order. CANCELLED and REFUNDED are
+ * terminal exits from it and deliberately live outside the sequence.
+ */
 export const ORDER_STATUSES = {
   PENDING: "PENDING",
   CONFIRMED: "CONFIRMED",
   PROCESSING: "PROCESSING",
-  PARTIALLY_FULFILLED: "PARTIALLY_FULFILLED",
-  FULFILLED: "FULFILLED",
+  PACKED: "PACKED",
+  OUT_FOR_DELIVERY: "OUT_FOR_DELIVERY",
+  DELIVERED: "DELIVERED",
   CANCELLED: "CANCELLED",
-  COMPLETED: "COMPLETED",
   REFUNDED: "REFUNDED",
 } as const;
+
+export type OrderStatus = (typeof ORDER_STATUSES)[keyof typeof ORDER_STATUSES];
+
+/** The happy path, in sequence. Excludes the terminal exits. */
+export const ORDER_PROGRESS_ORDER = [
+  ORDER_STATUSES.PENDING,
+  ORDER_STATUSES.CONFIRMED,
+  ORDER_STATUSES.PROCESSING,
+  ORDER_STATUSES.PACKED,
+  ORDER_STATUSES.OUT_FOR_DELIVERY,
+  ORDER_STATUSES.DELIVERED,
+] as const;
+
+export function isOrderStatus(value: string): value is OrderStatus {
+  return (Object.values(ORDER_STATUSES) as string[]).includes(value);
+}
+
+/**
+ * Customer-facing step labels per commerce mode. Same keys, different words:
+ * a Quick order is "Picking"/"Ready", a Standard one "Processing"/"Packed".
+ */
+export const ORDER_STEP_LABELS: Record<"STANDARD" | "QUICK", Record<string, string>> = {
+  STANDARD: {
+    PENDING: "Order Placed",
+    CONFIRMED: "Confirmed",
+    PROCESSING: "Processing",
+    PACKED: "Packed",
+    OUT_FOR_DELIVERY: "Out for Delivery",
+    DELIVERED: "Delivered",
+  },
+  QUICK: {
+    PENDING: "Order Placed",
+    CONFIRMED: "Confirmed",
+    PROCESSING: "Picking",
+    PACKED: "Ready",
+    OUT_FOR_DELIVERY: "On the way",
+    DELIVERED: "Delivered",
+  },
+};
+
+/**
+ * Statuses at which an operator can name the person delivering, and at which
+ * the customer is shown that name. Before PACKED there is nothing to hand
+ * over; after DELIVERED it is history but still worth showing.
+ */
+export const DELIVERY_ASSIGNABLE_STATUSES: readonly string[] = [
+  ORDER_STATUSES.PROCESSING,
+  ORDER_STATUSES.PACKED,
+  ORDER_STATUSES.OUT_FOR_DELIVERY,
+];
 
 export const PAYMENT_STATUSES = {
   PENDING: "PENDING",
@@ -44,29 +103,6 @@ export const PAYMENT_STATUSES = {
   REFUNDED: "REFUNDED",
   PARTIALLY_REFUNDED: "PARTIALLY_REFUNDED",
   CANCELLED: "CANCELLED",
-} as const;
-
-export const FULFILMENT_STATUSES = {
-  STANDARD: {
-    CONFIRMED: "CONFIRMED",
-    PROCESSING: "PROCESSING",
-    PACKED: "PACKED",
-    SHIPPED: "SHIPPED",
-    IN_TRANSIT: "IN_TRANSIT",
-    OUT_FOR_DELIVERY: "OUT_FOR_DELIVERY",
-    DELIVERED: "DELIVERED",
-  },
-  QUICK: {
-    RESERVED: "RESERVED",
-    PICKING: "PICKING",
-    PACKING: "PACKING",
-    READY: "READY",
-    RIDER_ASSIGNED: "RIDER_ASSIGNED",
-    PICKED_UP: "PICKED_UP",
-    IN_TRANSIT: "IN_TRANSIT",
-    ARRIVING: "ARRIVING",
-    DELIVERED: "DELIVERED",
-  },
 } as const;
 
 export const MEDIA_FOLDERS = {

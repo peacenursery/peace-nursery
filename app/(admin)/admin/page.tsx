@@ -37,9 +37,14 @@ function statusColor(status: string) {
       return "bg-blue-100 text-blue-800 border-blue-200"
     case "PROCESSING":
       return "bg-indigo-100 text-indigo-800 border-indigo-200"
+    case "PACKED":
+      return "bg-indigo-100 text-indigo-800 border-indigo-200"
+    case "OUT_FOR_DELIVERY":
+      return "bg-sky-100 text-sky-800 border-sky-200"
     case "DELIVERED":
-    case "COMPLETED":
       return "bg-green-100 text-green-800 border-green-200"
+    case "REFUNDED":
+      return "bg-orange-100 text-orange-800 border-orange-200"
     case "CANCELLED":
       return "bg-red-100 text-red-800 border-red-200"
     default:

@@ -4,7 +4,12 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
-import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
+import {
+  ADMIN_ITEMS_PER_PAGE,
+  DELIVERY_ASSIGNABLE_STATUSES,
+  ORDER_STATUSES,
+  isOrderStatus,
+} from "@/lib/constants";
 import { requireAdmin } from "@/lib/auth-guard";
 import { createNotification } from "@/lib/actions/in-app-notifications";
 import { sendOrderConfirmationEmail, sendOrderStatusEmail } from "@/lib/email";
@@ -16,20 +21,22 @@ const ORDER_STATUS_LABELS: Record<string, string> = {
   PENDING: "awaiting payment",
   CONFIRMED: "confirmed",
   PROCESSING: "being prepared",
-  PARTIALLY_FULFILLED: "partly on its way",
-  FULFILLED: "on its way",
-  COMPLETED: "delivered",
+  PACKED: "packed and ready",
+  OUT_FOR_DELIVERY: "on its way",
+  DELIVERED: "delivered",
   CANCELLED: "cancelled",
+  REFUNDED: "refunded",
 };
 
 /** Sentence fragments completing "order PN1234 …" in the status email. */
 const ORDER_STATUS_MESSAGES: Record<string, string> = {
   CONFIRMED: "is confirmed and we're getting it ready.",
   PROCESSING: "is being prepared for dispatch.",
-  PARTIALLY_FULFILLED: "is partly on its way — the rest follows shortly.",
-  FULFILLED: "is on its way to you.",
-  COMPLETED: "has been delivered. We hope it settles in well.",
+  PACKED: "is packed and waiting to go out.",
+  OUT_FOR_DELIVERY: "is on its way to you.",
+  DELIVERED: "has been delivered. We hope it settles in well.",
   CANCELLED: "has been cancelled. Any payment will be refunded.",
+  REFUNDED: "has been refunded.",
 };
 import {
   calculateCheckout,
@@ -382,6 +389,14 @@ export async function createOrder(data: {
 
 export async function updateOrderStatus(id: string, status: string) {
   await requireAdmin();
+
+  // Allowlist the write. Without this the column accepted any string, which
+  // is how PACKED/SHIPPED once leaked in from the Quick Ops board and left
+  // the customer timeline unable to locate the order's step.
+  if (!isOrderStatus(status)) {
+    throw new Error(`Unknown order status: ${status}`);
+  }
+
   const order = await prisma.order.update({
     where: { id },
     data: { status },
@@ -449,11 +464,18 @@ export async function assignDelivery(
     },
   });
 
-  if (assignee && ["FULFILLED", "PARTIALLY_FULFILLED"].includes(order.status)) {
+  if (assignee && DELIVERY_ASSIGNABLE_STATUSES.includes(order.status)) {
+    // The title has to match reality: assignment can happen while the order
+    // is still being packed, and telling someone it is "out for delivery"
+    // when it hasn't left is the kind of thing that generates support
+    // tickets rather than preventing them.
+    const onTheWay = order.status === ORDER_STATUSES.OUT_FOR_DELIVERY;
     await createNotification({
       userId: order.userId,
       type: "ORDER_UPDATE",
-      title: `${order.orderNumber} is out for delivery`,
+      title: onTheWay
+        ? `${order.orderNumber} is out for delivery`
+        : `${order.orderNumber} has a delivery partner`,
       message: data.phone
         ? `${assignee} is bringing it — ${data.phone}`
         : `${assignee} is bringing it over.`,
