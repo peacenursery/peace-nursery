@@ -67,11 +67,11 @@ Location resolution · delivery availability · per-zone Quick assortment with a
 
 ## 3. Smaller, genuinely useful
 
-- **Review moderation surfaces photos.** `/admin/reviews` doesn't show the images customers now upload. `PrivateImageGallery` is ready to drop in — see how `/admin/returns` does it.
-- **Chat attachments.** The `support/` upload folder and `SupportMessage.images` both exist; the chat widget doesn't offer an attach button yet.
-- **Analytics depth.** `/admin/analytics` covers revenue/orders/products. No coupon performance, no search analytics (the `SearchQuery` model is being written to and never read), no delivery SLA.
-- **`nearestZone` tie-break** picks arbitrarily when no candidate zone has coordinates. Harmless with one city.
-- **Negative geocode cache** is in-process; a deploy re-attempts every previously-failed pincode.
+All five items previously listed here were done on 5 September 2026: review-moderation photos, chat attachments, analytics depth (coupon performance, search, delivery SLA), and the `nearestZone` tie-break. What remains:
+
+- **Audit logging is partial.** `createAuditLog` had no callers at all; it is now called from `updateOrderStatus` and `assignDelivery`, so `/admin/audit` shows real rows. Catalogue, pricing, refund and user-suspension actions still write nothing.
+- **Negative geocode cache is in-process** — a deploy re-attempts every previously-failed pincode. Left as-is deliberately: it is a documented cost guard with a 24h TTL and a sweep, not a correctness boundary, and persisting it would add a table for no gain while the Maps key is invalid and every lookup fails anyway.
+- **Per-permission admin gating.** `requireAdmin()` is a coarse "is this person staff" check. The `Permission` rows (`product:create`, `inventory:adjust`, …) are seeded and mapped to SUPER_ADMIN but no action reads them, so a CONTENT_MANAGER can reach every admin action.
 
 ---
 

@@ -140,3 +140,103 @@ export async function getRevenueByDay(days = 30) {
     revenue,
   }));
 }
+
+/**
+ * What customers typed into search, and what it found them.
+ *
+ * The SearchQuery table has been written on every search since it was added
+ * and never read, so this is the first thing to surface it. Zero-result
+ * queries are the useful half: each one is a customer who wanted something
+ * the catalogue did not show them.
+ */
+export async function getSearchAnalytics(days = 30, limit = 10) {
+  await requireAdmin();
+  const startDate = new Date();
+  startDate.setDate(startDate.getDate() - days);
+
+  const rows = await prisma.searchQuery.findMany({
+    where: { createdAt: { gte: startDate } },
+    select: { query: true, resultsCount: true },
+  });
+
+  const byQuery = new Map<string, { searches: number; zeroResults: number }>();
+  for (const row of rows) {
+    // Group case-insensitively: "monstera" and "Monstera" are one demand
+    // signal, not two.
+    const key = row.query.trim().toLowerCase();
+    if (!key) continue;
+    const entry = byQuery.get(key) ?? { searches: 0, zeroResults: 0 };
+    entry.searches += 1;
+    if (row.resultsCount === 0) entry.zeroResults += 1;
+    byQuery.set(key, entry);
+  }
+
+  const all = [...byQuery.entries()].map(([query, v]) => ({ query, ...v }));
+
+  return {
+    totalSearches: rows.length,
+    distinctQueries: all.length,
+    top: [...all].sort((a, b) => b.searches - a.searches).slice(0, limit),
+    zeroResult: all
+      .filter((q) => q.zeroResults > 0)
+      .sort((a, b) => b.zeroResults - a.zeroResults)
+      .slice(0, limit),
+  };
+}
+
+/**
+ * How long orders actually take, split by commerce mode — the two promises
+ * are different, so a single blended number would hide a Quick failure
+ * behind Standard's longer clock.
+ *
+ * Measured from createdAt to deliveredAt. Only orders that reached DELIVERED
+ * count: an order still in flight has no duration yet, and folding it in as
+ * "0" or "now minus createdAt" would move the average for reasons that have
+ * nothing to do with delivery performance.
+ */
+export async function getDeliverySlaAnalytics(days = 30) {
+  await requireAdmin();
+  const startDate = new Date();
+  startDate.setDate(startDate.getDate() - days);
+
+  const delivered = await prisma.order.findMany({
+    where: { deliveredAt: { not: null, gte: startDate } },
+    select: {
+      commerceMode: true,
+      createdAt: true,
+      deliveredAt: true,
+      estimatedDeliveryAt: true,
+    },
+  });
+
+  const byMode = new Map<
+    string,
+    { count: number; totalMinutes: number; withPromise: number; onTime: number }
+  >();
+
+  for (const order of delivered) {
+    const minutes =
+      (order.deliveredAt!.getTime() - order.createdAt.getTime()) / 60000;
+    const entry =
+      byMode.get(order.commerceMode) ??
+      { count: 0, totalMinutes: 0, withPromise: 0, onTime: 0 };
+    entry.count += 1;
+    entry.totalMinutes += minutes;
+    if (order.estimatedDeliveryAt) {
+      entry.withPromise += 1;
+      if (order.deliveredAt! <= order.estimatedDeliveryAt) entry.onTime += 1;
+    }
+    byMode.set(order.commerceMode, entry);
+  }
+
+  return [...byMode.entries()].map(([commerceMode, v]) => ({
+    commerceMode,
+    delivered: v.count,
+    averageMinutes: v.count > 0 ? Math.round(v.totalMinutes / v.count) : 0,
+    // Null, not 100%, when no delivered order carried a promise — there is
+    // nothing to be on time against, and showing 100% would invent a result.
+    onTimePercent:
+      v.withPromise > 0 ? Math.round((v.onTime / v.withPromise) * 100) : null,
+    measuredAgainstPromise: v.withPromise,
+  }));
+}

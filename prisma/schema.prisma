@@ -469,6 +469,10 @@ model Order {
   trackingNumber       String?
   courierName          String?
   estimatedDeliveryAt  DateTime?
+  /// Stamped the first time the order reaches DELIVERED. Kept as its own
+  /// column rather than derived from updatedAt, which any later edit moves —
+  /// this is what delivery-SLA reporting measures against createdAt.
+  deliveredAt          DateTime?
   cancelledAt          DateTime?
   cancellationReason   String?
   // Inventory reservation lifecycle for this order's line items:
@@ -677,7 +681,7 @@ model Review {
   rating     Int
   title      String?
   comment    String?  @db.Text
-  images     String[] // URLs of review photos
+  images     String[] // Storage keys (private bucket), signed on read — not URLs
   isVerified Boolean  @default(false)
   isApproved Boolean  @default(false)
   createdAt  DateTime @default(now())
@@ -825,7 +829,8 @@ model SupportMessage {
   senderId  String // user id of whoever wrote it (customer or agent)
   isStaff   Boolean  @default(false)
   body      String
-  /// R2 URLs for attachments.
+  /// Storage keys for attachments in the private bucket, signed on read via
+  /// lib/actions/media.ts. Not URLs — a stored URL would expire.
   images    String[]
   readByUser  Boolean @default(false)
   readByStaff Boolean @default(false)

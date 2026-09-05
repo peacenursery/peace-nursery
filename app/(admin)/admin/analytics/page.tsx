@@ -1,6 +1,12 @@
 export const dynamic = "force-dynamic";
 
-import { getOrderAnalytics, getProductAnalytics } from "@/lib/actions/analytics";
+import {
+  getOrderAnalytics,
+  getProductAnalytics,
+  getCouponAnalytics,
+  getSearchAnalytics,
+  getDeliverySlaAnalytics,
+} from "@/lib/actions/analytics";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -37,10 +43,23 @@ function statusBarColor(status: string) {
 }
 
 export default async function AnalyticsPage() {
-  const [orderAnalytics, productAnalytics] = await Promise.all([
+  const [
+    orderAnalytics,
+    productAnalytics,
+    couponAnalytics,
+    searchAnalytics,
+    deliverySla,
+  ] = await Promise.all([
     getOrderAnalytics(30),
     getProductAnalytics(10),
+    getCouponAnalytics(),
+    getSearchAnalytics(30, 10),
+    getDeliverySlaAnalytics(30),
   ]);
+
+  const coupons = [...couponAnalytics].sort(
+    (a, b) => b.totalDiscount - a.totalDiscount
+  );
 
   const byStatus = Object.entries(orderAnalytics.ordersByStatus).map(([status, count]) => ({ status, count }));
   const totalOrders = byStatus.reduce((sum, s) => sum + s.count, 0);
@@ -190,6 +209,164 @@ export default async function AnalyticsPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Delivery SLA */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Delivery Performance (30d)</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {deliverySla.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">
+              No orders delivered yet
+            </p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Mode</TableHead>
+                  <TableHead className="text-right">Delivered</TableHead>
+                  <TableHead className="text-right">Avg time</TableHead>
+                  <TableHead className="text-right">On time</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {deliverySla.map((row) => (
+                  <TableRow key={row.commerceMode}>
+                    <TableCell>
+                      <Badge variant="outline">{row.commerceMode}</Badge>
+                    </TableCell>
+                    <TableCell className="text-right">{row.delivered}</TableCell>
+                    <TableCell className="text-right">
+                      {row.averageMinutes < 90
+                        ? `${row.averageMinutes} min`
+                        : `${(row.averageMinutes / 60).toFixed(1)} h`}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {row.onTimePercent === null ? (
+                        <span className="text-muted-foreground">
+                          no promise set
+                        </span>
+                      ) : (
+                        `${row.onTimePercent}% of ${row.measuredAgainstPromise}`
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Coupon performance */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Coupon Performance</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {coupons.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">
+              No coupon has been redeemed yet
+            </p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Code</TableHead>
+                  <TableHead className="text-right">Orders</TableHead>
+                  <TableHead className="text-right">Discount given</TableHead>
+                  <TableHead className="text-right">Avg per order</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {coupons.map((c) => (
+                  <TableRow key={c.code}>
+                    <TableCell className="font-mono text-sm font-medium">
+                      {c.code}
+                    </TableCell>
+                    <TableCell className="text-right">{c.count}</TableCell>
+                    <TableCell className="text-right">
+                      {formatCurrency(c.totalDiscount)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {formatCurrency(c.count > 0 ? c.totalDiscount / c.count : 0)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Search */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              Top Searches (30d) · {searchAnalytics.totalSearches} searches,{" "}
+              {searchAnalytics.distinctQueries} distinct
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {searchAnalytics.top.length === 0 ? (
+              <p className="py-4 text-center text-sm text-muted-foreground">
+                No searches recorded
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Query</TableHead>
+                    <TableHead className="text-right">Searches</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {searchAnalytics.top.map((q) => (
+                    <TableRow key={q.query}>
+                      <TableCell>{q.query}</TableCell>
+                      <TableCell className="text-right">{q.searches}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Searches With No Results</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {/* The demand the catalogue is not meeting — each row is someone
+                who looked for something and was shown nothing. */}
+            {searchAnalytics.zeroResult.length === 0 ? (
+              <p className="py-4 text-center text-sm text-muted-foreground">
+                Every search returned something
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Query</TableHead>
+                    <TableHead className="text-right">Empty results</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {searchAnalytics.zeroResult.map((q) => (
+                    <TableRow key={q.query}>
+                      <TableCell>{q.query}</TableCell>
+                      <TableCell className="text-right">{q.zeroResults}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Daily Orders */}
       <Card>

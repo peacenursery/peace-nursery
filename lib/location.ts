@@ -268,9 +268,16 @@ function nearestZone(
     );
 
   if (measurable.length > 0) {
-    return measurable.reduce((best, current) =>
-      haversineKm(current.origin, point) < haversineKm(best.origin, point) ? current : best
-    ).zone;
+    // Break an exact distance tie on id rather than on array order — two
+    // zones sharing a fulfilment location are equidistant from everywhere,
+    // and `<` alone would let the database's row order decide.
+    return measurable
+      .map((m) => ({ ...m, distance: haversineKm(m.origin, point) }))
+      .sort((a, b) =>
+        a.distance !== b.distance
+          ? a.distance - b.distance
+          : a.zone.id.localeCompare(b.zone.id)
+      )[0].zone;
   }
 
   // Nothing is measurable. Any choice is arbitrary, so make it deterministic

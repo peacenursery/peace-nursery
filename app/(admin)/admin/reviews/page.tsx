@@ -12,6 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ReviewActions } from "@/components/admin/review-actions";
+import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
 import { Star } from "lucide-react";
 
 function StarRating({ rating }: { rating: number }) {
@@ -59,6 +60,7 @@ export default async function ReviewsPage(
                   <TableHead>Rating</TableHead>
                   <TableHead>Title</TableHead>
                   <TableHead className="max-w-50">Comment</TableHead>
+                  <TableHead>Photos</TableHead>
                   <TableHead>Date</TableHead>
                   <TableHead>Actions</TableHead>
                 </TableRow>
@@ -85,6 +87,21 @@ export default async function ReviewsPage(
                     </TableCell>
                     <TableCell className="max-w-50 text-sm text-muted-foreground truncate">
                       {review.comment ?? "—"}
+                    </TableCell>
+                    {/* A moderator approving a photo review has to see the
+                        photos to moderate it. Same treatment as /admin/returns:
+                        these are storage keys in the private bucket, signed at
+                        view time by PrivateImageGallery. */}
+                    <TableCell>
+                      {review.images.length > 0 ? (
+                        <PrivateImageGallery
+                          keys={review.images}
+                          alt="Review photo"
+                          size={56}
+                        />
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {review.createdAt.toLocaleDateString("en-IN")}

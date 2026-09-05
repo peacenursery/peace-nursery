@@ -12,6 +12,7 @@ import {
 } from "@/lib/constants";
 import { requireAdmin } from "@/lib/auth-guard";
 import { createNotification } from "@/lib/actions/in-app-notifications";
+import { createAuditLog } from "@/lib/actions/audit";
 import { sendOrderConfirmationEmail, sendOrderStatusEmail } from "@/lib/email";
 import { evaluateUserSegments } from "@/lib/segments";
 
@@ -404,9 +405,33 @@ export async function updateOrderStatus(id: string, status: string) {
     throw new Error(`Unknown order status: ${status}`);
   }
 
+  const previous = await prisma.order.findUnique({
+    where: { id },
+    select: { status: true, deliveredAt: true },
+  });
+  if (!previous) throw new Error("Order not found");
+
   const order = await prisma.order.update({
     where: { id },
-    data: { status },
+    data: {
+      status,
+      // Stamp once. Re-entering DELIVERED (an operator correcting a status
+      // back and forth) must not move the delivery time.
+      ...(status === ORDER_STATUSES.DELIVERED && !previous.deliveredAt
+        ? { deliveredAt: new Date() }
+        : {}),
+    },
+  });
+
+  // A status change is the operator action most worth being able to trace
+  // later — "who marked this delivered, and when" is the first question
+  // asked about a disputed order.
+  await createAuditLog({
+    action: "STATUS_CHANGED",
+    resource: "order",
+    resourceId: order.id,
+    oldData: { status: previous.status },
+    newData: { status },
   });
 
   // The customer, not the admin performing the change, is the recipient.
@@ -469,6 +494,13 @@ export async function assignDelivery(
       deliveryNotes: assignee ? data.notes?.trim() || null : null,
       deliveryAssignedAt: assignee ? new Date() : null,
     },
+  });
+
+  await createAuditLog({
+    action: assignee ? "UPDATED" : "DELETED",
+    resource: "order",
+    resourceId: order.id,
+    newData: { deliveryAssignee: assignee, deliveryAssigneePhone: order.deliveryAssigneePhone },
   });
 
   if (assignee && DELIVERY_ASSIGNABLE_STATUSES.includes(order.status)) {

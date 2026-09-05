@@ -26,6 +26,7 @@ export async function createTicket(input: {
   subject: string;
   message: string;
   orderId?: string;
+  images?: string[];
 }) {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
@@ -54,7 +55,13 @@ export async function createTicket(input: {
       status: "OPEN",
       channelId: crypto.randomUUID(),
       messages: {
-        create: { senderId: userId, isStaff: false, body, readByUser: true },
+        create: {
+          senderId: userId,
+          isStaff: false,
+          body,
+          images: input.images ?? [],
+          readByUser: true,
+        },
       },
     },
     include: { messages: true },
