@@ -79,6 +79,7 @@ model User {
   notifications          Notification[]
   supportTickets         SupportTicket[]
   pushSubscriptions      PushSubscription[]
+  plants                 UserPlant[]
 }
 
 model Role {
@@ -202,6 +203,12 @@ model Product {
   description      String?  @db.Text
   shortDescription String?
   careGuide        String?  @db.Text
+  /// How often this plant wants water, in days. Nullable on purpose: the
+  /// catalogue also sells pots, soil and tools, which have no watering
+  /// schedule. When set, adding the plant to My Plants seeds its reminder
+  /// interval from here; the customer can override it per plant afterwards,
+  /// because a pothos in a Hazaribagh summer is not a pothos in December.
+  wateringIntervalDays Int?
   status           String   @default("DRAFT") // DRAFT, PUBLISHED, ARCHIVED
   productTypeId    String?
   standardEnabled  Boolean  @default(true)
@@ -220,6 +227,65 @@ model Product {
   reviews            Review[]
   wishlistItems      WishlistItem[]
   quickZones         ProductQuickZone[]
+  userPlants         UserPlant[]
+}
+
+// ─────────────────────────────────────────────
+// MY PLANTS
+// ─────────────────────────────────────────────
+
+/// A plant a customer actually owns, usually created from a delivered order
+/// item but addable by hand for plants bought elsewhere — the care reminders
+/// are the reason to come back, and gating them behind "did you buy it here"
+/// would make the feature useless to exactly the people it should win over.
+///
+/// productId is nullable and set null on product deletion: someone's plant
+/// does not stop existing because the catalogue entry was removed.
+model UserPlant {
+  id                   String    @id @default(cuid())
+  userId               String
+  productId            String?
+  /// What the customer calls it. Falls back to the product name in the UI.
+  nickname             String?
+  acquiredAt           DateTime  @default(now())
+  /// Copied from Product.wateringIntervalDays at add time, then owned by the
+  /// customer. Null means "no reminders for this plant".
+  wateringIntervalDays Int?
+  lastWateredAt        DateTime?
+  /// Denormalised so the reminder sweep is one indexed range scan instead of
+  /// recomputing lastWateredAt + interval for every plant in the table.
+  nextWaterAt          DateTime?
+  notes                String?   @db.Text
+  /// Storage key in the private bucket, signed on read — same contract as
+  /// review and support images. Not a URL.
+  imageKey             String?
+  isArchived           Boolean   @default(false)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
+  careLog PlantCareLog[]
+
+  @@index([userId, isArchived])
+  /// Drives the reminder sweep: "due, not archived, oldest first".
+  @@index([isArchived, nextWaterAt])
+}
+
+/// Append-only history of what the customer did to a plant. Kept separate
+/// from UserPlant so "watered it twice today" is two facts, not one
+/// overwritten timestamp.
+model PlantCareLog {
+  id          String   @id @default(cuid())
+  userPlantId String
+  /// WATERED, FERTILISED, REPOTTED, PRUNED, NOTE
+  action      String
+  note        String?
+  createdAt   DateTime @default(now())
+
+  userPlant UserPlant @relation(fields: [userPlantId], references: [id], onDelete: Cascade)
+
+  @@index([userPlantId, createdAt])
 }
 
 /// Which Quick zones a product is actually stocked for (Features_V2.md §41).
@@ -866,7 +932,7 @@ model PushSubscription {
 model Notification {
   id        String   @id @default(cuid())
   userId    String
-  type      String // ORDER_UPDATE, PAYMENT, RETURN_UPDATE, PROMOTION, SYSTEM
+  type      String // ORDER_UPDATE, PAYMENT, RETURN_UPDATE, PROMOTION, PLANT_CARE, SYSTEM
   title     String
   message   String
   link      String? // where clicking it should take the customer

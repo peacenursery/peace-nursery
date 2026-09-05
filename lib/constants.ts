@@ -311,3 +311,35 @@ export const SEGMENT_THRESHOLDS = {
   HIGH_VALUE_RUPEES: 5_000,
   VIP_RUPEES: 20_000,
 } as const;
+
+/**
+ * What a customer can record against a plant they own. WATERED is the only
+ * one that moves the reminder clock — fertilising does not reset when the
+ * plant next needs water.
+ */
+export const PLANT_CARE_ACTIONS = {
+  WATERED: "WATERED",
+  FERTILISED: "FERTILISED",
+  REPOTTED: "REPOTTED",
+  PRUNED: "PRUNED",
+  NOTE: "NOTE",
+} as const;
+
+export type PlantCareAction =
+  (typeof PLANT_CARE_ACTIONS)[keyof typeof PLANT_CARE_ACTIONS];
+
+export const PLANT_CARE_ACTION_LABELS: Record<string, string> = {
+  WATERED: "Watered",
+  FERTILISED: "Fertilised",
+  REPOTTED: "Repotted",
+  PRUNED: "Pruned",
+  NOTE: "Note",
+};
+
+export function isPlantCareAction(value: string): value is PlantCareAction {
+  return (Object.values(PLANT_CARE_ACTIONS) as string[]).includes(value);
+}
+
+/** Guard rails on a customer-supplied watering interval. */
+export const MIN_WATERING_INTERVAL_DAYS = 1;
+export const MAX_WATERING_INTERVAL_DAYS = 120;

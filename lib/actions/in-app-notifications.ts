@@ -12,6 +12,7 @@ export type NotificationType =
   | "PAYMENT"
   | "RETURN_UPDATE"
   | "PROMOTION"
+  | "PLANT_CARE"
   | "SYSTEM";
 
 /**
