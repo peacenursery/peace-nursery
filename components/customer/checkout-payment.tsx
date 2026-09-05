@@ -145,8 +145,8 @@ export function CheckoutPayment({
     >
       {loading ? (
         <>
-          <Loader2 className="size-4 animate-spin" />
-          Processing...
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+          Opening payment…
         </>
       ) : (
         `Pay ${formatter.format(total)}`

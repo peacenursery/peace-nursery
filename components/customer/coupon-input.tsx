@@ -4,7 +4,6 @@ import { useState, useTransition } from "react";
 import { applyCoupon, removeCoupon } from "@/lib/actions/commerce";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Loader2, Tag, X } from "lucide-react";
 
@@ -40,20 +39,26 @@ export function CouponInput({
 
   if (appliedCoupon) {
     return (
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Tag className="size-4 text-green-600" />
-          <Badge variant="secondary" className="text-green-600">
-            {appliedCoupon}
-          </Badge>
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <p className="flex min-w-0 items-center gap-2 text-sm">
+          <Tag className="size-4 shrink-0 text-pn-green-700" aria-hidden />
+          <span className="truncate">
+            <span className="text-muted-foreground">Coupon</span>{" "}
+            <span className="font-semibold">{appliedCoupon}</span> applied
+          </span>
+        </p>
         <Button
           variant="ghost"
-          size="sm"
+          size="icon-lg"
           onClick={handleRemove}
           disabled={isPending}
+          aria-label={`Remove coupon ${appliedCoupon}`}
         >
-          {isPending ? <Loader2 className="size-4 animate-spin" /> : <X className="size-4" />}
+          {isPending ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden />
+          ) : (
+            <X className="size-4" aria-hidden />
+          )}
         </Button>
       </div>
     );
@@ -63,6 +68,7 @@ export function CouponInput({
     <div className="flex gap-2">
       <Input
         placeholder="Coupon code"
+        aria-label="Coupon code"
         value={code}
         onChange={(e) => setCode(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && handleApply()}
@@ -71,11 +77,11 @@ export function CouponInput({
       />
       <Button
         variant="outline"
-        size="sm"
+        size="lg"
         onClick={handleApply}
         disabled={isPending || !code.trim()}
       >
-        {isPending ? <Loader2 className="size-4 animate-spin" /> : "Apply"}
+        {isPending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : "Apply"}
       </Button>
     </div>
   );

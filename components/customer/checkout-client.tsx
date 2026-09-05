@@ -11,9 +11,7 @@ import {
   type AppliedGiftCard,
 } from "@/components/customer/gift-card-input";
 import { PriceDisplay } from "@/components/customer/price-display";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
+import { LeafMark } from "@/components/shared/leaf-mark";
 import { Truck, Loader2 } from "lucide-react";
 import { calculateCartTotalForAddress } from "@/lib/actions/commerce";
 
@@ -136,13 +134,11 @@ export function CheckoutClient({
   }, [selectedAddressId, couponCode, redeemPoints, quotedFor]);
 
   return (
-    <div className="grid gap-8 lg:grid-cols-3">
+    <div className="grid gap-10 lg:grid-cols-[1fr_24rem] lg:gap-12">
       {/* Left column */}
-      <div className="space-y-8 lg:col-span-2">
-        <div>
-          <h2 className="font-display text-xl font-semibold">
-            Delivery Address
-          </h2>
+      <div className="space-y-10">
+        <section>
+          <h2 className="text-xl">Where it goes</h2>
           <div className="mt-4">
             <AddressSelector
               addresses={addresses}
@@ -151,69 +147,74 @@ export function CheckoutClient({
               onAddressAdded={() => router.refresh()}
             />
           </div>
-        </div>
+        </section>
 
-        <div>
-          <h2 className="font-display text-xl font-semibold">Order Items</h2>
-          <div className="mt-4 space-y-3">
+        <section>
+          <h2 className="text-xl">What is in the box</h2>
+          <ul className="mt-4 space-y-3">
             {items.map((item) => {
               const product = item.variant.product;
               const image = product.media[0];
 
               return (
-                <Card key={item.id}>
-                  <CardContent className="flex gap-4">
-                    <div className="relative size-16 shrink-0 overflow-hidden rounded-lg bg-muted">
-                      {image ? (
-                        <Image
-                          src={image.url}
-                          alt={product.name}
-                          fill
-                          className="object-cover"
-                          sizes="64px"
-                        />
-                      ) : (
-                        <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                          No img
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex flex-1 items-center justify-between">
-                      <div>
-                        <p className="font-medium">{product.name}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {item.variant.name}
-                        </p>
-                        <p className="text-sm text-muted-foreground">
-                          Qty: {item.quantity}
-                        </p>
-                      </div>
-                      <PriceDisplay
-                        price={Number(item.variant.price) * item.quantity}
-                        className="text-sm"
+                <li
+                  key={item.id}
+                  className="flex items-center gap-4 rounded-2xl bg-pn-ivory p-3 ring-1 ring-foreground/8"
+                >
+                  <div className="pn-arch relative size-16 shrink-0 bg-pn-sage-100">
+                    {image ? (
+                      <Image
+                        src={image.url}
+                        alt=""
+                        fill
+                        className="object-cover"
+                        sizes="64px"
                       />
+                    ) : (
+                      <span className="flex h-full items-center justify-center text-pn-sage-400">
+                        <LeafMark className="size-5" />
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-medium">{product.name}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {item.variant.name} · {item.quantity}
+                        {item.quantity === 1 ? " unit" : " units"}
+                      </p>
                     </div>
-                  </CardContent>
-                </Card>
+                    <PriceDisplay
+                      price={Number(item.variant.price) * item.quantity}
+                    />
+                  </div>
+                </li>
               );
             })}
-          </div>
-        </div>
+          </ul>
+        </section>
       </div>
 
       {/* Right column - Summary */}
-      <div className="lg:sticky lg:top-24 lg:self-start">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              Price Summary
-              {requoting && (
-                <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
-              )}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex justify-between text-sm">
+      <div className="lg:sticky lg:top-32 lg:self-start">
+        <aside className="rounded-2xl bg-pn-ivory p-6 ring-1 ring-foreground/8">
+          <h2 className="flex items-center gap-2 text-lg">
+            What you pay
+            {requoting && (
+              <>
+                <Loader2
+                  className="size-3.5 animate-spin text-muted-foreground"
+                  aria-hidden
+                />
+                <span className="sr-only" role="status">
+                  Recalculating your total
+                </span>
+              </>
+            )}
+          </h2>
+
+          <div className="mt-5 space-y-3 text-sm">
+            <div className="flex justify-between gap-4">
               <span className="text-muted-foreground">
                 Subtotal ({items.length}{" "}
                 {items.length === 1 ? "item" : "items"})
@@ -222,57 +223,54 @@ export function CheckoutClient({
             </div>
 
             {quote.promotionDiscount > 0 && (
-              <div className="flex justify-between text-sm text-green-600">
-                <span>Promotion Discount</span>
-                <span>
-                  -<PriceDisplay price={quote.promotionDiscount} />
+              <div className="flex justify-between gap-4">
+                <span className="text-muted-foreground">Offer applied</span>
+                <span className="text-pn-green-700">
+                  −<PriceDisplay price={quote.promotionDiscount} />
                 </span>
               </div>
             )}
 
             {quote.couponDiscount > 0 && (
-              <div className="flex justify-between text-sm text-green-600">
-                <span>Coupon Discount</span>
-                <span>
-                  -<PriceDisplay price={quote.couponDiscount} />
+              <div className="flex justify-between gap-4">
+                <span className="text-muted-foreground">
+                  Coupon{quote.couponCode ? ` ${quote.couponCode}` : ""}
+                </span>
+                <span className="text-pn-green-700">
+                  −<PriceDisplay price={quote.couponDiscount} />
                 </span>
               </div>
             )}
 
-            <div className="flex justify-between text-sm">
+            <div className="flex justify-between gap-4">
               <span className="text-muted-foreground">Delivery</span>
               {quote.freeDelivery ? (
-                <Badge variant="secondary" className="gap-1 text-green-600">
-                  <Truck className="size-3" /> FREE
-                </Badge>
+                <span className="inline-flex items-center gap-1.5 text-pn-green-700">
+                  <Truck className="size-4" aria-hidden />
+                  Free
+                </span>
               ) : quote.deliveryFee > 0 ? (
                 <PriceDisplay price={quote.deliveryFee} />
               ) : (
-                <span className="text-sm text-muted-foreground">--</span>
+                <span className="text-muted-foreground">
+                  Worked out with your address
+                </span>
               )}
             </div>
 
-            {quote.couponCode && (
-              <>
-                <Separator />
-                <div className="flex items-center gap-2 text-sm">
-                  <span className="text-muted-foreground">Applied Coupon:</span>
-                  <Badge variant="outline">{quote.couponCode}</Badge>
-                </div>
-              </>
-            )}
-
             {quote.pointsDiscount > 0 && (
-              <div className="flex justify-between text-sm">
+              <div className="flex justify-between gap-4">
                 <span className="text-muted-foreground">
                   Peace Points ({quote.pointsRedeemed})
                 </span>
-                <span className="text-green-600">
-                  -<PriceDisplay price={quote.pointsDiscount} />
+                <span className="text-pn-green-700">
+                  −<PriceDisplay price={quote.pointsDiscount} />
                 </span>
               </div>
             )}
+          </div>
 
+          <div className="mt-5 space-y-3 border-t border-border pt-5">
             <GiftCardInput
               applied={giftCard}
               onChange={setGiftCard}
@@ -295,14 +293,14 @@ export function CheckoutClient({
               onChange={setRedeemPoints}
               disabled={requoting}
             />
+          </div>
 
-            <Separator />
+          <div className="mt-5 flex items-baseline justify-between border-t border-border pt-5">
+            <span className="font-medium">Total</span>
+            <PriceDisplay price={quote.grandTotal} size="lg" />
+          </div>
 
-            <div className="flex justify-between font-semibold">
-              <span>Grand Total</span>
-              <PriceDisplay price={quote.grandTotal} className="text-base" />
-            </div>
-
+          <div className="mt-5">
             <CheckoutPayment
               addressId={selectedAddressId}
               couponCode={couponCode}
@@ -311,8 +309,8 @@ export function CheckoutClient({
               total={quote.grandTotal}
               disabled={requoting}
             />
-          </CardContent>
-        </Card>
+          </div>
+        </aside>
       </div>
     </div>
   );

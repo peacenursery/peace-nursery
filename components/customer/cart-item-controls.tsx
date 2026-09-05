@@ -27,32 +27,43 @@ export function CartItemControls({
   }
 
   return (
-    <div className="flex items-center gap-2">
-      <div className="flex items-center rounded-lg border">
+    // Every control here was an icon with no accessible name and a 28px hit
+    // area. Names added, sizes raised to the 44px floor.
+    <div className="flex items-center gap-1">
+      <div className="flex items-center rounded-xl border border-border">
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon-lg"
           disabled={isPending || quantity <= 1}
           onClick={() => handleQuantity(quantity - 1)}
+          aria-label="Reduce quantity"
         >
           <Minus />
         </Button>
-        <span className="w-8 text-center text-sm tabular-nums">{quantity}</span>
+        <span
+          className="w-8 text-center text-sm font-medium tabular-nums"
+          aria-live="polite"
+        >
+          {quantity}
+          <span className="sr-only"> in cart</span>
+        </span>
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon-lg"
           disabled={isPending}
           onClick={() => handleQuantity(quantity + 1)}
+          aria-label="Increase quantity"
         >
           <Plus />
         </Button>
       </div>
       <Button
         variant="ghost"
-        size="icon-sm"
+        size="icon-lg"
         disabled={isPending}
         onClick={handleRemove}
-        className="text-destructive hover:text-destructive"
+        aria-label="Remove from cart"
+        className="text-muted-foreground hover:text-destructive"
       >
         <Trash2 />
       </Button>
