@@ -18,6 +18,12 @@ import {
   redeemPointsForOrder,
   reversePointsForOrder,
 } from "@/lib/loyalty";
+import {
+  applicableGiftCardPaise,
+  getGiftCardState,
+  refundGiftCardForOrder,
+  spendGiftCardForOrder,
+} from "@/lib/gift-cards";
 import { sendOrderConfirmationEmail, sendOrderStatusEmail } from "@/lib/email";
 import { evaluateUserSegments } from "@/lib/segments";
 
@@ -152,6 +158,8 @@ export async function createOrder(data: {
   commerceMode?: string;
   couponCode?: string;
   redeemPoints?: number;
+  /** Gift card code to put towards the bill. A tender, not a discount. */
+  giftCardCode?: string;
 }) {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
@@ -265,6 +273,23 @@ export async function createOrder(data: {
 
   const checkout = await calculateCheckout(context);
 
+  // A gift card pays part of the bill; it does not change the bill. Resolve
+  // it against the grand total AFTER every discount, and re-resolve it here
+  // server-side rather than trusting whatever the checkout page displayed.
+  let giftCardId: string | null = null;
+  let giftCardPaise = 0;
+  if (data.giftCardCode) {
+    const state = await getGiftCardState(data.giftCardCode);
+    if (!state || !state.usable) {
+      throw new Error("That gift card can't be used. Check the code and try again.");
+    }
+    giftCardId = state.id;
+    giftCardPaise = applicableGiftCardPaise(
+      state.balancePaise,
+      checkout.grandTotal
+    );
+  }
+
   const itemPricingMap = new Map(
     checkout.items.map((ip) => [ip.variantId, ip])
   );
@@ -300,6 +325,7 @@ export async function createOrder(data: {
         couponDiscount: checkout.couponDiscount / 100,
         pointsRedeemed: checkout.pointsRedeemed,
         pointsDiscount: checkout.pointsDiscount / 100,
+        giftCardAmount: giftCardPaise / 100,
         deliveryDiscount: checkout.deliveryDiscount / 100,
         tax: checkout.tax / 100,
         total: checkout.grandTotal / 100,
@@ -379,6 +405,19 @@ export async function createOrder(data: {
       );
     }
 
+    // Same transaction again: a gift card is bearer stored value, so the same
+    // code really can be spent from two places at once. The debit re-checks
+    // the balance under a per-card lock and rolls the order back if it lost.
+    if (giftCardId && giftCardPaise > 0) {
+      await spendGiftCardForOrder(
+        tx,
+        giftCardId,
+        userId,
+        createdOrder.id,
+        giftCardPaise
+      );
+    }
+
     return createdOrder;
   });
 
@@ -454,6 +493,9 @@ export async function updateOrderStatus(id: string, status: string) {
   // A refund takes back what the order earned and returns what it spent.
   if (status === ORDER_STATUSES.REFUNDED) {
     await reversePointsForOrder(order.id);
+    // Gift-card value goes back on the card, not to the payment method — it
+    // never came from the payment method in the first place.
+    await refundGiftCardForOrder(order.id);
   }
 
   // A status change is the operator action most worth being able to trace

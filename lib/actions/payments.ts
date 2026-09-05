@@ -11,6 +11,8 @@ import { captureOrderInventory, releaseOrderInventory } from "@/lib/inventory-re
 import { createNotification } from "@/lib/actions/in-app-notifications";
 
 export interface PaymentInitResult {
+  /** True when a gift card covered the whole bill and no charge was needed. */
+  fullySettled?: boolean;
   orderId: string;
   paymentId: string;
   razorpayOrderId: string;
@@ -28,6 +30,7 @@ export async function initiatePayment(data: {
   couponCode?: string;
   commerceMode?: string;
   redeemPoints?: number;
+  giftCardCode?: string;
 }): Promise<PaymentInitResult> {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
@@ -37,9 +40,62 @@ export async function initiatePayment(data: {
     couponCode: data.couponCode,
     commerceMode: data.commerceMode,
     redeemPoints: data.redeemPoints,
+    giftCardCode: data.giftCardCode,
   });
 
-  const amountPaise = toPaise(Number(order.total));
+  // What Razorpay is actually asked for: the total, less anything already
+  // settled by gift card. `order.total` stays the full price of the order —
+  // a gift card is a tender, not a discount.
+  const amountPaise = Math.max(
+    0,
+    toPaise(Number(order.total)) - toPaise(Number(order.giftCardAmount))
+  );
+
+  if (amountPaise === 0) {
+    // A gift card covered the lot, so there is nothing to charge and no
+    // Razorpay order to create. Confirm and capture inventory here, on the
+    // same path verifyPayment would have taken.
+    const payment = await prisma.payment.create({
+      data: {
+        orderId: order.id,
+        amount: 0,
+        currency: "INR",
+        status: "CAPTURED",
+        method: "GIFT_CARD",
+      },
+    });
+
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { status: "CONFIRMED" },
+    });
+    await captureOrderInventory(order.id);
+
+    await createNotification({
+      userId: session.user.id,
+      type: "PAYMENT",
+      title: `Order ${order.orderNumber} confirmed`,
+      message: "Paid in full with your gift card. We're preparing your order.",
+      link: `/account/orders/${order.id}`,
+    });
+
+    revalidatePath("/account/orders");
+    revalidatePath("/admin/orders");
+
+    return {
+      orderId: order.id,
+      paymentId: payment.id,
+      razorpayOrderId: "",
+      amount: 0,
+      currency: "INR",
+      key: "",
+      customerName: "",
+      customerEmail: "",
+      customerPhone: "",
+      orderNumber: order.orderNumber,
+      fullySettled: true,
+    };
+  }
 
   const razorpayOrder = await createRazorpayOrder(
     amountPaise,
@@ -51,7 +107,10 @@ export async function initiatePayment(data: {
     data: {
       orderId: order.id,
       razorpayOrderId: razorpayOrder.id,
-      amount: order.total,
+      // What was charged, which is not the order total when a gift card paid
+      // part of it. verifyPayment compares Razorpay's captured amount against
+      // THIS, not against order.total.
+      amount: amountPaise / 100,
       currency: "INR",
       status: "PENDING",
     },
@@ -142,9 +201,13 @@ export async function verifyPayment(data: {
   // confirming the order.
   //
   // Money: razorpayPayment.amount is in PAISE (Razorpay's native unit).
-  // payment.order.total is a Decimal in RUPEES. We convert the order total
-  // to paise exactly once (toPaise) and compare integer paise to integer
-  // paise — never comparing a paise value to a rupee value directly.
+  // payment.amount is a Decimal in RUPEES holding what we actually asked
+  // Razorpay for. We convert it to paise exactly once (toPaise) and compare
+  // integer paise to integer paise.
+  //
+  // Compared against payment.amount, NOT order.total: when a gift card paid
+  // part of an order the two differ, and asserting against the total would
+  // reject every legitimate part-gift-card payment.
   let razorpayPayment: Payments.RazorpayPayment;
   try {
     razorpayPayment = await razorpay.payments.fetch(data.razorpayPaymentId);
@@ -163,7 +226,7 @@ export async function verifyPayment(data: {
   }
 
   const capturedAmountPaise = Number(razorpayPayment.amount);
-  const expectedAmountPaise = toPaise(Number(payment.order.total));
+  const expectedAmountPaise = toPaise(Number(payment.amount));
   const isCaptured = razorpayPayment.status === "captured";
   const amountMatches = capturedAmountPaise === expectedAmountPaise;
 

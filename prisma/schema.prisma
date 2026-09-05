@@ -81,6 +81,7 @@ model User {
   pushSubscriptions      PushSubscription[]
   plants                 UserPlant[]
   pointsLedger           PointsLedger[]
+  giftCardTransactions   GiftCardTransaction[]
 }
 
 // ─────────────────────────────────────────────
@@ -569,6 +570,11 @@ model Order {
   /// may change between one order and the next.
   pointsRedeemed    Int      @default(0)
   pointsDiscount    Decimal  @default(0) @db.Decimal(10, 2)
+  /// Paid by gift card. NOT a discount — it does not reduce `total`, it
+  /// reduces what the customer is charged through Razorpay. An order settled
+  /// entirely by gift card still records its full total; the difference is
+  /// who paid it.
+  giftCardAmount    Decimal  @default(0) @db.Decimal(10, 2)
   deliveryDiscount  Decimal  @default(0) @db.Decimal(10, 2)
   tax               Decimal  @default(0) @db.Decimal(10, 2)
   total             Decimal  @db.Decimal(10, 2)
@@ -613,6 +619,62 @@ model Order {
   returnRequests ReturnRequest[]
   supportTickets SupportTicket[]
   pointsLedger   PointsLedger[]
+  giftCardTransactions GiftCardTransaction[]
+}
+
+// ─────────────────────────────────────────────
+// GIFT CARDS
+// ─────────────────────────────────────────────
+
+/// Stored value someone can spend here. The balance is derived from the
+/// transaction ledger, never held as a mutable column — same reasoning as
+/// PointsLedger: a balance column and a history that disagree cannot be
+/// reconciled after the fact.
+///
+/// `code` is what the recipient types. It is generated with crypto random
+/// bytes, not Math.random, because a guessable gift-card code is money.
+model GiftCard {
+  id           String    @id @default(cuid())
+  code         String    @unique
+  initialAmount Decimal  @db.Decimal(10, 2)
+  currency     String    @default("INR")
+  /// ACTIVE, DISABLED. Exhausted and expired are derived, not stored: a card
+  /// with no balance left is simply spent, and an expired one is past its
+  /// date — neither needs a status that could drift from the truth.
+  status       String    @default("ACTIVE")
+  issuedToEmail String?
+  note         String?
+  expiresAt    DateTime?
+  createdBy    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  transactions GiftCardTransaction[]
+
+  @@index([status])
+}
+
+/// Signed movements against a card. Negative spends, positive returns value
+/// on a refund. The card's balance is initialAmount + SUM(amount).
+model GiftCardTransaction {
+  id         String   @id @default(cuid())
+  giftCardId String
+  userId     String?
+  orderId    String?
+  /// Signed rupees. Negative = spent, positive = returned.
+  amount     Decimal  @db.Decimal(10, 2)
+  /// SPEND, REFUND
+  reason     String
+  createdAt  DateTime @default(now())
+
+  giftCard GiftCard @relation(fields: [giftCardId], references: [id], onDelete: Cascade)
+  user     User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  order    Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([giftCardId, createdAt])
+  /// One SPEND and one REFUND per card per order, so applying a card twice to
+  /// the same order is impossible rather than merely unlikely.
+  @@unique([giftCardId, orderId, reason])
 }
 
 model OrderItem {
