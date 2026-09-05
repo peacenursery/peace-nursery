@@ -302,7 +302,7 @@ export async function createOrder(data: {
   // instead of the old two-step (order commits, then redeemCoupon runs
   // separately and can strand a PENDING order holding reserved stock).
   const order = await prisma.$transaction(async (tx) => {
-    const locationByVariant = await reserveOrderInventory(
+    const reservation = await reserveOrderInventory(
       tx,
       commerceMode,
       cartItems.map((item) => ({
@@ -354,10 +354,14 @@ export async function createOrder(data: {
               unitDiscount: pricing ? pricing.discount / 100 : 0,
               quantity: item.quantity,
               total: lineTotalPaise / 100,
-              fulfilmentLocationId: locationByVariant.get(item.variantId) ?? null,
+              fulfilmentLocationId:
+                reservation.locationByOrderLine.get(item.variantId) ?? null,
             };
           }),
         },
+        // What stock actually moved, which is not the same as what the
+        // customer bought once bundles exist. capture/release read these.
+        stockMovements: { create: reservation.movements },
         ruleSnapshots: {
           // rule.discountAmount is signed paise from the pricing engine
           // (lib/commerce/pricing.ts does effectivePrice -= discountAmount,
