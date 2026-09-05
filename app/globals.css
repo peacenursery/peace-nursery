@@ -75,6 +75,11 @@
   --pn-neutral-400: #c5c0b5;
   --pn-neutral-500: #9b978e;
   --pn-neutral-600: #77736c;
+  /* Contrast-safe secondary ink — see --muted-foreground below. */
+  --pn-neutral-650: #6e6a62;
+  /* Lightest line that still clears 3:1 on Cream, for form-field borders
+     (WCAG 1.4.11). The decorative --border stays lighter on purpose. */
+  --pn-line-strong: #85817a;
   --pn-neutral-700: #57544f;
   --pn-neutral-800: #373a36;
   --pn-neutral-900: #202722;
@@ -99,7 +104,11 @@
   --secondary-foreground: var(--pn-charcoal);
 
   --muted: var(--pn-sage-100);
-  --muted-foreground: var(--pn-neutral-600);
+  /* Measured, not chosen by eye: neutral-600 (#77736c) reaches only 4.33:1 on
+     Cream and 4.09:1 on the Sage-100 band, under the 4.5:1 floor for body
+     text, and it carries most of the secondary copy on the site. This value
+     clears 4.5 on Cream, Ivory, Sage-100 and Gold-50. */
+  --muted-foreground: var(--pn-neutral-650);
 
   --accent: var(--pn-gold-100);
   --accent-foreground: var(--pn-charcoal);
@@ -108,8 +117,13 @@
   --destructive-foreground: #ffffff;
 
   --border: var(--pn-neutral-300);
-  --input: var(--pn-neutral-300);
+  --input: var(--pn-line-strong);
   --ring: var(--pn-botanical-green);
+
+  /* Focus indicator colour, swapped per ground. Marigold reaches only 1.78:1
+     on Cream — as the sole focus indicator that failed 1.4.11 on every light
+     page. Botanical Green is 7.16:1 on Cream and 6.77:1 on Sage. */
+  --pn-focus: var(--pn-botanical-green);
 
   /* Charts */
   --chart-1: var(--pn-botanical-green);
@@ -203,8 +217,9 @@
   --destructive-foreground: #ffffff;
 
   --border: #30463a;
-  --input: #30463a;
+  --input: #5c7a68;
   --ring: #8faf8a;
+  --pn-focus: var(--pn-marigold);
 
   --chart-1: #8faf8a;
   --chart-2: #f2ad35;
@@ -277,6 +292,49 @@
   --color-pn-ivory: var(--pn-ivory);
   --color-pn-forest-pine: var(--pn-forest-pine);
   --color-pn-charcoal: var(--pn-charcoal);
+
+  /* The 50–900 ramps existed as custom properties but were never exposed to
+     Tailwind, so every tint had to be written as an arbitrary value. */
+  --color-pn-green-50: var(--pn-green-50);
+  --color-pn-green-100: var(--pn-green-100);
+  --color-pn-green-200: var(--pn-green-200);
+  --color-pn-green-300: var(--pn-green-300);
+  --color-pn-green-400: var(--pn-green-400);
+  --color-pn-green-500: var(--pn-green-500);
+  --color-pn-green-600: var(--pn-green-600);
+  --color-pn-green-700: var(--pn-green-700);
+  --color-pn-green-800: var(--pn-green-800);
+  --color-pn-green-900: var(--pn-green-900);
+
+  --color-pn-sage-50: var(--pn-sage-50);
+  --color-pn-sage-100: var(--pn-sage-100);
+  --color-pn-sage-200: var(--pn-sage-200);
+  --color-pn-sage-300: var(--pn-sage-300);
+  --color-pn-sage-400: var(--pn-sage-400);
+  --color-pn-sage-500: var(--pn-sage-500);
+  --color-pn-sage-600: var(--pn-sage-600);
+  --color-pn-sage-700: var(--pn-sage-700);
+
+  --color-pn-gold-50: var(--pn-gold-50);
+  --color-pn-gold-100: var(--pn-gold-100);
+  --color-pn-gold-200: var(--pn-gold-200);
+  --color-pn-gold-300: var(--pn-gold-300);
+  --color-pn-gold-400: var(--pn-gold-400);
+  --color-pn-gold-500: var(--pn-gold-500);
+  --color-pn-gold-600: var(--pn-gold-600);
+  --color-pn-gold-700: var(--pn-gold-700);
+
+  --color-pn-neutral-0: var(--pn-neutral-0);
+  --color-pn-neutral-50: var(--pn-neutral-50);
+  --color-pn-neutral-100: var(--pn-neutral-100);
+  --color-pn-neutral-200: var(--pn-neutral-200);
+  --color-pn-neutral-300: var(--pn-neutral-300);
+  --color-pn-neutral-400: var(--pn-neutral-400);
+  --color-pn-neutral-500: var(--pn-neutral-500);
+  --color-pn-neutral-600: var(--pn-neutral-600);
+  --color-pn-neutral-700: var(--pn-neutral-700);
+  --color-pn-neutral-800: var(--pn-neutral-800);
+  --color-pn-neutral-900: var(--pn-neutral-900);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -418,7 +476,7 @@ h6 {
 }
 
 :focus-visible {
-  outline: 3px solid var(--pn-marigold);
+  outline: 3px solid var(--pn-focus);
   outline-offset: 3px;
 }
 
@@ -486,6 +544,8 @@ h6 {
   --border: color-mix(in oklch, var(--pn-forest-pine), #ffffff 18%);
   --primary: var(--pn-marigold);
   --primary-foreground: var(--pn-charcoal);
+  /* Green-on-Pine is 1.4:1 and invisible; Marigold-on-Pine is 4.88:1. */
+  --pn-focus: var(--pn-marigold);
   color: var(--foreground);
 }
 

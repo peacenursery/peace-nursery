@@ -21,7 +21,13 @@ const formatter = new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 0,
 });
 
-export function SearchCommand() {
+export function SearchCommand({
+  className,
+  placeholder = "Search plants, pots, care…",
+}: {
+  className?: string;
+  placeholder?: string;
+} = {}) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -96,10 +102,13 @@ export function SearchCommand() {
   }
 
   return (
-    <div ref={containerRef} className="relative">
-      <form onSubmit={handleSubmit}>
+    <div ref={containerRef} className={cn("relative", className)}>
+      <form onSubmit={handleSubmit} role="search">
         <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Search
+            className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+          />
           <Input
             value={query}
             onChange={(e) => {
@@ -110,34 +119,61 @@ export function SearchCommand() {
               if (results.length > 0) setIsOpen(true);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Search plants…"
-            className="pl-8"
+            placeholder={placeholder}
+            aria-label={placeholder}
+            role="combobox"
+            aria-expanded={isOpen}
+            aria-controls="pn-search-results"
+            aria-autocomplete="list"
+            aria-activedescendant={
+              activeIndex >= 0 && results[activeIndex]
+                ? `pn-search-option-${results[activeIndex].id}`
+                : undefined
+            }
+            className="rounded-full bg-pn-ivory pl-9"
           />
         </div>
       </form>
 
+      {/* Always rendered so the live region can announce a result count to a
+          screen reader; only the list itself is conditional. */}
+      <p className="sr-only" role="status">
+        {query.length > 1
+          ? `${results.length} ${results.length === 1 ? "result" : "results"}`
+          : ""}
+      </p>
+
       {isOpen && results.length > 0 && (
-        <div className="absolute top-full left-0 z-50 mt-1 w-full overflow-hidden rounded-lg border bg-popover shadow-md">
+        <ul
+          id="pn-search-results"
+          role="listbox"
+          aria-label="Product suggestions"
+          className="pn-shadow-md absolute top-full left-0 z-50 mt-2 w-full overflow-hidden rounded-2xl border border-border bg-popover"
+        >
           {results.map((item, i) => (
-            <button
-              key={item.id}
-              type="button"
-              className={cn(
-                "flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors hover:bg-muted",
-                i === activeIndex && "bg-muted"
-              )}
-              onClick={() => navigate(item.slug)}
-              onMouseEnter={() => setActiveIndex(i)}
-            >
-              <span className="flex-1 truncate">{item.name}</span>
-              {item.price !== null && (
-                <span className="shrink-0 text-xs text-muted-foreground">
-                  {formatter.format(item.price)}
-                </span>
-              )}
-            </button>
+            <li key={item.id} role="none">
+              <button
+                id={`pn-search-option-${item.id}`}
+                role="option"
+                aria-selected={i === activeIndex}
+                type="button"
+                className={cn(
+                  "flex w-full items-center gap-3 px-4 py-3 text-left text-sm transition-colors hover:bg-pn-sage-100",
+                  i === activeIndex && "bg-pn-sage-100"
+                )}
+                onClick={() => navigate(item.slug)}
+                onMouseEnter={() => setActiveIndex(i)}
+              >
+                <span className="flex-1 truncate">{item.name}</span>
+                {item.price !== null && (
+                  <span className="shrink-0 text-xs font-medium text-muted-foreground">
+                    {formatter.format(item.price)}
+                  </span>
+                )}
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );

@@ -23,9 +23,12 @@ import { setLocation, clearLocation } from "@/lib/actions/location";
 export function LocationPicker({
   pincode,
   quickAvailable,
+  quickLabel,
 }: {
   pincode?: string;
   quickAvailable?: boolean;
+  /** The zone's own Quick promise, e.g. "~45 min". Never invented here. */
+  quickLabel?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(pincode ?? "");
@@ -59,16 +62,30 @@ export function LocationPicker({
         render={
           <button
             type="button"
-            className="hidden items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:flex"
+            className="-mx-1.5 flex min-h-11 items-center gap-1.5 rounded-md px-1.5 text-xs transition-colors hover:bg-foreground/10 sm:text-sm"
             aria-label={
-              pincode ? `Delivering to ${pincode}. Change pincode` : "Set your pincode"
+              pincode
+                ? `Delivering to ${pincode}${
+                    quickAvailable && quickLabel
+                      ? `, Quick delivery ${quickLabel}`
+                      : ""
+                  }. Change pincode`
+                : "Set your pincode"
             }
           >
-            <MapPin className="size-4" aria-hidden />
+            <MapPin className="size-4 shrink-0" aria-hidden />
             {pincode ? (
               <>
-                <span className="font-medium text-foreground">{pincode}</span>
-                {quickAvailable && <span>· Quick available</span>}
+                <span className="sr-only sm:not-sr-only">Deliver to</span>
+                <span className="font-semibold underline decoration-current/40 underline-offset-4">
+                  {pincode}
+                </span>
+                {/* The promise itself lives in DeliveryPromise on wide screens;
+                    on a phone it collapses into this one chip so the visitor
+                    still sees it above the fold. */}
+                {quickAvailable && quickLabel && (
+                  <span className="sm:hidden">· Quick {quickLabel}</span>
+                )}
               </>
             ) : (
               "Set your pincode"
@@ -95,7 +112,11 @@ export function LocationPicker({
             }}
             aria-label="Delivery pincode"
           />
-          <Button onClick={save} disabled={pending || value.length !== 6}>
+          <Button
+            size="lg"
+            onClick={save}
+            disabled={pending || value.length !== 6}
+          >
             {pending ? "…" : "Save"}
           </Button>
         </div>

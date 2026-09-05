@@ -1,0 +1,87 @@
+import Link from "next/link";
+import { Logo } from "@/components/shared/logo";
+import { APP_NAME } from "@/lib/constants";
+
+/**
+ * Forest Pine is the footer's home (Guide §5). The logo cannot sit directly on
+ * it — there is no transparent white-ink asset, and Guide §28 only allows the
+ * logo on Pine with one. So it sits on a cream arch instead, which is the same
+ * shape the rest of the site uses for image wells.
+ *
+ * Every link here resolves to a route that exists. No About, no Care Guide, no
+ * Blog: the content hub does not exist yet and a footer full of 404s is worse
+ * than a short footer.
+ */
+const COLUMNS = [
+  {
+    heading: "Shop",
+    links: [
+      { href: "/shop", label: "All plants & pots" },
+      { href: "/shop?commerceMode=QUICK", label: "Quick delivery" },
+      { href: "/search", label: "Search" },
+    ],
+  },
+  {
+    heading: "Your account",
+    links: [
+      { href: "/account/orders", label: "Orders" },
+      { href: "/account/wishlist", label: "Wishlist" },
+      { href: "/account/plants", label: "My plants" },
+      { href: "/account/points", label: "Peace Points" },
+    ],
+  },
+];
+
+export function SiteFooter() {
+  return (
+    <footer className="pn-band-pine mt-16">
+      <div className="pn-container py-14 md:py-20">
+        <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_auto] md:gap-16">
+          <div className="max-w-sm">
+            <span className="pn-arch inline-flex bg-pn-cream px-6 pt-6 pb-4">
+              <Logo />
+            </span>
+            <p className="pn-editorial mt-6 text-2xl leading-tight text-pn-cream">
+              Build your space with nature.
+            </p>
+            <p className="mt-3 text-sm text-muted-foreground">
+              A working nursery in Hazaribagh, Jharkhand, delivering plants,
+              pots and the small things that make a room feel lived in.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-10 sm:gap-16">
+            {COLUMNS.map((column) => (
+              <nav key={column.heading} aria-label={column.heading}>
+                <h2 className="pn-eyebrow text-pn-sage-300">
+                  {column.heading}
+                </h2>
+                <ul className="mt-4 space-y-1">
+                  {column.links.map((link) => (
+                    <li key={link.href}>
+                      <Link
+                        href={link.href}
+                        className="-mx-2 flex min-h-11 items-center rounded-md px-2 text-sm text-pn-cream/90 transition-colors hover:text-pn-marigold"
+                      >
+                        {link.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-12 flex flex-col gap-2 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            &copy; {new Date().getFullYear()} {APP_NAME}. Hazaribagh, Jharkhand.
+          </p>
+          {/* Deliberately silent on tax: `calculateCheckout()` still returns a
+              hard-coded 0 and GST treatment is undecided (brief §14.4). */}
+          <p>All prices in Indian rupees.</p>
+        </div>
+      </div>
+    </footer>
+  );
+}
