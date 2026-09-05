@@ -20,6 +20,7 @@ something went wrong without it.
 | `docs/Master_Prompt_To_Generate_Assets.md` | The visual universe every image, illustration and icon must belong to. Read it even if you are not generating assets — it tells you what the brand looks like. |
 | `docs/FUTURE_FEATURES.md` | Four features are **dropped, not pending**. Do not design surfaces for them. |
 | `docs/REMAINING_FEATURES.md` §1 | The redesign entry, with what already exists to build on. |
+| `docs/design-reference-images/` | Twelve screenshots. **Read §14 of this brief before you open them** — they are a mix of a competitor and our own concept mockups, and several show behaviour the system cannot do. |
 
 When these documents and this brief disagree, **this brief wins on scope and
 sequencing; the Design System Guide wins on every visual decision.**
@@ -319,3 +320,152 @@ A visitor should be able to tell it is Peace Nursery **with the logo removed**.
 
 If the finished homepage could carry any other plant shop's name without
 anyone noticing, it is not done.
+
+---
+
+## 14. Reference images — `docs/design-reference-images/`
+
+Twelve screenshots. **Read this section before opening them**, because they
+are not all what they appear to be.
+
+### 14.1 They are not all competitors
+
+The folder was handed over as "competitor sites". Six of the twelve are
+**Peace Nursery's own concept mockups** — they carry the Peace Nursery
+wordmark and the footer line *"Cultivating tranquility in every home."* The
+other six are a competitor, **GreenHaus**.
+
+That distinction changes how you use each one:
+
+| File (by time) | Brand | Screen |
+|---|---|---|
+| `203658` | GreenHaus | Product detail — Peace Lily |
+| `203713` | GreenHaus | Seeds collection, filter rail |
+| `203728` | GreenHaus | Landing / hero + curated collections |
+| `203742` | GreenHaus | "Most Loved" row, brand-story band, footer |
+| `203813` | GreenHaus | Shop by Material, size guide |
+| `203836` | *(unbranded)* | "Buy Any 4 @ ₹999" bundle promo banner |
+| `203859` | **Peace Nursery** | Cart — "Your Green Sanctuary" |
+| `203906` | **Peace Nursery** | Checkout — "Secure Checkout" |
+| `203915` | **Peace Nursery** | Order tracking — "Track Your Order" |
+| `203924` | **Peace Nursery** | Account — "My Living Sanctuary" |
+| `203938` | **Peace Nursery** | Service — "Dr. Green Diagnosis" |
+| `204003` | **Peace Nursery** | Product detail — Peace Lily |
+
+- **The GreenHaus six are competitive intelligence.** Study their structure.
+  `Design_System_Guide.md` §31 forbids copying a competitor's visual
+  identity — that rule stands. Take composition, never their look.
+- **The Peace Nursery six are direction.** They are the closest thing to a
+  visual target anyone has produced for this product. Treat them as intent to
+  build toward, not as pixel specs — several contain things the system cannot
+  currently do (§14.4).
+
+### 14.2 Worth taking — composition only
+
+- **PDP care-attribute chips** (`203658`, `204003`). A row of small chips —
+  Light · Water · Soil · Pet-safe — sitting above the buy button. This is the
+  single best idea in the set: it answers a beginner's real question before
+  they scroll, and it is unmistakably a plant shop rather than a generic
+  store. `Product.careGuide` already holds this information as prose; see
+  §14.4 for what turning it into chips actually costs.
+- **Trust row under the CTA** (`203658`): Arrives Healthy · Free Replacement
+  · Free Care Support. This is Guide §11's "trust/replacement" section
+  earning its place at the point of decision rather than in the footer.
+- **Bento collection grid** (`203813`, `203728`) — one large tile plus
+  smaller ones, image-led with the label over the image. Good answer to
+  "shop by space / by vibe" for a small catalogue: it looks abundant without
+  needing many products.
+- **Delivery-grouped cart** (`203859`) — line items grouped under Quick
+  Delivery (1–2 days) and Standard Delivery (3–5 days). Read §14.4 before
+  building this; it is the most architecturally expensive idea in the folder.
+- **Free-delivery progress bar** in the cart summary (`203859`). Build this —
+  `CheckoutResult` already returns `amountToFreeDelivery` and
+  `freeDeliveryThreshold`. It is a wire-up, not a feature.
+- **Order-tracking timeline** (`203915`) — vertical, completed states filled
+  green with a check, current state ringed, future states neutral grey. This
+  matches `ORDER_PROGRESS_ORDER` almost exactly and matches Guide §16.
+  `components/customer/order-status-timeline.tsx` already renders this shape;
+  it needs styling, not rebuilding.
+- **"Upcoming Care" strip** on the account page (`203924`) — Monstera: water
+  in 2 days · Fiddle Leaf: rotate today. Build this. `UserPlant.nextWaterAt`
+  is already computed and indexed for exactly this query.
+- **Dark editorial band** (`203742`) — a full-bleed deep-green section
+  breaking up light sections for the brand story. Correct use of Forest Pine
+  per Guide §5. Take the structural idea, not their lime-on-green colouring.
+- **Empty-state card with a dashed border** for "Add a Plant" (`203924`) —
+  quiet, inviting, not sad. Matches the asset prompt §21.
+
+### 14.3 Reject outright
+
+These appear in the images and violate the approved system. Do not carry them
+across, and do not let "but the reference does it" override §3 of this brief.
+
+- **Acid/lime yellow** — GreenHaus's accent (`203728`, `203742`). It is not
+  Marigold and it is not in our palette. Marigold `#F2AD35` is a warm ochre;
+  their lime is a cold neon. Using it would break the palette rule outright.
+- **Coral / salmon "Buy Now" button** (`203658`). Not in the palette. Primary
+  actions are Botanical Green (Guide §9).
+- **Mixed currency.** The mocks show `$` and `₹` interchangeably, sometimes on
+  the same screen (`203906`, `204003`). This product is **INR only**. Every
+  price renders through `PriceDisplay`.
+- **Lowercase trend navigation** — shop / drops / care / vibe (`203728`).
+  This is precisely the "random trendy UI" Guide §37 warns against, and it
+  will read as dated quickly.
+- **Competitor wordmark treatment.** The oversized lime GreenHaus footer
+  logotype (`203742`) is their identity. Ours is fixed (Guide §28).
+
+### 14.4 What the mockups show that the system cannot currently do
+
+Every one of these is a real gap between the picture and the product. Do not
+build the picture and leave the behaviour fake.
+
+1. **"Dr. Green Diagnosis" service (`203938`) — do not build.** Services are
+   **dropped**, see `docs/FUTURE_FEATURES.md`. There is no provider model, no
+   scheduling and no diagnosis backend. A beautiful form that submits into
+   nothing is worse than no page.
+2. **Split-mode cart (`203859`).** The mock groups one cart into Quick and
+   Standard sections. The real architecture is **one cart with a single
+   `cart.commerceMode`** — mode is a property of the cart, not of a line. A
+   genuinely mixed-mode cart would mean per-line fulfilment, two delivery fees
+   and two promises in one order, and would change `calculateCheckout()`,
+   order creation and the reservation path. **Do not implement it as a visual
+   grouping over a single-mode cart** — that lies to the customer about how
+   their order will arrive. Either raise it with the owner as a real feature,
+   or design a cart honest about being one mode at a time.
+3. **Delivery-method picker at checkout (`203906`)** — Standard free /
+   Expedited Plant Care $5.00. There is no shipping-method selector. The
+   delivery fee comes from the rule engine and the resolved service zone. A
+   picker would need `DELIVERY_RULE` work and a schema change. Not a styling
+   task.
+4. **"Estimated Tax" line (`203859`, `203906`).** `tax` is currently a
+   hard-coded `0` placeholder in `calculateCheckout()`. Do not render a tax
+   row that always says zero — either omit it or get the owner to decide GST
+   treatment first.
+5. **Structured care attributes as chips (`203658`, `204003`).** We store
+   `Product.careGuide` as free prose plus `wateringIntervalDays` as an
+   integer. Rendering reliable Light / Water / Soil / Pet-safe chips needs
+   real columns. **Flag this to the owner as a small schema addition** — it is
+   worth doing, it is additive, and the PDP is much weaker without it. Do not
+   parse the prose with a regex.
+6. **Difficulty and Environment filters (`203713`)** — Beginner Friendly /
+   Intermediate / Expert, Full Sun / Partial Shade / Indoor. Same problem:
+   no such attributes exist. Same recommendation: propose the columns rather
+   than fake the filter.
+7. **"Best Seller" badges (`203713`).** Requires order history. The database
+   has **zero orders**. A hard-coded best-seller badge is a lie on day one.
+   "Low Stock" is fine — that one is derivable from `Inventory.available`.
+8. **Inline content cards** — "Seed Starting Guide", "Care Guide →" links
+   (`203713`, `203924`). No content hub exists. Do not scatter links to pages
+   that will 404.
+9. **"Shipped" as a distinct step (`203915`).** Our vocabulary has
+   `OUT_FOR_DELIVERY` but no separate `SHIPPED`. Use `ORDER_PROGRESS_ORDER` —
+   do not add a status to match a picture.
+10. **Seeds as a category (`203713`).** Not in the catalogue. Ten products,
+    none of them seeds.
+
+### 14.5 How to use them, in one line
+
+> Take the **composition** from all twelve, the **intent** from the six Peace
+> Nursery ones, the **colour and type from neither** — those come from
+> `Design_System_Guide.md` — and treat every §14.4 item as a conversation
+> with the owner rather than something to fake.
