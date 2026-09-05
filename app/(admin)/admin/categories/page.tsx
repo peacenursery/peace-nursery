@@ -21,7 +21,7 @@ export default async function CategoriesPage() {
 
   return (
     <div className="space-y-6">
-      <h2 className="font-display text-2xl font-semibold">Categories</h2>
+      <h2 className="text-2xl font-semibold">Categories</h2>
 
       <Card>
         <CardHeader>

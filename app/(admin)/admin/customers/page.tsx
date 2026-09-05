@@ -33,7 +33,7 @@ export default async function CustomersPage(
 
   return (
     <div className="space-y-6">
-      <h2 className="font-display text-2xl font-semibold">Customers</h2>
+      <h2 className="text-2xl font-semibold">Customers</h2>
 
       <Card>
         <CardHeader>

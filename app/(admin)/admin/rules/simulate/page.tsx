@@ -99,7 +99,7 @@ export default function SimulatorPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="font-display text-2xl font-bold">Rule Simulator</h2>
+        <h2 className="text-2xl font-bold">Rule Simulator</h2>
         <Button variant="outline" asChild>
           <Link href="/admin/rules">Back to Rules</Link>
         </Button>

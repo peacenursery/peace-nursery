@@ -24,7 +24,7 @@ export default async function GiftCardsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="font-display text-2xl font-semibold">Gift Cards</h2>
+          <h2 className="text-2xl font-semibold">Gift Cards</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Stored value customers can spend here. A gift card pays part of an
             order — it does not discount it.
@@ -36,7 +36,7 @@ export default async function GiftCardsPage() {
       <Card>
         <CardContent className="p-6">
           <p className="text-sm text-muted-foreground">Outstanding liability</p>
-          <p className="font-display text-2xl font-semibold">
+          <p className="text-2xl font-semibold">
             ₹{outstanding.toLocaleString("en-IN")}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">

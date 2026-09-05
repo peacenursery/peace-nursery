@@ -35,7 +35,7 @@ export default async function ContentPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="font-display text-2xl font-semibold">Content Blocks</h2>
+        <h2 className="text-2xl font-semibold">Content Blocks</h2>
         <ContentForm />
       </div>
 

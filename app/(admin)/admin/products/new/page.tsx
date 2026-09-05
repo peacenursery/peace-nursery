@@ -12,7 +12,7 @@ export default async function NewProductPage() {
 
   return (
     <div className="space-y-6">
-      <h2 className="font-display text-2xl font-bold">New Product</h2>
+      <h2 className="text-2xl font-bold">New Product</h2>
       <ProductForm
         productTypes={productTypes}
         categories={categories.map((c) => ({ id: c.id, name: c.name }))}

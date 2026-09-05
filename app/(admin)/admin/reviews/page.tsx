@@ -40,7 +40,7 @@ export default async function ReviewsPage(
 
   return (
     <div className="space-y-6">
-      <h2 className="font-display text-2xl font-semibold">Review Moderation</h2>
+      <h2 className="text-2xl font-semibold">Review Moderation</h2>
 
       <Card>
         <CardHeader>

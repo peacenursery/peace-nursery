@@ -23,7 +23,7 @@ export default async function EditProductPage(
 
   return (
     <div className="space-y-6">
-      <h2 className="font-display text-2xl font-bold">Edit Product</h2>
+      <h2 className="text-2xl font-bold">Edit Product</h2>
       <ProductForm
         initialData={product}
         productTypes={productTypes}

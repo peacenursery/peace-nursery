@@ -27,7 +27,7 @@ export default async function LocationsPage() {
 
   return (
     <div className="space-y-6">
-      <h2 className="font-display text-2xl font-semibold">Locations & Zones</h2>
+      <h2 className="text-2xl font-semibold">Locations & Zones</h2>
 
       <Tabs defaultValue="locations">
         <TabsList>

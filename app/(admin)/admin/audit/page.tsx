@@ -49,7 +49,7 @@ export default async function AuditPage(
     <div className="space-y-6">
       <div className="flex items-center gap-3">
         <ScrollText className="h-6 w-6 text-muted-foreground" />
-        <h2 className="font-display text-2xl font-semibold">Audit Log</h2>
+        <h2 className="text-2xl font-semibold">Audit Log</h2>
       </div>
 
       <Card>

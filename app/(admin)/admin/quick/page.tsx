@@ -43,7 +43,7 @@ export default async function QuickOpsPage() {
     <div className="space-y-6">
       <div className="flex items-center gap-3">
         <Zap className="h-6 w-6 text-amber-500" />
-        <h2 className="font-display text-2xl font-semibold">Quick Commerce Ops</h2>
+        <h2 className="text-2xl font-semibold">Quick Commerce Ops</h2>
         <Badge variant="outline" className="ml-2">
           {totalActive} active
         </Badge>
@@ -53,7 +53,7 @@ export default async function QuickOpsPage() {
         {QUEUE_STATUSES.map((status) => (
           <div key={status} className="space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+              <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
                 {QUEUE_LABELS[status]}
               </h3>
               <Badge variant="secondary" className="text-xs">

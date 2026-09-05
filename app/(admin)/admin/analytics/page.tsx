@@ -78,7 +78,7 @@ export default async function AnalyticsPage() {
 
   return (
     <div className="space-y-6">
-      <h2 className="font-display text-2xl font-semibold">Analytics</h2>
+      <h2 className="text-2xl font-semibold">Analytics</h2>
 
       {/* Stats cards */}
       <div className="grid gap-4 sm:grid-cols-3">
@@ -89,7 +89,7 @@ export default async function AnalyticsPage() {
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Total Orders</p>
-              <p className="text-2xl font-semibold font-display">{totalOrders}</p>
+              <p className="text-2xl font-semibold">{totalOrders}</p>
             </div>
           </CardContent>
         </Card>
@@ -100,7 +100,7 @@ export default async function AnalyticsPage() {
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Revenue (30d)</p>
-              <p className="text-2xl font-semibold font-display">
+              <p className="text-2xl font-semibold">
                 {formatCurrency(totalRevenue)}
               </p>
             </div>
@@ -113,7 +113,7 @@ export default async function AnalyticsPage() {
             </div>
             <div>
               <p className="text-sm text-muted-foreground">Avg Order Value</p>
-              <p className="text-2xl font-semibold font-display">
+              <p className="text-2xl font-semibold">
                 {formatCurrency(avgOrderValue)}
               </p>
             </div>
@@ -159,7 +159,7 @@ export default async function AnalyticsPage() {
             <div className="flex gap-6">
               {byMode.map((item) => (
                 <div key={item.commerceMode} className="text-center">
-                  <p className="text-3xl font-semibold font-display">
+                  <p className="text-3xl font-semibold">
                     {item.count}
                   </p>
                   <Badge variant="outline" className="mt-1">

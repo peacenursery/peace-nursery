@@ -68,7 +68,7 @@ export default async function EditRulePage(
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="font-display text-2xl font-bold">{rule.name}</h2>
+          <h2 className="text-2xl font-bold">{rule.name}</h2>
           <p className="text-sm text-muted-foreground">
             Version {rule.version} &middot; Last updated{" "}
             {formatLogDate(rule.updatedAt)}

@@ -32,7 +32,7 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
 
   return (
     <div className="space-y-6">
-      <h2 className="font-display text-2xl font-semibold">Support</h2>
+      <h2 className="text-2xl font-semibold">Support</h2>
 
       <Card>
         <CardHeader>

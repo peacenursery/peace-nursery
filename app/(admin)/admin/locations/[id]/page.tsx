@@ -49,7 +49,7 @@ export default async function ZoneCoveragePage(
 
       <Card>
         <CardHeader>
-          <CardTitle className="font-display text-xl">{zone.name}</CardTitle>
+          <CardTitle className="text-xl">{zone.name}</CardTitle>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <span>{zone.city}</span>
             <Badge variant={zone.quickEnabled ? "default" : "secondary"}>

@@ -88,7 +88,7 @@ export default async function RulesPage(
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h2 className="font-display text-2xl font-bold">Commerce Rules</h2>
+        <h2 className="text-2xl font-bold">Commerce Rules</h2>
         <div className="flex gap-2">
           <Button variant="outline" asChild>
             <Link href="/admin/rules/simulate">
