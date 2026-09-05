@@ -13,19 +13,26 @@ export function SectionHeading({
   title,
   description,
   action,
+  /** 1 when this heading is the page's title. Every page needs exactly one. */
+  level = 2,
 }: {
   eyebrow: string;
   title: string;
   description?: string;
   action?: { href: string; label: string };
+  level?: 1 | 2;
 }) {
+  const Heading = level === 1 ? "h1" : "h2";
+
   return (
     <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
       <div className="max-w-xl">
         {/* Green-700, not Sage: at 11px the eyebrow is small text, and
             Sage-700 reaches only 4.11:1 on Cream. */}
         <p className="pn-eyebrow text-pn-green-700">{eyebrow}</p>
-        <h2 className="mt-3">{title}</h2>
+        <Heading className={level === 1 ? "mt-3 text-[length:var(--pn-text-h2)]" : "mt-3"}>
+          {title}
+        </Heading>
         {description && (
           <p className="mt-3 text-muted-foreground">{description}</p>
         )}

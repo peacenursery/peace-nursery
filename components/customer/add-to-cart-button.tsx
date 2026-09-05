@@ -1,25 +1,37 @@
 "use client";
 
 import { useTransition } from "react";
+import { toast } from "sonner";
+import { ShoppingBag } from "lucide-react";
 import { addToCart } from "@/lib/actions/cart";
 import { Button } from "@/components/ui/button";
-import { ShoppingCart } from "lucide-react";
 
-export function AddToCartButton({ variantId }: { variantId: string }) {
+export function AddToCartButton({
+  variantId,
+  className,
+}: {
+  variantId: string;
+  className?: string;
+}) {
   const [isPending, startTransition] = useTransition();
 
   return (
     <Button
       size="lg"
+      className={className}
       disabled={isPending}
       onClick={() => {
         startTransition(async () => {
           await addToCart(variantId);
+          // Adding from a sticky bar can happen with the cart icon off screen,
+          // so the confirmation has to be said out loud rather than implied by
+          // a badge the shopper cannot see.
+          toast.success("Added to your cart");
         });
       }}
     >
-      <ShoppingCart data-icon="inline-start" />
-      {isPending ? "Adding…" : "Add to Cart"}
+      <ShoppingBag data-icon="inline-start" />
+      {isPending ? "Adding…" : "Add to cart"}
     </Button>
   );
 }

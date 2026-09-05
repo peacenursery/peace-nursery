@@ -2,15 +2,18 @@ export const dynamic = "force-dynamic";
 
 import { notFound } from "next/navigation";
 import Image from "next/image";
+import Link from "next/link";
+import { Droplets, Leaf, PackageCheck, Sprout, Zap } from "lucide-react";
 import { getProductBySlug } from "@/lib/actions/products";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import { ProductActions } from "@/components/customer/product-actions";
 import { PincodeChecker } from "@/components/customer/pincode-checker";
 import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
+import { StarRating } from "@/components/customer/star-rating";
+import { LeafMark } from "@/components/shared/leaf-mark";
 import { resolveCustomerLocation } from "@/lib/location";
 import { getProductRating } from "@/lib/actions/reviews";
+import { isInWishlist } from "@/lib/actions/wishlist";
 import { prisma } from "@/lib/prisma";
 import { SITE_URL } from "@/lib/constants";
 
@@ -97,6 +100,15 @@ function ProductJsonLd({
   );
 }
 
+/**
+ * Reassurance at the point of decision rather than in the footer.
+ */
+const TRUST = [
+  { icon: Leaf, label: "Potted at the nursery" },
+  { icon: PackageCheck, label: "Damaged on arrival? We sort it" },
+  { icon: Sprout, label: "Care reminders in My Plants" },
+];
+
 export default async function ProductPage(
   props: { params: Promise<{ slug: string }> }
 ) {
@@ -116,48 +128,82 @@ export default async function ProductPage(
     (lowest, v) => (lowest === null || Number(v.price) < Number(lowest.price) ? v : lowest),
     null
   );
-  const [rating, stockTotal] = await Promise.all([
+  const [rating, stockTotal, inWishlist] = await Promise.all([
     getProductRating(product.id),
     prisma.inventory.aggregate({
       where: { variantId: { in: activeVariants.map((v) => v.id) } },
       _sum: { available: true },
     }),
+    isInWishlist(product.id),
   ]);
 
+  const primaryCategory = product.categories.find((c) => c.isPrimary)
+    ?? product.categories[0];
+
   return (
-    <section className="py-8">
+    <section className="py-8 md:py-12">
       <ProductJsonLd
         product={product}
         price={cheapest ? Number(cheapest.price) : null}
         inStock={(stockTotal._sum.available ?? 0) > 0}
         rating={rating}
       />
+
       <div className="pn-container">
-        <div className="grid gap-8 md:grid-cols-2">
-          {/* Image gallery */}
-          <div>
-            <div className="relative aspect-square overflow-hidden rounded-xl bg-muted">
+        <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
+          <ol className="flex flex-wrap items-center gap-1.5">
+            <li>
+              <Link href="/shop" className="hover:text-foreground">
+                Shop
+              </Link>
+            </li>
+            {primaryCategory && (
+              <>
+                <li aria-hidden>·</li>
+                <li>
+                  <Link
+                    href={`/shop?category=${primaryCategory.category.slug}`}
+                    className="hover:text-foreground"
+                  >
+                    {primaryCategory.category.name}
+                  </Link>
+                </li>
+              </>
+            )}
+          </ol>
+        </nav>
+
+        <div className="mt-6 grid gap-10 md:grid-cols-2 md:gap-14">
+          {/* Gallery. The arch is the site's image frame everywhere, so a
+              product with no photography yet still sits in a deliberate
+              shape rather than a grey rectangle labelled "No image". */}
+          <div className="md:sticky md:top-32 md:self-start">
+            <div className="pn-arch relative aspect-4/5 bg-pn-sage-100">
               {primaryImage ? (
                 <Image
                   src={primaryImage.url}
                   alt={primaryImage.alt || product.name}
                   fill
                   className="object-cover"
-                  sizes="(max-width: 768px) 100vw, 50vw"
+                  sizes="(max-width: 768px) 100vw, 45vw"
                   priority
                 />
               ) : (
-                <div className="flex h-full items-center justify-center text-muted-foreground">
-                  No image available
-                </div>
+                <span className="flex h-full flex-col items-center justify-center gap-3 text-pn-sage-400">
+                  <LeafMark className="size-14" strokeWidth={1.25} />
+                  <span className="pn-eyebrow text-pn-sage-700">
+                    Photography coming
+                  </span>
+                </span>
               )}
             </div>
+
             {product.media.length > 1 && (
-              <div className="mt-3 flex gap-2 overflow-x-auto">
+              <ul className="mt-3 flex gap-2 overflow-x-auto pb-1">
                 {product.media.map((m) => (
-                  <div
+                  <li
                     key={m.id}
-                    className="relative size-20 shrink-0 overflow-hidden rounded-lg border"
+                    className="relative size-20 shrink-0 overflow-hidden rounded-xl ring-1 ring-foreground/10"
                   >
                     <Image
                       src={m.url}
@@ -166,44 +212,64 @@ export default async function ProductPage(
                       className="object-cover"
                       sizes="80px"
                     />
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </div>
 
           {/* Product info */}
-          <div>
-            <div className="flex flex-wrap gap-2">
-              {product.quickEnabled && (
-                <Badge
-                  variant="secondary"
-                  className="bg-pn-marigold text-pn-charcoal"
-                >
-                  Quick ⚡
-                </Badge>
-              )}
-              {product.isFeatured && <Badge>Featured</Badge>}
-              {product.categories.map((pc) => (
-                <Badge key={pc.category.id} variant="outline">
-                  {pc.category.name}
-                </Badge>
-              ))}
-            </div>
+          <div className="pb-24 md:pb-0">
+            <p className="pn-eyebrow text-pn-green-700">
+              {product.productType?.name ?? "Peace Nursery"}
+            </p>
 
-            <h1 className="font-display mt-3 text-3xl font-semibold md:text-4xl">
-              {product.name}
-            </h1>
+            <h1 className="mt-3">{product.name}</h1>
 
             {product.shortDescription && (
-              <p className="mt-2 text-muted-foreground">
+              <p className="mt-3 text-lg text-muted-foreground">
                 {product.shortDescription}
               </p>
             )}
 
-            <Separator className="my-6" />
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              {rating.count > 0 ? (
+                <span className="inline-flex items-center gap-2">
+                  <StarRating value={Math.round(rating.average)} size="sm" />
+                  <span className="text-muted-foreground">
+                    {rating.average.toFixed(1)} · {rating.count}{" "}
+                    {rating.count === 1 ? "review" : "reviews"}
+                  </span>
+                </span>
+              ) : (
+                <span className="text-muted-foreground">
+                  No reviews yet — yours would be the first.
+                </span>
+              )}
+
+              {product.quickEnabled && (
+                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                  <Zap className="size-4 text-pn-green-700" aria-hidden />
+                  Available on Quick
+                </span>
+              )}
+            </div>
+
+            {/* The one care attribute the data model actually holds. The
+                Light / Soil / Pet-safe chips a plant PDP wants need real
+                columns; `careGuide` is free prose and must not be parsed. */}
+            {product.wateringIntervalDays && (
+              <p className="mt-5 inline-flex items-center gap-2 rounded-full bg-pn-sage-100 px-3.5 py-1.5 text-sm">
+                <Droplets className="size-4 text-pn-green-700" aria-hidden />
+                Water about every {product.wateringIntervalDays} days
+              </p>
+            )}
+
+            <hr className="my-7 border-border" />
 
             <ProductActions
+              productId={product.id}
+              inWishlist={inWishlist}
               variants={product.variants.map((v) => ({
                 id: v.id,
                 name: v.name,
@@ -213,67 +279,78 @@ export default async function ProductPage(
               }))}
             />
 
-            <div className="mt-6">
+            <ul className="mt-7 grid gap-2">
+              {TRUST.map(({ icon: Icon, label }) => (
+                <li
+                  key={label}
+                  className="flex items-center gap-2.5 text-sm text-muted-foreground"
+                >
+                  <Icon className="size-4 shrink-0 text-pn-green-700" aria-hidden />
+                  {label}
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-7">
               <PincodeChecker
                 productId={product.id}
                 initialPincode={location?.pincode}
               />
             </div>
 
-            <Separator className="my-6" />
-
-            <Tabs defaultValue="description">
+            <Tabs defaultValue="description" className="mt-10">
               <TabsList>
                 <TabsTrigger value="description">Description</TabsTrigger>
-                <TabsTrigger value="care">Care Guide</TabsTrigger>
+                <TabsTrigger value="care">Care</TabsTrigger>
                 <TabsTrigger value="reviews">
                   Reviews ({product.reviews?.length ?? 0})
                 </TabsTrigger>
               </TabsList>
 
-              <TabsContent value="description" className="mt-4 leading-relaxed">
+              <TabsContent value="description" className="mt-5 leading-relaxed">
                 {product.description ? (
-                  <div className="prose prose-sm max-w-none whitespace-pre-line">
+                  <p className="whitespace-pre-line text-sm">
                     {product.description}
-                  </div>
+                  </p>
                 ) : (
-                  <p className="text-muted-foreground">
-                    No description available.
+                  <p className="text-sm text-muted-foreground">
+                    We have not written this one up yet.
                   </p>
                 )}
               </TabsContent>
 
-              <TabsContent value="care" className="mt-4 leading-relaxed">
+              <TabsContent value="care" className="mt-5 leading-relaxed">
                 {product.careGuide ? (
-                  <div className="prose prose-sm max-w-none whitespace-pre-line">
+                  <p className="whitespace-pre-line text-sm">
                     {product.careGuide}
-                  </div>
+                  </p>
                 ) : (
-                  <p className="text-muted-foreground">
-                    No care guide available.
+                  <p className="text-sm text-muted-foreground">
+                    No care guide for this one — ask us in chat and we will tell
+                    you what it needs.
                   </p>
                 )}
               </TabsContent>
 
-              <TabsContent value="reviews" className="mt-4">
+              <TabsContent value="reviews" className="mt-5">
                 {product.reviews && product.reviews.length > 0 ? (
-                  <div className="space-y-4">
+                  <ul className="space-y-4">
                     {product.reviews.map((review) => (
-                      <div key={review.id} className="rounded-lg border p-4">
-                        <div className="flex items-center gap-2">
-                          <span className="font-medium">
+                      <li
+                        key={review.id}
+                        className="rounded-2xl bg-pn-ivory p-5 ring-1 ring-foreground/8"
+                      >
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <span className="text-sm font-medium">
                             {review.user.name ?? "Anonymous"}
                           </span>
-                          <span className="text-sm text-muted-foreground">
-                            {"★".repeat(review.rating)}
-                            {"☆".repeat(5 - review.rating)}
-                          </span>
+                          <StarRating value={review.rating} size="sm" />
                         </div>
                         {review.comment && (
-                          <p className="mt-1 text-sm">{review.comment}</p>
+                          <p className="mt-2 text-sm">{review.comment}</p>
                         )}
                         {review.images.length > 0 && (
-                          <div className="mt-2">
+                          <div className="mt-3">
                             <PrivateImageGallery
                               keys={review.images}
                               alt={`Photo from ${review.user.name ?? "a customer"}'s review`}
@@ -281,11 +358,14 @@ export default async function ProductPage(
                             />
                           </div>
                         )}
-                      </div>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 ) : (
-                  <p className="text-muted-foreground">No reviews yet.</p>
+                  <p className="text-sm text-muted-foreground">
+                    Nobody has reviewed this yet. Buy it and you can be the
+                    first.
+                  </p>
                 )}
               </TabsContent>
             </Tabs>
