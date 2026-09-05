@@ -4,9 +4,15 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
-import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
+import {
+  ADMIN_ITEMS_PER_PAGE,
+  DELIVERY_ASSIGNABLE_STATUSES,
+  ORDER_STATUSES,
+  isOrderStatus,
+} from "@/lib/constants";
 import { requireAdmin } from "@/lib/auth-guard";
 import { createNotification } from "@/lib/actions/in-app-notifications";
+import { createAuditLog } from "@/lib/actions/audit";
 import { sendOrderConfirmationEmail, sendOrderStatusEmail } from "@/lib/email";
 import { evaluateUserSegments } from "@/lib/segments";
 
@@ -16,20 +22,22 @@ const ORDER_STATUS_LABELS: Record<string, string> = {
   PENDING: "awaiting payment",
   CONFIRMED: "confirmed",
   PROCESSING: "being prepared",
-  PARTIALLY_FULFILLED: "partly on its way",
-  FULFILLED: "on its way",
-  COMPLETED: "delivered",
+  PACKED: "packed and ready",
+  OUT_FOR_DELIVERY: "on its way",
+  DELIVERED: "delivered",
   CANCELLED: "cancelled",
+  REFUNDED: "refunded",
 };
 
 /** Sentence fragments completing "order PN1234 …" in the status email. */
 const ORDER_STATUS_MESSAGES: Record<string, string> = {
   CONFIRMED: "is confirmed and we're getting it ready.",
   PROCESSING: "is being prepared for dispatch.",
-  PARTIALLY_FULFILLED: "is partly on its way — the rest follows shortly.",
-  FULFILLED: "is on its way to you.",
-  COMPLETED: "has been delivered. We hope it settles in well.",
+  PACKED: "is packed and waiting to go out.",
+  OUT_FOR_DELIVERY: "is on its way to you.",
+  DELIVERED: "has been delivered. We hope it settles in well.",
   CANCELLED: "has been cancelled. Any payment will be refunded.",
+  REFUNDED: "has been refunded.",
 };
 import {
   calculateCheckout,
@@ -291,19 +299,26 @@ export async function createOrder(data: {
         items: {
           create: cart.items.map((item) => {
             const pricing = itemPricingMap.get(item.variantId);
-            const effectivePrice = pricing
-              ? pricing.effectivePrice / 100
-              : Number(item.variant.price);
-            const unitDiscount = pricing ? pricing.discount / 100 : 0;
+            // lineTotal is the engine's promotion-adjusted figure for this
+            // line; pricing.effectivePrice is only the PRICE_RULE result and
+            // does not carry item-level PROMOTION_RULE discounts. Multiplying
+            // effectivePrice by quantity therefore overstated the line
+            // whenever an item promotion fired, so the order's line items
+            // summed to more than its own subtotal minus promotionDiscount.
+            // Derive both fields from lineTotal so they always reconcile.
+            const lineTotalPaise = pricing
+              ? pricing.lineTotal
+              : decimalToPaise(item.variant.price) * item.quantity;
+            const effectiveUnitPaise = Math.round(lineTotalPaise / item.quantity);
             return {
               variantId: item.variantId,
               name: `${item.variant.product.name} — ${item.variant.name}`,
               sku: item.variant.sku,
               price: item.variant.price,
-              effectivePrice,
-              unitDiscount,
+              effectivePrice: effectiveUnitPaise / 100,
+              unitDiscount: pricing ? pricing.discount / 100 : 0,
               quantity: item.quantity,
-              total: effectivePrice * item.quantity,
+              total: lineTotalPaise / 100,
               fulfilmentLocationId: locationByVariant.get(item.variantId) ?? null,
             };
           }),
@@ -382,9 +397,41 @@ export async function createOrder(data: {
 
 export async function updateOrderStatus(id: string, status: string) {
   await requireAdmin();
+
+  // Allowlist the write. Without this the column accepted any string, which
+  // is how PACKED/SHIPPED once leaked in from the Quick Ops board and left
+  // the customer timeline unable to locate the order's step.
+  if (!isOrderStatus(status)) {
+    throw new Error(`Unknown order status: ${status}`);
+  }
+
+  const previous = await prisma.order.findUnique({
+    where: { id },
+    select: { status: true, deliveredAt: true },
+  });
+  if (!previous) throw new Error("Order not found");
+
   const order = await prisma.order.update({
     where: { id },
-    data: { status },
+    data: {
+      status,
+      // Stamp once. Re-entering DELIVERED (an operator correcting a status
+      // back and forth) must not move the delivery time.
+      ...(status === ORDER_STATUSES.DELIVERED && !previous.deliveredAt
+        ? { deliveredAt: new Date() }
+        : {}),
+    },
+  });
+
+  // A status change is the operator action most worth being able to trace
+  // later — "who marked this delivered, and when" is the first question
+  // asked about a disputed order.
+  await createAuditLog({
+    action: "STATUS_CHANGED",
+    resource: "order",
+    resourceId: order.id,
+    oldData: { status: previous.status },
+    newData: { status },
   });
 
   // The customer, not the admin performing the change, is the recipient.
@@ -449,11 +496,25 @@ export async function assignDelivery(
     },
   });
 
-  if (assignee && ["FULFILLED", "PARTIALLY_FULFILLED"].includes(order.status)) {
+  await createAuditLog({
+    action: assignee ? "UPDATED" : "DELETED",
+    resource: "order",
+    resourceId: order.id,
+    newData: { deliveryAssignee: assignee, deliveryAssigneePhone: order.deliveryAssigneePhone },
+  });
+
+  if (assignee && DELIVERY_ASSIGNABLE_STATUSES.includes(order.status)) {
+    // The title has to match reality: assignment can happen while the order
+    // is still being packed, and telling someone it is "out for delivery"
+    // when it hasn't left is the kind of thing that generates support
+    // tickets rather than preventing them.
+    const onTheWay = order.status === ORDER_STATUSES.OUT_FOR_DELIVERY;
     await createNotification({
       userId: order.userId,
       type: "ORDER_UPDATE",
-      title: `${order.orderNumber} is out for delivery`,
+      title: onTheWay
+        ? `${order.orderNumber} is out for delivery`
+        : `${order.orderNumber} has a delivery partner`,
       message: data.phone
         ? `${assignee} is bringing it — ${data.phone}`
         : `${assignee} is bringing it over.`,

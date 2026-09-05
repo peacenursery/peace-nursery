@@ -98,7 +98,11 @@ export async function calculateDelivery(
 
   finalFee = clampNonNegative(finalFee);
 
-  if (!freeDelivery) {
+  // `freeDelivery` only tracks the FREE_DELIVERY/REMOVE_DELIVERY_FEE actions;
+  // a SET_DELIVERY_FEE rule of 0 leaves it false. Check the fee itself too,
+  // or the cart advertises "spend ₹X more for free delivery" on an order
+  // whose delivery is already free.
+  if (!freeDelivery && finalFee > 0) {
     // Only rules whose scope matches this context may set the threshold —
     // otherwise a Ranchi rule can quote its threshold to a Hazaribagh customer.
     const thresholds = candidates

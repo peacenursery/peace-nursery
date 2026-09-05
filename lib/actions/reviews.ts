@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { requireAdmin } from "@/lib/auth-guard";
 import { revalidatePath } from "next/cache";
+import { ORDER_STATUSES } from "@/lib/constants";
 
 export async function createReview(data: {
   productId: string;
@@ -20,7 +21,7 @@ export async function createReview(data: {
       where: {
         order: {
           userId: session.user.id,
-          status: { in: ["DELIVERED", "COMPLETED"] },
+          status: ORDER_STATUSES.DELIVERED,
         },
         variant: { productId: data.productId },
       },

@@ -1,10 +1,13 @@
 "use client";
 
 import { useState, useEffect, useRef, useTransition } from "react";
-import { MessageCircle, X, Send } from "lucide-react";
+import { MessageCircle, X, Send, Paperclip } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { ImageUpload } from "@/components/customer/image-upload";
+import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
+import { MEDIA_FOLDERS } from "@/lib/constants";
 import {
   createTicket,
   getMyTickets,
@@ -15,6 +18,7 @@ type Message = {
   id: string;
   body: string;
   isStaff: boolean;
+  images: string[];
   createdAt: Date;
 };
 
@@ -44,6 +48,11 @@ export function ChatWidget({ unreadCount }: { unreadCount: number }) {
   const [draft, setDraft] = useState("");
   const [subject, setSubject] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Storage keys for the pending message's attachments. The uploader is
+  // revealed on demand rather than always shown — a chat box is small, and
+  // most messages carry no photo.
+  const [attachments, setAttachments] = useState<string[]>([]);
+  const [showAttach, setShowAttach] = useState(false);
   const [pending, startTransition] = useTransition();
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -80,16 +89,19 @@ export function ChatWidget({ unreadCount }: { unreadCount: number }) {
     startTransition(async () => {
       try {
         if (active) {
-          await sendTicketMessage({ ticketId: active.id, body });
+          await sendTicketMessage({ ticketId: active.id, body, images: attachments });
         } else {
           const created = await createTicket({
             subject: subject.trim() || body.slice(0, 60),
             message: body,
+            images: attachments,
           });
           setActiveId(created.id);
           setSubject("");
         }
         setDraft("");
+        setAttachments([]);
+        setShowAttach(false);
         await refresh();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not send");
@@ -178,6 +190,15 @@ export function ChatWidget({ unreadCount }: { unreadCount: number }) {
                 {m.isStaff ? "Support said: " : "You said: "}
               </span>
               {m.body}
+              {m.images?.length > 0 && (
+                <div className="mt-1.5">
+                  <PrivateImageGallery
+                    keys={m.images}
+                    alt="Chat attachment"
+                    size={64}
+                  />
+                </div>
+              )}
             </div>
           </div>
         ))}
@@ -195,7 +216,38 @@ export function ChatWidget({ unreadCount }: { unreadCount: number }) {
             aria-label="Subject"
           />
         )}
+        {showAttach && (
+          <div className="mb-2">
+            <ImageUpload
+              folder={MEDIA_FOLDERS.SUPPORT}
+              value={attachments}
+              onChange={setAttachments}
+              max={3}
+              label="Add a photo"
+              hint="A photo of the plant or the package helps us help you"
+            />
+          </div>
+        )}
         <div className="flex gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size={attachments.length > 0 ? "sm" : "icon"}
+            onClick={() => setShowAttach((v) => !v)}
+            aria-label={
+              attachments.length > 0
+                ? `${attachments.length} photo${attachments.length === 1 ? "" : "s"} attached — ${showAttach ? "hide" : "show"} attachments`
+                : "Attach a photo"
+            }
+            aria-expanded={showAttach}
+          >
+            <Paperclip />
+            {/* The count stays visible when the uploader is collapsed, so a
+                photo can't be sent or forgotten without the sender seeing it. */}
+            {attachments.length > 0 && (
+              <span className="text-xs tabular-nums">{attachments.length}</span>
+            )}
+          </Button>
           <Input
             placeholder="Type a message…"
             value={draft}

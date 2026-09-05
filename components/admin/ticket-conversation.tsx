@@ -15,11 +15,13 @@ import {
 } from "@/components/ui/select";
 import { sendTicketMessage, updateTicketStatus } from "@/lib/actions/support";
 import { TICKET_STATUSES } from "@/lib/constants";
+import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
 
 export type ConversationMessage = {
   id: string;
   body: string;
   isStaff: boolean;
+  images: string[];
   createdAt: Date;
 };
 
@@ -114,6 +116,17 @@ export function TicketConversation({
                 })}
               </p>
               {m.body}
+              {/* An agent judging a damage claim needs the photo in the
+                  thread, not on another screen. Keys are signed at view time. */}
+              {m.images?.length > 0 && (
+                <div className="mt-1.5">
+                  <PrivateImageGallery
+                    keys={m.images}
+                    alt="Chat attachment"
+                    size={64}
+                  />
+                </div>
+              )}
             </div>
           </div>
         ))}

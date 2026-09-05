@@ -5,19 +5,22 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { QuickOrderCard } from "@/components/admin/quick-order-card";
 import { Zap } from "lucide-react";
+import { ORDER_STATUSES, ORDER_STEP_LABELS } from "@/lib/constants";
 
-const QUEUE_STATUSES = ["CONFIRMED", "PROCESSING", "PACKED"] as const;
+// Orders still physically in the store. Once an order goes OUT_FOR_DELIVERY
+// it has left the building and drops off this board.
+const QUEUE_STATUSES = [
+  ORDER_STATUSES.CONFIRMED,
+  ORDER_STATUSES.PROCESSING,
+  ORDER_STATUSES.PACKED,
+] as const;
 
 // Derived from the action rather than restated, so a change to what
 // getOrders selects surfaces here as a type error instead of being silently
 // swallowed by `any`.
 type QuickOrder = Awaited<ReturnType<typeof getOrders>>["data"][number];
 
-const QUEUE_LABELS: Record<string, string> = {
-  CONFIRMED: "Picking",
-  PROCESSING: "Packing",
-  PACKED: "Ready for Dispatch",
-};
+const QUEUE_LABELS = ORDER_STEP_LABELS.QUICK;
 
 export default async function QuickOpsPage() {
   const result = await getOrders({ commerceMode: "QUICK", limit: 100 });

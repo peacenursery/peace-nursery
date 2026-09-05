@@ -16,9 +16,11 @@ const statusColors: Record<string, "default" | "secondary" | "outline" | "destru
   PENDING: "outline",
   CONFIRMED: "secondary",
   PROCESSING: "secondary",
-  FULFILLED: "default",
-  COMPLETED: "default",
+  PACKED: "secondary",
+  OUT_FOR_DELIVERY: "default",
+  DELIVERED: "default",
   CANCELLED: "destructive",
+  REFUNDED: "destructive",
 };
 
 export default async function OrdersPage() {
