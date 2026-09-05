@@ -426,3 +426,74 @@ export function pointsForOrderValue(rupees: number): number {
   if (!Number.isFinite(rupees) || rupees <= 0) return 0;
   return Math.floor(rupees * POINTS_EARNED_PER_RUPEE_SPENT);
 }
+
+// ─────────────────────────────────────────────
+// HIGH-RISK RULE APPROVAL
+// ─────────────────────────────────────────────
+
+/**
+ * A rule is high-risk when a mistake in it is expensive and hard to undo:
+ * a big percentage off, a big flat amount, or free delivery for everyone.
+ * These are the shapes that caused the pre-existing "free delivery applying
+ * to every cart" defect, which is exactly what a second pair of eyes is for.
+ */
+export const HIGH_RISK_PERCENT_DISCOUNT = 25;
+export const HIGH_RISK_FLAT_DISCOUNT_RUPEES = 1000;
+
+export const RULE_APPROVAL_STATUSES = {
+  PENDING: "PENDING",
+  APPROVED: "APPROVED",
+  REJECTED: "REJECTED",
+} as const;
+
+export type RuleApprovalStatus =
+  (typeof RULE_APPROVAL_STATUSES)[keyof typeof RULE_APPROVAL_STATUSES];
+
+/**
+ * Whether a rule needs a second admin before it can go live.
+ *
+ * Pure so both the server action and the admin UI can ask the same question
+ * and never disagree about whether a rule is high-risk.
+ *
+ * `scopeCount` of 0 means the rule is unscoped — it applies to every product
+ * in every zone, which is how a discount meant for one category ends up on
+ * the whole catalogue.
+ */
+export function isHighRiskRule(input: {
+  actions: unknown;
+  conditions?: unknown;
+  maximumDiscount?: number | null;
+  scopeCount: number;
+}): boolean {
+  const action = input.actions as { type?: string; value?: number } | null;
+  if (!action || typeof action !== "object") return false;
+
+  const value = typeof action.value === "number" ? action.value : 0;
+
+  if (action.type === "PERCENT_DISCOUNT" || action.type === "PERCENT_PRICE_DISCOUNT") {
+    if (value >= HIGH_RISK_PERCENT_DISCOUNT) return true;
+  }
+  if (action.type === "FLAT_DISCOUNT" || action.type === "FLAT_PRICE_DISCOUNT") {
+    if (value >= HIGH_RISK_FLAT_DISCOUNT_RUPEES) return true;
+  }
+  if (
+    input.maximumDiscount != null &&
+    input.maximumDiscount >= HIGH_RISK_FLAT_DISCOUNT_RUPEES
+  ) {
+    return true;
+  }
+  // Free delivery for everybody, with NOTHING narrowing who gets it — no
+  // scope and no condition. A threshold offer ("free over ₹499") is scoped by
+  // its condition and is ordinary business, not high-risk; treating those as
+  // high-risk would put a second approver on every routine promotion and
+  // train people to rubber-stamp. This unscoped, unconditional shape is
+  // exactly the pre-existing "free delivery applying to every cart" defect.
+  if (action.type === "FREE_DELIVERY" || action.type === "REMOVE_DELIVERY_FEE") {
+    const conditions = input.conditions as { rules?: unknown[] } | null;
+    const conditionCount = Array.isArray(conditions?.rules)
+      ? conditions.rules.length
+      : 0;
+    if (input.scopeCount === 0 && conditionCount === 0) return true;
+  }
+  return false;
+}

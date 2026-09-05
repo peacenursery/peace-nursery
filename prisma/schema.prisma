@@ -693,6 +693,7 @@ model CommerceRule {
   scopes     RuleScope[]
   couponCode CouponCode?
   auditLogs  RuleAuditLog[]
+  approvals  RuleApproval[]
 
   @@index([type, status])
   @@index([status, priority])
@@ -759,6 +760,35 @@ model RuleAuditLog {
   rule CommerceRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
 
   @@index([ruleId])
+}
+
+/// A request for a second admin to sign off a high-risk rule before it goes
+/// live. One PENDING request per rule at a time; approving it is what lets
+/// publishRule succeed.
+///
+/// `requestedBy` and `approvedBy` are user ids and MUST differ — that is the
+/// whole point, and it is enforced in the action rather than by a constraint
+/// because Postgres cannot express "different from another column" in a
+/// unique index.
+model RuleApproval {
+  id          String    @id @default(cuid())
+  ruleId      String
+  /// PENDING, APPROVED, REJECTED
+  status      String    @default("PENDING")
+  requestedBy String
+  requestedAt DateTime  @default(now())
+  decidedBy   String?
+  decidedAt   DateTime?
+  note        String?
+  /// The action the rule carried when approval was granted. If the rule is
+  /// edited afterwards the approval no longer matches what would go live,
+  /// and publishRule refuses it — otherwise "approve a 5% discount, then
+  /// change it to 50% and publish" would defeat the whole control.
+  approvedActions Json?
+
+  rule CommerceRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@index([ruleId, status])
 }
 
 model OrderRuleSnapshot {
