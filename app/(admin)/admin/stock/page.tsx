@@ -1,11 +1,6 @@
 export const dynamic = "force-dynamic";
 
-import Link from "next/link";
-import { AlertTriangle } from "lucide-react";
 import { getInventory, getFulfilmentLocations } from "@/lib/actions/inventory";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -15,10 +10,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AdjustStockDialog } from "@/components/admin/adjust-stock-dialog";
-import { PageHeader } from "@/components/admin/page-header";
+import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
+import { StatusPill } from "@/components/admin/status-pill";
+import { FilterTabs } from "@/components/admin/admin-pagination";
 
 export default async function StockPage(props: PageProps<"/admin/stock">) {
-  const searchParams = await props.searchParams;
+  const searchParams = (await props.searchParams) ?? {};
   const locationId = (searchParams?.location as string) ?? undefined;
 
   const [inventory, locations] = await Promise.all([
@@ -26,35 +23,43 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
     getFulfilmentLocations(),
   ]);
 
+  const lowCount = inventory.filter(
+    (row) => row.available <= row.lowStockThreshold
+  ).length;
+
   return (
-    <div className="space-y-6">
-      <PageHeader title="Stock" />
+    <>
+      <PageHeader
+        title="Stock"
+        description={
+          lowCount > 0
+            ? `${lowCount} ${lowCount === 1 ? "line is" : "lines are"} at or under the low-stock threshold.`
+            : "Nothing is under its low-stock threshold."
+        }
+      />
 
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap gap-2">
-            <Button variant={locationId ? "outline" : "default"} size="sm" asChild>
-              <Link href="/admin/stock">All locations</Link>
-            </Button>
-            {locations.map((loc) => (
-              <Button
-                key={loc.id}
-                variant={locationId === loc.id ? "default" : "outline"}
-                size="sm"
-                asChild
-              >
-                <Link href={`/admin/stock?location=${loc.id}`}>{loc.name}</Link>
-              </Button>
-            ))}
-          </div>
-        </CardHeader>
+      <Panel bodyClassName="p-0">
+        <div className="border-b border-border p-4">
+          <FilterTabs
+            param="location"
+            label="Filter by location"
+            options={locations.map((loc) => ({
+              value: loc.id,
+              label: loc.name,
+            }))}
+            active={locationId}
+            pathname="/admin/stock"
+            searchParams={searchParams}
+          />
+        </div>
 
-        <CardContent>
-          {inventory.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              No inventory records
-            </p>
-          ) : (
+        {inventory.length === 0 ? (
+          <EmptyRow
+            message="No stock records"
+            hint="A variant gets an inventory row per fulfilment location once one exists."
+          />
+        ) : (
+          <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -85,17 +90,28 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
                       <TableCell className="text-sm">
                         {row.fulfilmentLocation.name}
                       </TableCell>
-                      <TableCell className="text-right">{row.available}</TableCell>
-                      <TableCell className="text-right">{row.reserved}</TableCell>
-                      <TableCell className="text-right">{row.damaged}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {row.available}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {row.reserved}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {row.damaged}
+                      </TableCell>
                       <TableCell>
                         {low ? (
-                          <Badge variant="secondary" className="gap-1">
-                            <AlertTriangle className="size-3" aria-hidden />
-                            Low stock
-                          </Badge>
+                          <StatusPill
+                            status="LOW_STOCK"
+                            tone="warning"
+                            label={`Low · under ${row.lowStockThreshold}`}
+                          />
                         ) : (
-                          <span className="text-sm text-muted-foreground">OK</span>
+                          <StatusPill
+                            status="IN_STOCK"
+                            tone="success"
+                            label="In stock"
+                          />
                         )}
                       </TableCell>
                       <TableCell>
@@ -111,9 +127,9 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
                 })}
               </TableBody>
             </Table>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+          </div>
+        )}
+      </Panel>
+    </>
   );
 }
