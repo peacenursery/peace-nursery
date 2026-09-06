@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ProductCard } from "@/components/customer/product-card";
 import { SectionHeading } from "@/components/customer/section-heading";
 import { LocationPicker } from "@/components/customer/location-picker";
+import { ContentBlocks } from "@/components/customer/content-blocks";
 import { LeafMark, LeafRule } from "@/components/shared/leaf-mark";
 import { getProducts } from "@/lib/actions/products";
 import { getCollections } from "@/lib/actions/collections";
@@ -122,6 +123,10 @@ export default async function HomePage() {
 
   return (
     <>
+      {/* Announcements sit above the hero, bands below it. Nothing renders
+          at all when there are no active blocks. */}
+      <ContentBlocks page="home" />
+
       <Hero
         pincode={location?.pincode}
         quickEta={quickEta}

@@ -8,6 +8,7 @@ import { ProductCard } from "@/components/customer/product-card";
 import { SectionHeading } from "@/components/customer/section-heading";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ContentBlocks } from "@/components/customer/content-blocks";
 import { LeafMark } from "@/components/shared/leaf-mark";
 import { getProducts } from "@/lib/actions/products";
 import { getCategories } from "@/lib/actions/categories";
@@ -190,7 +191,12 @@ export default async function ShopPage(props: {
   const anyFilter = Boolean(activeCategory || activeCollection || quickOnly);
 
   return (
-    <div className="pn-container py-10 md:py-16">
+    <>
+      {/* `quick` blocks when the Quick filter is on, `shop` blocks otherwise —
+          the two audiences the admin's page picker distinguishes. */}
+      <ContentBlocks page={quickOnly ? "quick" : "shop"} />
+
+      <div className="pn-container py-10 md:py-16">
       <SectionHeading
         level={1}
         eyebrow="The whole shop"
@@ -238,6 +244,7 @@ export default async function ShopPage(props: {
           <ProductGrid searchParams={searchParams} zone={zone} />
         </Suspense>
       </div>
-    </div>
+      </div>
+    </>
   );
 }
