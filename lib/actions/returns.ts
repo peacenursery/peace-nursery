@@ -2,10 +2,11 @@
 
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { requireAdmin } from "@/lib/auth-guard";
+import { requirePermission } from "@/lib/auth-guard";
 import { revalidatePath } from "next/cache";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
 import { createNotification } from "@/lib/actions/in-app-notifications";
+import { createAuditLog } from "@/lib/actions/audit";
 
 export async function createReturnRequest(data: {
   orderId: string;
@@ -52,7 +53,7 @@ export async function createReturnRequest(data: {
 export async function getReturnRequests(
   params: { page?: number; status?: string; orderId?: string } = {}
 ) {
-  await requireAdmin();
+  await requirePermission("order", "read");
   const { page = 1, status, orderId } = params;
   const limit = ADMIN_ITEMS_PER_PAGE;
 
@@ -108,7 +109,7 @@ export async function updateReturnRequestStatus(
   adminNotes?: string
 ) {
   try {
-    await requireAdmin();
+    await requirePermission("order", "refund");
     const updateData: Record<string, unknown> = { status };
     if (adminNotes !== undefined) updateData.adminNotes = adminNotes;
     if (status === "APPROVED" || status === "REJECTED") {
@@ -131,6 +132,19 @@ export async function updateReturnRequestStatus(
         adminNotes?.trim() ||
         "Open the request to see the details and what happens next.",
       link: `/account/orders/${returnRequest.orderId}`,
+    });
+
+    // A refund decision is money leaving the business on someone's say-so, so
+    // who said it and when is worth keeping.
+    await createAuditLog({
+      action: "STATUS_CHANGED",
+      resource: "return",
+      resourceId: returnRequest.id,
+      newData: {
+        status,
+        orderId: returnRequest.orderId,
+        notes: adminNotes ?? null,
+      },
     });
 
     revalidatePath("/admin/returns");

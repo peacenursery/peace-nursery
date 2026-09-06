@@ -4,10 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { cellsCoveringDisk, DEFAULT_H3_RESOLUTION } from "@/lib/h3";
 import { notifyBackInStock } from "@/lib/actions/wishlist-alerts";
-import { requireAdmin } from "@/lib/auth-guard";
+import { requirePermission } from "@/lib/auth-guard";
+import { createAuditLog } from "@/lib/actions/audit";
 
 export async function getInventory(locationId?: string) {
-  await requireAdmin();
+  await requirePermission("inventory", "read");
   const where: Record<string, unknown> = {};
   if (locationId) where.fulfilmentLocationId = locationId;
 
@@ -28,7 +29,7 @@ export async function getInventory(locationId?: string) {
 }
 
 export async function getLowStockItems(threshold?: number) {
-  await requireAdmin();
+  await requirePermission("inventory", "read");
   return prisma.inventory.findMany({
     where: {
       available: { lte: threshold ?? prisma.inventory.fields.lowStockThreshold as unknown as number },
@@ -46,7 +47,7 @@ export async function getLowStockItems(threshold?: number) {
 }
 
 export async function getLowStockCount() {
-  await requireAdmin();
+  await requirePermission("inventory", "read");
   return prisma.$queryRaw<[{ count: bigint }]>`
     SELECT COUNT(*) as count FROM "Inventory" WHERE available <= "lowStockThreshold"
   `.then((result) => Number(result[0]?.count ?? 0));
@@ -58,7 +59,7 @@ export async function adjustInventory(
   adjustment: number,
   reason?: string
 ) {
-  await requireAdmin();
+  await requirePermission("inventory", "adjust");
   const inventory = await prisma.inventory.findUnique({
     where: { variantId_fulfilmentLocationId: { variantId, fulfilmentLocationId } },
   });
@@ -71,6 +72,22 @@ export async function adjustInventory(
   const updated = await prisma.inventory.update({
     where: { id: inventory.id },
     data: { available: newAvailable },
+  });
+
+  // Stock adjustments are the classic thing to want to trace afterwards —
+  // "who wrote off twenty units and why".
+  await createAuditLog({
+    action: "UPDATED",
+    resource: "inventory",
+    resourceId: inventory.id,
+    oldData: { available: inventory.available },
+    newData: {
+      available: newAvailable,
+      adjustment,
+      reason: reason ?? null,
+      variantId,
+      fulfilmentLocationId,
+    },
   });
 
   // Back-in-stock alert, but only on a genuine 0 → available transition for
@@ -118,7 +135,7 @@ export async function adjustInventory(
  * Only zones that can actually deliver — Quick on, and a store to pick from.
  */
 export async function getQuickZonesForAssortment() {
-  await requireAdmin();
+  await requirePermission("quick", "inventory_update");
 
   const zones = await prisma.serviceZone.findMany({
     where: { quickEnabled: true, isActive: true, fulfilmentLocationId: { not: null } },
@@ -135,7 +152,7 @@ export async function getQuickZonesForAssortment() {
 }
 
 export async function saveZoneCoverage(zoneId: string, cells: string[]) {
-  await requireAdmin();
+  await requirePermission("quick", "zone_update");
 
   // De-duplicate: painting across a hexagon can emit the same cell repeatedly.
   const unique = Array.from(new Set(cells));
@@ -167,7 +184,7 @@ export async function updateZoneDeliveryPromise(
     standardEtaDaysMax: number;
   }
 ) {
-  await requireAdmin();
+  await requirePermission("quick", "zone_update");
 
   if (data.quickEtaMinutes !== null && data.quickEtaMinutes <= 0) {
     throw new Error("Quick delivery must be a positive number of minutes");
@@ -186,7 +203,7 @@ export async function updateZoneDeliveryPromise(
 }
 
 export async function getFulfilmentLocations() {
-  await requireAdmin();
+  await requirePermission("inventory", "read");
   return prisma.fulfilmentLocation.findMany({
     where: { isActive: true },
     include: { _count: { select: { inventory: true } } },
@@ -195,7 +212,7 @@ export async function getFulfilmentLocations() {
 }
 
 export async function getServiceZones() {
-  await requireAdmin();
+  await requirePermission("inventory", "read");
   return prisma.serviceZone.findMany({
     include: { fulfilmentLocation: { select: { name: true } } },
     orderBy: { name: "asc" },
@@ -210,7 +227,7 @@ export async function getServiceZones() {
 export async function regenerateZoneCoverage(
   zoneId: string
 ): Promise<{ ok: boolean; cells: number; error?: string }> {
-  await requireAdmin();
+  await requirePermission("quick", "zone_update");
   const zone = await prisma.serviceZone.findUnique({
     where: { id: zoneId },
     include: { fulfilmentLocation: { select: { latitude: true, longitude: true } } },

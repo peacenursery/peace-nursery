@@ -2,7 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { requireAdmin } from "@/lib/auth-guard";
+import { requirePermission } from "@/lib/auth-guard";
 import { revalidatePath } from "next/cache";
 import { rateLimit, userKey } from "@/lib/rate-limit";
 import { createAuditLog } from "@/lib/actions/audit";
@@ -25,7 +25,7 @@ export async function issueGiftCard(input: {
   note?: string;
   expiresAt?: Date;
 }) {
-  const session = await requireAdmin();
+  const session = await requirePermission("order", "refund");
 
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
     throw new Error("A gift card needs a positive amount");
@@ -55,7 +55,7 @@ export async function issueGiftCard(input: {
 }
 
 export async function setGiftCardStatus(id: string, status: "ACTIVE" | "DISABLED") {
-  await requireAdmin();
+  await requirePermission("order", "refund");
 
   const card = await prisma.giftCard.update({ where: { id }, data: { status } });
 
@@ -71,7 +71,7 @@ export async function setGiftCardStatus(id: string, status: "ACTIVE" | "DISABLED
 }
 
 export async function getGiftCards() {
-  await requireAdmin();
+  await requirePermission("order", "read");
 
   const cards = await prisma.giftCard.findMany({
     include: { transactions: { select: { amount: true } } },

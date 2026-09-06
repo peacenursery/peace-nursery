@@ -55,6 +55,69 @@ export async function requireAdmin() {
 }
 
 /**
+ * Fine-grained authorisation.
+ *
+ * The Permission rows (`product:create`, `inventory:adjust`, …) have been
+ * seeded since the beginning and no action read them, so every staff member
+ * could do everything: a CONTENT_MANAGER could refund an order and an ANALYST
+ * could delete a product. `requireAdmin()` is still the coarse "is this person
+ * staff" gate; this narrows it to what their roles actually grant.
+ *
+ * A user's permissions are the union across all their roles, so someone
+ * holding two roles gets both sets. SUPER_ADMIN is mapped to every permission
+ * in the seed and therefore keeps unrestricted access.
+ */
+export async function hasPermission(
+  userId: string,
+  resource: string,
+  action: string
+): Promise<boolean> {
+  const count = await prisma.rolePermission.count({
+    where: {
+      permission: { resource, action },
+      role: { userRoles: { some: { userId } } },
+    },
+  });
+  return count > 0;
+}
+
+/**
+ * Guard for Server Actions that need a specific permission.
+ *
+ * Deliberately strict: staff, *and* the permission. There is no "allow if the
+ * role has no mappings" escape hatch — that would reintroduce the hole this
+ * closes, quietly, for exactly the roles nobody had configured. If a staff
+ * member cannot do something they should, the fix is a RolePermission row, not
+ * a weaker guard.
+ */
+export async function requirePermission(resource: string, action: string) {
+  const session = await requireAdmin();
+
+  if (!(await hasPermission(session.user!.id!, resource, action))) {
+    throw new Error(
+      `Unauthorized: this account cannot ${action} ${resource}`
+    );
+  }
+  return session;
+}
+
+/**
+ * Non-throwing form, for pages that should show a viewer what they can see
+ * rather than an error boundary.
+ *
+ * The dashboard is the case that forced this: it is the landing page for every
+ * staff role, and it reads both analytics and orders. Once those became
+ * separate permissions, a CATALOGUE_MANAGER signing in would have been thrown
+ * straight into an error before seeing anything at all.
+ */
+export async function can(resource: string, action: string): Promise<boolean> {
+  const session = await auth();
+  if (!session?.user?.id) return false;
+  if (!(await isAdminUser(session.user.id))) return false;
+  return hasPermission(session.user.id, resource, action);
+}
+
+/**
  * Guard for the admin layout / admin pages. Redirects instead of throwing
  * so a non-admin visitor is bounced rather than shown an error boundary.
  */

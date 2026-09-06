@@ -22,6 +22,7 @@ import {
 } from "@/components/admin/page-header"
 import { StatusPill } from "@/components/admin/status-pill"
 import { orderStatusLabel } from "@/lib/constants"
+import { can } from "@/lib/auth-guard"
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-IN", {
@@ -32,10 +33,34 @@ function formatCurrency(amount: number) {
 }
 
 export default async function AdminDashboardPage() {
-  const [stats, recentOrders] = await Promise.all([
-    getDashboardStats(),
-    getRecentOrders(),
+  // Every staff role lands here, and they no longer all hold the same
+  // permissions — so each panel is fetched only if the viewer may read it.
+  // Fetching unconditionally would throw a CATALOGUE_MANAGER into an error
+  // boundary the moment they signed in.
+  const [canSeeAnalytics, canSeeOrders] = await Promise.all([
+    can("analytics", "read"),
+    can("order", "read"),
   ])
+
+  const [stats, recentOrders] = await Promise.all([
+    canSeeAnalytics ? getDashboardStats() : null,
+    canSeeOrders ? getRecentOrders() : null,
+  ])
+
+  if (!stats && !recentOrders) {
+    return (
+      <>
+        <PageHeader title="Dashboard" />
+        <Panel>
+          <p className="text-sm text-muted-foreground">
+            Your roles do not include analytics or order access, so there is
+            nothing to summarise here. Use the sidebar for the areas you can
+            reach.
+          </p>
+        </Panel>
+      </>
+    )
+  }
 
   return (
     <>
@@ -44,6 +69,7 @@ export default async function AdminDashboardPage() {
         description="Everything at a glance. Figures are lifetime totals."
       />
 
+      {stats && (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile
           label="Revenue"
@@ -72,7 +98,9 @@ export default async function AdminDashboardPage() {
           icon={<AlertTriangle className="size-4" aria-hidden />}
         />
       </div>
+      )}
 
+      {recentOrders && (
       <Panel
         title="Recent orders"
         actions={
@@ -139,6 +167,7 @@ export default async function AdminDashboardPage() {
           </div>
         )}
       </Panel>
+      )}
     </>
   )
 }

@@ -2,7 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { requireAdmin } from "@/lib/auth-guard";
+import { requireAdmin, requirePermission } from "@/lib/auth-guard";
 import { createNotification } from "@/lib/actions/in-app-notifications";
 import { rateLimit, userKey } from "@/lib/rate-limit";
 import { TICKET_STATUSES } from "@/lib/constants";
@@ -96,9 +96,12 @@ export async function getTicket(ticketId: string) {
   const session = await auth();
   if (!session?.user?.id) return null;
 
+  // A capability probe, not a gate: it decides whether this reader may see
+  // anyone's ticket or only their own. Narrowed from "is staff" to "may read
+  // support" so a CATALOGUE_MANAGER cannot open a stranger's conversation.
   let isStaff = false;
   try {
-    await requireAdmin();
+    await requirePermission("support", "read");
     isStaff = true;
   } catch {
     isStaff = false;
@@ -145,7 +148,7 @@ export async function sendTicketMessage(input: {
 
   let isStaff = false;
   try {
-    await requireAdmin();
+    await requirePermission("support", "reply");
     isStaff = true;
   } catch {
     isStaff = false;
@@ -216,7 +219,7 @@ export async function getUnreadSupportCount(): Promise<number> {
 // ─── Admin ───────────────────────────────────
 
 export async function getSupportQueue(status?: string) {
-  await requireAdmin();
+  await requirePermission("support", "read");
 
   return prisma.supportTicket.findMany({
     where: status ? { status } : { status: { not: "CLOSED" } },
@@ -234,7 +237,7 @@ export async function getSupportQueue(status?: string) {
 }
 
 export async function updateTicketStatus(ticketId: string, status: string) {
-  await requireAdmin();
+  await requirePermission("support", "reply");
   if (!TICKET_STATUSES.includes(status as (typeof TICKET_STATUSES)[number])) {
     throw new Error("Unknown status");
   }
@@ -266,7 +269,7 @@ export async function updateTicketStatus(ticketId: string, status: string) {
  * the picker cannot offer someone the guard would then reject.
  */
 export async function getAssignableStaff() {
-  await requireAdmin();
+  await requirePermission("support", "read");
 
   const users = await prisma.user.findMany({
     where: { userRoles: { some: { role: { slug: { not: "CUSTOMER" } } } } },
@@ -287,7 +290,7 @@ export async function getAssignableStaff() {
 }
 
 export async function assignTicket(ticketId: string, adminUserId: string | null) {
-  await requireAdmin();
+  await requirePermission("support", "reply");
 
   const ticket = await prisma.supportTicket.update({
     where: { id: ticketId },

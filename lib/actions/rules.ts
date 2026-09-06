@@ -8,7 +8,7 @@ import {
   RULE_APPROVAL_STATUSES,
   isHighRiskRule,
 } from "@/lib/constants";
-import { requireAdmin } from "@/lib/auth-guard";
+import { requirePermission } from "@/lib/auth-guard";
 import {
   calculateCheckout,
   checkoutResultToRupees,
@@ -25,7 +25,7 @@ export async function getRules(
     commerceMode?: string;
   } = {}
 ) {
-  await requireAdmin();
+  await requirePermission("coupon", "read");
   const { page = 1, limit = ADMIN_ITEMS_PER_PAGE, search, type, status, commerceMode } =
     params;
 
@@ -66,7 +66,7 @@ export async function getRules(
 }
 
 export async function getRuleById(id: string) {
-  await requireAdmin();
+  await requirePermission("coupon", "read");
   return prisma.commerceRule.findUnique({
     where: { id },
     include: {
@@ -105,7 +105,7 @@ export async function createRule(data: {
   scopes?: Array<{ scopeType: string; scopeId: string; isExclusion?: boolean }>;
   couponCode?: string;
 }) {
-  const session = await requireAdmin();
+  const session = await requirePermission("coupon", "create");
   const actorId = session.user!.id!;
 
   const { scopes, couponCode, ...ruleData } = data;
@@ -163,7 +163,7 @@ export async function updateRule(
     endTime?: string | null;
   }
 ) {
-  const session = await requireAdmin();
+  const session = await requirePermission("coupon", "update");
   const actorId = session.user!.id!;
 
   const oldRule = await prisma.commerceRule.findUnique({ where: { id } });
@@ -196,7 +196,7 @@ export async function updateRule(
 }
 
 export async function publishRule(id: string) {
-  const session = await requireAdmin();
+  const session = await requirePermission("coupon", "update");
   const actorId = session.user!.id!;
 
   // A high-risk rule needs a second admin's approval, granted against the
@@ -254,7 +254,7 @@ export async function publishRule(id: string) {
 }
 
 export async function pauseRule(id: string) {
-  const session = await requireAdmin();
+  const session = await requirePermission("coupon", "update");
   const actorId = session.user!.id!;
 
   const rule = await prisma.commerceRule.update({
@@ -271,7 +271,7 @@ export async function pauseRule(id: string) {
 }
 
 export async function archiveRule(id: string) {
-  const session = await requireAdmin();
+  const session = await requirePermission("coupon", "delete");
   const actorId = session.user!.id!;
 
   await prisma.commerceRule.update({
@@ -287,7 +287,7 @@ export async function archiveRule(id: string) {
 }
 
 export async function duplicateRule(id: string) {
-  const session = await requireAdmin();
+  const session = await requirePermission("coupon", "create");
   const actorId = session.user!.id!;
 
   const original = await prisma.commerceRule.findUnique({
@@ -350,7 +350,7 @@ export async function simulateCheckout(testContext: {
   items: Array<{ variantId: string; quantity: number }>;
   isNewUser?: boolean;
 }): Promise<CheckoutResult | null> {
-  await requireAdmin();
+  await requirePermission("coupon", "read");
   const variants = await prisma.productVariant.findMany({
     where: { id: { in: testContext.items.map((i) => i.variantId) } },
     include: {
@@ -427,7 +427,7 @@ export async function simulateCheckout(testContext: {
 }
 
 export async function getRuleStats() {
-  await requireAdmin();
+  await requirePermission("coupon", "read");
   const [total, active, draft, paused] = await Promise.all([
     prisma.commerceRule.count(),
     prisma.commerceRule.count({ where: { status: "ACTIVE" } }),
@@ -447,7 +447,7 @@ export async function getRuleStats() {
  * question before letting a rule go live.
  */
 export async function getRuleApprovalState(ruleId: string) {
-  await requireAdmin();
+  await requirePermission("coupon", "read");
 
   const rule = await prisma.commerceRule.findUnique({
     where: { id: ruleId },
@@ -489,7 +489,7 @@ export async function getRuleApprovalState(ruleId: string) {
 
 /** Ask for a second pair of eyes. Idempotent: one PENDING request per rule. */
 export async function requestRuleApproval(ruleId: string, note?: string) {
-  const session = await requireAdmin();
+  const session = await requirePermission("coupon", "update");
   const actorId = session.user!.id!;
 
   const existing = await prisma.ruleApproval.findFirst({
@@ -525,7 +525,7 @@ export async function decideRuleApproval(
   decision: "APPROVED" | "REJECTED",
   note?: string
 ) {
-  const session = await requireAdmin();
+  const session = await requirePermission("coupon", "update");
   const actorId = session.user!.id!;
 
   const approval = await prisma.ruleApproval.findUnique({

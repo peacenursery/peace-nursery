@@ -2,7 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { requireAdmin } from "@/lib/auth-guard";
+import { requirePermission } from "@/lib/auth-guard";
 import { revalidatePath } from "next/cache";
 import { ORDER_STATUSES } from "@/lib/constants";
 
@@ -116,7 +116,7 @@ export async function getUserReviews() {
 
 export async function moderateReview(reviewId: string, approved: boolean) {
   try {
-    await requireAdmin();
+    await requirePermission("product", "update");
     const review = await prisma.review.update({
       where: { id: reviewId },
       data: { isApproved: approved },
@@ -131,7 +131,7 @@ export async function moderateReview(reviewId: string, approved: boolean) {
 }
 
 export async function getPendingReviews(page = 1, limit = 20) {
-  await requireAdmin();
+  await requirePermission("product", "read");
   const [data, total] = await Promise.all([
     prisma.review.findMany({
       where: { isApproved: false },

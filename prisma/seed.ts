@@ -103,6 +103,10 @@ async function main() {
     { resource: "quick", action: "inventory_update" },
     { resource: "support", action: "read" },
     { resource: "support", action: "reply" },
+    // Content blocks are not settings — CONTENT_MANAGER needs to manage them
+    // without also being handed the settings screen.
+    { resource: "content", action: "read" },
+    { resource: "content", action: "update" },
     { resource: "analytics", action: "read" },
     { resource: "settings", action: "read" },
     { resource: "settings", action: "update" },
@@ -119,16 +123,91 @@ async function main() {
   );
   console.log(`  Seeded ${permissions.length} permissions`);
 
-  // ── Role-Permission mappings (Super Admin gets all) ──
-  const superAdminRole = roles.find((r) => r.slug === "SUPER_ADMIN")!;
-  for (const perm of permissions) {
-    await prisma.rolePermission.upsert({
-      where: { roleId_permissionId: { roleId: superAdminRole.id, permissionId: perm.id } },
-      update: {},
-      create: { roleId: superAdminRole.id, permissionId: perm.id },
-    });
+  // ── Role-Permission mappings ──
+  //
+  // Only SUPER_ADMIN was ever mapped. That was harmless while nothing read
+  // these rows, but `requirePermission` now does, so every other staff role
+  // would be able to reach the admin panel and do nothing inside it.
+  //
+  // Each role gets what its own name says it does, and nothing else. `"*"`
+  // means every permission on that resource. This is a starting policy, not a
+  // final one — it is the sort of thing an owner should review.
+  const ROLE_PERMISSIONS: Record<string, Record<string, string[] | "*">> = {
+    SUPER_ADMIN: {
+      product: "*", category: "*", inventory: "*", order: "*", coupon: "*",
+      user: "*", quick: "*", support: "*", analytics: "*", settings: "*",
+      content: "*",
+    },
+    ADMIN: {
+      product: "*", category: "*", inventory: "*", order: "*", coupon: "*",
+      user: ["read", "update"], quick: "*", support: "*",
+      analytics: "*", settings: ["read"], content: "*",
+    },
+    CATALOGUE_MANAGER: {
+      product: "*", category: "*", inventory: ["read"], analytics: ["read"],
+    },
+    INVENTORY_MANAGER: {
+      product: ["read"], inventory: "*", quick: ["inventory_update"],
+      order: ["read"], analytics: ["read"],
+    },
+    ORDER_MANAGER: {
+      order: ["read", "update", "cancel"], product: ["read"],
+      inventory: ["read"], user: ["read"], analytics: ["read"],
+    },
+    QUICK_OPERATIONS: {
+      quick: "*", order: ["read", "update"], inventory: ["read", "adjust"],
+      product: ["read"],
+    },
+    DELIVERY_MANAGER: {
+      order: ["read", "update"], quick: ["zone_update"], analytics: ["read"],
+    },
+    CUSTOMER_SUPPORT: {
+      support: "*", order: ["read", "cancel"], user: ["read"],
+      product: ["read"],
+    },
+    MARKETING_MANAGER: {
+      coupon: "*", product: ["read", "update"], category: ["read"],
+      analytics: ["read"], content: "*",
+    },
+    CONTENT_MANAGER: {
+      product: ["read", "update"], category: ["read", "update"],
+      analytics: ["read"], content: "*",
+    },
+    // Refunds are money leaving the business, so `order:refund` lives here
+    // and in the two admin roles above it — nowhere else.
+    FINANCE_MANAGER: {
+      order: ["read", "refund"], coupon: ["read" as never], analytics: "*",
+      settings: ["read"],
+    },
+    ANALYST: {
+      analytics: "*", product: ["read"], order: ["read"], inventory: ["read"],
+      user: ["read"],
+    },
+    // Not staff. Holding only this role fails `isAdminUser` anyway.
+    CUSTOMER: {},
+  };
+
+  let mappingCount = 0;
+  for (const role of roles) {
+    const grants = ROLE_PERMISSIONS[role.slug] ?? {};
+
+    for (const perm of permissions) {
+      const allowed = grants[perm.resource];
+      const granted =
+        allowed === "*" || (Array.isArray(allowed) && allowed.includes(perm.action));
+      if (!granted) continue;
+
+      await prisma.rolePermission.upsert({
+        where: {
+          roleId_permissionId: { roleId: role.id, permissionId: perm.id },
+        },
+        update: {},
+        create: { roleId: role.id, permissionId: perm.id },
+      });
+      mappingCount++;
+    }
   }
-  console.log(`  Mapped all permissions to SUPER_ADMIN`);
+  console.log(`  Mapped ${mappingCount} role permissions across ${roles.length} roles`);
 
   // ── Product Types ──
   const productTypes = await Promise.all(
