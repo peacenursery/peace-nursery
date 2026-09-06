@@ -1,9 +1,18 @@
 # PEACE NURSERY — FRONTEND REDESIGN BRIEF
 
-**Paste this whole file as the opening prompt for the redesign session.**
+> **Status: delivered, 6–7 September 2026.** Both the customer frontend and
+> the admin panel were rebuilt against this brief. Keep it as the standing
+> reference for what the frontend is *for* and what must not break — it is no
+> longer a to-do. What actually shipped, and what is still open, is in
+> `docs/REMAINING_FEATURES.md` §1.
+>
+> Two contradictions in this file were resolved during the work, recorded here
+> so the next reader is not misled. The scope line below said the admin was
+> both in scope and not in scope; the owner confirmed **in scope**, and it was
+> done. §5.6's lint gate has been corrected to the current baseline.
 
 **Written:** 5 September 2026 · **Scope:** the entire customer-facing and admin frontend
-· **Not in scope:** the admin panel, the commerce engine, the data model
+· **Not in scope:** the commerce engine, the data model
 
 ---
 
@@ -153,7 +162,9 @@ Treat these as regression tests you run by hand.
    contrast verified on cream and ivory (Sage on Cream is the one that
    usually fails — Guide §5).
 6. **Baseline health:** `bunx tsc --noEmit` clean, `bun run lint` at **0
-   errors / 27 warnings**. Do not regress it.
+   errors / 10 warnings** (was 27 before the redesign; the drop is unused
+   variables that became used and imports removed with their components —
+   nothing was suppressed). Do not regress it.
 
 ---
 
@@ -260,7 +271,7 @@ assume:
 
 ```bash
 bunx tsc --noEmit          # must exit 0
-bun run lint               # must stay 0 errors / 27 warnings
+bun run lint               # must stay 0 errors / 10 warnings
 curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/<route>
 ```
 
