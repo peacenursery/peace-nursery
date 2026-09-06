@@ -10,7 +10,7 @@ import {
   ORDER_STATUSES,
   isOrderStatus,
 } from "@/lib/constants";
-import { requireAdmin } from "@/lib/auth-guard";
+import { requirePermission } from "@/lib/auth-guard";
 import { createNotification } from "@/lib/actions/in-app-notifications";
 import { createAuditLog } from "@/lib/actions/audit";
 import {
@@ -73,7 +73,7 @@ function generateOrderNumber(): string {
 export async function getOrders(
   params: PaginationParams & { status?: string; userId?: string; commerceMode?: string } = {}
 ) {
-  await requireAdmin();
+  await requirePermission("order", "read");
   const { page = 1, limit = ADMIN_ITEMS_PER_PAGE, search, status, userId, commerceMode } = params;
 
   const where: Record<string, unknown> = {};
@@ -115,7 +115,7 @@ export async function getOrders(
 
 /** Admin-only — unscoped by user. Customer-facing code must use getOrderByIdForCustomer. */
 export async function getOrderById(id: string) {
-  await requireAdmin();
+  await requirePermission("order", "read");
   return prisma.order.findUnique({
     where: { id },
     include: {
@@ -460,7 +460,7 @@ export async function createOrder(data: {
 }
 
 export async function updateOrderStatus(id: string, status: string) {
-  await requireAdmin();
+  await requirePermission("order", "update");
 
   // Allowlist the write. Without this the column accepted any string, which
   // is how PACKED/SHIPPED once leaked in from the Quick Ops board and left
@@ -562,7 +562,7 @@ export async function assignDelivery(
   orderId: string,
   data: { assignee: string | null; phone?: string | null; notes?: string | null }
 ) {
-  await requireAdmin();
+  await requirePermission("order", "update");
 
   const assignee = data.assignee?.trim() || null;
   const order = await prisma.order.update({
@@ -607,7 +607,7 @@ export async function assignDelivery(
 }
 
 export async function getOrderCount() {
-  await requireAdmin();
+  await requirePermission("order", "read");
   return prisma.order.count();
 }
 
@@ -664,7 +664,7 @@ export async function cancelOrder(orderId: string, reason: string) {
 }
 
 export async function getRecentOrders(limit = 5) {
-  await requireAdmin();
+  await requirePermission("order", "read");
   return prisma.order.findMany({
     include: {
       user: { select: { name: true, email: true } },

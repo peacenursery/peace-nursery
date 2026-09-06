@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { AddressManager } from "@/components/customer/address-manager";
 import { NotificationSettings } from "@/components/customer/notification-settings";
 import { PushOptIn } from "@/components/customer/push-optin";
+import { ProfileForm } from "@/components/customer/profile-form";
 import { LeafMark } from "@/components/shared/leaf-mark";
 import { hasPushSubscription } from "@/lib/actions/push";
 
@@ -70,11 +71,8 @@ export default async function AccountPage() {
           </AvatarFallback>
         </Avatar>
         <div className="min-w-0 flex-1">
-          <p className="font-medium">{user.name}</p>
+          <p className="font-medium">{user.name ?? "Your account"}</p>
           <p className="truncate text-sm text-muted-foreground">{user.email}</p>
-          {user.phone && (
-            <p className="text-sm text-muted-foreground">{user.phone}</p>
-          )}
         </div>
         <form
           action={async () => {
@@ -86,6 +84,19 @@ export default async function AccountPage() {
             Sign out
           </Button>
         </form>
+      </section>
+
+      {/* `updateUserProfile` existed with no caller, so this page could show a
+          phone number nobody had any way to enter. */}
+      <section className="mt-8">
+        <h2 className="text-xl">Your details</h2>
+        <div className="mt-4">
+          <ProfileForm
+            name={user.name}
+            phone={user.phone}
+            email={user.email}
+          />
+        </div>
       </section>
 
       {points && points.balance > 0 && (

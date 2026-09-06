@@ -2,7 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
-import { requireAdmin } from "@/lib/auth-guard";
+import { requirePermission } from "@/lib/auth-guard";
 
 // getContentBlocks (active, in-window blocks for a given public page) backs
 // the customer-facing site — deliberately NOT guarded.
@@ -26,7 +26,7 @@ export async function getContentBlocks(page = "home") {
 
 // Admin-only: every block on every page, including inactive/scheduled ones.
 export async function getAllContentBlocks() {
-  await requireAdmin();
+  await requirePermission("content", "read");
   return prisma.contentBlock.findMany({
     orderBy: [{ page: "asc" }, { sortOrder: "asc" }],
   });
@@ -43,7 +43,7 @@ export async function createContentBlock(data: {
   sortOrder?: number;
 }) {
   try {
-    await requireAdmin();
+    await requirePermission("content", "update");
     const block = await prisma.contentBlock.create({
       data: {
         type: data.type,
@@ -82,7 +82,7 @@ export async function updateContentBlock(
   }
 ) {
   try {
-    await requireAdmin();
+    await requirePermission("content", "update");
     const { content, ...rest } = data;
     const block = await prisma.contentBlock.update({
       where: { id },
@@ -102,7 +102,7 @@ export async function updateContentBlock(
 
 export async function deleteContentBlock(id: string) {
   try {
-    await requireAdmin();
+    await requirePermission("content", "update");
     await prisma.contentBlock.delete({ where: { id } });
 
     revalidatePath("/admin/content");
@@ -115,7 +115,7 @@ export async function deleteContentBlock(id: string) {
 
 export async function toggleContentBlock(id: string) {
   try {
-    await requireAdmin();
+    await requirePermission("content", "update");
     const block = await prisma.contentBlock.findUnique({ where: { id } });
     if (!block) throw new Error("Content block not found");
 

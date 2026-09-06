@@ -8,6 +8,7 @@ import { ProductCard } from "@/components/customer/product-card";
 import { SectionHeading } from "@/components/customer/section-heading";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ContentBlocks } from "@/components/customer/content-blocks";
 import { LeafMark } from "@/components/shared/leaf-mark";
 import { getProducts } from "@/lib/actions/products";
 import { getCategories } from "@/lib/actions/categories";
@@ -187,10 +188,18 @@ export default async function ShopPage(props: {
   const activeCategory = str(searchParams.category);
   const activeCollection = str(searchParams.collection);
   const quickOnly = searchParams.commerceMode === "QUICK";
-  const anyFilter = Boolean(activeCategory || activeCollection || quickOnly);
+  const featuredOnly = searchParams.featured === "true";
+  const anyFilter = Boolean(
+    activeCategory || activeCollection || quickOnly || featuredOnly
+  );
 
   return (
-    <div className="pn-container py-10 md:py-16">
+    <>
+      {/* `quick` blocks when the Quick filter is on, `shop` blocks otherwise —
+          the two audiences the admin's page picker distinguishes. */}
+      <ContentBlocks page={quickOnly ? "quick" : "shop"} />
+
+      <div className="pn-container py-10 md:py-16">
       <SectionHeading
         level={1}
         eyebrow="The whole shop"
@@ -210,6 +219,12 @@ export default async function ShopPage(props: {
         </FilterChip>
         <FilterChip href="/shop?commerceMode=QUICK" active={quickOnly}>
           Quick delivery
+        </FilterChip>
+        {/* `isFeatured` is set in the admin and `getProducts` has always
+            supported filtering on it — nothing had ever linked to it, so the
+            toggle did nothing a customer could see. */}
+        <FilterChip href="/shop?featured=true" active={featuredOnly}>
+          Our picks
         </FilterChip>
         {collections
           .filter((c) => c._count.products > 0)
@@ -238,6 +253,7 @@ export default async function ShopPage(props: {
           <ProductGrid searchParams={searchParams} zone={zone} />
         </Suspense>
       </div>
-    </div>
+      </div>
+    </>
   );
 }

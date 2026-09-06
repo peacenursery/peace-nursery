@@ -5,7 +5,7 @@ import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
-import { requireAdmin } from "@/lib/auth-guard";
+import { requirePermission } from "@/lib/auth-guard";
 
 export async function getCurrentUser() {
   const session = await auth();
@@ -21,7 +21,7 @@ export async function getCurrentUser() {
 }
 
 export async function getUsers(params: PaginationParams = {}) {
-  await requireAdmin();
+  await requirePermission("user", "read");
   const { page = 1, limit = ADMIN_ITEMS_PER_PAGE, search } = params;
 
   const where: Record<string, unknown> = {};
@@ -57,7 +57,7 @@ export async function getUsers(params: PaginationParams = {}) {
 }
 
 export async function getUserById(id: string) {
-  await requireAdmin();
+  await requirePermission("user", "read");
   return prisma.user.findUnique({
     where: { id },
     include: {
@@ -168,6 +168,6 @@ export async function deleteAddress(id: string) {
 }
 
 export async function getCustomerCount() {
-  await requireAdmin();
+  await requirePermission("user", "read");
   return prisma.user.count();
 }

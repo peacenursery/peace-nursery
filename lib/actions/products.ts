@@ -4,10 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { ITEMS_PER_PAGE } from "@/lib/constants";
-import { requireAdmin } from "@/lib/auth-guard";
+import { requirePermission } from "@/lib/auth-guard";
 import { deleteObject } from "@/lib/storage";
 import { notifyPriceDrop } from "@/lib/actions/wishlist-alerts";
 import { decimalToPaise, toPaise } from "@/lib/commerce";
+import { createAuditLog } from "@/lib/actions/audit";
 
 // getProducts, getProductBySlug, getProductById, getFeaturedProducts and
 // getProductCount are shared with the public shop/search pages — they are
@@ -156,7 +157,7 @@ export async function createProduct(data: {
   /** Zones this product is stocked for in Quick — see ProductQuickZone. */
   quickZoneIds?: string[];
 }) {
-  await requireAdmin();
+  await requirePermission("product", "create");
   const { categoryIds, quickZoneIds, ...productData } = data;
 
   const product = await prisma.product.create({
@@ -184,6 +185,13 @@ export async function createProduct(data: {
     },
   });
 
+  await createAuditLog({
+    action: "CREATED",
+    resource: "product",
+    resourceId: product.id,
+    newData: { name: product.name, slug: product.slug, status: product.status },
+  });
+
   revalidatePath("/admin/products");
   revalidatePath("/shop");
   return product;
@@ -207,7 +215,7 @@ export async function updateProduct(
     quickZoneIds?: string[];
   }
 ) {
-  await requireAdmin();
+  await requirePermission("product", "update");
   const { quickZoneIds, ...productData } = data;
 
   // Replace rather than merge: the form sends the complete selection, so
@@ -239,6 +247,15 @@ export async function updateProduct(
     },
   });
 
+  // Status is the field that decides whether customers can see this at all,
+  // so a change to it is the one most worth being able to trace later.
+  await createAuditLog({
+    action: productData.status ? "STATUS_CHANGED" : "UPDATED",
+    resource: "product",
+    resourceId: product.id,
+    newData: { name: product.name, slug: product.slug, status: product.status },
+  });
+
   revalidatePath("/admin/products");
   revalidatePath("/shop");
   revalidatePath(`/shop/${product.slug}`);
@@ -246,11 +263,19 @@ export async function updateProduct(
 }
 
 export async function deleteProduct(id: string) {
-  await requireAdmin();
-  await prisma.product.update({
+  await requirePermission("product", "delete");
+  const product = await prisma.product.update({
     where: { id },
     data: { status: "ARCHIVED" },
   });
+
+  await createAuditLog({
+    action: "DELETED",
+    resource: "product",
+    resourceId: id,
+    newData: { name: product.name, status: "ARCHIVED" },
+  });
+
   revalidatePath("/admin/products");
   revalidatePath("/shop");
 }
@@ -265,7 +290,7 @@ export async function createVariant(data: {
   costPrice?: number;
   weight?: number;
 }) {
-  await requireAdmin();
+  await requirePermission("product", "update");
   const variant = await prisma.productVariant.create({ data });
   revalidatePath("/admin/products");
   return variant;
@@ -292,7 +317,7 @@ export async function updateVariant(
     isActive?: boolean;
   }
 ) {
-  await requireAdmin();
+  await requirePermission("product", "update");
 
   const before = await prisma.productVariant.findUnique({
     where: { id: variantId },
@@ -317,6 +342,24 @@ export async function updateVariant(
     });
   }
 
+  // A price change is the one catalogue edit that directly moves money, so
+  // both sides of it go into the audit trail.
+  await createAuditLog({
+    action: "UPDATED",
+    resource: "product",
+    resourceId: before.product.id,
+    oldData: {
+      variant: before.sku,
+      price: Number(before.price),
+      isActive: before.isActive,
+    },
+    newData: {
+      variant: variant.sku,
+      price: Number(variant.price),
+      isActive: variant.isActive,
+    },
+  });
+
   revalidatePath("/admin/products");
   revalidatePath("/shop");
   revalidatePath(`/shop/${before.product.slug}`);
@@ -331,7 +374,8 @@ export async function addProductMedia(data: {
   alt?: string;
   isPrimary?: boolean;
 }) {
-  await requireAdmin();
+  await requirePermission("product", "update");
+
   if (data.isPrimary) {
     await prisma.productMedia.updateMany({
       where: { productId: data.productId },
@@ -339,8 +383,23 @@ export async function addProductMedia(data: {
     });
   }
 
-  const media = await prisma.productMedia.create({ data });
+  // Whether this is the first image is decided here, from the database, not
+  // by the uploader counting its own React state. Uploading several files at
+  // once ran the loop against a stale `media.length`, so either every file
+  // claimed to be primary or none did, and listings — which read
+  // `media: { where: { isPrimary: true } }` — showed nothing.
+  const hasPrimary = data.isPrimary
+    ? true
+    : (await prisma.productMedia.count({
+        where: { productId: data.productId, isPrimary: true },
+      })) > 0;
+
+  const media = await prisma.productMedia.create({
+    data: { ...data, isPrimary: data.isPrimary || !hasPrimary },
+  });
+
   revalidatePath("/admin/products");
+  revalidatePath("/shop");
   return media;
 }
 
@@ -355,7 +414,7 @@ export async function addProductMedia(data: {
  * silently renders without an image.
  */
 export async function deleteProductMedia(mediaId: string) {
-  await requireAdmin();
+  await requirePermission("product", "update");
 
   const media = await prisma.productMedia.findUnique({ where: { id: mediaId } });
   if (!media) return;
@@ -391,7 +450,7 @@ export async function deleteProductMedia(mediaId: string) {
 }
 
 export async function setPrimaryProductMedia(mediaId: string) {
-  await requireAdmin();
+  await requirePermission("product", "update");
 
   const media = await prisma.productMedia.findUnique({ where: { id: mediaId } });
   if (!media) throw new Error("Media not found");

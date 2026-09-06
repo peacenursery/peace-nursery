@@ -5,6 +5,7 @@ import { getAllCategories } from "@/lib/actions/categories";
 import {
   AddCategoryDialog,
   DeleteCategoryButton,
+  EditCategoryDialog,
 } from "@/components/admin/category-dialog";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/admin/status-pill";
@@ -58,7 +59,7 @@ export default async function CategoriesPage() {
                   <TableHead>Slug</TableHead>
                   <TableHead className="text-right">Products</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="w-[60px]" />
+                  <TableHead className="w-[110px]" />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -82,10 +83,16 @@ export default async function CategoriesPage() {
                         />
                       </TableCell>
                       <TableCell>
-                        <DeleteCategoryButton
-                          categoryId={cat.id}
-                          categoryName={cat.name}
-                        />
+                        <div className="flex justify-end gap-1">
+                          <EditCategoryDialog
+                            category={cat}
+                            parentCategories={topLevel}
+                          />
+                          <DeleteCategoryButton
+                            categoryId={cat.id}
+                            categoryName={cat.name}
+                          />
+                        </div>
                       </TableCell>
                     </TableRow>
 
@@ -111,10 +118,16 @@ export default async function CategoriesPage() {
                           />
                         </TableCell>
                         <TableCell>
-                          <DeleteCategoryButton
-                            categoryId={child.id}
-                            categoryName={child.name}
-                          />
+                          <div className="flex justify-end gap-1">
+                            <EditCategoryDialog
+                              category={child}
+                              parentCategories={topLevel}
+                            />
+                            <DeleteCategoryButton
+                              categoryId={child.id}
+                              categoryName={child.name}
+                            />
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))}

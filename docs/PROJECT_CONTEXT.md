@@ -1,8 +1,9 @@
 # PEACE NURSERY — Project Context & Handoff
 
-**Last updated:** 5 September 2026
-**Branch:** `main`, 62 commits ahead of `origin/main` (nothing pushed yet)
-**Health:** `tsc --noEmit` clean · `bun run lint` **0 errors**, 28 warnings
+**Last updated:** 7 September 2026
+**Branch:** `main`, 40 commits ahead of `origin/main` (nothing pushed yet)
+**Health:** `tsc --noEmit` clean · `bun run lint` **0 errors**, 10 warnings ·
+`bun run build` compiles
 
 ---
 
@@ -35,7 +36,7 @@ One account, one cart architecture, one commerce engine; two fulfilment experien
 | Realtime | Firebase (config only) | see §7 |
 | Runtime | Bun 1.3.13 | `bun --bun run prisma <cmd>` |
 
-**Scale today:** 36 pages · 24 server-action modules · 78 components · 7 API routes · 45 Prisma models · 1 migration (squashed to `init`, 5 September 2026).
+**Scale today:** 40 pages · 27 server-action modules · 99 components · 9 API routes · 53 Prisma models · 7 migrations (`init` on 4 September 2026, then six additive ones).
 
 ---
 
@@ -54,7 +55,9 @@ These have each caused a real bug. Treat them as rules.
 - **Money:** paise (integer) in the engine, `Decimal` in the DB, rupees at UI boundaries — **exactly one conversion per crossing**. Rule *condition* values are paise; rule *action* values are rupees.
 - **Never convey state by colour alone** — pair with an icon and text.
 - **`setState` in an effect body** trips the React Compiler lint. Use `useSyncExternalStore` for capability checks, or move the call into an event handler.
-- Every admin action calls `requireAdmin()`; every customer action scopes by session user id **in the WHERE clause**, not fetch-then-compare.
+- Every admin action calls **`requirePermission(resource, action)`** naming the permission it needs (`lib/auth-guard.ts`), not the coarse `requireAdmin()`. Two deliberate exceptions, both commented in place: `createAuditLog` and the staff probe inside `getTicket`. Pages that must degrade rather than throw use the non-throwing `can()`. Every customer action scopes by session user id **in the WHERE clause**, not fetch-then-compare.
+- **Role → permission mappings live in `prisma/seed.ts`.** A staff member with no matching mapping is refused, by design — if someone cannot do their job the fix is a `RolePermission` row, not a weaker guard.
+- **Catalogue images must be public URLs.** `next.config.ts` derives `images.remotePatterns` from `CLOUDFLARE_R2_PUBLIC_URL`; without a matching entry every `next/image` on the storefront answers 400. Admin-entered CMS image URLs use a plain `<img>` for that reason.
 
 ---
 
@@ -130,7 +133,10 @@ Reserve at order creation (inside the same transaction as the order and the coup
 - **Auth is Google-only.** No email, no mobile OTP, no guest checkout. This is a settled decision, not a gap.
 - **No fulfilment/shipment model.** `Order.status` plus a free-text delivery assignee. No tracking numbers, no split shipments.
 - **The admin zone map has never been run by a human** — built and compiling, but it needs a session nobody has yet.
-- **Roughly the last 25 commits had no independent review.** Written and self-verified. The money and auth paths deserve a second opinion before real customers.
+- **No admin screen has ever been rendered by a human.** Same cause: zero role assignments, so `/admin` cannot be opened. The whole admin redesign and the permission model are covered by the type checker, the linter and the production build only. Granting the first admin is the highest-value thing anyone can do here.
+- **No product photography exists.** `ProductMedia` has zero rows. Until 7 September 2026 it could not have had any: the uploader was rendered nowhere and `next/image` had no `remotePatterns` entry for the R2 host. Both are fixed, so this is now simply work nobody has done rather than something the software prevents.
+- **Roughly the last 25 commits before 6 September had no independent review**, and everything since — the frontend redesign, the admin redesign, and the permission model — was written and self-verified by the same agent. The money and auth paths deserve a second opinion before real customers.
+- **The role → permission policy is a first draft.** It was derived from the role names, not from anyone's judgement about who should be able to do what. Worth a read-through before staff exist.
 - **Some features in `docs/Features_V2.md` are dropped, not pending.** Payment-method promotions, AI personalisation, community/UGC and the services marketplace were considered and set aside on 5 September 2026. `docs/FUTURE_FEATURES.md` has the reasons and the conditions for revisiting each. The spec predates that decision, so read the spec as history, not as a plan.
 
 ---

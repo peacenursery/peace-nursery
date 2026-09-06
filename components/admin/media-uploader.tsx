@@ -89,7 +89,8 @@ export function MediaUploader({ productId, existingMedia = [] }: MediaUploaderPr
             storageKey: key,
             type: file.type.startsWith("video/") ? "VIDEO" : "IMAGE",
             alt: file.name,
-            isPrimary: media.length === 0,
+            // Not `media.length === 0`: that reads a stale closure inside
+            // this loop. The server decides, from the database.
           })
 
           setMedia((prev) => [

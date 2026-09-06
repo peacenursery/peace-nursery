@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Heart, Leaf, Package, Sparkles, User } from "lucide-react";
+import { Heart, Leaf, Package, RotateCcw, Sparkles, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
   { href: "/account", label: "Overview", icon: User, exact: true },
   { href: "/account/orders", label: "Orders", icon: Package, exact: false },
+  { href: "/account/returns", label: "Returns", icon: RotateCcw, exact: false },
   { href: "/account/wishlist", label: "Wishlist", icon: Heart, exact: false },
   { href: "/account/plants", label: "My plants", icon: Leaf, exact: false },
   { href: "/account/points", label: "Peace Points", icon: Sparkles, exact: false },

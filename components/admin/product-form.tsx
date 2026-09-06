@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/table"
 import { Plus, Upload, Trash2 } from "lucide-react"
 import { toast } from "sonner"
+import { MediaUploader } from "@/components/admin/media-uploader"
 
 const productSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -96,6 +97,13 @@ interface ProductFormProps {
     categories: { category: { id: string; name: string } }[]
     variants: ExistingVariant[]
     quickZones: { serviceZoneId: string }[]
+    media: {
+      id: string
+      url: string
+      alt: string | null
+      isPrimary: boolean
+      sortOrder: number
+    }[]
   }
   productTypes: { id: string; name: string; slug: string }[]
   categories: { id: string; name: string }[]
@@ -561,14 +569,25 @@ export function ProductForm({
               <CardTitle className="text-base">Media</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-12 text-center">
-                <Upload className="h-8 w-8 text-muted-foreground" />
-                <h3 className="font-medium">Upload images and videos</h3>
-                <p className="text-sm text-muted-foreground">
-                  Drag and drop or click to upload. Upload integration available
-                  at /api/upload.
-                </p>
-              </div>
+              {/* This was a dashed box reading "Upload integration available
+                  at /api/upload" while a complete, working `MediaUploader`
+                  sat next to it with no caller. That placeholder is why the
+                  catalogue has no photography: there was no way to add any. */}
+              {initialData ? (
+                <MediaUploader
+                  productId={initialData.id}
+                  existingMedia={initialData.media}
+                />
+              ) : (
+                <div className="flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border p-12 text-center">
+                  <Upload className="size-8 text-muted-foreground" aria-hidden />
+                  <h3 className="font-medium">Save the product first</h3>
+                  <p className="max-w-sm text-sm text-muted-foreground">
+                    Images attach to a product, so there has to be one to
+                    attach them to. Save, then come back to this tab.
+                  </p>
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
