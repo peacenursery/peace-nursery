@@ -260,6 +260,32 @@ export async function updateTicketStatus(ticketId: string, status: string) {
   return ticket;
 }
 
+/**
+ * Everyone who could be handed a ticket: any user holding a non-CUSTOMER
+ * role. Same definition of "staff" as `isAdminUser`, read the same way, so
+ * the picker cannot offer someone the guard would then reject.
+ */
+export async function getAssignableStaff() {
+  await requireAdmin();
+
+  const users = await prisma.user.findMany({
+    where: { userRoles: { some: { role: { slug: { not: "CUSTOMER" } } } } },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      userRoles: { select: { role: { select: { name: true } } } },
+    },
+    orderBy: { name: "asc" },
+  });
+
+  return users.map((u) => ({
+    id: u.id,
+    name: u.name ?? u.email ?? "Unnamed",
+    roles: u.userRoles.map((r) => r.role.name),
+  }));
+}
+
 export async function assignTicket(ticketId: string, adminUserId: string | null) {
   await requireAdmin();
 
