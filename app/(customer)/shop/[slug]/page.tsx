@@ -11,6 +11,8 @@ import { PincodeChecker } from "@/components/customer/pincode-checker";
 import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
 import { StarRating } from "@/components/customer/star-rating";
 import { ReviewForm } from "@/components/customer/review-form";
+import { RecentlyViewed } from "@/components/customer/recently-viewed";
+import { TrackRecentlyViewed } from "@/components/customer/track-recently-viewed";
 import { LeafMark } from "@/components/shared/leaf-mark";
 import { auth } from "@/lib/auth";
 import { resolveCustomerLocation } from "@/lib/location";
@@ -398,6 +400,14 @@ export default async function ProductPage(
               </TabsContent>
             </Tabs>
           </div>
+        </div>
+
+        {/* Writes this slug to localStorage. `RecentlyViewed` has always read
+            that key and nothing has ever written it. */}
+        <TrackRecentlyViewed slug={product.slug} />
+
+        <div className="mt-16">
+          <RecentlyViewed />
         </div>
       </div>
     </section>

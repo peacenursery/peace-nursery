@@ -188,7 +188,10 @@ export default async function ShopPage(props: {
   const activeCategory = str(searchParams.category);
   const activeCollection = str(searchParams.collection);
   const quickOnly = searchParams.commerceMode === "QUICK";
-  const anyFilter = Boolean(activeCategory || activeCollection || quickOnly);
+  const featuredOnly = searchParams.featured === "true";
+  const anyFilter = Boolean(
+    activeCategory || activeCollection || quickOnly || featuredOnly
+  );
 
   return (
     <>
@@ -216,6 +219,12 @@ export default async function ShopPage(props: {
         </FilterChip>
         <FilterChip href="/shop?commerceMode=QUICK" active={quickOnly}>
           Quick delivery
+        </FilterChip>
+        {/* `isFeatured` is set in the admin and `getProducts` has always
+            supported filtering on it — nothing had ever linked to it, so the
+            toggle did nothing a customer could see. */}
+        <FilterChip href="/shop?featured=true" active={featuredOnly}>
+          Our picks
         </FilterChip>
         {collections
           .filter((c) => c._count.products > 0)
