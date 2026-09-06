@@ -332,6 +332,7 @@ export async function addProductMedia(data: {
   isPrimary?: boolean;
 }) {
   await requireAdmin();
+
   if (data.isPrimary) {
     await prisma.productMedia.updateMany({
       where: { productId: data.productId },
@@ -339,8 +340,23 @@ export async function addProductMedia(data: {
     });
   }
 
-  const media = await prisma.productMedia.create({ data });
+  // Whether this is the first image is decided here, from the database, not
+  // by the uploader counting its own React state. Uploading several files at
+  // once ran the loop against a stale `media.length`, so either every file
+  // claimed to be primary or none did, and listings — which read
+  // `media: { where: { isPrimary: true } }` — showed nothing.
+  const hasPrimary = data.isPrimary
+    ? true
+    : (await prisma.productMedia.count({
+        where: { productId: data.productId, isPrimary: true },
+      })) > 0;
+
+  const media = await prisma.productMedia.create({
+    data: { ...data, isPrimary: data.isPrimary || !hasPrimary },
+  });
+
   revalidatePath("/admin/products");
+  revalidatePath("/shop");
   return media;
 }
 
