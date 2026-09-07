@@ -73,6 +73,42 @@ export async function getProductReviews(
   };
 }
 
+export type ProductRating = { average: number; count: number };
+
+/**
+ * Ratings for a whole grid of products, in one query.
+ *
+ * The product cards show a rating pill, and doing that with getProductRating
+ * would be one round trip per card — twelve queries to render one page of the
+ * shop. A groupBy aggregates in the database instead, and returns nothing at
+ * all for products with no approved reviews, which is what lets the card omit
+ * the pill rather than print "0.0".
+ */
+export async function getRatingsForProducts(
+  productIds: string[]
+): Promise<Record<string, ProductRating>> {
+  if (productIds.length === 0) return {};
+
+  const rows = await prisma.review.groupBy({
+    by: ["productId"],
+    where: { productId: { in: productIds }, isApproved: true },
+    _avg: { rating: true },
+    _count: { rating: true },
+  });
+
+  const ratings: Record<string, ProductRating> = {};
+  for (const row of rows) {
+    const average = row._avg.rating;
+    if (average === null || row._count.rating === 0) continue;
+    ratings[row.productId] = {
+      average: Math.round(average * 10) / 10,
+      count: row._count.rating,
+    };
+  }
+
+  return ratings;
+}
+
 export async function getProductRating(productId: string) {
   const reviews = await prisma.review.findMany({
     where: { productId, isApproved: true },

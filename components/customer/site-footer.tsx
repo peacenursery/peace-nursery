@@ -8,9 +8,10 @@ import { APP_NAME } from "@/lib/constants";
  * logo on Pine with one. So it sits on a cream arch instead, which is the same
  * shape the rest of the site uses for image wells.
  *
- * Every link here resolves to a route that exists. No About, no Care Guide, no
- * Blog: the content hub does not exist yet and a footer full of 404s is worse
- * than a short footer.
+ * Every link here resolves to a route that exists. Still no Blog: the content
+ * hub does not exist yet, and a footer full of 404s is worse than a short
+ * footer. Our story, Plant match and Dr. Green are listed because they are
+ * now real pages.
  */
 const COLUMNS = [
   {
@@ -19,6 +20,14 @@ const COLUMNS = [
       { href: "/shop", label: "All plants & pots" },
       { href: "/shop?commerceMode=QUICK", label: "Quick delivery" },
       { href: "/search", label: "Search" },
+    ],
+  },
+  {
+    heading: "Explore",
+    links: [
+      { href: "/our-story", label: "Our story" },
+      { href: "/plant-match", label: "Plant match" },
+      { href: "/services/diagnosis", label: "Dr. Green diagnosis" },
     ],
   },
   {
@@ -50,7 +59,7 @@ export function SiteFooter() {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-10 sm:gap-16">
+          <div className="grid grid-cols-2 gap-10 sm:grid-cols-3 sm:gap-16">
             {COLUMNS.map((column) => (
               <nav key={column.heading} aria-label={column.heading}>
                 <h2 className="pn-eyebrow text-pn-sage-300">

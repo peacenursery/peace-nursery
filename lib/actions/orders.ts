@@ -484,6 +484,12 @@ export async function updateOrderStatus(id: string, status: string) {
       ...(status === ORDER_STATUSES.DELIVERED && !previous.deliveredAt
         ? { deliveredAt: new Date() }
         : {}),
+      // Append-only history, which is what puts a real time beside each step
+      // of the customer's tracking timeline. Written only when the status
+      // actually changed, so re-saving the same status does not add a row.
+      ...(previous.status !== status
+        ? { statusEvents: { create: { status } } }
+        : {}),
     },
   });
 
@@ -628,6 +634,10 @@ export async function getOrderByIdForCustomer(id: string) {
       },
       payments: true,
       returnRequests: true,
+      // Oldest first, so the timeline can take the FIRST time each status was
+      // reached and a later correction cannot rewrite what the customer was
+      // already told.
+      statusEvents: { orderBy: { createdAt: "asc" } },
     },
   });
 }
@@ -651,6 +661,7 @@ export async function cancelOrder(orderId: string, reason: string) {
       status: "CANCELLED",
       cancelledAt: new Date(),
       cancellationReason: reason,
+      statusEvents: { create: { status: "CANCELLED" } },
     },
   });
 

@@ -57,9 +57,11 @@ export function RecentlyViewed() {
             <Link
               key={product.id}
               href={`/shop/${product.slug}`}
-              className="group w-36 shrink-0 rounded-2xl bg-pn-ivory p-2 ring-1 ring-foreground/8"
+              className="group w-36 shrink-0 overflow-hidden rounded-3xl bg-pn-ivory ring-1 ring-foreground/8"
             >
-              <div className="pn-arch relative aspect-4/5 bg-pn-sage-100">
+              {/* Square and frameless, matching ProductCard — this rail sits
+                  directly under a grid of them. */}
+              <div className="relative aspect-square bg-pn-sage-100">
                 {product.image ? (
                   <Image
                     src={product.image}
@@ -74,7 +76,7 @@ export function RecentlyViewed() {
                   </span>
                 )}
               </div>
-              <div className="px-1 pt-2.5 pb-1">
+              <div className="p-3">
                 <p className="line-clamp-2 text-xs leading-snug font-medium">
                   {product.name}
                 </p>

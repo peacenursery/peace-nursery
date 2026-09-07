@@ -1,0 +1,106 @@
+import Image from "next/image";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { LeafMark } from "@/components/shared/leaf-mark";
+import { cn } from "@/lib/utils";
+
+type Tile = {
+  href: string;
+  name: string;
+  image?: string | null;
+};
+
+/**
+ * The four-up collection strip.
+ *
+ * Alternate tiles drop half a step on desktop. The stagger is what stops four
+ * identical 4:5 rectangles reading as a table, and it only applies from `md`
+ * up — on a phone the tiles are stacked, where an offset would just look like
+ * broken spacing.
+ *
+ * Photography carries each tile and the label sits on it, so every card needs
+ * a scrim: a category photo is unpredictable — a pale seed packet and a dark
+ * jungle leaf both have to hold cream text. Tiles with no image fall back to
+ * the Sage field the rest of the site uses for missing photography rather
+ * than collapsing the layout.
+ */
+export function CuratedCollections({
+  tiles,
+  title = "Curated collections",
+  action,
+}: {
+  tiles: Tile[];
+  title?: string;
+  action?: { href: string; label: string };
+}) {
+  if (tiles.length === 0) return null;
+
+  return (
+    <section className="pn-container py-14 md:py-20">
+      <div className="mb-10 flex items-end justify-between gap-6 max-md:flex-col max-md:items-start max-md:gap-4">
+        <h2 className="pn-editorial text-3xl leading-tight text-pn-green-800 md:text-4xl">
+          {title}
+        </h2>
+
+        {action && (
+          <Link
+            href={action.href}
+            className="text-base font-medium text-pn-green-800 underline underline-offset-8 transition-colors hover:text-pn-gold-600"
+          >
+            {action.label}
+          </Link>
+        )}
+      </div>
+
+      {/* The stagger leaves the last row uneven by design, so the grid keeps
+          bottom room for the dropped tiles instead of clipping them. */}
+      <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 md:pb-8 lg:grid-cols-4">
+        {tiles.map((tile, i) => (
+          <li key={tile.href} className={cn(i % 2 === 1 && "md:translate-y-8")}>
+            <Link
+              href={tile.href}
+              className="group relative block aspect-4/5 overflow-hidden rounded-2xl bg-pn-sage-100 ring-1 ring-foreground/8"
+            >
+              {tile.image ? (
+                <Image
+                  src={tile.image}
+                  alt=""
+                  // Decorative: the tile's own label is the accessible name,
+                  // so a duplicated alt would just be read twice.
+                  aria-hidden
+                  fill
+                  className="object-cover transition-transform duration-700 group-hover:scale-110"
+                  sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                  priority={i < 2}
+                />
+              ) : (
+                <span className="flex h-full w-full items-center justify-center text-pn-sage-400">
+                  <LeafMark className="size-10" strokeWidth={1.25} />
+                </span>
+              )}
+
+              <span
+                aria-hidden
+                className="absolute inset-0 bg-gradient-to-t from-pn-forest-pine/85 via-pn-forest-pine/30 to-transparent"
+              />
+
+              <span className="absolute inset-x-0 bottom-0 p-6">
+                <span className="pn-editorial block text-xl leading-tight font-semibold text-pn-cream md:text-2xl">
+                  {tile.name}
+                </span>
+
+                {/* Reveals on hover, but the tile is a link with a visible
+                    title either way — this is emphasis, never the only cue
+                    that the card is clickable. */}
+                <span className="mt-2 flex translate-y-3 items-center gap-1.5 text-sm font-semibold text-pn-marigold opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100">
+                  Explore
+                  <ArrowRight className="size-4" aria-hidden />
+                </span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { createAddress, updateAddress } from "@/lib/actions/users";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { GooglePlacesInput } from "@/components/customer/google-places-input";
+import { MapLocationField } from "@/components/customer/map-location-field";
+import type { PickedPoint } from "@/components/customer/location-picker-map";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -67,6 +69,28 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
     setForm((prev) => ({ ...prev, [field]: value }));
   }
 
+  // Same fill policy as Places: take the coordinates outright, but only fill
+  // text fields the customer has left empty. A pin dragged one street over
+  // must never silently rewrite the address they typed.
+  const handlePick = useCallback((point: PickedPoint) => {
+    setForm((prev) => ({
+      ...prev,
+      latitude: point.latitude,
+      longitude: point.longitude,
+      // The pin, not the suggestion, is now the source of the coordinates —
+      // keeping the old place id would point at a different spot.
+      googlePlaceId: "",
+      addressLine1: prev.addressLine1 || point.addressLine1 || "",
+      city: prev.city || point.city || "",
+      state: prev.state || point.state || "",
+      pincode: prev.pincode || point.pincode || "",
+    }));
+  }, []);
+
+  const handleClearPin = useCallback(() => {
+    setForm((prev) => ({ ...prev, latitude: null, longitude: null }));
+  }, []);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
@@ -83,9 +107,11 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
         state: form.state,
         pincode: form.pincode,
         isDefault: form.isDefault,
-        latitude: form.latitude ?? undefined,
-        longitude: form.longitude ?? undefined,
-        googlePlaceId: form.googlePlaceId || undefined,
+        // null, not undefined: Prisma skips undefined, so a removed pin has
+        // to be sent explicitly or the old coordinates stay on the row.
+        latitude: form.latitude,
+        longitude: form.longitude,
+        googlePlaceId: form.googlePlaceId || null,
       };
 
       let address;
@@ -109,7 +135,9 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={trigger as React.JSX.Element} />
-      <DialogContent className="sm:max-w-md">
+      {/* The form is already near full height on a phone; opening the map
+          panel pushes the submit button off-screen unless this scrolls. */}
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>
@@ -227,6 +255,14 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
                 />
               </div>
             </div>
+
+            <MapLocationField
+              latitude={form.latitude}
+              longitude={form.longitude}
+              pincodeHint={form.pincode}
+              onPick={handlePick}
+              onClear={handleClearPin}
+            />
 
             <label className="flex items-center gap-2 text-sm">
               <Checkbox

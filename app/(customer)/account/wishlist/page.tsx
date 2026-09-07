@@ -8,6 +8,7 @@ import { getWishlist } from "@/lib/actions/wishlist";
 import { Button } from "@/components/ui/button";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { WishlistRemoveButton } from "@/components/customer/wishlist-remove-button";
+import { AddToCartButton } from "@/components/customer/add-to-cart-button";
 import { LeafMark } from "@/components/shared/leaf-mark";
 
 export const metadata = { title: "My Wishlist" };
@@ -21,7 +22,15 @@ export default async function WishlistPage() {
   return (
     <div>
       <p className="pn-eyebrow text-pn-green-700">Wishlist</p>
-      <h1 className="mt-3">Saved for later</h1>
+      <h1 className="pn-editorial mt-3 text-3xl leading-tight md:text-4xl">
+        Saved for later
+      </h1>
+      {items.length > 0 && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          {items.length} {items.length === 1 ? "plant" : "plants"} saved. We
+          will tell you if the price drops or one comes back in stock.
+        </p>
+      )}
 
       {items.length === 0 ? (
         <div className="mt-8 flex flex-col items-center rounded-3xl border border-dashed border-border py-16 text-center">
@@ -36,7 +45,9 @@ export default async function WishlistPage() {
           </Button>
         </div>
       ) : (
-        <ul className="mt-8 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+        /* Same card shape as the shop grid — a saved plant should not look
+           like a different kind of object from the one on the listing page. */
+        <ul className="mt-8 grid grid-cols-2 gap-4 lg:grid-cols-3">
           {items.map((item) => {
             const product = item.product;
             const variant = product.variants[0];
@@ -45,39 +56,69 @@ export default async function WishlistPage() {
             return (
               <li
                 key={item.id}
-                className="flex flex-col rounded-2xl bg-pn-ivory p-2 ring-1 ring-foreground/8"
+                className="group flex flex-col overflow-hidden rounded-3xl bg-pn-ivory ring-1 ring-foreground/8 transition-shadow hover:shadow-pn-md"
               >
-                <Link
-                  href={`/shop/${product.slug}`}
-                  className="pn-arch group relative block aspect-4/5 bg-pn-sage-100"
-                >
-                  {media ? (
-                    <Image
-                      src={media.url}
-                      alt={product.name}
-                      fill
-                      className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
-                      sizes="(max-width: 768px) 50vw, 25vw"
-                    />
-                  ) : (
-                    <span className="flex h-full items-center justify-center text-pn-sage-400">
-                      <LeafMark className="size-8" />
-                    </span>
-                  )}
-                </Link>
+                <div className="relative aspect-square bg-pn-sage-100">
+                  <Link
+                    href={`/shop/${product.slug}`}
+                    className="block size-full"
+                  >
+                    {media ? (
+                      <Image
+                        src={media.url}
+                        alt={product.name}
+                        fill
+                        className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                        sizes="(max-width: 768px) 50vw, 33vw"
+                      />
+                    ) : (
+                      <span className="flex h-full items-center justify-center text-pn-sage-400">
+                        <LeafMark className="size-10" />
+                      </span>
+                    )}
+                  </Link>
 
-                <div className="flex flex-1 flex-col gap-1 px-2 pt-3 pb-2">
+                  {/* Sits on the image, out of the way of the buy action —
+                      removing is the rarer intent of the two. */}
+                  <div className="absolute top-3 right-3">
+                    <WishlistRemoveButton productId={product.id} />
+                  </div>
+                </div>
+
+                <div className="flex flex-1 flex-col p-4">
                   <Link href={`/shop/${product.slug}`}>
-                    <h2 className="line-clamp-2 text-sm leading-snug font-medium">
+                    <h2 className="truncate text-base font-semibold">
                       {product.name}
                     </h2>
                   </Link>
-                  {variant && (
-                    <PriceDisplay price={Number(variant.price)} className="mt-1" />
+
+                  {product.shortDescription && (
+                    <p className="mt-1 truncate text-sm text-pn-green-700">
+                      {product.shortDescription}
+                    </p>
                   )}
-                  <div className="mt-auto pt-3">
-                    <WishlistRemoveButton productId={product.id} />
-                  </div>
+
+                  {variant && (
+                    <>
+                      <PriceDisplay
+                        price={Number(variant.price)}
+                        comparePrice={
+                          variant.comparePrice
+                            ? Number(variant.comparePrice)
+                            : undefined
+                        }
+                        className="mt-3"
+                      />
+                      {/* The whole point of a saved list is to come back and
+                          buy — so the buy action is here, not one page away. */}
+                      <div className="mt-4">
+                        <AddToCartButton
+                          variantId={variant.id}
+                          className="w-full"
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
               </li>
             );

@@ -8,8 +8,14 @@ import { ProductCard } from "@/components/customer/product-card";
 import { SectionHeading } from "@/components/customer/section-heading";
 import { LocationPicker } from "@/components/customer/location-picker";
 import { ContentBlocks } from "@/components/customer/content-blocks";
+import { CuratedCollections } from "@/components/customer/curated-collections";
+import { FounderNote } from "@/components/customer/founder-note";
+import { CareGuideCards } from "@/components/customer/care-guide-cards";
+import { QuizBand } from "@/components/customer/quiz-band";
+import { SizeGuide } from "@/components/customer/size-guide";
 import { LeafMark, LeafRule } from "@/components/shared/leaf-mark";
 import { getProducts } from "@/lib/actions/products";
+import { getRatingsForProducts } from "@/lib/actions/reviews";
 import { getCollections } from "@/lib/actions/collections";
 import { resolveCustomerLocation, resolveServiceZone } from "@/lib/location";
 import {
@@ -105,6 +111,15 @@ export default async function HomePage() {
   );
   const quickReady = quickCandidates.data.filter((p) => quickReadyIds.has(p.id));
 
+  // One aggregate for both grids — the same product can appear in each, and
+  // a Set keeps it from being asked for twice.
+  const ratings = await getRatingsForProducts([
+    ...new Set([
+      ...quickReady.map((p) => p.id),
+      ...beginnerPicks.data.map((p) => p.id),
+    ]),
+  ]);
+
   const quickOpen =
     Boolean(zone?.quickEnabled) &&
     isWithinOperatingHours(zone?.operatingHours ?? null);
@@ -116,6 +131,17 @@ export default async function HomePage() {
   const populated = new Set(
     collections.filter((c) => c._count.products > 0).map((c) => c.slug)
   );
+  // Curated collections, as tiles. Only the ones with products in them, and
+  // the category image is used when the collection has none of its own.
+  const collectionTiles = collections
+    .filter((c) => c._count.products > 0)
+    .slice(0, 4)
+    .map((c) => ({
+      href: `/shop?collection=${c.slug}`,
+      name: c.name,
+      image: c.image,
+    }));
+
   const tiles = VIBE_TILES.filter((tile) => {
     const collectionSlug = tile.href.match(/collection=([\w-]+)/)?.[1];
     return !collectionSlug || populated.has(collectionSlug);
@@ -177,6 +203,14 @@ export default async function HomePage() {
         </section>
       )}
 
+      {/* Collections the admin actually curated, as photography-led tiles.
+          The bento above is browsing by mood; this is browsing by aisle. */}
+      <CuratedCollections
+        tiles={collectionTiles}
+        title="Curated collections"
+        action={{ href: "/shop", label: "View All" }}
+      />
+
       <QuickSection
         pincode={location?.pincode}
         zoneName={zone?.name ?? null}
@@ -184,6 +218,7 @@ export default async function HomePage() {
         quickEnabledHere={Boolean(zone?.quickEnabled)}
         operatingHours={zone?.operatingHours ?? null}
         products={quickReady}
+        ratings={ratings}
       />
 
       {beginnerPicks.data.length > 0 && (
@@ -203,11 +238,20 @@ export default async function HomePage() {
                 key={product.id}
                 product={product}
                 quickAvailable={quickReadyIds.has(product.id)}
+                rating={ratings[product.id]}
               />
             ))}
           </div>
         </section>
       )}
+
+      <FounderNote />
+
+      <QuizBand />
+
+      <CareGuideCards action={{ href: "/services/diagnosis", label: "Something already going wrong? Ask Dr. Green" }} />
+
+      <SizeGuide />
 
       <Trust />
     </>
@@ -333,13 +377,17 @@ function QuickSection({
   quickEnabledHere,
   operatingHours,
   products,
+  ratings,
 }: {
   pincode?: string;
   zoneName: string | null;
   quickEta: string | null;
   quickEnabledHere: boolean;
   operatingHours: string | null;
-  products: React.ComponentProps<typeof ProductCard>["product"][];
+  products: (React.ComponentProps<typeof ProductCard>["product"] & {
+    id: string;
+  })[];
+  ratings: Record<string, { average: number; count: number }>;
 }) {
   return (
     <section className="bg-pn-sage-100 py-16 md:py-24">
@@ -366,7 +414,12 @@ function QuickSection({
         {products.length > 0 ? (
           <div className="mt-10 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
             {products.slice(0, 4).map((product) => (
-              <ProductCard key={product.slug} product={product} quickAvailable />
+              <ProductCard
+                key={product.slug}
+                product={product}
+                quickAvailable
+                rating={ratings[product.id]}
+              />
             ))}
           </div>
         ) : (

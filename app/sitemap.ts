@@ -41,6 +41,27 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "daily",
       priority: 0.9,
     },
+    // Editorial and tool pages. They change about as often as the brand does,
+    // hence "monthly" — but they are the pages a search for "plant nursery
+    // Hazaribagh" should be able to land on.
+    {
+      url: `${SITE_URL}/our-story`,
+      lastModified: new Date(),
+      changeFrequency: "monthly",
+      priority: 0.5,
+    },
+    {
+      url: `${SITE_URL}/plant-match`,
+      lastModified: new Date(),
+      changeFrequency: "monthly",
+      priority: 0.5,
+    },
+    {
+      url: `${SITE_URL}/services/diagnosis`,
+      lastModified: new Date(),
+      changeFrequency: "monthly",
+      priority: 0.5,
+    },
   ];
 
   return [

@@ -9,20 +9,35 @@ import {
 } from "@/lib/actions/in-app-notifications";
 import { ChatWidget } from "@/components/customer/chat-widget";
 import { getUnreadSupportCount } from "@/lib/actions/support";
+import { getCategories } from "@/lib/actions/categories";
 
 export default async function CustomerLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [session, cartCount, notifications, unreadCount, unreadSupport] =
-    await Promise.all([
-      auth(),
-      getCartItemCount(),
-      getNotifications(),
-      getUnreadNotificationCount(),
-      getUnreadSupportCount(),
-    ]);
+  const [
+    session,
+    cartCount,
+    notifications,
+    unreadCount,
+    unreadSupport,
+    categories,
+  ] = await Promise.all([
+    auth(),
+    getCartItemCount(),
+    getNotifications(),
+    getUnreadNotificationCount(),
+    getUnreadSupportCount(),
+    getCategories(),
+  ]);
+
+  // An empty category is a dead end in the nav, so it is not offered. The
+  // count includes only direct assignments, which is what the shop's
+  // `?category=` filter matches on.
+  const navCategories = categories
+    .filter((category) => category._count.products > 0)
+    .map(({ id, name, slug }) => ({ id, name, slug }));
 
   return (
     <>
@@ -31,6 +46,7 @@ export default async function CustomerLayout({
         cartCount={cartCount}
         notifications={notifications}
         unreadCount={unreadCount}
+        categories={navCategories}
       />
 
       <main className="flex-1">{children}</main>

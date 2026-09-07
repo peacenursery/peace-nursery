@@ -26,6 +26,14 @@ export async function getProducts(params: PaginationParams & {
   minPrice?: number;
   maxPrice?: number;
   featured?: boolean;
+  // Care attributes. Callers pass values already narrowed by
+  // lib/plant-attributes.ts — an unrecognised string would otherwise match
+  // nothing and read to the customer as "we stock none of these".
+  lightNeed?: string;
+  waterNeed?: string;
+  environment?: string;
+  difficulty?: string;
+  petSafe?: boolean;
 } = {}) {
   const {
     page = 1,
@@ -41,6 +49,11 @@ export async function getProducts(params: PaginationParams & {
     minPrice,
     maxPrice,
     featured,
+    lightNeed,
+    waterNeed,
+    environment,
+    difficulty,
+    petSafe,
   } = params;
 
   const where: Record<string, unknown> = {};
@@ -73,6 +86,15 @@ export async function getProducts(params: PaginationParams & {
       some: { collection: { slug: collection, isActive: true } },
     };
   }
+
+  if (lightNeed) where.lightNeed = lightNeed;
+  if (waterNeed) where.waterNeed = waterNeed;
+  if (environment) where.environment = environment;
+  if (difficulty) where.difficulty = difficulty;
+  // Only ever filters for the safe side. "Show me toxic plants" is not a
+  // question anyone asks, and `false` here would also sweep in every unfilled
+  // row if it were written as a not-true check.
+  if (petSafe) where.petSafe = true;
 
   if (minPrice || maxPrice) {
     where.variants = {
@@ -153,6 +175,21 @@ export async function createProduct(data: {
   isFeatured?: boolean;
   seoTitle?: string;
   seoDescription?: string;
+  // Care panel. Null clears a value the admin has unset; undefined leaves it
+  // alone. See lib/plant-attributes.ts for the legal strings.
+  wateringIntervalDays?: number | null;
+  lightNeed?: string | null;
+  waterNeed?: string | null;
+  environment?: string | null;
+  difficulty?: string | null;
+  petSafe?: boolean | null;
+  soilNote?: string | null;
+  // Product-page content. Arrays are replaced wholesale, never merged: the
+  // admin form always sends the complete list, so a removed reason has to
+  // actually disappear.
+  buyingReasons?: string[];
+  careTips?: string[];
+  faqs?: { question: string; answer: string }[];
   categoryIds?: string[];
   /** Zones this product is stocked for in Quick — see ProductQuickZone. */
   quickZoneIds?: string[];
@@ -212,6 +249,16 @@ export async function updateProduct(
     isFeatured?: boolean;
     seoTitle?: string;
     seoDescription?: string;
+    wateringIntervalDays?: number | null;
+    lightNeed?: string | null;
+    waterNeed?: string | null;
+    environment?: string | null;
+    difficulty?: string | null;
+    petSafe?: boolean | null;
+    soilNote?: string | null;
+    buyingReasons?: string[];
+    careTips?: string[];
+    faqs?: { question: string; answer: string }[];
     quickZoneIds?: string[];
   }
 ) {

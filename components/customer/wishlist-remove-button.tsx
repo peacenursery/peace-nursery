@@ -15,6 +15,8 @@ export function WishlistRemoveButton({ productId }: { productId: string }) {
     <Button
       variant="outline"
       size="icon-sm"
+      // Opaque, because it sits on top of product photography now.
+      className="bg-pn-neutral-0/95 shadow-pn-xs hover:bg-pn-neutral-0"
       disabled={isPending}
       onClick={() => {
         startTransition(async () => {

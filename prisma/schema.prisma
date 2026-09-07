@@ -249,6 +249,40 @@ model Product {
   /// interval from here; the customer can override it per plant afterwards,
   /// because a pothos in a Hazaribagh summer is not a pothos in December.
   wateringIntervalDays Int?
+
+  /// Structured care attributes. These drive the product-page spec chips and
+  /// the shop filters, which is why they are columns rather than prose in
+  /// careGuide: a customer filtering for "pet safe, low light" is asking a
+  /// question no free-text field can answer.
+  ///
+  /// All nullable, and null means "not stated" rather than "no" — the
+  /// catalogue also sells pots, soil and tools, and an unfilled attribute
+  /// must never let a plant fall into a filter it does not belong in.
+  /// Canonical values and their labels live in lib/plant-attributes.ts.
+  lightNeed        String? // LOW, MEDIUM, BRIGHT_INDIRECT, FULL_SUN
+  waterNeed        String? // LOW, MODERATE, HIGH
+  environment      String? // INDOOR, PARTIAL_SHADE, FULL_SUN
+  difficulty       String? // BEGINNER, INTERMEDIATE, EXPERT
+  /// Tri-state on purpose. False is a real claim — "toxic to cats and dogs" —
+  /// and must not be inferable from an unfilled row.
+  petSafe          Boolean?
+  /// Free text for the Soil chip, e.g. "90-day pre-fertilised". Structured
+  /// values here would be a taxonomy nobody has agreed on yet.
+  soilNote         String?
+
+  /// The product page's "reasons to buy" list, written per product in the
+  /// admin. An array rather than prose because the page renders it as a
+  /// checklist, and splitting a paragraph on newlines would make the layout
+  /// depend on how carefully someone typed.
+  buyingReasons    String[]
+  /// Short, plant-specific care tips. Distinct from careGuide, which is the
+  /// long-form prose in the Care tab — these are the scannable lines.
+  careTips         String[]
+  /// [{ question, answer }]. Json rather than a table because nothing ever
+  /// queries an individual FAQ: they are read and written as one block with
+  /// the product, and a join table would buy nothing.
+  faqs             Json     @default("[]")
+
   status           String   @default("DRAFT") // DRAFT, PUBLISHED, ARCHIVED
   productTypeId    String?
   standardEnabled  Boolean  @default(true)
@@ -672,6 +706,7 @@ model Order {
   pointsLedger   PointsLedger[]
   giftCardTransactions GiftCardTransaction[]
   stockMovements OrderStockMovement[]
+  statusEvents   OrderStatusEvent[]
 }
 
 // ─────────────────────────────────────────────
@@ -685,6 +720,30 @@ model Order {
 ///
 /// `code` is what the recipient types. It is generated with crypto random
 /// bytes, not Math.random, because a guessable gift-card code is money.
+/// When an order entered each status.
+///
+/// The customer's tracking timeline shows a time beside every step it has
+/// reached. Before this table there was nowhere to read that from — Order
+/// holds only createdAt and deliveredAt — so the timeline could show the
+/// sequence but never when any of it happened.
+///
+/// Append-only. An operator correcting a status back and forth writes another
+/// row rather than editing one, and the timeline reads the FIRST time a status
+/// was reached, so a correction cannot rewrite history.
+model OrderStatusEvent {
+  id        String   @id @default(cuid())
+  orderId   String
+  status    String
+  /// Admin user id, or null when the transition was automatic (a webhook
+  /// confirming payment, say).
+  actorId   String?
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+}
+
 model GiftCard {
   id           String    @id @default(cuid())
   code         String    @unique

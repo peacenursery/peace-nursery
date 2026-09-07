@@ -85,6 +85,37 @@ export const ORDER_STEP_LABELS: Record<"STANDARD" | "QUICK", Record<string, stri
 };
 
 /**
+ * One line saying what is actually happening at each step.
+ *
+ * The customer timeline shows a label and, when the step is reached, this.
+ * There is deliberately no per-step timestamp anywhere: nothing records when
+ * an order entered each status — only createdAt and deliveredAt exist — so a
+ * time printed beside "Packed" would be invented. Adding an order status
+ * history table is what would make those real.
+ */
+export const ORDER_STEP_DETAILS: Record<
+  "STANDARD" | "QUICK",
+  Record<string, string>
+> = {
+  STANDARD: {
+    PENDING: "We have your order and are confirming payment.",
+    CONFIRMED: "Payment confirmed. It joins the morning pick.",
+    PROCESSING: "Our growers are selecting and checking your plants.",
+    PACKED: "Wrapped and boxed for transit.",
+    OUT_FOR_DELIVERY: "With the courier and on its way to you.",
+    DELIVERED: "Handed over. Add it to My Plants for care reminders.",
+  },
+  QUICK: {
+    PENDING: "We have your order and are confirming payment.",
+    CONFIRMED: "Payment confirmed. The nursery has been told.",
+    PROCESSING: "Someone is walking the rows picking your plants.",
+    PACKED: "Packed and waiting for a rider.",
+    OUT_FOR_DELIVERY: "A rider has it and is heading your way.",
+    DELIVERED: "Handed over. Add it to My Plants for care reminders.",
+  },
+};
+
+/**
  * The two terminal exits, which are not part of ORDER_STEP_LABELS because
  * they are not steps.
  */

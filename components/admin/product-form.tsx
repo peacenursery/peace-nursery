@@ -31,6 +31,25 @@ import {
 import { Plus, Upload, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { MediaUploader } from "@/components/admin/media-uploader"
+import {
+  DIFFICULTIES,
+  ENVIRONMENTS,
+  LIGHT_NEEDS,
+  WATER_NEEDS,
+} from "@/lib/plant-attributes"
+import { parseFaqs } from "@/components/customer/product-faqs"
+
+/**
+ * The four attributes that are a straight pick from a fixed vocabulary.
+ * Pet safety and the two free-text fields are rendered separately because
+ * they are not — tri-state, a number, and a note respectively.
+ */
+const CARE_SELECTS = [
+  { name: "lightNeed", label: "Light", options: LIGHT_NEEDS },
+  { name: "waterNeed", label: "Water", options: WATER_NEEDS },
+  { name: "environment", label: "Environment", options: ENVIRONMENTS },
+  { name: "difficulty", label: "Difficulty", options: DIFFICULTIES },
+] as const
 
 const productSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -38,6 +57,27 @@ const productSchema = z.object({
   description: z.string().optional(),
   shortDescription: z.string().optional(),
   careGuide: z.string().optional(),
+  // The care panel is all strings in the form and converted on submit: a
+  // Select cannot hold a number or a tri-state boolean, and "" is how the
+  // admin says "not stated" for every one of them.
+  wateringIntervalDays: z.string().optional(),
+  lightNeed: z.string().optional(),
+  waterNeed: z.string().optional(),
+  environment: z.string().optional(),
+  difficulty: z.string().optional(),
+  petSafe: z.string().optional(),
+  soilNote: z.string().optional(),
+  // One item per line. A textarea beats a field array here: these are short
+  // lines an admin writes in one go, and five "remove" buttons would be more
+  // chrome than the content.
+  buyingReasons: z.string().optional(),
+  careTips: z.string().optional(),
+  faqs: z.array(
+    z.object({
+      question: z.string(),
+      answer: z.string(),
+    })
+  ),
   productTypeId: z.string().optional(),
   standardEnabled: z.boolean(),
   quickEnabled: z.boolean(),
@@ -88,6 +128,16 @@ interface ProductFormProps {
     description: string | null
     shortDescription: string | null
     careGuide: string | null
+    wateringIntervalDays: number | null
+    lightNeed: string | null
+    waterNeed: string | null
+    environment: string | null
+    difficulty: string | null
+    petSafe: boolean | null
+    soilNote: string | null
+    buyingReasons: string[]
+    careTips: string[]
+    faqs: unknown
     productTypeId: string | null
     standardEnabled: boolean
     quickEnabled: boolean
@@ -134,6 +184,21 @@ export function ProductForm({
       description: initialData?.description ?? "",
       shortDescription: initialData?.shortDescription ?? "",
       careGuide: initialData?.careGuide ?? "",
+      wateringIntervalDays:
+        initialData?.wateringIntervalDays != null
+          ? String(initialData.wateringIntervalDays)
+          : "",
+      lightNeed: initialData?.lightNeed ?? "",
+      waterNeed: initialData?.waterNeed ?? "",
+      environment: initialData?.environment ?? "",
+      difficulty: initialData?.difficulty ?? "",
+      // "" not stated · "true" safe · "false" toxic
+      petSafe:
+        initialData?.petSafe == null ? "" : initialData.petSafe ? "true" : "false",
+      soilNote: initialData?.soilNote ?? "",
+      buyingReasons: (initialData?.buyingReasons ?? []).join("\n"),
+      careTips: (initialData?.careTips ?? []).join("\n"),
+      faqs: parseFaqs(initialData?.faqs),
       productTypeId: initialData?.productTypeId ?? "",
       standardEnabled: initialData?.standardEnabled ?? true,
       quickEnabled: initialData?.quickEnabled ?? false,
@@ -152,6 +217,12 @@ export function ProductForm({
     remove: removeVariant,
   } = useFieldArray({ control, name: "variants" })
 
+  const {
+    fields: faqFields,
+    append: appendFaq,
+    remove: removeFaq,
+  } = useFieldArray({ control, name: "faqs" })
+
   const watchedName = watch("name")
 
   useEffect(() => {
@@ -164,6 +235,21 @@ export function ProductForm({
     setIsSubmitting(true)
     try {
       const { variants, categoryIds, ...productData } = values
+
+      // The care fields send null, not undefined, when blank: Prisma skips
+      // undefined, so clearing a value the admin had set would otherwise
+      // silently keep the old one.
+      const orNull = (value: string | undefined) => value || null
+      const days = parseInt(productData.wateringIntervalDays ?? "", 10)
+
+      // Blank lines are how people separate thoughts while typing; they are
+      // not list items.
+      const toLines = (value: string | undefined) =>
+        (value ?? "")
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean)
+
       const cleanData = {
         ...productData,
         productTypeId: productData.productTypeId || undefined,
@@ -172,6 +258,23 @@ export function ProductForm({
         careGuide: productData.careGuide || undefined,
         seoTitle: productData.seoTitle || undefined,
         seoDescription: productData.seoDescription || undefined,
+        wateringIntervalDays: Number.isFinite(days) && days > 0 ? days : null,
+        lightNeed: orNull(productData.lightNeed),
+        waterNeed: orNull(productData.waterNeed),
+        environment: orNull(productData.environment),
+        difficulty: orNull(productData.difficulty),
+        petSafe: productData.petSafe ? productData.petSafe === "true" : null,
+        soilNote: orNull(productData.soilNote),
+        buyingReasons: toLines(productData.buyingReasons),
+        careTips: toLines(productData.careTips),
+        // A half-filled FAQ row is dropped rather than saved: an empty
+        // question renders as a blank accordion header on the storefront.
+        faqs: productData.faqs
+          .map((faq) => ({
+            question: faq.question.trim(),
+            answer: faq.answer.trim(),
+          }))
+          .filter((faq) => faq.question && faq.answer),
         categoryIds: categoryIds.length > 0 ? categoryIds : undefined,
       }
 
@@ -261,6 +364,181 @@ export function ProductForm({
           <div className="space-y-2">
             <Label htmlFor="careGuide">Care Guide</Label>
             <Textarea id="careGuide" rows={3} {...register("careGuide")} />
+          </div>
+
+          {/* Structured care. These drive the product-page spec chips and the
+              shop filters, so leaving one blank is a real choice: the product
+              then never appears under that filter. Correct for a pot. */}
+          <div className="space-y-3 rounded-lg border border-dashed p-4">
+            <div>
+              <Label id="care-attributes">Plant care attributes</Label>
+              <p className="text-sm text-muted-foreground">
+                Shown as chips on the product page and used by the shop filters.
+                Leave blank for anything that is not a plant.
+              </p>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              {CARE_SELECTS.map(({ name, label, options }) => (
+                <div key={name} className="space-y-2">
+                  <Label id={`care-${name}`}>{label}</Label>
+                  <Controller
+                    control={control}
+                    name={name}
+                    render={({ field }) => (
+                      <Select
+                        value={field.value ?? ""}
+                        onValueChange={field.onChange}
+                      >
+                        <SelectTrigger aria-labelledby={`care-${name}`}>
+                          <SelectValue placeholder="Not stated" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {options.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </div>
+              ))}
+
+              <div className="space-y-2">
+                <Label id="care-petSafe">Pet safety</Label>
+                <Controller
+                  control={control}
+                  name="petSafe"
+                  render={({ field }) => (
+                    <Select
+                      value={field.value ?? ""}
+                      onValueChange={field.onChange}
+                    >
+                      <SelectTrigger aria-labelledby="care-petSafe">
+                        <SelectValue placeholder="Not stated" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="true">
+                          Safe around cats and dogs
+                        </SelectItem>
+                        <SelectItem value="false">Toxic if chewed</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="wateringIntervalDays">
+                  Watering interval (days)
+                </Label>
+                {/* Also seeds the reminder schedule when a customer adds this
+                    plant to My Plants — it had no admin field until now. */}
+                <Input
+                  id="wateringIntervalDays"
+                  type="number"
+                  min={1}
+                  placeholder="e.g. 7"
+                  {...register("wateringIntervalDays")}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="soilNote">Soil note</Label>
+                <Input
+                  id="soilNote"
+                  placeholder="e.g. 90-day pre-fertilised"
+                  {...register("soilNote")}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Product-page content: the reasons band, the care tips strip and
+              the FAQ accordion. All three render nothing when left empty,
+              which is the right state for a pot or a bag of soil. */}
+          <div className="space-y-4 rounded-lg border border-dashed p-4">
+            <div>
+              <Label>Product page content</Label>
+              <p className="text-sm text-muted-foreground">
+                Shown further down the product page. Leave blank to hide the
+                section entirely.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="buyingReasons">Reasons to buy</Label>
+              <Textarea
+                id="buyingReasons"
+                rows={5}
+                placeholder={"One per line, e.g.\nThick, shiny leaves add a pop of green\nSits well on desks and windowsills"}
+                {...register("buyingReasons")}
+              />
+              <p className="text-xs text-muted-foreground">
+                One per line. The heading counts them — write four and it says
+                four.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="careTips">Care tips</Label>
+              <Textarea
+                id="careTips"
+                rows={4}
+                placeholder={"One per line, e.g.\nWipe the leaves monthly so they can breathe"}
+                {...register("careTips")}
+              />
+              <p className="text-xs text-muted-foreground">
+                Short, scannable lines. The long version belongs in Care Guide
+                above.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              <Label>FAQs</Label>
+
+              {faqFields.map((field, index) => (
+                <div
+                  key={field.id}
+                  className="space-y-2 rounded-md border p-3"
+                >
+                  <div className="flex items-start gap-2">
+                    <Input
+                      placeholder="Question"
+                      aria-label={`FAQ ${index + 1} question`}
+                      {...register(`faqs.${index}.question`)}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Remove FAQ ${index + 1}`}
+                      onClick={() => removeFaq(index)}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
+                  <Textarea
+                    rows={2}
+                    placeholder="Answer"
+                    aria-label={`FAQ ${index + 1} answer`}
+                    {...register(`faqs.${index}.answer`)}
+                  />
+                </div>
+              ))}
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => appendFaq({ question: "", answer: "" })}
+              >
+                <Plus data-icon="inline-start" />
+                Add FAQ
+              </Button>
+            </div>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">

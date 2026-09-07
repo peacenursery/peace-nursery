@@ -77,6 +77,43 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  /**
+   * What to show before anyone has typed anything.
+   *
+   * Categories that actually hold products, and the products the admin
+   * flagged as featured — both real rows, so an empty panel means the
+   * catalogue is empty rather than that a hard-coded list went stale. Writes
+   * no SearchQuery row: nobody searched for anything.
+   */
+  if (params.get("discover")) {
+    if (!rateLimit(`search:${await clientKey()}`, SEARCH_LIMIT, SEARCH_WINDOW_MS)) {
+      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    }
+
+    const [categories, featured] = await Promise.all([
+      prisma.category.findMany({
+        where: { isActive: true, products: { some: {} } },
+        select: { id: true, name: true, slug: true },
+        orderBy: { sortOrder: "asc" },
+        take: 4,
+      }),
+      prisma.product.findMany({
+        where: { status: "PUBLISHED", isFeatured: true },
+        select: { ...PRODUCT_SELECT, shortDescription: true },
+        take: 3,
+        orderBy: { name: "asc" },
+      }),
+    ]);
+
+    return NextResponse.json({
+      categories,
+      products: featured.map((p) => ({
+        ...toResult(p),
+        shortDescription: p.shortDescription,
+      })),
+    });
+  }
+
   if (!q || q.length < 2) {
     return NextResponse.json([]);
   }
@@ -98,7 +135,7 @@ export async function GET(request: NextRequest) {
         { shortDescription: { contains: q, mode: "insensitive" } },
       ],
     },
-    select: PRODUCT_SELECT,
+    select: { ...PRODUCT_SELECT, shortDescription: true },
     take: 8,
     orderBy: { name: "asc" },
   });
@@ -114,5 +151,7 @@ export async function GET(request: NextRequest) {
     })
     .catch(() => {});
 
-  return NextResponse.json(products.map(toResult));
+  return NextResponse.json(
+    products.map((p) => ({ ...toResult(p), shortDescription: p.shortDescription }))
+  );
 }
