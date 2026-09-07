@@ -30,7 +30,10 @@ import { Plus, Pencil } from "lucide-react"
 import { toast } from "sonner"
 
 const CONTENT_TYPES = ["HERO", "BANNER", "SECTION", "PROMO", "ANNOUNCEMENT"] as const
-const CONTENT_PAGES = ["home", "shop", "quick"] as const
+// "global" ANNOUNCEMENT blocks feed the header marquee, which runs on every
+// customer page. Blocks of any other type on "global" are not rendered
+// anywhere — the marquee is a strip of one-liners, not a band.
+const CONTENT_PAGES = ["home", "shop", "quick", "global"] as const
 
 interface ContentBlockData {
   id?: string

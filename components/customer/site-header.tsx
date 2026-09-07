@@ -1,39 +1,60 @@
 import Link from "next/link";
-import { LogIn, ShoppingBag } from "lucide-react";
+import { Heart, LogIn, ShoppingBag } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { DeliveryPromise } from "@/components/customer/delivery-promise";
 import { NotificationBell } from "@/components/customer/notification-bell";
 import { SearchCommand } from "@/components/customer/search-command";
+import { PromoMarquee } from "@/components/customer/promo-marquee";
 import type { Session } from "next-auth";
 
 type Notifications = React.ComponentProps<typeof NotificationBell>;
 
 /**
- * Two bands, in the order the audience needs them.
+ * The nav's fixed half. The other half is the real category list, passed in
+ * from the layout rather than hard-coded: a slug typed here would 404 the
+ * day someone renames a category in the admin, and an empty grid behind a
+ * nav item is worse than no nav item.
+ */
+const STATIC_NAV = [
+  { href: "/services/diagnosis", label: "Dr. Green" },
+  { href: "/plant-match", label: "Plant match" },
+  { href: "/our-story", label: "Our story" },
+] as const;
+
+/**
+ * Three bands, in the order the audience needs them.
  *
- * The Forest Pine strip on top carries the delivery promise, which is the most
- * differentiating thing this shop has and the first thing a returning visitor
- * should see (redesign brief §7.1). It also does the colour-budget work: a
- * deep band on every page is what moves the site off "wall of white" without
- * painting the interface green (Guide §6).
+ * The marquee on top is admin-written offers and renders nothing when there
+ * are none. Below it the Forest Pine strip carries the delivery promise,
+ * which is the most differentiating thing this shop has and the first thing a
+ * returning visitor should see (redesign brief §7.1) — it also does the
+ * colour-budget work that moves the site off "wall of white" without painting
+ * the interface green (Guide §6).
  *
- * The main bar sits on Cream — the brand canvas — not on a card surface.
+ * The main bar sits on Cream — the brand canvas — not on a card surface, and
+ * gives search the middle of the row rather than a corner: it is how most
+ * people navigate a shop, and it was previously a narrow box pushed right.
  */
 export function SiteHeader({
   session,
   cartCount,
   notifications,
   unreadCount,
+  categories,
 }: {
   session: Session | null;
   cartCount: number;
   notifications: Notifications["notifications"];
   unreadCount: number;
+  /** Top-level, active categories that actually hold products. */
+  categories: { id: string; name: string; slug: string }[];
 }) {
   return (
     <header className="sticky top-0 z-40">
+      <PromoMarquee />
+
       <div className="pn-band-pine">
         <div className="pn-container flex min-h-9 items-center justify-between gap-4 py-0.5">
           <DeliveryPromise />
@@ -47,12 +68,7 @@ export function SiteHeader({
         <div className="pn-container flex h-16 items-center gap-3 md:gap-6">
           <Logo priority />
 
-          <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
-            <HeaderLink href="/shop">Shop</HeaderLink>
-            <HeaderLink href="/shop?commerceMode=QUICK">Quick</HeaderLink>
-          </nav>
-
-          <div className="ml-auto hidden w-full max-w-sm md:block">
+          <div className="mx-auto hidden w-full max-w-xl md:block">
             <SearchCommand />
           </div>
 
@@ -62,6 +78,17 @@ export function SiteHeader({
                 notifications={notifications}
                 unreadCount={unreadCount}
               />
+            )}
+
+            {/* Saved items had no route into them from anywhere in the shell
+                — only from inside the account section, which is where nobody
+                looks for them. */}
+            {session?.user && (
+              <Button variant="ghost" size="icon-lg" asChild>
+                <Link href="/account/wishlist" aria-label="Saved for later">
+                  <Heart />
+                </Link>
+              </Button>
             )}
 
             <Button variant="ghost" size="icon-lg" asChild>
@@ -112,6 +139,29 @@ export function SiteHeader({
             )}
           </div>
         </div>
+
+        {/* The category row is desktop-only: on a phone the same destinations
+            are in MobileNav and the drawer, and a second scrolling strip of
+            links here would push the product grid below the fold. */}
+        <nav
+          aria-label="Categories"
+          className="pn-container hidden h-11 items-center gap-1 md:flex"
+        >
+          <HeaderLink href="/shop">Shop all</HeaderLink>
+          {categories.map((category) => (
+            <HeaderLink
+              key={category.id}
+              href={`/shop?category=${category.slug}`}
+            >
+              {category.name}
+            </HeaderLink>
+          ))}
+          {STATIC_NAV.map((item) => (
+            <HeaderLink key={item.href} href={item.href}>
+              {item.label}
+            </HeaderLink>
+          ))}
+        </nav>
       </div>
     </header>
   );

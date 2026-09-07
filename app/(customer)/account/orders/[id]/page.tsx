@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import { redirect, notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { AlertTriangle, ArrowLeft, Phone, User } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarDays, Phone, User } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { getOrderByIdForCustomer } from "@/lib/actions/orders";
 import { Button } from "@/components/ui/button";
@@ -76,8 +76,11 @@ export default async function OrderDetailPage(props: {
     minute: "2-digit",
   });
 
+  const arrival = order.estimatedDeliveryAt ?? order.deliveredAt ?? null;
+  const delivered = order.status === ORDER_STATUSES.DELIVERED;
+
   return (
-    <div className="max-w-2xl">
+    <div>
       <Button variant="ghost" size="lg" asChild className="-ml-3 mb-4">
         <Link href="/account/orders">
           <ArrowLeft data-icon="inline-start" />
@@ -85,30 +88,115 @@ export default async function OrderDetailPage(props: {
         </Link>
       </Button>
 
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="pn-eyebrow text-pn-green-700">
-            Order {order.orderNumber}
-          </p>
-          <h1 className="mt-3 text-2xl">
-            {order.commerceMode === "QUICK" ? "Quick order" : "Standard order"}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">{createdAt}</p>
+      <div className="text-center">
+        <h1 className="pn-editorial text-3xl leading-tight md:text-4xl">
+          {delivered ? "Your order" : "Track your order"}
+        </h1>
+        <p className="mt-2 font-mono text-sm text-muted-foreground">
+          Order {order.orderNumber}
+        </p>
+        <div className="mt-3 flex justify-center">
+          <OrderStatusBadge
+            status={order.status}
+            commerceMode={order.commerceMode}
+          />
         </div>
-        <OrderStatusBadge
-          status={order.status}
-          commerceMode={order.commerceMode}
-        />
+        <p className="mt-2 text-xs text-muted-foreground">Placed {createdAt}</p>
       </div>
 
-      <div className="mt-8 space-y-4">
-        <Panel title="Where it has got to">
+      {/* Progress on the left, the facts you check it against on the right. */}
+      <div className="mt-8 grid items-start gap-4 lg:grid-cols-[1fr_20rem]">
+        <Panel title="Delivery status">
           <OrderStatusTimeline
             currentStatus={order.status}
             commerceMode={order.commerceMode}
             estimatedDeliveryAt={order.estimatedDeliveryAt?.toISOString()}
+            statusEvents={order.statusEvents.map((event) => ({
+              status: event.status,
+              createdAt: event.createdAt.toISOString(),
+            }))}
           />
         </Panel>
+
+        <div className="space-y-4">
+          {arrival && (
+            <section className="rounded-2xl bg-pn-forest-pine p-5 text-pn-neutral-0">
+              <p className="flex items-center gap-2 text-xs font-semibold opacity-80">
+                <CalendarDays className="size-3.5" aria-hidden />
+                {delivered ? "Delivered" : "Estimated arrival"}
+              </p>
+              <p className="pn-editorial mt-2 text-3xl leading-tight">
+                {new Date(arrival).toLocaleDateString("en-IN", {
+                  month: "short",
+                  day: "numeric",
+                })}
+              </p>
+              {/* No delivery-window field exists, so no "by 8:00 PM" is
+                  invented here — the date is what we actually know. */}
+              <p className="mt-1 text-xs opacity-75">
+                {new Date(arrival).toLocaleDateString("en-IN", {
+                  weekday: "long",
+                })}
+              </p>
+            </section>
+          )}
+
+          <Panel title={`Items in shipment (${order.items.length})`}>
+            <ul className="space-y-3">
+              {order.items.map((item) => {
+                const media = item.variant.product.media[0];
+                return (
+                  <li key={`ship-${item.id}`} className="flex items-center gap-3">
+                    <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-pn-sage-100">
+                      {media ? (
+                        <Image
+                          src={media.url}
+                          alt=""
+                          fill
+                          className="object-cover"
+                          sizes="48px"
+                        />
+                      ) : (
+                        <span className="flex h-full items-center justify-center text-pn-sage-400">
+                          <LeafMark className="size-4" />
+                        </span>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{item.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Qty {item.quantity}
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* Anchors to the full breakdown further down this same page —
+                totals, payment and delivery address all already live below. */}
+            <Button variant="outline" size="lg" className="mt-4 w-full" asChild>
+              <a href="#order-details">View order details</a>
+            </Button>
+          </Panel>
+
+          <section className="rounded-2xl bg-pn-sage-50 p-5 text-center">
+            <p className="text-sm text-muted-foreground">
+              Have questions about your delivery?
+            </p>
+            {/* Points at the support surface that actually exists, rather
+                than a contact page we do not have. */}
+            <Link
+              href="/services/diagnosis"
+              className="mt-2 inline-flex min-h-9 items-center text-sm font-medium text-primary underline underline-offset-4"
+            >
+              Contact support
+            </Link>
+          </section>
+        </div>
+      </div>
+
+      <div id="order-details" className="mt-4 max-w-2xl scroll-mt-24 space-y-4">
 
         {showDeliveryPerson && (
           <Panel title="Who is bringing it">

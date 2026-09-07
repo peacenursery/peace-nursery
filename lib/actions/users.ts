@@ -95,9 +95,9 @@ export async function createAddress(data: {
   city: string;
   state: string;
   pincode: string;
-  latitude?: number;
-  longitude?: number;
-  googlePlaceId?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  googlePlaceId?: string | null;
   isDefault?: boolean;
 }) {
   const session = await auth();
@@ -128,6 +128,13 @@ export async function updateAddress(id: string, data: {
   city?: string;
   state?: string;
   pincode?: string;
+  // Editing an address used to drop these silently: the form has always sent
+  // them, but they were absent from this signature, so the map pin and the
+  // Places coordinates never survived an edit and zone matching fell back to
+  // the pincode. `null` is a real value here — it clears a removed pin.
+  latitude?: number | null;
+  longitude?: number | null;
+  googlePlaceId?: string | null;
   isDefault?: boolean;
 }) {
   const session = await auth();

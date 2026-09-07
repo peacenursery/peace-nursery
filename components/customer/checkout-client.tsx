@@ -12,7 +12,7 @@ import {
 } from "@/components/customer/gift-card-input";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { LeafMark } from "@/components/shared/leaf-mark";
-import { Truck, Loader2 } from "lucide-react";
+import { Truck, Loader2, Lock, PackageCheck } from "lucide-react";
 import { calculateCartTotalForAddress } from "@/lib/actions/commerce";
 
 interface Address {
@@ -136,9 +136,14 @@ export function CheckoutClient({
   return (
     <div className="grid gap-10 lg:grid-cols-[1fr_24rem] lg:gap-12">
       {/* Left column */}
-      <div className="space-y-10">
-        <section>
-          <h2 className="text-xl">Where it goes</h2>
+      <div className="space-y-6">
+        {/* Each step is its own card so the page reads as a short checklist
+            rather than one long form — the same three things, more countable. */}
+        <section className="rounded-2xl bg-pn-ivory p-5 ring-1 ring-foreground/8 md:p-6">
+          <h2 className="flex items-center gap-2.5 text-lg">
+            <Truck className="size-5 text-pn-green-700" aria-hidden />
+            Where it goes
+          </h2>
           <div className="mt-4">
             <AddressSelector
               addresses={addresses}
@@ -149,8 +154,11 @@ export function CheckoutClient({
           </div>
         </section>
 
-        <section>
-          <h2 className="text-xl">What is in the box</h2>
+        <section className="rounded-2xl bg-pn-ivory p-5 ring-1 ring-foreground/8 md:p-6">
+          <h2 className="flex items-center gap-2.5 text-lg">
+            <PackageCheck className="size-5 text-pn-green-700" aria-hidden />
+            What is in the box
+          </h2>
           <ul className="mt-4 space-y-3">
             {items.map((item) => {
               const product = item.variant.product;
@@ -159,9 +167,9 @@ export function CheckoutClient({
               return (
                 <li
                   key={item.id}
-                  className="flex items-center gap-4 rounded-2xl bg-pn-ivory p-3 ring-1 ring-foreground/8"
+                  className="flex items-center gap-4 rounded-xl bg-pn-sage-50 p-3"
                 >
-                  <div className="pn-arch relative size-16 shrink-0 bg-pn-sage-100">
+                  <div className="relative size-16 shrink-0 overflow-hidden rounded-lg bg-pn-sage-100">
                     {image ? (
                       <Image
                         src={image.url}
@@ -199,7 +207,7 @@ export function CheckoutClient({
       <div className="lg:sticky lg:top-32 lg:self-start">
         <aside className="rounded-2xl bg-pn-ivory p-6 ring-1 ring-foreground/8">
           <h2 className="flex items-center gap-2 text-lg">
-            What you pay
+            Order summary
             {requoting && (
               <>
                 <Loader2
@@ -309,6 +317,14 @@ export function CheckoutClient({
               total={quote.grandTotal}
               disabled={requoting}
             />
+
+            {/* Card details are entered inside Razorpay's own checkout, never
+                in this page's DOM — so this line is a statement of fact about
+                where the number goes, not decoration. */}
+            <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+              <Lock className="size-3" aria-hidden />
+              Card details go straight to Razorpay, never to us.
+            </p>
           </div>
         </aside>
       </div>

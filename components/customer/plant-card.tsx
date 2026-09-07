@@ -4,7 +4,9 @@ import { useState, useTransition } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Droplet, Archive, ArchiveRestore, Leaf } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Droplet, Archive, ArchiveRestore, Leaf } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +19,7 @@ export interface PlantCardData {
   wateringIntervalDays: number | null;
   lastWateredAt: Date | null;
   nextWaterAt: Date | null;
+  acquiredAt: Date;
   isArchived: boolean;
   product: { name: string; slug: string; media: { url: string }[] } | null;
 }
@@ -90,45 +93,89 @@ export function PlantCard({ plant }: { plant: PlantCardData }) {
   }
 
   return (
-    <Card className={plant.isArchived ? "opacity-60" : undefined}>
-      <CardContent className="flex gap-4 p-4">
-        <div className="relative size-20 shrink-0 overflow-hidden rounded-lg bg-muted">
+    <Card
+      className={cn(
+        "overflow-hidden p-0",
+        plant.isArchived && "opacity-60"
+      )}
+    >
+      <CardContent className="p-0">
+        <div className="relative aspect-4/3 bg-pn-sage-100">
           {image ? (
-            <Image src={image} alt={name} fill className="object-cover" sizes="80px" />
+            <Image
+              src={image}
+              alt={name}
+              fill
+              className="object-cover"
+              sizes="(max-width: 640px) 100vw, 320px"
+            />
           ) : (
             <div className="flex h-full items-center justify-center">
-              <Leaf className="size-7 text-muted-foreground" />
+              <Leaf className="size-8 text-pn-sage-400" />
             </div>
+          )}
+
+          {/* Wording, not just a colour — "needs attention" has to survive
+              being read aloud or seen by a colour-blind customer. */}
+          {!plant.isArchived && (
+            <span
+              className={cn(
+                "absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.6875rem] font-semibold shadow-pn-xs",
+                status.overdue
+                  ? "bg-pn-gold-100 text-pn-warning-ink"
+                  : "bg-pn-neutral-0/95 text-pn-green-700"
+              )}
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  "size-1.5 rounded-full",
+                  status.overdue ? "bg-pn-warning" : "bg-pn-green-500"
+                )}
+              />
+              {status.overdue ? "Needs attention" : "Healthy"}
+            </span>
           )}
         </div>
 
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{name}</p>
+        <div className="p-4">
+          <p className="truncate text-base font-semibold">{name}</p>
           {plant.product && plant.nickname && (
             <p className="truncate text-xs text-muted-foreground">
               {plant.product.name}
             </p>
           )}
 
+          <p className="mt-1 text-xs text-muted-foreground">
+            Added{" "}
+            {plant.acquiredAt.toLocaleDateString("en-IN", {
+              month: "long",
+              year: "numeric",
+            })}
+          </p>
+
           {/* Icon + text together, never colour alone. */}
           <Badge
             variant={status.tone === "overdue" ? "destructive" : "outline"}
-            className="mt-1.5 gap-1"
+            className="mt-3 gap-1"
           >
             <Droplet className="size-3" />
             {status.label}
           </Badge>
 
-          {plant.wateringIntervalDays && (
-            <p className="mt-1 text-xs text-muted-foreground">
-              Every {plant.wateringIntervalDays} day
-              {plant.wateringIntervalDays === 1 ? "" : "s"}
-            </p>
+          {plant.product && (
+            <Link
+              href={`/shop/${plant.product.slug}`}
+              className="mt-3 flex items-center gap-1 text-sm font-medium text-primary"
+            >
+              Care guide
+              <ArrowRight className="size-3.5" aria-hidden />
+            </Link>
           )}
 
           {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
 
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-4 flex flex-wrap gap-2">
             {!plant.isArchived && (
               <Button size="sm" onClick={water} disabled={pending}>
                 <Droplet data-icon="inline-start" />

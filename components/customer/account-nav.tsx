@@ -2,48 +2,153 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Heart, Leaf, Package, RotateCcw, Sparkles, User } from "lucide-react";
+import {
+  Bell,
+  Heart,
+  Leaf,
+  MapPin,
+  Package,
+  RotateCcw,
+  Sparkles,
+  User,
+} from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
-  { href: "/account", label: "Overview", icon: User, exact: true },
-  { href: "/account/orders", label: "Orders", icon: Package, exact: false },
+  { href: "/account/plants", label: "Plant collection", icon: Leaf, exact: false },
+  { href: "/account", label: "Profile", icon: User, exact: true },
+  { href: "/account/orders", label: "My orders", icon: Package, exact: false },
   { href: "/account/returns", label: "Returns", icon: RotateCcw, exact: false },
   { href: "/account/wishlist", label: "Wishlist", icon: Heart, exact: false },
-  { href: "/account/plants", label: "My plants", icon: Leaf, exact: false },
   { href: "/account/points", label: "Peace Points", icon: Sparkles, exact: false },
+  { href: "/account/addresses", label: "Addresses", icon: MapPin, exact: false },
+  {
+    href: "/account/notifications",
+    label: "Notifications",
+    icon: Bell,
+    exact: false,
+  },
 ] as const;
 
-export function AccountNav() {
+/**
+ * The account sidebar.
+ *
+ * A rail on desktop and a scrolling row of chips on phones — seven vertical
+ * rows above the content would push every account page's first line off the
+ * screen. The two share one link list so they cannot drift apart.
+ *
+ * The badge counts plants that actually want water today. It is a real number
+ * or it is absent; there is no decorative dot.
+ */
+export function AccountNav({
+  user,
+  plantsDue,
+}: {
+  user: { name: string | null; email: string | null; image: string | null };
+  plantsDue: number;
+}) {
   const pathname = usePathname();
 
-  return (
-    <nav aria-label="Account" className="-mx-1 overflow-x-auto pb-1">
-      <ul className="flex min-w-max gap-1">
-        {LINKS.map(({ href, label, icon: Icon, exact }) => {
-          const active = exact
-            ? pathname === href
-            : pathname === href || pathname.startsWith(`${href}/`);
+  const isActive = (href: string, exact: boolean) =>
+    exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 
-          return (
-            <li key={href}>
-              <Link
-                href={href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm transition-colors",
-                  active
-                    ? "border-primary bg-pn-green-50 font-medium text-primary"
-                    : "border-border bg-pn-ivory hover:border-pn-sage-400"
-                )}
-              >
-                <Icon className="size-4" aria-hidden />
-                {label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+  const badgeFor = (href: string) =>
+    href === "/account/plants" && plantsDue > 0 ? plantsDue : null;
+
+  return (
+    <>
+      {/* Desktop rail */}
+      <nav
+        aria-label="Account"
+        className="hidden md:sticky md:top-24 md:block md:self-start"
+      >
+        <div className="rounded-2xl bg-pn-ivory p-4 ring-1 ring-foreground/8">
+          <div className="flex items-center gap-3 px-1 pb-4">
+            <Avatar size="sm">
+              {user.image && <AvatarImage src={user.image} alt="" aria-hidden />}
+              <AvatarFallback>
+                {user.name?.charAt(0)?.toUpperCase() ?? "U"}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold">
+                {user.name ?? "Your account"}
+              </p>
+              {/* Their email, not an invented title — it is the one thing
+                  that confirms which account they are looking at. */}
+              <p className="truncate text-xs text-muted-foreground">
+                {user.email ?? "Signed in"}
+              </p>
+            </div>
+          </div>
+
+          <ul className="space-y-0.5 border-t border-border pt-3">
+            {LINKS.map(({ href, label, icon: Icon, exact }) => {
+              const active = isActive(href, exact);
+              const badge = badgeFor(href);
+
+              return (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-sm transition-colors",
+                      active
+                        ? "bg-pn-green-50 font-medium text-primary"
+                        : "text-pn-neutral-700 hover:bg-pn-sage-100"
+                    )}
+                  >
+                    <Icon className="size-4 shrink-0" aria-hidden />
+                    <span className="flex-1 truncate">{label}</span>
+                    {badge !== null && (
+                      <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-pn-marigold px-1.5 text-[0.6875rem] font-semibold text-pn-charcoal">
+                        {badge}
+                        <span className="sr-only"> plants need water</span>
+                      </span>
+                    )}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </nav>
+
+      {/* Phone chips */}
+      <nav aria-label="Account" className="-mx-1 overflow-x-auto pb-1 md:hidden">
+        <ul className="flex min-w-max gap-1 px-1">
+          {LINKS.map(({ href, label, icon: Icon, exact }) => {
+            const active = isActive(href, exact);
+            const badge = badgeFor(href);
+
+            return (
+              <li key={href}>
+                <Link
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm transition-colors",
+                    active
+                      ? "border-primary bg-pn-green-50 font-medium text-primary"
+                      : "border-border bg-pn-ivory hover:border-pn-sage-400"
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden />
+                  {label}
+                  {badge !== null && (
+                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-pn-marigold px-1.5 text-[0.6875rem] font-semibold text-pn-charcoal">
+                      {badge}
+                      <span className="sr-only"> plants need water</span>
+                    </span>
+                  )}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </>
   );
 }

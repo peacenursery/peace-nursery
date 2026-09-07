@@ -673,6 +673,18 @@ h6 {
   animation-delay: var(--pn-delay, 0ms);
 }
 
+/* The header offer strip. Translating by exactly -100% works because the
+   track is rendered twice, so the second copy is under the cursor at the
+   instant the first wraps and the loop has no seam. */
+@keyframes pn-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
 /* ---------------------------------------------------------
    REDUCED MOTION
    --------------------------------------------------------- */

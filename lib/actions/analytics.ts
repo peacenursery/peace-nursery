@@ -185,6 +185,44 @@ export async function getSearchAnalytics(days = 30, limit = 10) {
 }
 
 /**
+ * Trending searches for the public search page.
+ *
+ * Deliberately NOT permission-guarded, and deliberately not a thin wrapper
+ * over getSearchAnalytics, which is: this returns far less.
+ *
+ * Two rules keep it safe to show a stranger. A query must have been typed at
+ * least MIN_OCCURRENCES times, so nothing one person typed once — an address,
+ * a name, something private pasted into the wrong box — can ever surface. And
+ * it must have returned results, because a trending link to an empty grid is
+ * a worse first impression than no suggestions at all.
+ */
+const MIN_OCCURRENCES = 3;
+
+export async function getTrendingSearches(limit = 5): Promise<string[]> {
+  const startDate = new Date();
+  startDate.setDate(startDate.getDate() - 30);
+
+  const rows = await prisma.searchQuery.findMany({
+    where: { createdAt: { gte: startDate }, resultsCount: { gt: 0 } },
+    select: { query: true },
+  });
+
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const key = row.query.trim().toLowerCase();
+    // Long strings are not searches, they are pasted text. Skip them.
+    if (!key || key.length > 40) continue;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+
+  return [...counts.entries()]
+    .filter(([, count]) => count >= MIN_OCCURRENCES)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([query]) => query);
+}
+
+/**
  * How long orders actually take, split by commerce mode — the two promises
  * are different, so a single blended number would hide a Quick failure
  * behind Standard's longer clock.

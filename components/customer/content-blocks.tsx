@@ -78,23 +78,37 @@ function Announcement({ block }: { block: Block }) {
 }
 
 /**
- * PROMO, BANNER, HERO and SECTION all render as one band. A PROMO gets the
- * deep Forest Pine ground, everything else sits on Sage — the difference is
- * emphasis, and there are only two levels worth having.
+ * PROMO, BANNER, HERO and SECTION all render as one band, on one of three
+ * grounds. A PROMO is an offer, so it takes the Marigold-tinted ground where
+ * the accent is allowed to be the surface; a HERO takes the deep Forest Pine;
+ * everything else sits on Sage. Emphasis, not decoration.
  */
 function Band({ block }: { block: Block }) {
-  const loud = block.type === "PROMO" || block.type === "HERO";
+  const promo = block.type === "PROMO";
+  const hero = block.type === "HERO";
+
+  // The block's own CTA wording. An offer band saying "Take a look" wastes
+  // the one line a customer actually reads, but the admin form has only ever
+  // written title/subtitle/link, so the fallback has to stay.
+  const cta =
+    typeof (block.content as Record<string, unknown> | null)?.ctaLabel === "string"
+      ? ((block.content as Record<string, string>).ctaLabel as string)
+      : "Take a look";
 
   return (
     <section
       className={
-        loud ? "pn-band-pine py-14 md:py-20" : "bg-pn-sage-100 py-14 md:py-20"
+        hero
+          ? "pn-band-pine py-14 md:py-20"
+          : promo
+            ? "bg-pn-gold-50 py-14 md:py-20"
+            : "bg-pn-sage-100 py-14 md:py-20"
       }
     >
       <div className="pn-container grid items-center gap-8 md:grid-cols-[1.1fr_0.9fr]">
         <div>
           <p className="pn-eyebrow text-pn-green-700 md:text-current md:opacity-70">
-            {block.type === "PROMO" ? "Offer" : "From the nursery"}
+            {promo ? "Bundle & save" : "From the nursery"}
           </p>
           <h2 className="pn-editorial mt-3 text-3xl leading-tight md:text-4xl">
             {block.title}
@@ -109,7 +123,7 @@ function Band({ block }: { block: Block }) {
               href={block.link}
               className="mt-6 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
             >
-              Take a look
+              {cta}
               <ArrowRight className="size-4" aria-hidden />
             </Link>
           )}

@@ -8,9 +8,12 @@ import { Button } from "@/components/ui/button";
 
 export function AddToCartButton({
   variantId,
+  quantity = 1,
   className,
 }: {
   variantId: string;
+  /** Comes from the stepper on the product page; every other caller sends one. */
+  quantity?: number;
   className?: string;
 }) {
   const [isPending, startTransition] = useTransition();
@@ -22,7 +25,7 @@ export function AddToCartButton({
       disabled={isPending}
       onClick={() => {
         startTransition(async () => {
-          await addToCart(variantId);
+          await addToCart(variantId, quantity);
           // Adding from a sticky bar can happen with the cart icon off screen,
           // so the confirmation has to be said out loud rather than implied by
           // a badge the shopper cannot see.

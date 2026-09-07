@@ -87,8 +87,12 @@ export default async function CheckoutPage({
     // cross-sell, no banner — just the three things being confirmed.
     <section className="py-10 md:py-16">
       <div className="pn-container">
-        <p className="pn-eyebrow text-pn-green-700">Almost there</p>
-        <h1 className="mt-3">Check it over</h1>
+        <h1 className="pn-editorial text-3xl leading-tight md:text-4xl">
+          Secure checkout
+        </h1>
+        <p className="mt-2 text-muted-foreground">
+          Almost there. Check the details below.
+        </p>
         <div className="mt-10">
           <CheckoutClient
             addresses={addresses}

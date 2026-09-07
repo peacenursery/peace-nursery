@@ -1,18 +1,40 @@
+import { redirect } from "next/navigation";
 import { AccountNav } from "@/components/customer/account-nav";
+import { auth } from "@/lib/auth";
+import { getPlantsDueCount } from "@/lib/actions/plants";
 
 /**
  * Every account page was previously a dead end — no way to get from orders to
  * the wishlist without going back to the header. One shell, one nav.
+ *
+ * The guard lives here rather than in each page: every route under /account
+ * needs a session, and repeating the check six times is how one of them ends
+ * up missing it.
  */
-export default function AccountLayout({
+export default async function AccountLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const session = await auth();
+  if (!session?.user) redirect("/auth/login");
+
+  const plantsDue = await getPlantsDueCount();
+
   return (
     <div className="pn-container py-10 md:py-16">
-      <AccountNav />
-      <div className="mt-8">{children}</div>
+      <div className="grid gap-8 md:grid-cols-[15rem_1fr] md:gap-10">
+        <AccountNav
+          user={{
+            name: session.user.name ?? null,
+            email: session.user.email ?? null,
+            image: session.user.image ?? null,
+          }}
+          plantsDue={plantsDue}
+        />
+
+        <div className="min-w-0">{children}</div>
+      </div>
     </div>
   );
 }

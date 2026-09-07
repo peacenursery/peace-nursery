@@ -57,6 +57,27 @@ export async function getMyPlants() {
   });
 }
 
+/**
+ * How many plants want water right now.
+ *
+ * Feeds the badge on the account sidebar, which runs on every account page —
+ * so it is a count, not a fetch of every plant to filter in JavaScript. Uses
+ * the denormalised nextWaterAt for the same reason the reminder sweep does:
+ * one indexed range scan.
+ */
+export async function getPlantsDueCount(): Promise<number> {
+  const session = await auth();
+  if (!session?.user?.id) return 0;
+
+  return prisma.userPlant.count({
+    where: {
+      userId: session.user.id,
+      isArchived: false,
+      nextWaterAt: { lte: new Date() },
+    },
+  });
+}
+
 export async function getMyPlant(plantId: string) {
   const session = await auth();
   if (!session?.user?.id) return null;

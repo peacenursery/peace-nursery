@@ -14,6 +14,7 @@ import {
 import {
   ORDER_PROGRESS_ORDER,
   ORDER_STATUSES,
+  ORDER_STEP_DETAILS,
   ORDER_STEP_LABELS,
 } from "@/lib/constants";
 
@@ -47,17 +48,39 @@ interface OrderStatusTimelineProps {
   currentStatus: string;
   commerceMode: string;
   estimatedDeliveryAt?: string | null;
+  /**
+   * When each status was reached, oldest first. Orders placed before the
+   * status-history table existed have none, and their steps simply show no
+   * time rather than a guessed one.
+   */
+  statusEvents?: { status: string; createdAt: string }[];
 }
+
+const timeFormatter = new Intl.DateTimeFormat("en-IN", {
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
 
 export function OrderStatusTimeline({
   currentStatus,
   commerceMode,
   estimatedDeliveryAt,
+  statusEvents = [],
 }: OrderStatusTimelineProps) {
+  // First occurrence wins: an operator moving a status back and forth adds
+  // rows, and the customer should keep seeing when it first happened.
+  const reachedAt = new Map<string, string>();
+  for (const event of statusEvents) {
+    if (!reachedAt.has(event.status)) reachedAt.set(event.status, event.createdAt);
+  }
+
   const mode = commerceMode === "QUICK" ? "QUICK" : "STANDARD";
   const steps = ORDER_PROGRESS_ORDER.map((key) => ({
     key,
     label: ORDER_STEP_LABELS[mode][key],
+    detail: ORDER_STEP_DETAILS[mode][key],
     icon: STEP_ICONS[mode][key],
   }));
 
@@ -129,16 +152,18 @@ export function OrderStatusTimeline({
                 )}
               </span>
               {i < steps.length - 1 && (
+                // Grows with the step's text: a fixed height left a gap
+                // beside any step that now carries a description.
                 <span
                   className={cn(
-                    "my-1 h-6 w-0.5 rounded-full",
+                    "my-1 w-0.5 flex-1 rounded-full",
                     isComplete ? "bg-primary" : "bg-border"
                   )}
                 />
               )}
             </div>
 
-            <div className="pt-1.5">
+            <div className="pt-1.5 pb-4">
               {/* The state is written out, not just drawn — a step's status
                   must not depend on reading a fill colour (Guide §27). Future
                   steps use a muted token rather than opacity, which would drop
@@ -155,6 +180,24 @@ export function OrderStatusTimeline({
                   {isComplete ? " — done" : isCurrent ? " — current step" : " — still to come"}
                 </span>
               </p>
+
+              {/* Reached steps explain themselves; steps still to come stay a
+                  bare label, so the list reads as progress rather than as six
+                  paragraphs of equal weight. */}
+              {!isFuture && step.detail && (
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {step.detail}
+                </p>
+              )}
+
+              {!isFuture && reachedAt.has(step.key) && (
+                <time
+                  dateTime={reachedAt.get(step.key)}
+                  className="mt-1 block text-xs font-medium text-pn-neutral-600 tabular-nums"
+                >
+                  {timeFormatter.format(new Date(reachedAt.get(step.key)!))}
+                </time>
+              )}
               {isCurrent &&
                 step.key === ORDER_STATUSES.OUT_FOR_DELIVERY &&
                 estimatedDeliveryAt && (
