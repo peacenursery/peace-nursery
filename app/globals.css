@@ -928,7 +928,7 @@
    stretch the links apart. */
 .pn-container-header {
   width: calc(100% - 1.5rem);
-  max-width: 1800px;
+  max-width: 1560px;
   margin-inline: auto;
 }
 
@@ -940,7 +940,7 @@
 
 @media (min-width: 1280px) {
   .pn-container-header {
-    width: calc(100% - 4rem);
+    width: calc(100% - 3rem);
   }
 }
 
