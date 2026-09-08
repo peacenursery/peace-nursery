@@ -922,23 +922,26 @@
   }
 }
 
-/* The header sits on a tighter gutter than the sections below it, so the nav
-   reads as the frame around the page rather than one more column in it. Same
-   centred track, roughly half the side margin at every breakpoint. */
+/* The header runs almost edge to edge — a thin gutter only so the logo and
+   the account cluster do not touch the viewport border. It deliberately sits
+   on a much tighter margin than the sections below it, so the nav frames the
+   page rather than lining up with the columns in it. */
 .pn-container-header {
-  width: min(calc(100% - 1rem), var(--pn-container-wide));
+  width: 100%;
   margin-inline: auto;
+  padding-inline: 0.5rem;
 }
 
 @media (min-width: 768px) {
   .pn-container-header {
-    width: min(calc(100% - 1.5rem), var(--pn-container-wide));
+    padding-inline: 0.75rem;
   }
 }
 
 @media (min-width: 1280px) {
   .pn-container-header {
-    width: min(calc(100% - 2rem), var(--pn-container-wide));
+    max-width: var(--pn-container-wide);
+    padding-inline: 1rem;
   }
 }
 
