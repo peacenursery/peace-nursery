@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function PlantMatchPage() {
   return (
-    <div className="pn-container pn-section relative isolate overflow-hidden">
+    <div className="pn-container pn-section relative isolate overflow-x-clip">
       <NatureAccent
         name="calathea-plant"
         width={180}

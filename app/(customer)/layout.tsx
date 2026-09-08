@@ -49,7 +49,10 @@ export default async function CustomerLayout({
         categories={navCategories}
       />
 
-      <main className="flex-1">{children}</main>
+      {/* `overflow-x: clip` (not `hidden`) keeps decorative cutouts that bleed
+          past a section edge from adding a horizontal scrollbar, without
+          trapping `position: sticky` the way `hidden` would. */}
+      <main className="flex-1 overflow-x-clip">{children}</main>
 
       <SiteFooter />
 

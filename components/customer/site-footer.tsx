@@ -42,19 +42,69 @@ const COLUMNS = [
   },
 ];
 
+/**
+ * The footer is a planted bed. Its top edge is the soil line: greenery is
+ * rooted along it and grows up into the margin above, so the page ends in a
+ * garden rather than a flat green slab. Every piece is decoration — aria-hidden,
+ * ignores the pointer — and nature/README explicitly allows these to sit
+ * outside the band they belong to.
+ *
+ * `z-0` (not behind): the parts that cross onto the Pine must paint in front of
+ * it, so the footer's own content is lifted to `z-10` instead.
+ */
+function FooterGarden() {
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-x-0 top-0 z-0 hidden md:block"
+    >
+      {/* The soil line. Grass straddles the footer's top edge; everything
+          else is rooted on it with `bottom-0` and grows straight up into the
+          margin above, so nothing dips onto the nav columns below. */}
+      <NatureAccent
+        name="grass-patch"
+        width={860}
+        className="-bottom-6 -left-10 opacity-90"
+      />
+      <NatureAccent
+        name="grass-patch"
+        width={820}
+        className="-right-10 -bottom-6 -scale-x-100 opacity-90"
+      />
+      <NatureAccent
+        name="snake-plant-potted"
+        width={140}
+        className="bottom-0 left-[8%] opacity-95"
+      />
+      <NatureAccent
+        name="fern-frond"
+        width={185}
+        className="bottom-3 left-[27%] opacity-90"
+      />
+      <NatureAccent
+        name="flowering-shrub-white"
+        width={220}
+        className="bottom-1 left-[44%] opacity-90"
+      />
+      <NatureAccent
+        name="pothos-potted"
+        width={165}
+        className="right-[16%] bottom-0 opacity-95"
+      />
+      <NatureAccent
+        name="monstera-cluster"
+        width={215}
+        className="-right-8 bottom-2 opacity-90"
+      />
+    </div>
+  );
+}
+
 export function SiteFooter() {
   return (
-    <footer className="pn-band-pine relative isolate mt-16 overflow-hidden">
-      {/* A trailing vine tucked into the right margin, low opacity so it reads
-          as texture on the Pine rather than a picture (nature/README — corner
-          accent). Only on viewports wide enough to have a margin beside the
-          columns. */}
-      <NatureAccent
-        name="pothos-vine-trailing"
-        width={120}
-        className="right-0 bottom-0 -z-10 hidden opacity-25 lg:block"
-      />
-      <div className="pn-container pn-section">
+    <footer className="pn-band-pine relative isolate mt-20 overflow-x-clip md:mt-32">
+      <FooterGarden />
+      <div className="pn-container pn-section relative z-10">
         <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_auto] md:gap-16">
           <div className="max-w-sm">
             <span className="pn-arch inline-flex bg-pn-cream px-6 pt-6 pb-4">

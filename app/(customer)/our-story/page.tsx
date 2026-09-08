@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 export default function OurStoryPage() {
   return (
     <>
-      <section className="pn-band-pine pn-section relative isolate overflow-hidden">
+      <section className="pn-band-pine pn-section relative isolate overflow-x-clip">
         <NatureAccent
           name="palm-frond"
           width={280}

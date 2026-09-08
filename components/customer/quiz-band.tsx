@@ -44,29 +44,39 @@ export function QuizBand({
           </Button>
         </div>
 
-        <div className="pn-arch relative isolate aspect-4/3 overflow-hidden bg-pn-sage-200">
-          {image ? (
-            <Image
-              src={image}
-              alt=""
-              aria-hidden
-              fill
-              className="object-cover"
-              sizes="(max-width: 768px) 100vw, 45vw"
-            />
-          ) : (
+        <div className="relative aspect-4/3">
+          <div className="pn-arch absolute inset-0 overflow-hidden bg-pn-sage-200">
+            {image && (
+              <Image
+                src={image}
+                alt=""
+                aria-hidden
+                fill
+                className="object-cover"
+                sizes="(max-width: 768px) 100vw, 45vw"
+              />
+            )}
+          </div>
+          {!image && (
             <>
-              {/* No photograph yet, so the well holds a real potted plant
-                  cutout instead of an empty Sage field. */}
+              {/* No photograph yet, so the well is a planted scene: a calathea
+                  filling it, a fern at its foot, leaves breaking past the arch
+                  rim. The plants sit outside the clipped `.pn-arch`
+                  (nature/README allows the overflow). */}
               <NatureAccent
                 name="calathea-plant"
-                width={230}
-                className="bottom-0 left-1/2 -translate-x-1/2"
+                width={380}
+                className="-bottom-6 left-1/2 -translate-x-1/2"
+              />
+              <NatureAccent
+                name="fern-frond"
+                width={160}
+                className="-bottom-2 left-2 opacity-95"
               />
               <NatureAccent
                 name="leaf-with-dew"
-                width={90}
-                className="top-6 right-8 opacity-70"
+                width={110}
+                className="top-4 right-6 opacity-80"
               />
             </>
           )}

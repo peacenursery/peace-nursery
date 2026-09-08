@@ -48,7 +48,7 @@ export function CareGuideCards({
   action?: { href: string; label: string };
 }) {
   return (
-    <section className="pn-section pn-container relative isolate overflow-hidden">
+    <section className="pn-section pn-container relative isolate overflow-x-clip">
       <NatureAccent
         name="pothos-vine-trailing"
         width={170}

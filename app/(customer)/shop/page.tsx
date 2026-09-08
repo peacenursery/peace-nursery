@@ -239,11 +239,11 @@ export default async function ShopPage(props: {
           the two audiences the admin's page picker distinguishes. */}
       <ContentBlocks page={quickOnly ? "quick" : "shop"} />
 
-      <div className="pn-container pn-section-tight relative isolate overflow-hidden">
+      <div className="pn-container pn-section-tight relative isolate overflow-x-clip">
       <NatureAccent
         name="monstera-cluster"
-        width={230}
-        className="-top-8 -right-16 -z-10 hidden opacity-35 md:block"
+        width={300}
+        className="-top-6 -right-10 -z-10 hidden opacity-70 md:block"
       />
       <SectionHeading
         level={1}

@@ -258,7 +258,7 @@ export default async function HomePage() {
       />
 
       {beginnerPicks.data.length > 0 && (
-        <section className="pn-section pn-container relative isolate overflow-hidden">
+        <section className="pn-section pn-container relative isolate overflow-x-clip">
           <NatureAccent
             name="monstera-cluster"
             width={200}
@@ -308,7 +308,7 @@ function Hero({
   standardEta: string | null;
 }) {
   return (
-    <section className="pn-section pn-container relative isolate grid items-center gap-12 overflow-hidden md:grid-cols-[1.05fr_0.95fr] md:gap-16">
+    <section className="pn-section pn-container relative isolate grid items-center gap-12 overflow-x-clip md:grid-cols-[1.05fr_0.95fr] md:gap-16">
       {/* One photographic hero-accent, bled off the bottom-right corner behind
           the arch (nature/README — hero-accent). Kept clear of the copy column
           on the left and off the phone entirely. */}
@@ -450,7 +450,7 @@ function QuickSection({
   ratings: Record<string, { average: number; count: number }>;
 }) {
   return (
-    <section className="pn-section relative isolate overflow-hidden bg-pn-sage-100">
+    <section className="pn-section relative isolate overflow-x-clip bg-pn-sage-100">
       {/* The band grows out of the ground: grass anchored to the bottom-left
           corner, a eucalyptus sprig off the top-right (nature/README —
           base + accent). */}
@@ -563,7 +563,7 @@ const TRUST = [
 
 function Trust() {
   return (
-    <section className="pn-section pn-container relative isolate overflow-hidden">
+    <section className="pn-section pn-container relative isolate overflow-x-clip">
       <NatureAccent
         name="snake-plant-potted"
         width={150}

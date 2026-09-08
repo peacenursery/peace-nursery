@@ -23,15 +23,15 @@ import {
  */
 export function FounderNote() {
   return (
-    <section className="pn-container pn-section relative isolate overflow-hidden">
+    <section className="pn-container pn-section relative">
       <NatureAccent
         name="olive-branch-with-olives"
-        width={170}
-        className="top-4 right-0 -z-10 hidden opacity-45 lg:block"
+        width={180}
+        className="top-4 right-0 hidden opacity-55 lg:block"
       />
       <div className="grid items-center gap-8 md:grid-cols-[0.85fr_1.15fr] md:gap-14">
         <div className="relative">
-          <div className="pn-arch relative isolate aspect-4/5 overflow-hidden bg-pn-sage-100">
+          <div className="pn-arch relative aspect-4/5 overflow-hidden bg-pn-sage-100">
             {FOUNDER.portrait ? (
               <Image
                 src={FOUNDER.portrait}
@@ -41,26 +41,29 @@ export function FounderNote() {
                 sizes="(max-width: 768px) 100vw, 40vw"
               />
             ) : (
-              <>
-                {/* No founder photograph yet, so the well holds a real potted
-                    plant cutout rather than an empty Sage field. */}
-                <NatureAccent
-                  name="peace-lily-potted"
-                  width={250}
-                  className="bottom-0 left-1/2 -translate-x-1/2"
-                />
-                <LeafMark
-                  className="absolute top-6 left-6 size-8 text-pn-sage-400"
-                  strokeWidth={1.25}
-                />
-              </>
+              <LeafMark
+                className="absolute top-6 left-6 size-8 text-pn-sage-400"
+                strokeWidth={1.25}
+              />
             )}
           </div>
+
+          {/* No founder photograph yet, so the well becomes a planter: a real
+              potted plant rooted at the base with its leaves breaking past the
+              arch rim. Sits outside the clipped `.pn-arch` on purpose
+              (nature/README allows the overflow). */}
+          {!FOUNDER.portrait && (
+            <NatureAccent
+              name="peace-lily-potted"
+              width={300}
+              className="bottom-0 left-1/2 -translate-x-1/2"
+            />
+          )}
 
           {/* Name plate overlaps the frame's foot — the one place the layout
               breaks its own grid, which is what makes it read as a portrait
               rather than another content tile. */}
-          <div className="pn-panel mx-4 -mt-8 bg-pn-forest-pine px-5 py-4 text-pn-neutral-0 shadow-pn-md">
+          <div className="pn-panel relative z-10 mx-4 -mt-8 bg-pn-forest-pine px-5 py-4 text-pn-neutral-0 shadow-pn-md">
             <p className="text-base font-semibold">{FOUNDER.name}</p>
             <p className="text-xs opacity-80">{FOUNDER.role}</p>
           </div>
