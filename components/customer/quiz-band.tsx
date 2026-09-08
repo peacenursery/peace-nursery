@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { LeafMark } from "@/components/shared/leaf-mark";
+import { NatureAccent } from "@/components/shared/nature-accent";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -44,7 +44,7 @@ export function QuizBand({
           </Button>
         </div>
 
-        <div className="pn-arch relative aspect-4/3 bg-pn-sage-200">
+        <div className="pn-arch relative isolate aspect-4/3 overflow-hidden bg-pn-sage-200">
           {image ? (
             <Image
               src={image}
@@ -55,9 +55,20 @@ export function QuizBand({
               sizes="(max-width: 768px) 100vw, 45vw"
             />
           ) : (
-            <span className="flex size-full items-center justify-center text-pn-sage-400">
-              <LeafMark className="size-12" strokeWidth={1.25} />
-            </span>
+            <>
+              {/* No photograph yet, so the well holds a real potted plant
+                  cutout instead of an empty Sage field. */}
+              <NatureAccent
+                name="calathea-plant"
+                width={230}
+                className="bottom-0 left-1/2 -translate-x-1/2"
+              />
+              <NatureAccent
+                name="leaf-with-dew"
+                width={90}
+                className="top-6 right-8 opacity-70"
+              />
+            </>
           )}
         </div>
       </div>

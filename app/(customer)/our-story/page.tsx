@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { FounderNote } from "@/components/customer/founder-note";
 import { CareGuideCards } from "@/components/customer/care-guide-cards";
 import { LeafRule } from "@/components/shared/leaf-mark";
+import { NatureAccent } from "@/components/shared/nature-accent";
 import { STORY_PRINCIPLES } from "@/lib/brand-story";
 
 export const metadata: Metadata = {
@@ -24,7 +25,17 @@ export const metadata: Metadata = {
 export default function OurStoryPage() {
   return (
     <>
-      <section className="pn-band-pine pn-section">
+      <section className="pn-band-pine pn-section relative isolate overflow-hidden">
+        <NatureAccent
+          name="palm-frond"
+          width={260}
+          className="-bottom-12 -left-16 -z-10 hidden opacity-30 md:block"
+        />
+        <NatureAccent
+          name="areca-palm-frond"
+          width={230}
+          className="-top-12 -right-14 -z-10 hidden opacity-25 md:block"
+        />
         <div className="pn-container max-w-3xl text-center">
           <p className="pn-eyebrow opacity-70">Hazaribagh, Jharkhand</p>
           <h1 className="pn-editorial mt-4 text-4xl leading-[1.1] md:text-6xl">

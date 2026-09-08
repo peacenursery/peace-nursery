@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { LeafMark } from "@/components/shared/leaf-mark";
+import { NatureAccent } from "@/components/shared/nature-accent";
 import { Button } from "@/components/ui/button";
 import {
   FOUNDER,
@@ -22,7 +23,12 @@ import {
  */
 export function FounderNote() {
   return (
-    <section className="pn-container pn-section">
+    <section className="pn-container pn-section relative isolate overflow-hidden">
+      <NatureAccent
+        name="olive-branch-with-olives"
+        width={170}
+        className="top-4 right-0 -z-10 hidden opacity-45 lg:block"
+      />
       <div className="grid items-center gap-8 md:grid-cols-[0.85fr_1.15fr] md:gap-14">
         <div className="relative">
           <div className="pn-arch relative aspect-4/5 bg-pn-sage-100">

@@ -5,6 +5,7 @@ import {
   IconSunLeaf,
   IconWateringCan,
 } from "@/components/shared/icons";
+import { NatureAccent } from "@/components/shared/nature-accent";
 import { SectionHeading } from "@/components/customer/section-heading";
 
 /**
@@ -47,7 +48,12 @@ export function CareGuideCards({
   action?: { href: string; label: string };
 }) {
   return (
-    <section className="pn-section pn-container">
+    <section className="pn-section pn-container relative isolate overflow-hidden">
+      <NatureAccent
+        name="pothos-vine-lush"
+        width={200}
+        className="-top-6 -left-20 -z-10 hidden opacity-40 lg:block"
+      />
       <SectionHeading
         eyebrow="Plant care"
         title="Keeping it alive: a guide"

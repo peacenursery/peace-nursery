@@ -5,6 +5,7 @@ import {
   IllustrationDisc,
   IllustrationEmptyPot,
 } from "@/components/shared/illustrations";
+import { NatureAccent } from "@/components/shared/nature-accent";
 import { cn } from "@/lib/utils";
 
 /**
@@ -43,10 +44,23 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "pn-panel flex flex-col items-center border border-dashed border-border px-6 py-14 text-center md:py-16",
+        "pn-panel relative isolate flex flex-col items-center overflow-hidden border border-dashed border-border px-6 py-14 text-center md:py-16",
         className
       )}
     >
+      {/* Two small cutouts tucked into opposite corners behind the dashed
+          border, so a dead end still reads as a plant shop (nature/README —
+          sprinkle). Faint, and clear of the button. */}
+      <NatureAccent
+        name="foliage-sprig-branching"
+        width={120}
+        className="-top-4 -left-5 -z-10 opacity-35"
+      />
+      <NatureAccent
+        name="leaf-broad-horizontal"
+        width={100}
+        className="-right-4 -bottom-3 -z-10 opacity-30"
+      />
       {/* An empty screen is the one place worth spending a full painterly
           illustration: there is nothing else on it, and the drawing is what
           keeps a dead end from feeling like a failure. */}

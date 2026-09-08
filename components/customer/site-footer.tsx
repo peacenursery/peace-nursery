@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/shared/logo";
+import { NatureAccent } from "@/components/shared/nature-accent";
 import { APP_NAME } from "@/lib/constants";
 
 /**
@@ -43,7 +44,15 @@ const COLUMNS = [
 
 export function SiteFooter() {
   return (
-    <footer className="pn-band-pine mt-16">
+    <footer className="pn-band-pine relative isolate mt-16 overflow-hidden">
+      {/* A trailing vine down the right edge, low opacity so it reads as
+          texture on the Pine rather than a picture (nature/README — corner
+          accent). Off on phones, where the columns already fill the width. */}
+      <NatureAccent
+        name="pothos-vine-trailing"
+        width={260}
+        className="top-0 right-0 -z-10 hidden opacity-25 lg:block"
+      />
       <div className="pn-container pn-section">
         <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_auto] md:gap-16">
           <div className="max-w-sm">

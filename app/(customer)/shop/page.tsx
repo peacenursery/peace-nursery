@@ -10,6 +10,7 @@ import { SectionHeading } from "@/components/customer/section-heading";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ContentBlocks } from "@/components/customer/content-blocks";
+import { NatureAccent } from "@/components/shared/nature-accent";
 import { ShopFilters } from "@/components/customer/shop-filters";
 import { QuizBand } from "@/components/customer/quiz-band";
 import {
@@ -238,7 +239,12 @@ export default async function ShopPage(props: {
           the two audiences the admin's page picker distinguishes. */}
       <ContentBlocks page={quickOnly ? "quick" : "shop"} />
 
-      <div className="pn-container pn-section-tight">
+      <div className="pn-container pn-section-tight relative isolate overflow-hidden">
+      <NatureAccent
+        name="monstera-cluster"
+        width={230}
+        className="-top-8 -right-16 -z-10 hidden opacity-35 md:block"
+      />
       <SectionHeading
         level={1}
         eyebrow="The whole shop"

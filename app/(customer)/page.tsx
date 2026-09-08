@@ -15,6 +15,7 @@ import { CareGuideCards } from "@/components/customer/care-guide-cards";
 import { QuizBand } from "@/components/customer/quiz-band";
 import { SizeGuide } from "@/components/customer/size-guide";
 import { LeafMark, LeafRule } from "@/components/shared/leaf-mark";
+import { NatureAccent } from "@/components/shared/nature-accent";
 import {
   IconChip,
   IconDeliveryTruck,
@@ -198,7 +199,12 @@ export default async function HomePage() {
       <CategoryRail available={stockedCategories} />
 
       {tiles.length > 0 && (
-        <section className="pn-section pn-container">
+        <section className="pn-section pn-container relative isolate overflow-hidden">
+          <NatureAccent
+            name="fern-frond"
+            width={150}
+            className="top-6 right-0 -z-10 hidden opacity-45 lg:block"
+          />
           <SectionHeading
             title="Shop by vibe, not by botanical name"
             description="Pick the corner you are trying to fix and we will name the plant."
@@ -257,7 +263,12 @@ export default async function HomePage() {
       />
 
       {beginnerPicks.data.length > 0 && (
-        <section className="pn-section pn-container">
+        <section className="pn-section pn-container relative isolate overflow-hidden">
+          <NatureAccent
+            name="monstera-cluster"
+            width={220}
+            className="-top-10 -right-16 -z-10 hidden opacity-40 md:block"
+          />
           <SectionHeading
             title="No thoughts, just leaves"
             description="Every one of these survives a fortnight of neglect and a north-facing window."
@@ -302,7 +313,16 @@ function Hero({
   standardEta: string | null;
 }) {
   return (
-    <section className="pn-section pn-container grid items-center gap-12 md:grid-cols-[1.05fr_0.95fr] md:gap-16">
+    <section className="pn-section pn-container relative isolate grid items-center gap-12 overflow-hidden md:grid-cols-[1.05fr_0.95fr] md:gap-16">
+      {/* One photographic hero-accent, bled off the bottom-left corner behind
+          the copy (nature/README — hero-accent). The phone gets nothing here;
+          the column is already full. */}
+      <NatureAccent
+        name="bird-of-paradise-leaves"
+        width={340}
+        priority
+        className="-bottom-14 -left-24 -z-10 hidden opacity-95 md:block lg:-left-16"
+      />
       <div>
         {/* The accent rule opens the page in place of the tracked-caps label
             that used to sit here. "Plants · Decor · Greener spaces" was three
@@ -388,6 +408,13 @@ function Hero({
           aria-hidden
           className="pn-sun top-2 right-6 size-32 md:top-0 md:right-12 md:size-44"
         />
+        {/* A single monstera leaf slipping out from behind the arch's top-left
+            shoulder, so the frame looks planted rather than pasted on. */}
+        <NatureAccent
+          name="monstera-leaf"
+          width={150}
+          className="-top-10 -left-10 -z-10 hidden opacity-90 md:block"
+        />
         <div className="pn-band-pine pn-arch relative flex aspect-4/5 flex-col items-center justify-center gap-6 px-8 text-center">
           <LeafMark className="size-12 text-pn-sage-300" strokeWidth={1.25} />
           <p className="pn-editorial text-3xl leading-tight text-pn-cream md:text-4xl">
@@ -428,7 +455,19 @@ function QuickSection({
   ratings: Record<string, { average: number; count: number }>;
 }) {
   return (
-    <section className="pn-section bg-pn-sage-100">
+    <section className="pn-section relative isolate overflow-hidden bg-pn-sage-100">
+      {/* The band grows out of the ground: grass sat on its bottom edge, a
+          eucalyptus sprig off the top-right (nature/README — base + accent). */}
+      <NatureAccent
+        name="grass-patch"
+        width={460}
+        className="-bottom-2 left-1/2 -z-10 hidden -translate-x-1/2 opacity-70 md:block"
+      />
+      <NatureAccent
+        name="eucalyptus-branch-round-leaves"
+        width={190}
+        className="-top-8 right-4 -z-10 hidden opacity-60 lg:block"
+      />
       <div className="pn-container">
         <SectionHeading
           eyebrow="Quick delivery"
@@ -528,7 +567,12 @@ const TRUST = [
 
 function Trust() {
   return (
-    <section className="pn-section pn-container">
+    <section className="pn-section pn-container relative isolate overflow-hidden">
+      <NatureAccent
+        name="snake-plant-potted"
+        width={130}
+        className="-top-4 right-2 -z-10 hidden opacity-45 lg:block"
+      />
       {/* No eyebrow. "No small print" was a mood, not a facet, and the title
           already says what the section is. */}
       <SectionHeading title="Order ke baad kya hota hai" />
