@@ -50,9 +50,9 @@ export function CareGuideCards({
   return (
     <section className="pn-section pn-container relative isolate overflow-hidden">
       <NatureAccent
-        name="pothos-vine-lush"
-        width={200}
-        className="-top-6 -left-20 -z-10 hidden opacity-40 lg:block"
+        name="pothos-vine-trailing"
+        width={170}
+        className="-top-6 right-0 -z-10 hidden opacity-55 lg:block"
       />
       <SectionHeading
         eyebrow="Plant care"

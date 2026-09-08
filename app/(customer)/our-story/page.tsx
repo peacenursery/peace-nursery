@@ -28,13 +28,13 @@ export default function OurStoryPage() {
       <section className="pn-band-pine pn-section relative isolate overflow-hidden">
         <NatureAccent
           name="palm-frond"
-          width={260}
-          className="-bottom-12 -left-16 -z-10 hidden opacity-30 md:block"
+          width={280}
+          className="-bottom-16 -left-16 -z-10 hidden opacity-40 md:block"
         />
         <NatureAccent
           name="areca-palm-frond"
-          width={230}
-          className="-top-12 -right-14 -z-10 hidden opacity-25 md:block"
+          width={240}
+          className="-top-14 -right-12 -z-10 hidden opacity-35 md:block"
         />
         <div className="pn-container max-w-3xl text-center">
           <p className="pn-eyebrow opacity-70">Hazaribagh, Jharkhand</p>

@@ -199,12 +199,7 @@ export default async function HomePage() {
       <CategoryRail available={stockedCategories} />
 
       {tiles.length > 0 && (
-        <section className="pn-section pn-container relative isolate overflow-hidden">
-          <NatureAccent
-            name="fern-frond"
-            width={150}
-            className="top-6 right-0 -z-10 hidden opacity-45 lg:block"
-          />
+        <section className="pn-section pn-container">
           <SectionHeading
             title="Shop by vibe, not by botanical name"
             description="Pick the corner you are trying to fix and we will name the plant."
@@ -266,8 +261,8 @@ export default async function HomePage() {
         <section className="pn-section pn-container relative isolate overflow-hidden">
           <NatureAccent
             name="monstera-cluster"
-            width={220}
-            className="-top-10 -right-16 -z-10 hidden opacity-40 md:block"
+            width={200}
+            className="top-44 -left-24 -z-10 hidden opacity-55 lg:block"
           />
           <SectionHeading
             title="No thoughts, just leaves"
@@ -314,14 +309,14 @@ function Hero({
 }) {
   return (
     <section className="pn-section pn-container relative isolate grid items-center gap-12 overflow-hidden md:grid-cols-[1.05fr_0.95fr] md:gap-16">
-      {/* One photographic hero-accent, bled off the bottom-left corner behind
-          the copy (nature/README — hero-accent). The phone gets nothing here;
-          the column is already full. */}
+      {/* One photographic hero-accent, bled off the bottom-right corner behind
+          the arch (nature/README — hero-accent). Kept clear of the copy column
+          on the left and off the phone entirely. */}
       <NatureAccent
         name="bird-of-paradise-leaves"
-        width={340}
+        width={330}
         priority
-        className="-bottom-14 -left-24 -z-10 hidden opacity-95 md:block lg:-left-16"
+        className="-right-16 -bottom-16 -z-10 hidden opacity-95 lg:block"
       />
       <div>
         {/* The accent rule opens the page in place of the tracked-caps label
@@ -412,8 +407,8 @@ function Hero({
             shoulder, so the frame looks planted rather than pasted on. */}
         <NatureAccent
           name="monstera-leaf"
-          width={150}
-          className="-top-10 -left-10 -z-10 hidden opacity-90 md:block"
+          width={140}
+          className="top-4 -left-14 -z-10 hidden opacity-90 md:block"
         />
         <div className="pn-band-pine pn-arch relative flex aspect-4/5 flex-col items-center justify-center gap-6 px-8 text-center">
           <LeafMark className="size-12 text-pn-sage-300" strokeWidth={1.25} />
@@ -456,17 +451,18 @@ function QuickSection({
 }) {
   return (
     <section className="pn-section relative isolate overflow-hidden bg-pn-sage-100">
-      {/* The band grows out of the ground: grass sat on its bottom edge, a
-          eucalyptus sprig off the top-right (nature/README — base + accent). */}
+      {/* The band grows out of the ground: grass anchored to the bottom-left
+          corner, a eucalyptus sprig off the top-right (nature/README —
+          base + accent). */}
       <NatureAccent
-        name="grass-patch"
-        width={460}
-        className="-bottom-2 left-1/2 -z-10 hidden -translate-x-1/2 opacity-70 md:block"
+        name="flowering-groundcover-white"
+        width={900}
+        className="-bottom-1 left-1/2 -z-10 hidden -translate-x-1/2 opacity-70 md:block"
       />
       <NatureAccent
         name="eucalyptus-branch-round-leaves"
-        width={190}
-        className="-top-8 right-4 -z-10 hidden opacity-60 lg:block"
+        width={200}
+        className="-top-8 right-0 -z-10 hidden opacity-70 lg:block"
       />
       <div className="pn-container">
         <SectionHeading
@@ -570,8 +566,8 @@ function Trust() {
     <section className="pn-section pn-container relative isolate overflow-hidden">
       <NatureAccent
         name="snake-plant-potted"
-        width={130}
-        className="-top-4 right-2 -z-10 hidden opacity-45 lg:block"
+        width={150}
+        className="-top-6 right-0 -z-10 hidden opacity-70 lg:block"
       />
       {/* No eyebrow. "No small print" was a mood, not a facet, and the title
           already says what the section is. */}

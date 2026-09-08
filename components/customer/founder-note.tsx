@@ -31,7 +31,7 @@ export function FounderNote() {
       />
       <div className="grid items-center gap-8 md:grid-cols-[0.85fr_1.15fr] md:gap-14">
         <div className="relative">
-          <div className="pn-arch relative aspect-4/5 bg-pn-sage-100">
+          <div className="pn-arch relative isolate aspect-4/5 overflow-hidden bg-pn-sage-100">
             {FOUNDER.portrait ? (
               <Image
                 src={FOUNDER.portrait}
@@ -41,9 +41,19 @@ export function FounderNote() {
                 sizes="(max-width: 768px) 100vw, 40vw"
               />
             ) : (
-              <span className="flex h-full flex-col items-center justify-center gap-3 text-pn-sage-400">
-                <LeafMark className="size-12" strokeWidth={1.25} />
-              </span>
+              <>
+                {/* No founder photograph yet, so the well holds a real potted
+                    plant cutout rather than an empty Sage field. */}
+                <NatureAccent
+                  name="peace-lily-potted"
+                  width={250}
+                  className="bottom-0 left-1/2 -translate-x-1/2"
+                />
+                <LeafMark
+                  className="absolute top-6 left-6 size-8 text-pn-sage-400"
+                  strokeWidth={1.25}
+                />
+              </>
             )}
           </div>
 
