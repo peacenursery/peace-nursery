@@ -56,7 +56,7 @@ export function SiteHeader({
       <PromoMarquee />
 
       <div className="pn-band-pine">
-        <div className="pn-container flex min-h-9 items-center justify-between gap-4 py-0.5">
+        <div className="pn-container-shell flex min-h-9 items-center justify-between gap-4 py-0.5">
           <DeliveryPromise />
           <p className="hidden shrink-0 text-xs text-muted-foreground md:block">
             Grown in Hazaribagh
@@ -65,7 +65,7 @@ export function SiteHeader({
       </div>
 
       <div className="border-b border-border/70 bg-pn-cream/95 backdrop-blur-sm">
-        <div className="pn-container flex h-16 items-center gap-3 md:gap-6">
+        <div className="pn-container-shell flex h-16 items-center gap-3 md:gap-6">
           <Logo priority />
 
           <div className="mx-auto hidden w-full max-w-xl md:block">
@@ -145,7 +145,7 @@ export function SiteHeader({
             links here would push the product grid below the fold. */}
         <nav
           aria-label="Categories"
-          className="pn-container hidden h-11 items-center gap-1 md:flex"
+          className="pn-container-shell hidden h-11 items-center justify-center gap-1 md:flex"
         >
           <HeaderLink href="/shop">Shop all</HeaderLink>
           {categories.map((category) => (

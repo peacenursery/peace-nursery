@@ -225,8 +225,11 @@
   --pn-arch-radius: 50% 50% var(--pn-arch-foot) var(--pn-arch-foot) / 34% 34%
     var(--pn-arch-foot) var(--pn-arch-foot);
 
-  --pn-container: 1200px;
-  --pn-container-wide: 1440px;
+  --pn-container: 1280px;
+  --pn-container-wide: 1600px;
+  /* The shell (header bands, category nav) rides wider than the content
+     container, so its gutter reads as tighter than a section's. */
+  --pn-container-shell: 1760px;
   --pn-mobile-nav-height: 64px;
 
   /* ---------------------------------------------------------
@@ -919,6 +922,20 @@
 @media (min-width: 1280px) {
   .pn-container {
     width: min(calc(100% - 4rem), var(--pn-container-wide));
+  }
+}
+
+/* Shell width: wider cap, tighter gutter than `.pn-container`. Used by the
+   header bands and the category nav so the chrome hugs the viewport more
+   closely than the content does. */
+.pn-container-shell {
+  width: min(calc(100% - 2rem), var(--pn-container-shell));
+  margin-inline: auto;
+}
+
+@media (min-width: 768px) {
+  .pn-container-shell {
+    width: min(calc(100% - 2.5rem), var(--pn-container-shell));
   }
 }
 
