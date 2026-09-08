@@ -43,14 +43,12 @@ const COLUMNS = [
 ];
 
 /**
- * Two cutouts, the way the reference lays a footer out: one real potted plant
- * standing at the bottom-left by the wordmark, and one big frond bled off the
- * bottom-right at low opacity so it reads as a tone-on-tone silhouette on the
- * Pine rather than a picture. Both decorative — aria-hidden, ignore the pointer
- * — and nature/README allows them to sit outside the band.
+ * One real potted plant standing at the bottom-left, the way the reference
+ * lays a footer out. Decorative — aria-hidden, ignores the pointer — and
+ * nature/README allows it to sit outside the band.
  *
- * `z-0`, not behind: the pieces cross onto the Pine and must paint in front of
- * it, so the footer's own content is lifted to `z-10` instead.
+ * `z-0`, not behind: it crosses onto the Pine and must paint in front of it,
+ * so the footer's own content is lifted to `z-10` instead.
  */
 function FooterFoliage() {
   return (
@@ -62,11 +60,6 @@ function FooterFoliage() {
         name="pothos-potted"
         width={185}
         className="bottom-0 left-[29%] opacity-95 lg:left-[24%]"
-      />
-      <NatureAccent
-        name="palm-frond"
-        width={470}
-        className="-right-24 -bottom-20 opacity-12"
       />
     </div>
   );

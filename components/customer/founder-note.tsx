@@ -24,10 +24,12 @@ import {
 export function FounderNote() {
   return (
     <section className="pn-container pn-section relative">
+      {/* Hung from the top edge: the branch's cut end meets the section top so
+          it reads as draping down rather than floating in the corner. */}
       <NatureAccent
         name="olive-branch-with-olives"
         width={180}
-        className="top-4 right-0 hidden opacity-55 lg:block"
+        className="top-0 right-6 hidden -scale-y-100 opacity-55 lg:block"
       />
       <div className="grid items-center gap-8 md:grid-cols-[0.85fr_1.15fr] md:gap-14">
         <div className="relative">
@@ -41,24 +43,11 @@ export function FounderNote() {
                 sizes="(max-width: 768px) 100vw, 40vw"
               />
             ) : (
-              <LeafMark
-                className="absolute top-6 left-6 size-8 text-pn-sage-400"
-                strokeWidth={1.25}
-              />
+              <span className="flex h-full flex-col items-center justify-center text-pn-sage-400">
+                <LeafMark className="size-12" strokeWidth={1.25} />
+              </span>
             )}
           </div>
-
-          {/* No founder photograph yet, so the well becomes a planter: a real
-              potted plant rooted at the base with its leaves breaking past the
-              arch rim. Sits outside the clipped `.pn-arch` on purpose
-              (nature/README allows the overflow). */}
-          {!FOUNDER.portrait && (
-            <NatureAccent
-              name="peace-lily-potted"
-              width={300}
-              className="bottom-0 left-1/2 -translate-x-1/2"
-            />
-          )}
 
           {/* Name plate overlaps the frame's foot — the one place the layout
               breaks its own grid, which is what makes it read as a portrait

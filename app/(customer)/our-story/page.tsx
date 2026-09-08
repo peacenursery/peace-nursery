@@ -26,15 +26,18 @@ export default function OurStoryPage() {
   return (
     <>
       <section className="pn-band-pine pn-section relative isolate overflow-x-clip">
+        {/* Fronds anchored to the band's own edges — the left one rooted just
+            inside the bottom edge, the right one hung from the top — so they
+            read as growing from the Pine rather than floating on it. */}
         <NatureAccent
           name="palm-frond"
-          width={280}
-          className="-bottom-16 -left-16 -z-10 hidden opacity-40 md:block"
+          width={260}
+          className="bottom-1 -left-10 -z-10 hidden opacity-40 md:block"
         />
         <NatureAccent
           name="areca-palm-frond"
           width={240}
-          className="-top-14 -right-12 -z-10 hidden opacity-35 md:block"
+          className="top-0 -right-6 -z-10 hidden -scale-y-100 opacity-35 lg:block"
         />
         <div className="pn-container max-w-3xl text-center">
           <p className="pn-eyebrow opacity-70">Hazaribagh, Jharkhand</p>
