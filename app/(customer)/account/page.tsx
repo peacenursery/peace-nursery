@@ -51,11 +51,11 @@ export default async function AccountPage() {
   return (
     <div className="max-w-3xl">
       <p className="pn-eyebrow text-pn-green-700">Your account</p>
-      <h1 className="pn-editorial mt-3 text-3xl leading-tight md:text-4xl">
+      <h1 className="mt-3">
         {user.name ? `Hello, ${user.name.split(" ")[0]}` : "Hello"}
       </h1>
 
-      <section className="mt-8 flex flex-wrap items-center gap-4 rounded-2xl bg-pn-ivory p-5 ring-1 ring-foreground/8">
+      <section className="mt-8 flex flex-wrap items-center gap-4 pn-card p-5">
         <Avatar size="lg">
           {user.image && <AvatarImage src={user.image} alt="" aria-hidden />}
           <AvatarFallback>

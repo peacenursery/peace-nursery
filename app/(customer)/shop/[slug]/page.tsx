@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { Leaf, PackageCheck, Sprout, Zap } from "lucide-react";
+import { IconQuickBolt } from "@/components/shared/icons";
 import { getProductBySlug } from "@/lib/actions/products";
 import { ProductActions } from "@/components/customer/product-actions";
 import { ProductGallery } from "@/components/customer/product-gallery";
@@ -12,10 +12,11 @@ import {
   WateringTestCard,
 } from "@/components/customer/product-care-panel";
 import { ProductSpecs } from "@/components/customer/product-specs";
-import { ProductFaqs, parseFaqs } from "@/components/customer/product-faqs";
+import { ProductFaqs, parseFaqs, type Faq } from "@/components/customer/product-faqs";
 import { ProductReviews } from "@/components/customer/product-reviews";
 import { BuyingReasons } from "@/components/customer/buying-reasons";
 import { PincodeChecker } from "@/components/customer/pincode-checker";
+import { ProductAssurances } from "@/components/customer/product-assurances";
 import { StarRating } from "@/components/customer/star-rating";
 import { RecentlyViewed } from "@/components/customer/recently-viewed";
 import { TrackRecentlyViewed } from "@/components/customer/track-recently-viewed";
@@ -110,13 +111,33 @@ function ProductJsonLd({
 }
 
 /**
- * Reassurance at the point of decision rather than in the footer.
+ * FAQPage structured data.
+ *
+ * Only emitted when the product genuinely has FAQs — Google penalises an
+ * empty or fabricated FAQPage, and until now every product had `faqs: []`, so
+ * this had nothing to describe. The text is the same text the page renders;
+ * a mismatch between the two is what the rich-results policy is about.
  */
-const TRUST = [
-  { icon: Leaf, label: "Potted at the nursery" },
-  { icon: PackageCheck, label: "Damaged on arrival? We sort it" },
-  { icon: Sprout, label: "Care reminders in My Plants" },
-];
+function FaqJsonLd({ faqs }: { faqs: Faq[] }) {
+  if (faqs.length === 0) return null;
+
+  return (
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{
+        __html: JSON.stringify({
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          mainEntity: faqs.map((faq) => ({
+            "@type": "Question",
+            name: faq.question,
+            acceptedAnswer: { "@type": "Answer", text: faq.answer },
+          })),
+        }),
+      }}
+    />
+  );
+}
 
 export default async function ProductPage(
   props: { params: Promise<{ slug: string }> }
@@ -163,6 +184,7 @@ export default async function ProductPage(
           inStock={(stockTotal._sum.available ?? 0) > 0}
           rating={rating}
         />
+        <FaqJsonLd faqs={faqs} />
 
         <div className="pn-container">
           <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
@@ -225,7 +247,7 @@ export default async function ProductPage(
 
                 {product.quickEnabled && (
                   <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                    <Zap className="size-4 text-pn-green-700" aria-hidden />
+                    <IconQuickBolt className="size-5" />
                     Available on Quick
                   </p>
                 )}
@@ -235,6 +257,11 @@ export default async function ProductPage(
                 productId={product.id}
                 productName={product.name}
                 inWishlist={inWishlist}
+                // Pots differ from one another by silhouette and nothing
+                // else, which a row of text pills cannot show (Guide §23).
+                variantStyle={
+                  product.productType?.slug === "pot" ? "planter" : "size"
+                }
                 variants={product.variants.map((v) => ({
                   id: v.id,
                   name: v.name,
@@ -244,17 +271,7 @@ export default async function ProductPage(
                 }))}
               />
 
-              <ul className="grid gap-2">
-                {TRUST.map(({ icon: Icon, label }) => (
-                  <li
-                    key={label}
-                    className="flex items-center gap-2.5 text-sm text-muted-foreground"
-                  >
-                    <Icon className="size-4 shrink-0 text-pn-green-700" aria-hidden />
-                    {label}
-                  </li>
-                ))}
-              </ul>
+              <ProductAssurances />
 
               <PincodeChecker
                 productId={product.id}
@@ -272,7 +289,7 @@ export default async function ProductPage(
               {product.description && (
                 <section>
                   <h2 className="text-base font-semibold">About this plant</h2>
-                  <p className="mt-3 text-sm leading-relaxed whitespace-pre-line text-pn-neutral-700">
+                  <p className="mt-3 pn-prose text-sm whitespace-pre-line text-muted-foreground">
                     {product.description}
                   </p>
                 </section>
@@ -281,7 +298,7 @@ export default async function ProductPage(
               {product.careGuide && (
                 <section>
                   <h2 className="text-base font-semibold">Full care guide</h2>
-                  <p className="mt-3 text-sm leading-relaxed whitespace-pre-line text-pn-neutral-700">
+                  <p className="mt-3 pn-prose text-sm whitespace-pre-line text-muted-foreground">
                     {product.careGuide}
                   </p>
                 </section>
@@ -301,6 +318,8 @@ export default async function ProductPage(
 
       <ProductReviews
         productId={product.id}
+        productName={product.name}
+        productImage={product.media[0] ?? null}
         reviews={product.reviews ?? []}
         rating={rating}
         signedIn={Boolean(session?.user)}

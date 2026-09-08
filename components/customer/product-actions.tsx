@@ -5,6 +5,7 @@ import { Minus, Plus } from "lucide-react";
 import { AddToCartButton } from "@/components/customer/add-to-cart-button";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { WishlistButton } from "@/components/customer/wishlist-button";
+import { PlanterPicker } from "@/components/customer/planter-picker";
 import { cn } from "@/lib/utils";
 
 interface Variant {
@@ -37,11 +38,18 @@ export function ProductActions({
   productId,
   productName,
   inWishlist = false,
+  /**
+   * `planter` swaps the text pills for the shape grid. Set it for pot-type
+   * products, where the only thing separating one variant from the next is a
+   * silhouette that a word cannot convey (Guide §23, outline register).
+   */
+  variantStyle = "size",
 }: {
   variants: Variant[];
   productId: string;
   productName: string;
   inWishlist?: boolean;
+  variantStyle?: "size" | "planter";
 }) {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [quantity, setQuantity] = useState(1);
@@ -78,7 +86,22 @@ export function ProductActions({
 
   return (
     <div className="space-y-6">
-      {variants.length > 1 && (
+      {variants.length > 1 && variantStyle === "planter" && (
+        <PlanterPicker
+          options={variants.map((v) => ({
+            id: v.id,
+            name: v.name,
+            price: Number(v.price),
+          }))}
+          selectedId={selected.id}
+          onSelect={(id) => {
+            const next = variants.findIndex((v) => v.id === id);
+            if (next >= 0) setSelectedIdx(next);
+          }}
+        />
+      )}
+
+      {variants.length > 1 && variantStyle === "size" && (
         <div>
           <p className="pn-eyebrow text-pn-green-700" id="pn-size-label">
             Select size
@@ -106,7 +129,7 @@ export function ProductActions({
                   }
                 }}
                 className={cn(
-                  "min-h-11 rounded-xl border px-4 text-sm font-medium transition-colors",
+                  "min-h-11 rounded-inset border px-4 text-sm font-medium transition-colors",
                   i === selectedIdx
                     ? "border-primary bg-pn-green-50 text-primary"
                     : "border-border bg-pn-ivory hover:border-pn-sage-400"

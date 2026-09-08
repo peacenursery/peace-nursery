@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import Image from "next/image";
+import { EmptyState } from "@/components/customer/empty-state";
 import Link from "next/link";
 import { Check, Truck, Zap } from "lucide-react";
 import { getCart } from "@/lib/actions/cart";
@@ -19,21 +20,16 @@ export default async function CartPage() {
 
   if (items.length === 0) {
     return (
-      <div className="pn-container py-20 md:py-28">
-        <div className="mx-auto flex max-w-md flex-col items-center rounded-3xl border border-dashed border-border py-16 text-center">
-          {/* An empty planter waiting for a plant, not a sad crossed-out
-              trolley — the asset prompt's own empty-state direction. */}
-          <span className="pn-arch flex size-24 items-end justify-center bg-pn-sage-100 pb-4 text-pn-sage-400">
-            <LeafMark className="size-8" strokeWidth={1.25} />
-          </span>
-          <h1 className="mt-6 text-2xl">Nothing in the cart yet</h1>
-          <p className="mt-2 max-w-xs text-sm text-muted-foreground">
-            Pick something out and it will wait for you here.
-          </p>
-          <Button size="lg" className="mt-6" asChild>
-            <Link href="/shop">Browse the shop</Link>
-          </Button>
-        </div>
+      <div className="pn-container pn-section">
+        {/* An empty planter waiting for a plant, not a sad crossed-out
+            trolley — the asset prompt's own empty-state direction. */}
+        <EmptyState
+          className="mx-auto max-w-md"
+          titleAs="h1"
+          title="Cart khaali hai"
+          body="Pick something out and it will wait for you here."
+          action={{ href: "/shop", label: "Browse the shop" }}
+        />
       </div>
     );
   }
@@ -65,7 +61,7 @@ export default async function CartPage() {
       : null;
 
   return (
-    <div className="pn-container py-10 md:py-16">
+    <div className="pn-container pn-section-tight">
       <p className="pn-eyebrow text-pn-green-700">Your cart</p>
       <h1 className="mt-3">
         {itemCount} {itemCount === 1 ? "thing" : "things"} on the way to you
@@ -98,7 +94,7 @@ export default async function CartPage() {
             return (
               <li
                 key={item.id}
-                className="flex gap-4 rounded-2xl bg-pn-ivory p-3 ring-1 ring-foreground/8"
+                className="flex gap-4 pn-card p-3"
               >
                 {/* Not a second link to the same place: the product name
                     below already goes there, and a duplicate link is noise in
@@ -143,7 +139,7 @@ export default async function CartPage() {
           })}
         </ul>
 
-        <aside className="h-fit rounded-2xl bg-pn-ivory p-6 ring-1 ring-foreground/8 lg:sticky lg:top-32">
+        <aside className="h-fit pn-card p-6 lg:sticky lg:top-32">
           <h2 className="text-lg">Summary</h2>
 
           <dl className="mt-5 space-y-3 text-sm">
@@ -204,7 +200,7 @@ export default async function CartPage() {
               one without switching the Delivery line back to the base fee. */}
 
           {freeDeliveryProgress !== null && (
-            <div className="mt-5 rounded-xl bg-pn-sage-100 p-4">
+            <div className="mt-5 rounded-inset bg-pn-sage-100 p-4">
               <p className="text-sm">
                 <span className="font-semibold">
                   ₹{checkout!.amountToFreeDelivery!.toFixed(0)}

@@ -30,7 +30,7 @@ export function CartItemControls({
     // Every control here was an icon with no accessible name and a 28px hit
     // area. Names added, sizes raised to the 44px floor.
     <div className="flex items-center gap-1">
-      <div className="flex items-center rounded-xl border border-border">
+      <div className="flex items-center rounded-inset border border-border">
         <Button
           variant="ghost"
           size="icon-lg"

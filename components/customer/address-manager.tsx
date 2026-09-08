@@ -21,6 +21,9 @@ interface AddressData {
   state: string;
   pincode: string;
   isDefault: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
+  googlePlaceId?: string | null;
 }
 
 interface AddressManagerProps {
@@ -94,6 +97,9 @@ export function AddressManager({ addresses }: AddressManagerProps) {
                         state: addr.state,
                         pincode: addr.pincode,
                         isDefault: addr.isDefault,
+                        latitude: addr.latitude ?? null,
+                        longitude: addr.longitude ?? null,
+                        googlePlaceId: addr.googlePlaceId ?? null,
                       }}
                       onSaved={handleSaved}
                     />

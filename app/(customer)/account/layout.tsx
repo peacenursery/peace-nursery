@@ -22,7 +22,7 @@ export default async function AccountLayout({
   const plantsDue = await getPlantsDueCount();
 
   return (
-    <div className="pn-container py-10 md:py-16">
+    <div className="pn-container pn-section-tight">
       <div className="grid gap-8 md:grid-cols-[15rem_1fr] md:gap-10">
         <AccountNav
           user={{

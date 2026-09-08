@@ -62,7 +62,7 @@ export function LocationPicker({
         render={
           <button
             type="button"
-            className="-mx-1.5 flex min-h-11 items-center gap-1.5 rounded-md px-1.5 text-xs transition-colors hover:bg-foreground/10 sm:text-sm"
+            className="-mx-1.5 flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 text-xs transition-colors hover:bg-foreground/10 sm:text-sm"
             aria-label={
               pincode
                 ? `Delivering to ${pincode}${

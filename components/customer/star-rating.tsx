@@ -69,7 +69,7 @@ export function StarRating({
           role="radio"
           aria-checked={star === value}
           onClick={() => onChange?.(star)}
-          className="flex size-11 items-center justify-center rounded-md transition-colors hover:bg-pn-sage-100"
+          className="flex size-11 items-center justify-center rounded-lg transition-colors hover:bg-pn-sage-100"
           aria-label={`${star} star${star > 1 ? "s" : ""}`}
         >
           <Star

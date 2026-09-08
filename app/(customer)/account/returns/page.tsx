@@ -1,13 +1,14 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
+import { EmptyState } from "@/components/customer/empty-state";
+import { IllustrationParcel } from "@/components/shared/illustrations";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getUserReturnRequests } from "@/lib/actions/returns";
 import { Button } from "@/components/ui/button";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
-import { LeafMark } from "@/components/shared/leaf-mark";
 
 export const metadata = { title: "Returns" };
 
@@ -62,17 +63,14 @@ export default async function ReturnsPage() {
       <h1 className="mt-3">Anything that went wrong</h1>
 
       {requests.length === 0 ? (
-        <div className="mt-8 flex flex-col items-center rounded-3xl border border-dashed border-border py-16 text-center">
-          <LeafMark className="size-10 text-pn-sage-400" strokeWidth={1.25} />
-          <p className="mt-4 text-lg">Nothing raised</p>
-          <p className="mt-1 max-w-xs text-sm text-muted-foreground">
-            If a plant turns up unhappy, open the order it came in and tell us
-            there.
-          </p>
-          <Button variant="outline" size="lg" className="mt-6" asChild>
-            <Link href="/account/orders">Your orders</Link>
-          </Button>
-        </div>
+        <EmptyState
+          className="mt-8"
+          variant="outline"
+          icon={<IllustrationParcel className="size-20" />}
+          title="Nothing raised"
+          body="If a plant turns up unhappy, open the order it came in and tell us there."
+          action={{ href: "/account/orders", label: "Your orders" }}
+        />
       ) : (
         <ul className="mt-8 space-y-3">
           {requests.map((req) => {
@@ -81,7 +79,7 @@ export default async function ReturnsPage() {
             return (
               <li
                 key={req.id}
-                className="rounded-2xl bg-pn-ivory p-5 ring-1 ring-foreground/8"
+                className="pn-card p-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">

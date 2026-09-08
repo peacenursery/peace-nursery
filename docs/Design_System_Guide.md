@@ -679,37 +679,72 @@ Do not force 72px headings onto small screens.
 
 # 19. Spacing
 
-Use Tailwind spacing rather than arbitrary values.
+Use Tailwind spacing inside a component: `gap-2` / `p-4` / `p-6` / `p-8`.
 
-Preferred rhythm:
+**A section's vertical padding is not a free choice.** Write `pn-section`, or
+`pn-section-tight` for a band that continues the one above it rather than
+starting a new idea. Both are clamps, so they interpolate with the viewport
+instead of stepping at `md`.
 
-- `p-2` / `gap-2` → 8px
-- `p-4` / `gap-4` → 16px
-- `p-6` / `gap-6` → 24px
-- `p-8` / `gap-8` → 32px
-- `py-12` → 48px
-- `py-16` → 64px
-- `py-20` → 80px
-- `py-24` → 96px
+```
+.pn-section        padding-block: clamp(3.5rem, 6.5vw, 6.5rem)
+.pn-section-tight  padding-block: clamp(2.5rem, 4.5vw, 4rem)
+.pn-heading-gap    margin-top: clamp(2rem, 3.5vw, 2.75rem)
+```
 
-Large editorial sections can use more space.
+`pn-heading-gap` is the space between a `SectionHeading` and the grid or list
+it introduces.
+
+**Why this is a rule and not a suggestion.** The first build of the customer
+frontend shipped five competing section paddings — `py-16 md:py-24`,
+`py-14 md:py-20`, `py-12 md:py-20`, `py-20` and `py-16` — so adjacent bands on
+the homepage sat at visibly different heights and the page read as assembled
+rather than composed. The tokens exist so that cannot recur.
+
+Grid gaps between cards: `gap-4 md:gap-5`. Not `gap-3`, and not `gap-6`.
 
 ---
 
 # 20. Border radius
 
-Default:
+Four radii. Each has a stated job. Pick by **what the thing is**, never by how
+round it should look.
 
-- Small controls: ~8px
-- Inputs: ~12px
-- Cards: ~16px
-- Large sections: 24px
-- Hero surfaces: 24–32px
-- Pills: fully rounded
+| Token            | Value    | Use for                                                    |
+| ---------------- | -------- | ---------------------------------------------------------- |
+| `rounded-lg`     | 0.75rem  | Controls: buttons, inputs, selects, chips, nav items        |
+| `rounded-inset`  | 1rem     | Anything nested **inside** a card: thumbnails, steppers, mini-maps |
+| `rounded-card`   | 1.25rem  | A card or tile in a grid                                    |
+| `rounded-panel`  | 1.75rem  | A full-width feature block or band-level panel              |
+| `rounded-full`   | —        | Pills, badges, avatars, icon chips                          |
 
-Avoid making every element a pill.
+`rounded-2xl` and `rounded-3xl` are **banned in customer code.** They say how
+round a thing is, not what it is, which is why the same rank of surface ended
+up drawn at 2xl in one file and 3xl in the next — 42 and 23 uses respectively,
+sometimes side by side in one grid.
 
-The brand should feel organic, not childish.
+Do not make every element a pill. The brand should feel organic, not childish.
+
+## The card surface
+
+Use `.pn-card`. It carries the ground, the radius and the hairline together:
+
+```css
+.pn-card {
+  background: var(--card);
+  border-radius: var(--pn-r-card);
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--foreground) 8%, transparent);
+}
+```
+
+The hairline is an inset shadow, not a border, so the card costs no extra
+layout box and can still be measured and gridded as if it had none.
+
+Do not hand-write `ring-1 ring-foreground/8` or `border border-border` for a
+card edge. Those were the two spellings that drifted apart (36 and 39 uses).
+
+`.pn-card` sits in `@layer components`, so a Tailwind utility still beats it:
+`pn-card bg-pn-gold-50` correctly gives the gold ground.
 
 ---
 
@@ -756,35 +791,115 @@ Avoid:
 
 # 23. Illustrations
 
-Illustrations should be:
+All illustration is **code, not image files**, and lives in
+`components/shared/illustrations.tsx`. Reasons: it inherits the theme, it
+scales to any size without a second export, it costs no network request, and
+it can be diffed in review.
 
-- Botanical
-- Organic
-- Simple
-- Contemporary
-- Slightly playful
+## The three registers
 
-Use the approved palette.
+The site draws in three registers. Mixing them inside one component is the
+main way this system gets broken.
 
-Do not introduce random colors without a reason.
+| Register       | Where it lives                        | How it is drawn                                                    |
+| -------------- | ------------------------------------- | ------------------------------------------------------------------ |
+| **Painterly**  | `illustrations.tsx`                   | Layered flat shapes, 3–5 tones, one soft shadow, no outline        |
+| **Duotone**    | `icons.tsx`                           | One solid green mass + one marigold highlight                       |
+| **Outline**    | `icons.tsx` (`Pot*` family)           | Single 1.5px stroke, no fill, for shape-comparison pickers          |
+
+**Painterly** carries emotional and category work: the shop-by-category rail,
+empty states, the care pillars, the hero. It is what a visitor screenshots.
+
+**Duotone** carries functional brand moments at small size: a trust row, a
+delivery promise, a badge. It must read at 20px, which painterly does not.
+
+**Outline** exists for exactly one job — a picker where the customer is
+comparing *silhouettes*, like choosing a planter. Fills would make eight pots
+read as eight colours instead of eight shapes.
+
+## Illustration palette
+
+Painterly work needs more tones than UI chrome does. These are
+**illustration-scoped** and must never appear in interface chrome — no button,
+border, background band or text takes them.
+
+Already in the brand:
+
+| Token           | Hex       | Role in illustration              |
+| --------------- | --------- | --------------------------------- |
+| `--pn-green-800`| `#14502d` | Deepest foliage, shadow side      |
+| `--pn-green-600`| `#245c45` | Mid foliage                       |
+| `--pn-sage-400` | `#a8c49f` | Lit foliage, highlight side       |
+| `--pn-marigold` | `#f2ad35` | Sun, pollen, warm accent          |
+| `--pn-cream`    | `#f8f5ed` | The disc a category icon sits on  |
+
+New, illustration-only:
+
+| Token                | Hex       | Role                          |
+| -------------------- | --------- | ----------------------------- |
+| `--pn-ill-terracotta`| `#c9784c` | Clay pots, the lit face       |
+| `--pn-ill-clay`      | `#a35c37` | Clay pots, the shadow face    |
+| `--pn-ill-soil`      | `#6b4a33` | Soil, cocopeat, bark, seeds   |
+| `--pn-ill-blush`     | `#f0d6c6` | Warm neutral, ceramic, labels |
+
+This does **not** contradict §3's "do not introduce a new primary colour."
+None of these is a primary, none is a semantic token, none touches the UI.
+They are the colours the subject matter actually is: a terracotta pot is
+terracotta. The alternative — drawing soil in Botanical Green — is what makes
+an illustration set look like a logo repeated nine times.
+
+Ugaoo's own illustration set leans on pinks and lilacs. **We do not use those.**
+They belong to their brand, not ours, and the earth range above is the honest
+equivalent for a nursery that actually potted the plant.
+
+## Drawing rules
+
+- Flat layered shapes. No gradients, no strokes on painterly work, no 3D.
+- Exactly **one** soft shadow per illustration, under the object, at ~8%
+  Charcoal. It grounds the object; more than one makes it float.
+- Build every mark on a **32×32 viewBox** so the three registers align when
+  they sit in one row.
+- The green mass is `currentColor` wherever an illustration must survive
+  being placed on `.pn-band-pine`.
+- **Verify by looking.** Rasterise the set with `sharp` and open the PNG
+  before shipping. The first duotone pass had a watering can that read as a
+  backpack, a van that read as a box and a house that read as an envelope —
+  all of which were obvious in a render and invisible in the path data.
 
 ---
 
 # 24. Icons
 
-Use one consistent icon library/style.
+Two families, split by job. This is not "mixing unrelated icon families" — it
+is one brand family and one furniture family, and the boundary is strict.
 
-shadcn projects commonly use Lucide icons.
+**Peace Nursery duotone set** (`components/shared/icons.tsx`) — every icon
+that says something about *this business*: care pillars, delivery promises,
+trust claims, empty states, category marks, product assurances.
 
-Recommended characteristics:
+**Lucide** — interface furniture only: arrows, chevrons, close, search, check,
+plus, minus, heart, cart, star. These should look like everyone else's,
+because that is how people recognise them.
 
-- Clean
-- Simple
-- Consistent stroke
-- Easy to recognize
-- Mobile-friendly
+The test: *would a competitor's site use this exact icon for this exact
+meaning?* If yes it is furniture, use Lucide. If the icon is doing brand work,
+draw it.
 
-Do not mix multiple unrelated icon families.
+Never draw a brand icon that duplicates a Lucide affordance, and never use
+Lucide's `Leaf`, `Sprout`, `Flower`, `TreePine`, `Droplets`, `Sun` or
+`PackageCheck` — those are the six most generic marks in the library and they
+are exactly where this brand should not look bought.
+
+## Colour contract
+
+The green mass is `currentColor`, so an icon inverts correctly inside
+`.pn-band-pine` by inheriting the band's ink. The accent is
+`var(--pn-icon-accent)`, defaulting to Marigold, overridable per instance for
+grounds where Marigold fails.
+
+Marigold is **1.78:1 on Cream**. It can never be the ink of a mark that
+carries meaning alone — it is always a highlight on a shape that already reads
+without it (§27).
 
 ---
 
@@ -1207,6 +1322,13 @@ And not:
 
 - **Random trendy UI**
 
+> **The visual half of this section still stands. The verbal half does not —
+> see §40.** "Gen Z is the audience, not the aesthetic" governs layout,
+> colour, type and motion. It no longer governs copy. The owner decided on
+> 7 September 2026 that the writing should carry Hinglish and internet voice.
+> A page can be visually disciplined and verbally loud at the same time; that
+> combination is the point.
+
   ***
 
 # 38. Final test for every screen
@@ -1247,3 +1369,75 @@ Peace Nursery should feel like:
 The ultimate visual goal:
 
 > **A modern green lifestyle brand born from a real nursery.**
+
+---
+
+# 40. Voice and copy
+
+**Owner decision, 7 September 2026.** This section replaces the copy half of
+§37 and overrides `docs/REDESIGN_BRIEF.md` §2's line "do not reach for: Meme
+voice, ironic copy, or excessive emoji." The brief's *visual* prohibitions —
+neon, glassmorphism, brutalism, dark-mode-first, AI gradients, Blinkit/Zepto
+clones — are untouched and still binding.
+
+## The voice
+
+Peace Nursery writes the way a friend who is good with plants texts you.
+Indian, online, funny, and never selling.
+
+Three registers, mixed deliberately:
+
+| Register           | What it is                                | Where it belongs                                   |
+| ------------------ | ----------------------------------------- | -------------------------------------------------- |
+| **Hinglish**       | `Ho jayega.` `Cart khaali hai.` `Bindass.`| Confidence, reassurance, delivery promises          |
+| **Internet**       | `POV:` `it's giving` `no thoughts, just leaves` | Section headings, badges, empty states        |
+| **Plain English**  | Ordinary, careful sentences               | Anything load-bearing — see the hard rule below     |
+
+## The hard rule
+
+> **Never let a joke carry information the customer needs.**
+
+A joke may be the *headline*. The sentence under it does the work, in plain
+language, every time.
+
+```
+✅  No thoughts, just leaves
+    These three survive a fortnight of neglect and a north-facing window.
+
+❌  No thoughts, just leaves 🌿✨ (that's it, that's the plant)
+```
+
+This applies absolutely to: prices, delivery estimates, stock state, refund
+and return terms, payment, address entry, error messages, and anything a
+customer could act on and be wrong about. **Money, dates and availability are
+never funny.** A customer who misreads "it's giving sold out" as a vibe rather
+than a stock state has been failed by the copy.
+
+Errors get the plainest voice on the site. They do not apologise, they do not
+joke, and they say what happened and what to do.
+
+## Specifics
+
+- **Hinglish is Roman script**, not Devanagari. `Ho jayega`, not `हो जाएगा`.
+  The audience reads it that way and it keeps one font doing the work.
+- **Emoji: at most one**, and only where it is the whole message (a badge, a
+  toast). Never inside a sentence, never in a heading, never decorative.
+- **Reference, do not transcribe.** `Bindass grow karega` is a reference.
+  A rage-comic panel is a transcription. The first ages; the second is a
+  screenshot of 2019.
+- **Retire a format when it turns.** Meme copy has a shelf life; that is the
+  cost of the register and it is accepted. Anything in this file's copy tables
+  is expected to be reviewed yearly. Structural copy — nav labels, button
+  verbs, form labels — is never memed, so a retirement is a small edit and
+  never a rebuild.
+- **A button says what happens.** `Add to cart`, not `Let's gooo`. The
+  vocabulary of the interface is signposting, and signposting is not a bit.
+  A CTA keeps its name through the whole flow: the button that says `Publish`
+  produces a toast that says `Published`.
+
+## Accessibility of jokes
+
+A screen reader gets the same joke, so a heading must still parse as a
+sentence when read aloud with no styling. `POV: your corner is begging` reads
+fine. A heading whose humour depends on a line break, a strikethrough, or an
+emoji standing in for a word does not — write those out.

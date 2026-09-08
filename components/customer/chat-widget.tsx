@@ -135,7 +135,7 @@ export function ChatWidget({ unreadCount }: { unreadCount: number }) {
   }
 
   return (
-    <div className="fixed right-4 bottom-[calc(var(--pn-mobile-nav-height)+1rem)] z-50 flex h-[28rem] w-[22rem] max-w-[calc(100vw-2rem)] md:bottom-4 flex-col overflow-hidden rounded-xl border bg-card shadow-xl">
+    <div className="fixed right-4 bottom-[calc(var(--pn-mobile-nav-height)+1rem)] z-50 flex h-[28rem] w-[22rem] max-w-[calc(100vw-2rem)] md:bottom-4 flex-col overflow-hidden rounded-inset border bg-card shadow-xl">
       <div className="flex items-center justify-between border-b px-3 py-2">
         <div>
           <p className="text-sm font-medium">Help & support</p>
@@ -158,8 +158,8 @@ export function ChatWidget({ unreadCount }: { unreadCount: number }) {
               onClick={() => setActiveId(t.id)}
               className={
                 t.id === activeId
-                  ? "shrink-0 rounded-md bg-primary px-2 py-1 text-xs text-primary-foreground"
-                  : "shrink-0 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
+                  ? "shrink-0 rounded-lg bg-primary px-2 py-1 text-xs text-primary-foreground"
+                  : "shrink-0 rounded-lg px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
               }
             >
               {t.subject.slice(0, 18)}

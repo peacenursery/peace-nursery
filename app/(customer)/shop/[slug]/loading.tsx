@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function ProductLoading() {
   return (
-    <div className="pn-container py-8 md:py-12">
+    <div className="pn-container pn-section-tight">
       <p className="sr-only" role="status">
         Loading
       </p>
@@ -20,13 +20,13 @@ export default function ProductLoading() {
 
           <div className="mt-8 flex gap-2">
             {Array.from({ length: 3 }).map((_, i) => (
-              <Skeleton key={i} className="h-11 w-28 rounded-xl" />
+              <Skeleton key={i} className="h-11 w-28 rounded-inset" />
             ))}
           </div>
 
           <Skeleton className="mt-6 h-8 w-32" />
           <Skeleton className="mt-6 h-11 w-48 rounded-lg" />
-          <Skeleton className="mt-8 h-32 w-full rounded-2xl" />
+          <Skeleton className="mt-8 h-32 w-full rounded-card" />
         </div>
       </div>
     </div>

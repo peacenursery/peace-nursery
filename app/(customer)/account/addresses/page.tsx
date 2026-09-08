@@ -18,7 +18,7 @@ export default async function AddressesPage() {
   return (
     <div className="max-w-3xl">
       <p className="pn-eyebrow text-pn-green-700">Delivery</p>
-      <h1 className="pn-editorial mt-3 text-3xl leading-tight md:text-4xl">
+      <h1 className="mt-3">
         Saved addresses
       </h1>
       <p className="mt-2 text-sm text-muted-foreground">

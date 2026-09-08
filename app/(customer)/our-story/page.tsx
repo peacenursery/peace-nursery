@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 export default function OurStoryPage() {
   return (
     <>
-      <section className="pn-band-pine py-16 md:py-24">
+      <section className="pn-band-pine pn-section">
         <div className="pn-container max-w-3xl text-center">
           <p className="pn-eyebrow opacity-70">Hazaribagh, Jharkhand</p>
           <h1 className="pn-editorial mt-4 text-4xl leading-[1.1] md:text-6xl">
@@ -44,7 +44,7 @@ export default function OurStoryPage() {
         <LeafRule />
       </div>
 
-      <section className="pn-container py-14 md:py-20">
+      <section className="pn-container pn-section">
         <div className="max-w-xl">
           <p className="pn-eyebrow text-pn-green-700">How we work</p>
           <h2 className="mt-3">Three things we will not compromise on</h2>
@@ -54,7 +54,7 @@ export default function OurStoryPage() {
           {STORY_PRINCIPLES.map((principle, i) => (
             <li
               key={principle.title}
-              className="rounded-3xl bg-pn-ivory p-6 ring-1 ring-foreground/8"
+              className="pn-card p-6"
             >
               {/* The numeral is the only ornament, and it is Fraunces doing
                   editorial work rather than an icon standing in for meaning. */}
@@ -62,7 +62,7 @@ export default function OurStoryPage() {
                 {String(i + 1).padStart(2, "0")}
               </span>
               <h3 className="mt-4 text-lg font-semibold">{principle.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-pn-neutral-700">
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                 {principle.body}
               </p>
             </li>
@@ -72,18 +72,18 @@ export default function OurStoryPage() {
 
       <CareGuideCards />
 
-      <section className="bg-pn-sage-100 py-14 md:py-20">
+      <section className="bg-pn-sage-100 pn-section">
         <div className="pn-container text-center">
-          <h2 className="pn-editorial text-3xl leading-tight md:text-4xl">
+          <h2>
             Come and see what is ready this week
           </h2>
-          <p className="mx-auto mt-3 max-w-md text-pn-neutral-700">
+          <p className="pn-lede mx-auto mt-4 text-center">
             The shop changes with what is actually growing. It is short on
             purpose.
           </p>
           <Link
             href="/shop"
-            className="group mt-7 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="group mt-7 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground transition-colors hover:bg-[color-mix(in_oklch,var(--primary),black_14%)]"
           >
             Browse the shop
             <ArrowRight

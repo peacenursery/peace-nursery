@@ -131,7 +131,7 @@ export function DiagnosisForm({
   }
 
   return (
-    <div className="mx-auto max-w-3xl overflow-hidden rounded-3xl bg-pn-ivory ring-1 ring-foreground/8">
+    <div className="pn-card mx-auto max-w-3xl overflow-hidden">
       <div className="h-1.5 w-full bg-pn-sage-100">
         <div
           className="h-full bg-pn-green-600 transition-[width] duration-500"
@@ -151,7 +151,7 @@ export function DiagnosisForm({
               <span className="inline-block rounded-full bg-pn-sage-100 px-3 py-1 text-xs font-semibold text-pn-green-700">
                 Dr. Green
               </span>
-              <h1 className="pn-editorial mt-4 text-3xl leading-tight md:text-4xl">
+              <h1 className="mt-4">
                 Tell us what&rsquo;s wrong
               </h1>
               <p className="mx-auto mt-3 max-w-lg text-muted-foreground">
@@ -160,7 +160,7 @@ export function DiagnosisForm({
               </p>
             </header>
 
-            <div className="mt-8 rounded-2xl border-2 border-dashed border-pn-sage-400 bg-pn-sage-50 p-6 text-center">
+            <div className="mt-8 rounded-card border-2 border-dashed border-pn-sage-400 bg-pn-sage-50 p-6 text-center">
               <ImageUpload
                 folder="support"
                 value={images}
@@ -183,7 +183,7 @@ export function DiagnosisForm({
                         onClick={() => toggleSymptom(id)}
                         aria-pressed={active}
                         className={cn(
-                          "flex w-full flex-col items-center gap-2 rounded-2xl px-3 py-5 text-center text-sm transition-colors",
+                          "flex w-full flex-col items-center gap-2 rounded-card px-3 py-5 text-center text-sm transition-colors",
                           active
                             ? "bg-pn-green-50 ring-2 ring-pn-green-600"
                             : "bg-pn-sage-50 ring-1 ring-foreground/8 hover:bg-pn-sage-100"
@@ -220,7 +220,7 @@ export function DiagnosisForm({
         {step === 2 && (
           <div>
             <header className="text-center">
-              <h2 className="pn-editorial text-3xl leading-tight md:text-4xl">
+              <h2>
                 What sort of plant is it?
               </h2>
               <p className="mt-3 text-muted-foreground">
@@ -269,7 +269,7 @@ export function DiagnosisForm({
         {step === 3 && (
           <div>
             <header className="text-center">
-              <h2 className="pn-editorial text-3xl leading-tight md:text-4xl">
+              <h2>
                 How do you look after it?
               </h2>
               <p className="mt-3 text-muted-foreground">
@@ -349,7 +349,7 @@ export function DiagnosisForm({
               // The ticket needs an owner, so there is no anonymous path.
               // Saying so here beats letting someone fill in three steps and
               // a photo upload before discovering it.
-              <div className="mt-8 rounded-2xl bg-pn-gold-50 p-5 text-sm">
+              <div className="mt-8 rounded-card bg-pn-gold-50 p-5 text-sm">
                 <p className="font-medium">Sign in to send this</p>
                 <p className="mt-1 text-muted-foreground">
                   Your diagnosis becomes a conversation in your account, which
@@ -381,7 +381,7 @@ export function DiagnosisForm({
 
             {/* What we actually sent, so they can see nothing was lost and
                 correct us in the reply if something is wrong. */}
-            <dl className="mx-auto mt-8 max-w-md space-y-2 rounded-2xl bg-pn-sage-50 p-5 text-left text-sm">
+            <dl className="mx-auto mt-8 max-w-md space-y-2 rounded-card bg-pn-sage-50 p-5 text-left text-sm">
               <Summary label="Symptoms">
                 {chosenSymptoms.map((s) => s.label).join(", ")}
               </Summary>
@@ -446,7 +446,7 @@ function OptionCard({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "w-full rounded-2xl px-4 py-4 text-center transition-colors",
+        "w-full rounded-card px-4 py-4 text-center transition-colors",
         active
           ? "bg-pn-green-50 ring-2 ring-pn-green-600"
           : "bg-pn-sage-50 ring-1 ring-foreground/8 hover:bg-pn-sage-100"

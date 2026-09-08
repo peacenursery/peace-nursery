@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { LeafMark } from "@/components/shared/leaf-mark";
+import { Button } from "@/components/ui/button";
 import {
   FOUNDER,
   STORY_BODY,
@@ -21,7 +22,7 @@ import {
  */
 export function FounderNote() {
   return (
-    <section className="pn-container py-14 md:py-20">
+    <section className="pn-container pn-section">
       <div className="grid items-center gap-8 md:grid-cols-[0.85fr_1.15fr] md:gap-14">
         <div className="relative">
           <div className="pn-arch relative aspect-4/5 bg-pn-sage-100">
@@ -43,7 +44,7 @@ export function FounderNote() {
           {/* Name plate overlaps the frame's foot — the one place the layout
               breaks its own grid, which is what makes it read as a portrait
               rather than another content tile. */}
-          <div className="mx-4 -mt-8 rounded-2xl bg-pn-forest-pine px-5 py-4 text-pn-neutral-0 shadow-pn-md">
+          <div className="pn-panel mx-4 -mt-8 bg-pn-forest-pine px-5 py-4 text-pn-neutral-0 shadow-pn-md">
             <p className="text-base font-semibold">{FOUNDER.name}</p>
             <p className="text-xs opacity-80">{FOUNDER.role}</p>
           </div>
@@ -52,7 +53,7 @@ export function FounderNote() {
         <div>
           <p className="pn-eyebrow text-pn-green-700">Our story</p>
 
-          <h2 className="pn-editorial mt-3 text-4xl leading-[1.1] md:text-5xl">
+          <h2 className="mt-3 text-[length:var(--pn-text-h1)] leading-[1.06]">
             {STORY_HEADLINE.lead}{" "}
             <em className="text-pn-green-700 italic">
               {STORY_HEADLINE.emphasis}
@@ -62,21 +63,24 @@ export function FounderNote() {
           {STORY_BODY.map((paragraph) => (
             <p
               key={paragraph.slice(0, 24)}
-              className="mt-4 max-w-prose leading-relaxed text-pn-neutral-700"
+              className="pn-prose mt-4 text-muted-foreground"
             >
               {paragraph}
             </p>
           ))}
 
-          <dl className="mt-8 grid gap-6 sm:grid-cols-3">
+          {/* The stats are the only numerals on the page. Marigold rules set
+              them apart from the running copy without a card each. */}
+          <dl className="mt-9 grid gap-6 sm:grid-cols-3">
             {STORY_STATS.map((stat) => (
               <div key={stat.label}>
                 <dt className="sr-only">{stat.label}</dt>
                 <dd>
-                  <span className="pn-editorial block text-2xl leading-tight">
+                  <span className="pn-accent-rule w-8" aria-hidden />
+                  <span className="pn-editorial pn-numeric mt-3 block text-3xl leading-tight">
                     {stat.value}
                   </span>
-                  <span className="mt-1 block text-xs text-muted-foreground">
+                  <span className="mt-1.5 block text-xs text-muted-foreground">
                     {stat.label}
                   </span>
                 </dd>
@@ -84,16 +88,15 @@ export function FounderNote() {
             ))}
           </dl>
 
-          <Link
-            href="/our-story"
-            className="group mt-8 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-          >
-            Read our story
-            <ArrowRight
-              className="size-4 transition-transform group-hover:translate-x-0.5"
-              aria-hidden
-            />
-          </Link>
+          <Button size="lg" className="group mt-9" asChild>
+            <Link href="/our-story">
+              Read our story
+              <ArrowRight
+                data-icon="inline-end"
+                className="transition-transform group-hover:translate-x-0.5"
+              />
+            </Link>
+          </Button>
         </div>
       </div>
     </section>

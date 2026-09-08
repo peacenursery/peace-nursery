@@ -36,18 +36,19 @@ export function CuratedCollections({
   if (tiles.length === 0) return null;
 
   return (
-    <section className="pn-container py-14 md:py-20">
+    <section className="pn-container pn-section">
       <div className="mb-10 flex items-end justify-between gap-6 max-md:flex-col max-md:items-start max-md:gap-4">
-        <h2 className="pn-editorial text-3xl leading-tight text-pn-green-800 md:text-4xl">
-          {title}
-        </h2>
+        <div>
+          <span className="pn-accent-rule" aria-hidden />
+          <h2 className="mt-5 text-pn-green-800">{title}</h2>
+        </div>
 
         {action && (
           <Link
             href={action.href}
-            className="text-base font-medium text-pn-green-800 underline underline-offset-8 transition-colors hover:text-pn-gold-600"
+            className="min-h-11 text-sm font-semibold text-pn-green-800"
           >
-            {action.label}
+            <span className="pn-underline-accent pb-0.5">{action.label}</span>
           </Link>
         )}
       </div>
@@ -59,7 +60,7 @@ export function CuratedCollections({
           <li key={tile.href} className={cn(i % 2 === 1 && "md:translate-y-8")}>
             <Link
               href={tile.href}
-              className="group relative block aspect-4/5 overflow-hidden rounded-2xl bg-pn-sage-100 ring-1 ring-foreground/8"
+              className="group pn-panel relative block aspect-4/5 overflow-hidden bg-pn-sage-100 ring-1 ring-foreground/8"
             >
               {tile.image ? (
                 <Image

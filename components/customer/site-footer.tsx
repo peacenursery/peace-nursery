@@ -44,13 +44,13 @@ const COLUMNS = [
 export function SiteFooter() {
   return (
     <footer className="pn-band-pine mt-16">
-      <div className="pn-container py-14 md:py-20">
+      <div className="pn-container pn-section">
         <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_auto] md:gap-16">
           <div className="max-w-sm">
             <span className="pn-arch inline-flex bg-pn-cream px-6 pt-6 pb-4">
               <Logo />
             </span>
-            <p className="pn-editorial mt-6 text-2xl leading-tight text-pn-cream">
+            <p className="pn-editorial mt-7 text-[length:var(--pn-text-h3)] leading-tight text-pn-cream">
               Build your space with nature.
             </p>
             <p className="mt-3 text-sm text-muted-foreground">
@@ -70,9 +70,11 @@ export function SiteFooter() {
                     <li key={link.href}>
                       <Link
                         href={link.href}
-                        className="-mx-2 flex min-h-11 items-center rounded-md px-2 text-sm text-pn-cream/90 transition-colors hover:text-pn-marigold"
+                        className="group -mx-2 flex min-h-11 items-center px-2 text-sm text-pn-cream/90"
                       >
-                        {link.label}
+                        <span className="pn-underline-accent pb-0.5">
+                          {link.label}
+                        </span>
                       </Link>
                     </li>
                   ))}

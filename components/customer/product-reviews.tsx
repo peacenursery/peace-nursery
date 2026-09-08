@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BadgeCheck } from "lucide-react";
 import { StarRating } from "@/components/customer/star-rating";
-import { ReviewForm } from "@/components/customer/review-form";
+import { ReviewDialog } from "@/components/customer/review-dialog";
 import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
 import { LeafMark } from "@/components/shared/leaf-mark";
 
@@ -39,11 +39,15 @@ function displayName(name: string | null): string {
  */
 export function ProductReviews({
   productId,
+  productName,
+  productImage,
   reviews,
   rating,
   signedIn,
 }: {
   productId: string;
+  productName: string;
+  productImage?: { url: string; alt?: string | null } | null;
   reviews: Review[];
   rating: { average: number; count: number };
   signedIn: boolean;
@@ -51,12 +55,10 @@ export function ProductReviews({
   const photos = reviews.flatMap((review) => review.images).slice(0, 12);
 
   return (
-    <section className="pn-container py-14 md:py-20">
+    <section className="pn-container pn-section">
       <div className="mx-auto max-w-3xl">
         <div className="text-center">
-          <h2 className="pn-editorial text-3xl md:text-4xl">
-            Ratings &amp; reviews
-          </h2>
+          <h2>Ratings &amp; reviews</h2>
 
           {rating.count > 0 ? (
             <p className="mt-3 flex items-center justify-center gap-2 text-sm">
@@ -75,16 +77,16 @@ export function ProductReviews({
 
         {/* `createReview` marks a reviewer verified when they have a delivered
             order, so the form is safe to offer to any signed-in customer. */}
+        {/* A dialog, not a disclosure. As a `<details>` this opened an
+            eight-field form in the middle of a page someone was reading and
+            pushed every existing review two screens down. */}
         <div className="mt-6 flex justify-center">
           {signedIn ? (
-            <details className="w-full max-w-lg rounded-2xl bg-pn-ivory p-5 ring-1 ring-foreground/8">
-              <summary className="cursor-pointer text-center text-sm font-medium text-primary">
-                Write a review
-              </summary>
-              <div className="mt-4">
-                <ReviewForm productId={productId} />
-              </div>
-            </details>
+            <ReviewDialog
+              productId={productId}
+              productName={productName}
+              productImage={productImage}
+            />
           ) : (
             <p className="text-sm text-muted-foreground">
               <Link href="/auth/login" className="font-medium text-primary">
@@ -140,7 +142,7 @@ export function ProductReviews({
                   <p className="mt-3 text-base font-semibold">{review.title}</p>
                 )}
                 {review.comment && (
-                  <p className="mt-1.5 text-sm leading-relaxed text-pn-neutral-700">
+                  <p className="pn-prose mt-1.5 text-sm text-muted-foreground">
                     {review.comment}
                   </p>
                 )}
@@ -158,7 +160,7 @@ export function ProductReviews({
             ))}
           </ul>
         ) : (
-          <div className="mt-10 flex flex-col items-center rounded-3xl border border-dashed border-border py-14 text-center">
+          <div className="mt-10 flex flex-col items-center rounded-panel border border-dashed border-border py-14 text-center">
             <LeafMark className="size-9 text-pn-sage-400" strokeWidth={1.25} />
             <p className="mt-4 text-sm text-muted-foreground">
               Nobody has reviewed this yet. Buy it and you can be the first.

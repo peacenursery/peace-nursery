@@ -9,7 +9,15 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/80",
+        // Hover DARKENS. `bg-primary/80` lightened it by fading Botanical
+        // Green toward whatever was behind it, which dropped white text from
+        // 7.80:1 to 4.82:1 on Cream at the exact moment the pointer was on
+        // the control — a green button that pales on hover reads as disabled,
+        // not as active. `color-mix` keeps this correct wherever `--primary`
+        // is reassigned, so the Marigold primary inside `.pn-band-pine`
+        // darkens too instead of washing into the band.
+        default:
+          "bg-primary text-primary-foreground hover:bg-[color-mix(in_oklch,var(--primary),black_14%)]",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:

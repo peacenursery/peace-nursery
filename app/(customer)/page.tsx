@@ -2,21 +2,31 @@ export const dynamic = "force-dynamic";
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Leaf, PackageCheck, Sprout, Zap } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProductCard } from "@/components/customer/product-card";
 import { SectionHeading } from "@/components/customer/section-heading";
 import { LocationPicker } from "@/components/customer/location-picker";
 import { ContentBlocks } from "@/components/customer/content-blocks";
 import { CuratedCollections } from "@/components/customer/curated-collections";
+import { CategoryRail } from "@/components/customer/category-rail";
 import { FounderNote } from "@/components/customer/founder-note";
 import { CareGuideCards } from "@/components/customer/care-guide-cards";
 import { QuizBand } from "@/components/customer/quiz-band";
 import { SizeGuide } from "@/components/customer/size-guide";
 import { LeafMark, LeafRule } from "@/components/shared/leaf-mark";
+import {
+  IconChip,
+  IconDeliveryTruck,
+  IconHandSprout,
+  IconParcelLeaf,
+  IconPottedPlant,
+  IconQuickBolt,
+} from "@/components/shared/icons";
 import { getProducts } from "@/lib/actions/products";
 import { getRatingsForProducts } from "@/lib/actions/reviews";
 import { getCollections } from "@/lib/actions/collections";
+import { getCategories } from "@/lib/actions/categories";
 import { resolveCustomerLocation, resolveServiceZone } from "@/lib/location";
 import {
   isWithinOperatingHours,
@@ -131,6 +141,28 @@ export default async function HomePage() {
   const populated = new Set(
     collections.filter((c) => c._count.products > 0).map((c) => c.slug)
   );
+
+  // Same rule for the category rail: a tile only renders when the category
+  // behind it actually holds published products. `getCategories` returns the
+  // top level with children nested, and every tile in the rail names a child
+  // ("indoor-plants" sits under "plants"), so the tree is flattened first —
+  // reading only the top level would hide every tile the rail actually has.
+  // Only the top level carries `_count`, so a child's stock is inferred from
+  // its parent holding any: a nested category with no products of its own
+  // still resolves to a non-empty grid through the parent's filter.
+  const stockedCategories = new Set(
+    (await getCategories()).flatMap((parent) =>
+      parent._count.products > 0
+        ? [
+            parent.slug,
+            ...parent.children.flatMap((child) => [
+              child.slug,
+              ...child.children.map((g) => g.slug),
+            ]),
+          ]
+        : []
+    )
+  );
   // Curated collections, as tiles. Only the ones with products in them, and
   // the category image is used when the collection has none of its own.
   const collectionTiles = collections
@@ -161,21 +193,24 @@ export default async function HomePage() {
         }
       />
 
+      {/* Nine drawings read as nine different errands. Nine photographs of
+          nine plants all read as "plant" (Guide §23). */}
+      <CategoryRail available={stockedCategories} />
+
       {tiles.length > 0 && (
-        <section className="pn-container py-16 md:py-24">
+        <section className="pn-section pn-container">
           <SectionHeading
-            eyebrow="Start somewhere"
-            title="Shop the way you actually think about it"
-            description="Not by botanical name. By the corner you are trying to fix."
+            title="Shop by vibe, not by botanical name"
+            description="Pick the corner you are trying to fix and we will name the plant."
             action={{ href: "/shop", label: "See everything" }}
           />
 
-          <div className="mt-10 grid auto-rows-[minmax(9rem,auto)] grid-cols-2 gap-3 sm:grid-cols-4 md:gap-4">
+          <div className="pn-heading-gap grid auto-rows-[minmax(9.5rem,auto)] grid-cols-2 gap-4 sm:grid-cols-4 md:gap-5">
             {tiles.map((tile) => (
               <Link
                 key={tile.href}
                 href={tile.href}
-                className={`group relative flex flex-col justify-end overflow-hidden rounded-3xl p-5 transition-transform hover:-translate-y-0.5 md:p-6 ${tile.span} ${TILE_TONES[tile.tone]}`}
+                className={`group pn-panel relative flex flex-col justify-end overflow-hidden p-5 transition-transform duration-300 hover:-translate-y-1 md:p-6 ${tile.span} ${TILE_TONES[tile.tone]}`}
               >
                 {/* One marigold sun per section, rising behind the largest
                     tile — the logo's own device, not a floating blob. */}
@@ -222,17 +257,16 @@ export default async function HomePage() {
       />
 
       {beginnerPicks.data.length > 0 && (
-        <section className="pn-container py-16 md:py-24">
+        <section className="pn-section pn-container">
           <SectionHeading
-            eyebrow="New to this"
-            title="Plants that forgive a missed watering"
+            title="No thoughts, just leaves"
             description="Every one of these survives a fortnight of neglect and a north-facing window."
             action={{
               href: "/shop?collection=beginner-picks",
               label: "All beginner picks",
             }}
           />
-          <div className="mt-10 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+          <div className="pn-heading-gap grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-5">
             {beginnerPicks.data.map((product) => (
               <ProductCard
                 key={product.id}
@@ -268,24 +302,28 @@ function Hero({
   standardEta: string | null;
 }) {
   return (
-    <section className="pn-container grid items-center gap-10 py-14 md:grid-cols-[1.05fr_0.95fr] md:gap-16 md:py-24">
+    <section className="pn-section pn-container grid items-center gap-12 md:grid-cols-[1.05fr_0.95fr] md:gap-16">
       <div>
-        <p
-          className="pn-eyebrow pn-rise text-pn-green-700"
+        {/* The accent rule opens the page in place of the tracked-caps label
+            that used to sit here. "Plants · Decor · Greener spaces" was three
+            nouns joined by middle dots — a shape that says nothing a visitor
+            could not see, in the one spot where the brand gets to speak
+            first. */}
+        <span
+          className="pn-accent-rule pn-rise"
+          aria-hidden
           style={{ "--pn-delay": "0ms" } as React.CSSProperties}
-        >
-          Plants · Decor · Greener spaces
-        </p>
+        />
 
         <h1
-          className="pn-display pn-rise mt-5"
+          className="pn-display pn-rise mt-6"
           style={{ "--pn-delay": "60ms" } as React.CSSProperties}
         >
-          Your empty corner is asking for a plant.
+          POV: your corner is begging for a plant.
         </h1>
 
         <p
-          className="pn-rise mt-6 max-w-md text-lg text-muted-foreground"
+          className="pn-lede pn-rise mt-6 text-lg"
           style={{ "--pn-delay": "120ms" } as React.CSSProperties}
         >
           Grown in Hazaribagh. Plants, pots and the small things that make a
@@ -293,7 +331,7 @@ function Hero({
         </p>
 
         <div
-          className="pn-rise mt-8 flex flex-wrap items-center gap-3"
+          className="pn-rise mt-9 flex flex-wrap items-center gap-3"
           style={{ "--pn-delay": "180ms" } as React.CSSProperties}
         >
           <Button size="lg" asChild>
@@ -306,8 +344,8 @@ function Hero({
           {quickEta && (
             <Button variant="outline" size="lg" asChild>
               <Link href="/shop?commerceMode=QUICK">
-                <Zap data-icon="inline-start" />
-                Need it today
+                <IconQuickBolt data-icon="inline-start" className="size-5" />
+                Aaj hi chahiye
               </Link>
             </Button>
           )}
@@ -315,20 +353,20 @@ function Hero({
 
         {/* The delivery promise, stated only where it is known. */}
         <div
-          className="pn-rise mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground"
+          className="pn-rise mt-9 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-muted-foreground"
           style={{ "--pn-delay": "240ms" } as React.CSSProperties}
         >
           {pincode ? (
             <>
               {quickEta && (
-                <span className="inline-flex items-center gap-1.5">
-                  <Zap className="size-4 text-pn-green-700" aria-hidden />
+                <span className="inline-flex items-center gap-2">
+                  <IconQuickBolt className="size-5" />
                   Quick delivery {quickEta} to {pincode}
                 </span>
               )}
               {standardEta && (
-                <span className="inline-flex items-center gap-1.5">
-                  <PackageCheck className="size-4" aria-hidden />
+                <span className="inline-flex items-center gap-2">
+                  <IconDeliveryTruck className="size-5" />
                   Standard {standardEta}
                 </span>
               )}
@@ -390,19 +428,18 @@ function QuickSection({
   ratings: Record<string, { average: number; count: number }>;
 }) {
   return (
-    <section className="bg-pn-sage-100 py-16 md:py-24">
+    <section className="pn-section bg-pn-sage-100">
       <div className="pn-container">
         <SectionHeading
           eyebrow="Quick delivery"
-          title={
-            quickEta
-              ? `Ready ${quickEta}, from the nursery down the road`
-              : "Same city, same day"
-          }
+          // The headline carries the voice; the line under it carries the
+          // promise, in plain words with a real ETA in it (Guide §40 — an
+          // delivery estimate is never the joke).
+          title="Aaj hi chahiye? Ho jayega."
           description={
             quickEta
-              ? `Stocked locally in ${zoneName ?? "your zone"} and packed when you order.`
-              : undefined
+              ? `Ready in ${quickEta}. Stocked in ${zoneName ?? "your zone"} and packed at the nursery when you order.`
+              : "Quick delivery runs from our own nursery, so what is available depends on where you are."
           }
           action={
             products.length > 0
@@ -412,7 +449,7 @@ function QuickSection({
         />
 
         {products.length > 0 ? (
-          <div className="mt-10 grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+          <div className="pn-heading-gap grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-5">
             {products.slice(0, 4).map((product) => (
               <ProductCard
                 key={product.slug}
@@ -423,8 +460,12 @@ function QuickSection({
             ))}
           </div>
         ) : (
-          <div className="mt-8 flex flex-col items-start gap-4 rounded-2xl bg-pn-ivory p-6 ring-1 ring-foreground/8">
-            <Sprout className="size-6 text-pn-green-700" aria-hidden />
+          // Capped, not full-bleed. At container width this card was two
+          // lines of text and a button floating in a metre of empty ivory.
+          <div className="pn-card pn-heading-gap flex max-w-xl flex-col items-start gap-4 p-6 md:p-7">
+            <IconChip tone="sage">
+              <IconPottedPlant className="size-7" />
+            </IconChip>
             {!pincode ? (
               <>
                 <p className="max-w-md text-sm">
@@ -466,39 +507,42 @@ function QuickSection({
  */
 const TRUST = [
   {
-    icon: Leaf,
-    title: "Potted and packed here",
+    icon: IconPottedPlant,
+    tone: "sage",
+    title: "Packed by hand",
     body: "Everything is wrapped at the nursery in Hazaribagh, not pulled off a warehouse shelf.",
   },
   {
-    icon: PackageCheck,
-    title: "If it arrives unhappy, tell us",
+    icon: IconParcelLeaf,
+    tone: "gold",
+    title: "Arrives sad? We sort it",
     body: "Open the order, send photos, and we will sort out a replacement or a refund.",
   },
   {
-    icon: Sprout,
-    title: "Care that keeps going",
+    icon: IconHandSprout,
+    tone: "sage",
+    title: "We remind, you water",
     body: "Add a plant to My Plants and it tracks when that one is next due a drink.",
   },
-];
+] as const;
 
 function Trust() {
   return (
-    <section className="pn-container py-16 md:py-24">
-      <SectionHeading
-        eyebrow="No small print"
-        title="What happens after you order"
-      />
+    <section className="pn-section pn-container">
+      {/* No eyebrow. "No small print" was a mood, not a facet, and the title
+          already says what the section is. */}
+      <SectionHeading title="Order ke baad kya hota hai" />
 
-      <ul className="mt-10 grid gap-4 md:grid-cols-3">
-        {TRUST.map(({ icon: Icon, title, body }) => (
-          <li
-            key={title}
-            className="rounded-2xl bg-pn-ivory p-6 ring-1 ring-foreground/8"
-          >
-            <Icon className="size-5 text-pn-green-700" aria-hidden />
-            <h3 className="mt-4 text-lg">{title}</h3>
-            <p className="mt-2 text-sm text-muted-foreground">{body}</p>
+      <ul className="pn-heading-gap grid gap-4 md:grid-cols-3 md:gap-5">
+        {TRUST.map(({ icon: Icon, tone, title, body }) => (
+          <li key={title} className="pn-card p-6 md:p-7">
+            <IconChip tone={tone}>
+              <Icon className="size-7" />
+            </IconChip>
+            <h3 className="pn-card-title mt-5">{title}</h3>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              {body}
+            </p>
           </li>
         ))}
       </ul>

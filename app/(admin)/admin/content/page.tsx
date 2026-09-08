@@ -1,6 +1,8 @@
 export const dynamic = "force-dynamic";
 
 import { getAllContentBlocks } from "@/lib/actions/content";
+import { getSearchDiscoveryConfig } from "@/lib/actions/search-discovery";
+import { SearchDiscoveryPanel } from "@/components/admin/search-discovery-panel";
 import {
   Table,
   TableBody,
@@ -28,7 +30,12 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 export default async function ContentPage() {
-  const blocks = await getAllContentBlocks();
+  const [allBlocks, discovery] = await Promise.all([
+    getAllContentBlocks(),
+    getSearchDiscoveryConfig(),
+  ]);
+  // SEARCH_DISCOVERY is managed by its own panel below, not the generic form.
+  const blocks = allBlocks.filter((b) => b.type !== "SEARCH_DISCOVERY");
 
   return (
     <>
@@ -100,6 +107,15 @@ export default async function ContentPage() {
           </div>
         )}
       </Panel>
+
+      <div className="mt-6">
+        <SearchDiscoveryPanel
+          selected={discovery.selected}
+          isActive={discovery.isActive}
+          allCategories={discovery.allCategories}
+          allProducts={discovery.allProducts}
+        />
+      </div>
     </>
   );
 }

@@ -53,7 +53,7 @@ export function ProductGallery({
                 aria-label={`Show image ${i + 1} of ${media.length}`}
                 aria-current={i === activeIdx ? "true" : undefined}
                 className={cn(
-                  "relative block size-16 shrink-0 overflow-hidden rounded-xl transition-all md:size-20",
+                  "relative block size-16 shrink-0 overflow-hidden rounded-inset transition-all md:size-20",
                   i === activeIdx
                     ? "ring-2 ring-pn-green-600"
                     : "opacity-70 ring-1 ring-foreground/10 hover:opacity-100"

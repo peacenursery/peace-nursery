@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/table";
 import { RegenerateCoverageButton } from "@/components/admin/regenerate-coverage-button";
 import { ZoneDeliveryForm } from "@/components/admin/zone-delivery-form";
+import { AddServiceZoneDialog } from "@/components/admin/add-service-zone-dialog";
 
 import { QUICK_ETA_DEFAULT_MINUTES, formatQuickEta } from "@/lib/constants";
 import { PageHeader } from "@/components/admin/page-header";
@@ -95,11 +96,17 @@ export default async function LocationsPage() {
 
         <TabsContent value="zones">
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-start justify-between gap-4">
               <CardTitle className="text-base font-medium">
                 Coverage is generated from each zone&apos;s centre point and radius,
                 so it is approximate. Regenerate after changing either.
               </CardTitle>
+              <AddServiceZoneDialog
+                locations={locations.map((loc) => ({
+                  id: loc.id,
+                  name: loc.name,
+                }))}
+              />
             </CardHeader>
             <CardContent>
               {zones.length === 0 ? (

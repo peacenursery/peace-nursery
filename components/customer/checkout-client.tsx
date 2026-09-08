@@ -139,7 +139,7 @@ export function CheckoutClient({
       <div className="space-y-6">
         {/* Each step is its own card so the page reads as a short checklist
             rather than one long form — the same three things, more countable. */}
-        <section className="rounded-2xl bg-pn-ivory p-5 ring-1 ring-foreground/8 md:p-6">
+        <section className="pn-card p-5 md:p-6">
           <h2 className="flex items-center gap-2.5 text-lg">
             <Truck className="size-5 text-pn-green-700" aria-hidden />
             Where it goes
@@ -154,7 +154,7 @@ export function CheckoutClient({
           </div>
         </section>
 
-        <section className="rounded-2xl bg-pn-ivory p-5 ring-1 ring-foreground/8 md:p-6">
+        <section className="pn-card p-5 md:p-6">
           <h2 className="flex items-center gap-2.5 text-lg">
             <PackageCheck className="size-5 text-pn-green-700" aria-hidden />
             What is in the box
@@ -167,7 +167,7 @@ export function CheckoutClient({
               return (
                 <li
                   key={item.id}
-                  className="flex items-center gap-4 rounded-xl bg-pn-sage-50 p-3"
+                  className="flex items-center gap-4 rounded-inset bg-pn-sage-50 p-3"
                 >
                   <div className="relative size-16 shrink-0 overflow-hidden rounded-lg bg-pn-sage-100">
                     {image ? (
@@ -205,7 +205,7 @@ export function CheckoutClient({
 
       {/* Right column - Summary */}
       <div className="lg:sticky lg:top-32 lg:self-start">
-        <aside className="rounded-2xl bg-pn-ivory p-6 ring-1 ring-foreground/8">
+        <aside className="pn-card p-6">
           <h2 className="flex items-center gap-2 text-lg">
             Order summary
             {requoting && (

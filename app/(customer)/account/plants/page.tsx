@@ -1,11 +1,12 @@
 export const dynamic = "force-dynamic";
 
 import { redirect } from "next/navigation";
+import { EmptyState } from "@/components/customer/empty-state";
+import { IllustrationSucculent } from "@/components/shared/illustrations";
 import Link from "next/link";
 import { Droplets } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { getMyPlants, getAddablePurchasedPlants } from "@/lib/actions/plants";
-import { Button } from "@/components/ui/button";
 import { PlantCard } from "@/components/customer/plant-card";
 import { AddPlantForm } from "@/components/customer/add-plant-form";
 import { LeafMark } from "@/components/shared/leaf-mark";
@@ -72,7 +73,7 @@ export default async function PlantsPage() {
     <div className="space-y-8">
       <div>
         <p className="pn-eyebrow text-pn-green-700">My plants</p>
-        <h1 className="pn-editorial mt-3 text-3xl leading-tight md:text-4xl">
+        <h1 className="mt-3">
           My living sanctuary
         </h1>
         <p className="mt-3 text-muted-foreground">
@@ -85,7 +86,7 @@ export default async function PlantsPage() {
       </div>
 
       {upcoming.length > 0 && (
-        <section className="rounded-3xl bg-pn-sage-50 p-5 ring-1 ring-foreground/8">
+        <section className="rounded-panel bg-pn-sage-50 p-5 ring-1 ring-foreground/8">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <Droplets className="size-4 text-pn-green-700" aria-hidden />
             Upcoming care
@@ -97,7 +98,7 @@ export default async function PlantsPage() {
               return (
                 <li
                   key={plant.id}
-                  className="flex items-center gap-3 rounded-2xl bg-pn-neutral-0 px-4 py-3 ring-1 ring-foreground/8"
+                  className="flex items-center gap-3 rounded-card bg-pn-neutral-0 px-4 py-3 ring-1 ring-foreground/8"
                 >
                   <span
                     aria-hidden
@@ -133,16 +134,12 @@ export default async function PlantsPage() {
       />
 
       {plants.length === 0 ? (
-        <div className="flex flex-col items-center rounded-3xl border border-dashed border-border py-16 text-center">
-          <LeafMark className="size-10 text-pn-sage-400" strokeWidth={1.25} />
-          <p className="mt-4 text-lg">No plants tracked yet</p>
-          <p className="mt-1 max-w-xs text-sm text-muted-foreground">
-            Add one above — anything you own, whether you bought it here or not.
-          </p>
-          <Button size="lg" className="mt-6" asChild>
-            <Link href="/shop">Find something to grow</Link>
-          </Button>
-        </div>
+        <EmptyState
+          icon={<IllustrationSucculent className="size-20" />}
+          title="No plants tracked yet"
+          body="Add one above — anything you own, whether you bought it here or not."
+          action={{ href: "/shop", label: "Find something to grow" }}
+        />
       ) : (
         <div className="space-y-8">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -155,7 +152,7 @@ export default async function PlantsPage() {
                 front of it. */}
             <Link
               href="/shop"
-              className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-3xl border border-dashed border-pn-sage-400 p-6 text-center transition-colors hover:bg-pn-sage-50"
+              className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-panel border border-dashed border-pn-sage-400 p-6 text-center transition-colors hover:bg-pn-sage-50"
             >
               <span className="flex size-11 items-center justify-center rounded-full bg-pn-green-600 text-pn-neutral-0">
                 <LeafMark className="size-5" />

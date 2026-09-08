@@ -109,7 +109,7 @@ export function PlantMatchQuiz() {
         />
       </div>
 
-      <h1 className="pn-editorial mt-8 text-3xl leading-tight md:text-4xl">
+      <h1 className="mt-8">
         {current.question}
       </h1>
       <p className="mt-2 text-muted-foreground">{current.help}</p>
@@ -120,7 +120,7 @@ export function PlantMatchQuiz() {
             <button
               type="button"
               onClick={() => choose(option.value)}
-              className="group flex h-full w-full flex-col rounded-2xl bg-pn-ivory p-5 text-left ring-1 ring-foreground/8 transition-all hover:-translate-y-0.5 hover:shadow-pn-md focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="group flex h-full w-full flex-col pn-card p-5 text-left transition-all hover:-translate-y-0.5 hover:shadow-pn-md focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <span className="text-base font-semibold">{option.label}</span>
               <span className="mt-1 text-sm text-muted-foreground">

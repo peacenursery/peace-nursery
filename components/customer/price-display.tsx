@@ -43,7 +43,7 @@ export function PriceDisplay({
     >
       <span
         className={cn(
-          "font-semibold text-foreground tabular-nums",
+          "pn-numeric font-semibold text-foreground",
           size === "lg" ? "text-2xl" : "text-base"
         )}
       >
@@ -52,10 +52,13 @@ export function PriceDisplay({
 
       {hasDiscount && (
         <>
-          <span className="text-sm text-muted-foreground line-through tabular-nums">
+          <span className="pn-numeric text-sm text-muted-foreground line-through">
             {formatter.format(comparePrice!)}
           </span>
-          <span className="text-xs font-medium text-pn-green-700">
+          {/* Marigold on a saving is the accent doing its clearest job, and
+              it is a surface with Charcoal ink rather than Marigold text —
+              the colour is 1.78:1 on Cream and can never carry the words. */}
+          <span className="pn-numeric rounded-full bg-pn-marigold px-2 py-0.5 text-[0.6875rem] font-semibold text-pn-charcoal">
             Save {formatter.format(saving)}
           </span>
         </>

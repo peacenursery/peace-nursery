@@ -28,7 +28,7 @@ export default async function DiagnosisPage() {
   ]);
 
   return (
-    <div className="bg-pn-sage-50 py-12 md:py-20">
+    <div className="bg-pn-sage-50 pn-section">
       <div className="pn-container">
         <DiagnosisForm
           signedIn={Boolean(session?.user)}

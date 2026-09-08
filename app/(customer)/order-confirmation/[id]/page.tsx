@@ -29,7 +29,7 @@ function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-2xl bg-pn-ivory p-6 ring-1 ring-foreground/8">
+    <section className="pn-card p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-medium">{title}</h2>
         {action}
@@ -53,7 +53,7 @@ export default async function OrderConfirmationPage({
   const paymentStatus = latestPayment?.status;
 
   return (
-    <div className="pn-container max-w-2xl py-12 md:py-20">
+    <div className="pn-container max-w-2xl pn-section">
       {/* A new leaf, not a green tick — the asset prompt's own success
           direction, and it keeps the one moment of celebration on brand. */}
       <div className="flex flex-col items-center text-center">

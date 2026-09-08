@@ -268,3 +268,104 @@ export async function regenerateZoneCoverage(
   revalidatePath("/admin/locations");
   return { ok: true, cells: cells.length };
 }
+
+/**
+ * Create a service zone.
+ *
+ * A zone is the unit of delivery coverage: which pincodes are served, from
+ * which fulfilment location, at what fee, and (optionally) whether Quick is
+ * live there. Coverage cells are generated here from the centre point and
+ * radius when both are given — the same RADIUS path `regenerateZoneCoverage`
+ * uses — so a new zone can be mapped without a second trip through the map
+ * editor. Leaving the centre/radius blank creates the zone with no coverage
+ * yet; the operator draws it on the map afterwards.
+ */
+export async function createServiceZone(data: {
+  name: string;
+  city: string;
+  region?: string;
+  pincodes: string[];
+  fulfilmentLocationId?: string;
+  deliveryFee?: number;
+  freeDeliveryAbove?: number;
+  minimumOrder?: number;
+  quickEnabled?: boolean;
+  quickEtaMinutes?: number;
+  centerLat?: number;
+  centerLng?: number;
+  radius?: number;
+}) {
+  await requirePermission("quick", "zone_create");
+
+  const name = data.name.trim();
+  const city = data.city.trim();
+  if (!name) throw new Error("Give the zone a name");
+  if (!city) throw new Error("Give the zone a city");
+
+  const pincodes = Array.from(
+    new Set(data.pincodes.map((p) => p.trim()).filter(Boolean))
+  );
+
+  for (const value of [
+    data.deliveryFee,
+    data.freeDeliveryAbove,
+    data.minimumOrder,
+  ]) {
+    if (value !== undefined && (Number.isNaN(value) || value < 0)) {
+      throw new Error("Fees and thresholds cannot be negative");
+    }
+  }
+  if (
+    data.quickEnabled &&
+    data.quickEtaMinutes !== undefined &&
+    (!Number.isInteger(data.quickEtaMinutes) || data.quickEtaMinutes <= 0)
+  ) {
+    throw new Error("Quick promise must be a whole number of minutes");
+  }
+  if (data.radius !== undefined && data.radius <= 0) {
+    throw new Error("Radius must be a positive number of kilometres");
+  }
+
+  const canGenerate =
+    data.centerLat != null && data.centerLng != null && data.radius != null;
+  const h3Cells = canGenerate
+    ? cellsCoveringDisk(
+        data.centerLat!,
+        data.centerLng!,
+        data.radius!,
+        DEFAULT_H3_RESOLUTION
+      )
+    : [];
+
+  const zone = await prisma.serviceZone.create({
+    data: {
+      name,
+      city,
+      region: data.region?.trim() || null,
+      pincodes,
+      fulfilmentLocationId: data.fulfilmentLocationId || null,
+      deliveryFee: data.deliveryFee,
+      freeDeliveryAbove: data.freeDeliveryAbove,
+      minimumOrder: data.minimumOrder,
+      quickEnabled: data.quickEnabled ?? false,
+      quickEtaMinutes:
+        data.quickEnabled && data.quickEtaMinutes ? data.quickEtaMinutes : null,
+      centerLat: data.centerLat ?? null,
+      centerLng: data.centerLng ?? null,
+      radius: data.radius ?? null,
+      h3Cells,
+      h3Resolution: DEFAULT_H3_RESOLUTION,
+      coverageMode: "RADIUS",
+    },
+  });
+
+  await createAuditLog({
+    action: "CREATED",
+    resource: "service_zone",
+    resourceId: zone.id,
+    newData: { name: zone.name, city: zone.city, pincodes: zone.pincodes },
+  });
+
+  revalidatePath("/admin/locations");
+  return { ok: true, zoneId: zone.id, cells: h3Cells.length };
+}

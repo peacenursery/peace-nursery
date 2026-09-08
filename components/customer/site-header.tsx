@@ -110,7 +110,7 @@ export function SiteHeader({
               <Link
                 href="/account"
                 aria-label="Your account"
-                className="hidden size-11 items-center justify-center rounded-md md:flex"
+                className="hidden size-11 items-center justify-center rounded-lg md:flex"
               >
                 <Avatar size="sm">
                   {session.user.image && (
@@ -172,6 +172,14 @@ function cartLabel(count: number) {
   return `Cart, ${count} ${count === 1 ? "item" : "items"}`;
 }
 
+/**
+ * A category link.
+ *
+ * The hover used to be a sage fill, which on a Cream bar reads as a disabled
+ * button rather than a hover — the two grounds are four points apart. It is a
+ * marigold underline now: the accent appears only on intent, which is the one
+ * way a 1.78:1 colour can be used at this size without carrying meaning.
+ */
 function HeaderLink({
   href,
   children,
@@ -182,9 +190,9 @@ function HeaderLink({
   return (
     <Link
       href={href}
-      className="flex h-11 items-center rounded-md px-3 text-sm font-medium transition-colors hover:bg-pn-sage-100"
+      className="group flex h-11 items-center px-3 text-sm font-medium"
     >
-      {children}
+      <span className="pn-underline-accent pb-1">{children}</span>
     </Link>
   );
 }

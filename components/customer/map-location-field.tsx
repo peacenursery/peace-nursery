@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import dynamic from "next/dynamic";
 import { Check, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,8 +9,7 @@ import type { PickedPoint } from "@/components/customer/location-picker-map";
 /**
  * Leaflet reaches for `window` at module scope, so the map cannot be
  * server-rendered — and the tile/geocoding bundle should not ship with the
- * address form either. This loader is the client boundary that defers both;
- * `ssr: false` is only permitted inside a client component.
+ * address form either. This loader is the client boundary that defers both.
  */
 const LocationPickerMap = dynamic(
   () =>
@@ -20,19 +18,18 @@ const LocationPickerMap = dynamic(
     ),
   {
     ssr: false,
-    loading: () => <Skeleton className="h-56 w-full rounded-xl" />,
+    loading: () => <Skeleton className="h-72 w-full rounded-inset sm:h-80" />,
   }
 );
 
 /**
- * The address form's "exact location" row: a collapsed summary of the pinned
- * point that expands into the map on demand.
+ * The address form's "exact location" block.
  *
- * Deliberately not a nested dialog — the address form is already one, and an
- * inline panel keeps the pin, the typed address and the pincode visible
- * together, which is what makes an obviously wrong pin obvious.
- *
- * Distinct from LocationPicker, which is the header's pincode chip.
+ * The pin is the authoritative delivery point — a rider navigates to it, and
+ * `resolveServiceZone` uses it — so the map leads the form rather than hiding
+ * behind a "Pin on map" button. It stays open, above the text fields, with
+ * the pinned address and the typed address visible together so an obviously
+ * wrong pin is obvious.
  */
 export function MapLocationField({
   latitude,
@@ -47,60 +44,45 @@ export function MapLocationField({
   onPick: (point: PickedPoint) => void;
   onClear: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const pinned = latitude !== null && longitude !== null;
 
   return (
-    <div className="rounded-lg border border-dashed p-3">
+    <div className="rounded-lg border p-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="flex items-center gap-1.5 text-sm font-medium">
             <MapPin className="size-3.5 shrink-0 text-muted-foreground" />
-            Exact map location
-            {pinned && !open && (
-              <Check className="size-3.5 shrink-0 text-primary" />
-            )}
+            Exact delivery location
+            <span className="text-destructive">*</span>
+            {pinned && <Check className="size-3.5 shrink-0 text-primary" />}
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
             {pinned
               ? `Pinned at ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
-              : "Not set — helps the rider find you and confirms we deliver here"}
+              : "Drag the map or tap “Use my location” to set the spot the rider navigates to"}
           </p>
         </div>
 
-        <Button
-          type="button"
-          size="sm"
-          variant={pinned || open ? "outline" : "secondary"}
-          onClick={() => setOpen((prev) => !prev)}
-        >
-          {open ? "Done" : pinned ? "Change" : "Pin on map"}
-        </Button>
+        {pinned && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="text-muted-foreground"
+            onClick={onClear}
+          >
+            Clear
+          </Button>
+        )}
       </div>
 
-      {open && (
-        <div className="mt-3">
-          <LocationPickerMap
-            initial={pinned ? { lat: latitude, lng: longitude } : null}
-            pincodeHint={pincodeHint}
-            onPick={onPick}
-          />
-          {pinned && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="mt-1 text-muted-foreground"
-              onClick={() => {
-                onClear();
-                setOpen(false);
-              }}
-            >
-              Remove pin
-            </Button>
-          )}
-        </div>
-      )}
+      <div className="mt-3">
+        <LocationPickerMap
+          initial={pinned ? { lat: latitude, lng: longitude } : null}
+          pincodeHint={pincodeHint}
+          onPick={onPick}
+        />
+      </div>
     </div>
   );
 }

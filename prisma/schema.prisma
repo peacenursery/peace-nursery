@@ -302,6 +302,13 @@ model Product {
   wishlistItems      WishlistItem[]
   quickZones         ProductQuickZone[]
   userPlants         UserPlant[]
+
+  /// The shop grid filters on status and sorts by createdAt; the homepage and
+  /// "featured" rails add isFeatured. Without these every listing was a seq
+  /// scan of the whole catalogue.
+  @@index([status, createdAt])
+  @@index([status, isFeatured])
+  @@index([productTypeId])
 }
 
 // ─────────────────────────────────────────────
@@ -391,6 +398,9 @@ model ProductCategory {
   category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
 
   @@unique([productId, categoryId])
+  /// The @@unique covers productId-first lookups; this covers the reverse —
+  /// "which products are in this category" on the category-filtered shop grid.
+  @@index([categoryId])
 }
 
 model ProductVariant {
@@ -419,6 +429,10 @@ model ProductVariant {
   bundleComponents    BundleComponent[] @relation("BundleParent")
   partOfBundles       BundleComponent[] @relation("BundleChild")
   stockMovements      OrderStockMovement[]
+
+  /// Every product page and listing resolves its variants by productId, and
+  /// the price filter / cheapest-variant sort ride along on the second column.
+  @@index([productId, price])
 }
 
 /// What a bundle contains. One row per component variant and how many of it
@@ -476,6 +490,11 @@ model ProductMedia {
   createdAt  DateTime @default(now())
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  /// Cards read `media: { where: { isPrimary: true }, take: 1 }`; the gallery
+  /// reads all of a product's media ordered by sortOrder. Both start from
+  /// productId with no index before this.
+  @@index([productId, isPrimary, sortOrder])
 }
 
 // ─────────────────────────────────────────────
@@ -511,6 +530,7 @@ model CollectionProduct {
   product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@unique([collectionId, productId])
+  @@index([productId])
 }
 
 // ─────────────────────────────────────────────
@@ -1004,6 +1024,9 @@ model Review {
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// The product page reads approved reviews for one product, newest first.
+  @@index([productId, isApproved, createdAt])
 }
 
 // ─────────────────────────────────────────────

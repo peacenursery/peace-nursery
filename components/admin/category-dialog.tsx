@@ -118,6 +118,12 @@ export function AddCategoryDialog({
             <div className="space-y-2">
               <Label id="cat-parent">Parent category</Label>
               <Select
+                items={{
+                  [NO_PARENT]: "None (top level)",
+                  ...Object.fromEntries(
+                    parentCategories.map((c) => [c.id, c.name])
+                  ),
+                }}
                 value={parentId}
                 onValueChange={(val) => setParentId(val ?? NO_PARENT)}
               >
@@ -257,6 +263,14 @@ export function EditCategoryDialog({
           <div className="space-y-2">
             <Label id={`cat-edit-parent-${category.id}`}>Parent category</Label>
             <Select
+              items={{
+                [NO_PARENT]: "None (top level)",
+                ...Object.fromEntries(
+                  parentCategories
+                    .filter((c) => c.id !== category.id)
+                    .map((c) => [c.id, c.name])
+                ),
+              }}
               value={parentId}
               onValueChange={(val) => setParentId(val ?? NO_PARENT)}
             >

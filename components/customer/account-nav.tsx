@@ -63,7 +63,7 @@ export function AccountNav({
         aria-label="Account"
         className="hidden md:sticky md:top-24 md:block md:self-start"
       >
-        <div className="rounded-2xl bg-pn-ivory p-4 ring-1 ring-foreground/8">
+        <div className="pn-card p-4">
           <div className="flex items-center gap-3 px-1 pb-4">
             <Avatar size="sm">
               {user.image && <AvatarImage src={user.image} alt="" aria-hidden />}

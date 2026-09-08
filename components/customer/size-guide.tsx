@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Check, ChevronRight } from "lucide-react";
-import { LeafMark } from "@/components/shared/leaf-mark";
+import { IconPottedPlant } from "@/components/shared/icons";
 
 /**
  * Pot sizing, explained rather than filtered.
@@ -45,13 +45,14 @@ export function SizeGuide() {
   const active = SIZES.find((s) => s.id === selected) ?? SIZES[1];
 
   return (
-    <section className="pn-band-pine py-14 md:py-20">
+    <section className="pn-band-pine pn-section">
       <div className="pn-container grid items-center gap-10 md:grid-cols-2 md:gap-14">
         <div>
-          <h2 className="pn-editorial text-3xl leading-tight md:text-4xl">
-            Find the perfect size
-          </h2>
-          <p className="mt-3 max-w-prose text-sm opacity-80">
+          {/* The rule, like every other section on the page. This band was
+              the one place a title started flush with no mark above it. */}
+          <span className="pn-accent-rule" aria-hidden />
+          <h2 className="mt-5">Size matters (for pots)</h2>
+          <p className="pn-lede pn-title-gap">
             The right pot is the cheapest thing you can do for a plant&rsquo;s
             health. Pick a size to see what it suits.
           </p>
@@ -65,7 +66,7 @@ export function SizeGuide() {
                     type="button"
                     onClick={() => setSelected(size.id)}
                     aria-pressed={isActive}
-                    className={`flex w-full items-center gap-4 rounded-2xl px-5 py-4 text-left transition-colors ${
+                    className={`flex w-full items-center gap-4 rounded-card px-5 py-4 text-left transition-colors ${
                       isActive
                         ? "bg-pn-neutral-0/15 ring-1 ring-pn-neutral-0/40"
                         : "bg-pn-neutral-0/5 hover:bg-pn-neutral-0/10"
@@ -98,17 +99,20 @@ export function SizeGuide() {
         {/* The detail panel is the selector's output, so it announces itself
             to a screen reader when the selection changes rather than leaving
             a sighted-only update. */}
+        {/* Left-aligned, not centred. Four lines of centred ragged text was
+            the hardest thing on the band to read, and the panel sat
+            top-heavy with the copy floating in the middle of it. */}
         <div
           aria-live="polite"
-          className="rounded-3xl bg-pn-neutral-0/10 p-8 text-center"
+          className="pn-panel flex h-full flex-col justify-center bg-pn-neutral-0/10 p-8 md:p-10"
         >
-          <span className="mx-auto flex size-24 items-center justify-center rounded-full bg-pn-neutral-0/10 text-pn-sage-300">
-            <LeafMark className="size-10" strokeWidth={1.25} />
+          <span className="flex size-20 items-center justify-center rounded-full bg-pn-neutral-0/10 text-pn-sage-300">
+            <IconPottedPlant className="size-11" />
           </span>
-          <p className="pn-editorial mt-6 text-2xl">
+          <p className="pn-editorial mt-6 text-[length:var(--pn-text-h3)] leading-tight">
             {active.name} · {active.range}
           </p>
-          <p className="mx-auto mt-3 max-w-xs text-sm leading-relaxed opacity-80">
+          <p className="pn-prose mt-3 text-sm leading-relaxed text-muted-foreground">
             {active.detail}
           </p>
         </div>

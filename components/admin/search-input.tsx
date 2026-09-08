@@ -63,7 +63,11 @@ export function SearchInput({
         aria-label={label ?? placeholder}
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        className="pl-9"
+        // `md:pl-9` is not redundant: the base Input sets `md:px-2.5`, and
+        // without a matching `md:` left-padding override the icon and the
+        // placeholder text collide from the md breakpoint up (every admin
+        // screen).
+        className="pl-9 md:pl-9"
       />
     </div>
   )

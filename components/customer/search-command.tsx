@@ -178,7 +178,7 @@ export function SearchCommand({
                 ? `pn-search-option-${results[activeIndex].id}`
                 : undefined
             }
-            className="h-11 rounded-full bg-pn-ivory pl-10"
+            className="h-11 rounded-full bg-pn-ivory pl-10 md:pl-10"
           />
         </div>
       </form>
@@ -194,7 +194,7 @@ export function SearchCommand({
       {isOpen && (showResults || showDiscover) && (
         <div
           id="pn-search-panel"
-          className="absolute top-full left-0 z-50 mt-2 w-full overflow-hidden rounded-2xl border border-border bg-popover shadow-pn-md"
+          className="absolute top-full left-0 z-50 mt-2 w-full overflow-hidden rounded-card border border-border bg-popover shadow-pn-md"
         >
           {showResults ? (
             <ul role="listbox" aria-label="Product suggestions">
@@ -302,7 +302,7 @@ export function SearchCommand({
                         <button
                           type="button"
                           onClick={() => navigate(product.slug)}
-                          className="group block w-full overflow-hidden rounded-xl text-left ring-1 ring-foreground/8 transition-shadow hover:shadow-pn-sm"
+                          className="group block w-full overflow-hidden rounded-inset text-left ring-1 ring-foreground/8 transition-shadow hover:shadow-pn-sm"
                         >
                           <span className="relative block aspect-square bg-pn-sage-100">
                             {product.image ? (

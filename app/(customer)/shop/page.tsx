@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import type { Metadata } from "next";
+import { EmptyState } from "@/components/customer/empty-state";
 import { Suspense } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -11,7 +12,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ContentBlocks } from "@/components/customer/content-blocks";
 import { ShopFilters } from "@/components/customer/shop-filters";
 import { QuizBand } from "@/components/customer/quiz-band";
-import { LeafMark } from "@/components/shared/leaf-mark";
 import {
   asAttribute,
   DIFFICULTY_VALUES,
@@ -87,17 +87,12 @@ async function ProductGrid({
 
   if (products.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-border py-20 text-center">
-        <LeafMark className="size-10 text-pn-sage-400" strokeWidth={1.25} />
-        <p className="mt-4 text-lg">Nothing matches that yet.</p>
-        <p className="mt-1 max-w-xs text-sm text-muted-foreground">
-          The catalogue is small and local. Clearing the filters will show all
-          of it.
-        </p>
-        <Button variant="outline" size="lg" className="mt-6" asChild>
-          <Link href="/shop">Show everything</Link>
-        </Button>
-      </div>
+      <EmptyState
+        variant="outline"
+        title="Nothing matches that. Skill issue on our side"
+        body="The catalogue is small and local. Clearing the filters will show all of it."
+        action={{ href: "/shop", label: "Show everything" }}
+      />
     );
   }
 
@@ -113,7 +108,7 @@ async function ProductGrid({
         {total === 1 ? "product" : "products"}
       </p>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3 md:gap-4">
+      <div className="mt-5 grid grid-cols-2 gap-4 md:gap-5 lg:grid-cols-3">
         {products.map((product, i) => (
           <ProductCard
             key={product.id}
@@ -166,12 +161,12 @@ async function ProductGrid({
 
 function ProductGridSkeleton() {
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
+    <div className="grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-5">
       {Array.from({ length: 6 }).map((_, i) => (
         // Mirrors ProductCard's shape, or the grid jumps when it resolves.
         <div
           key={i}
-          className="overflow-hidden rounded-3xl bg-pn-ivory ring-1 ring-foreground/8"
+          className="pn-card overflow-hidden"
         >
           <Skeleton className="aspect-square w-full rounded-none" />
           <div className="space-y-2 p-4">
@@ -202,7 +197,7 @@ function FilterChip({
       className={cn(
         "inline-flex min-h-11 items-center rounded-full border px-4 text-sm transition-colors",
         active
-          ? "border-primary bg-pn-green-50 font-medium text-primary"
+          ? "border-primary bg-pn-green-50 font-semibold text-primary"
           : "border-border bg-pn-ivory text-foreground hover:border-pn-sage-400"
       )}
     >
@@ -243,7 +238,7 @@ export default async function ShopPage(props: {
           the two audiences the admin's page picker distinguishes. */}
       <ContentBlocks page={quickOnly ? "quick" : "shop"} />
 
-      <div className="pn-container py-10 md:py-16">
+      <div className="pn-container pn-section-tight">
       <SectionHeading
         level={1}
         eyebrow="The whole shop"
@@ -277,7 +272,7 @@ export default async function ShopPage(props: {
         {/* On a phone the rail sits above the grid in a disclosure rather
             than as a permanently open column — seven filter groups would push
             the first product two screens down. */}
-        <details className="rounded-2xl bg-pn-ivory p-4 ring-1 ring-foreground/8 md:hidden">
+        <details className="pn-card p-4 md:hidden">
           <summary className="cursor-pointer list-none text-sm font-semibold">
             Filters
           </summary>

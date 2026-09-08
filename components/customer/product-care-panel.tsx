@@ -28,8 +28,8 @@ export function ProductCarePanel({
   if (!light && !waterLine && product.careTips.length === 0) return null;
 
   return (
-    <section className="rounded-3xl bg-pn-sage-100 p-5 md:p-6">
-      <h2 className="text-sm font-semibold">How easy is it to care for?</h2>
+    <section className="rounded-panel bg-pn-sage-100 p-5 md:p-6">
+      <h2 className="pn-card-title">How easy is it to care for?</h2>
 
       {(light || waterLine) && (
         <dl className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -40,7 +40,7 @@ export function ProductCarePanel({
               </span>
               <div>
                 <dt className="text-sm font-medium">Water</dt>
-                <dd className="text-xs text-pn-neutral-700">{waterLine}</dd>
+                <dd className="text-xs text-muted-foreground">{waterLine}</dd>
               </div>
             </div>
           )}
@@ -52,7 +52,7 @@ export function ProductCarePanel({
               </span>
               <div>
                 <dt className="text-sm font-medium">Light</dt>
-                <dd className="text-xs text-pn-neutral-700">{light.chip}</dd>
+                <dd className="text-xs text-muted-foreground">{light.chip}</dd>
               </div>
             </div>
           )}
@@ -67,7 +67,7 @@ export function ProductCarePanel({
                 className="mt-0.5 size-3.5 shrink-0 text-pn-green-700"
                 aria-hidden
               />
-              <span className="text-pn-neutral-700">{tip}</span>
+              <span className="text-muted-foreground">{tip}</span>
             </li>
           ))}
         </ul>
@@ -83,14 +83,14 @@ export function ProductCarePanel({
  */
 export function WateringTestCard() {
   return (
-    <section className="overflow-hidden rounded-3xl bg-pn-forest-pine p-6 text-pn-neutral-0 md:p-8">
+    <section className="overflow-hidden rounded-panel bg-pn-forest-pine p-6 text-pn-neutral-0 md:p-8">
       <p className="pn-eyebrow text-pn-marigold">
         Know when to water your plant
       </p>
-      <h2 className="pn-editorial mt-2 text-2xl leading-tight md:text-3xl">
+      <h2 className="pn-editorial mt-2.5 text-[length:var(--pn-text-h3)] leading-tight">
         The one-finger test
       </h2>
-      <p className="mt-3 text-sm opacity-85">
+      <p className="mt-3.5 text-sm text-muted-foreground">
         Push a finger into the soil, up to the first knuckle.
       </p>
       <ul className="mt-4 space-y-2 text-sm">

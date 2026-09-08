@@ -86,7 +86,7 @@ export function OrderStatusTimeline({
 
   if (currentStatus === ORDER_STATUSES.CANCELLED) {
     return (
-      <div className="flex items-center gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-4">
+      <div className="flex items-center gap-3 rounded-card border border-destructive/30 bg-destructive/5 p-4">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-destructive text-destructive-foreground">
           <Package className="size-4" aria-hidden />
         </span>
@@ -104,7 +104,7 @@ export function OrderStatusTimeline({
   // panel rather than a timeline with nothing highlighted.
   if (currentStatus === ORDER_STATUSES.REFUNDED) {
     return (
-      <div className="flex items-center gap-3 rounded-2xl border border-border bg-pn-sage-100 p-4">
+      <div className="flex items-center gap-3 rounded-card border border-border bg-pn-sage-100 p-4">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-pn-neutral-600 text-white">
           <Package className="size-4" aria-hidden />
         </span>

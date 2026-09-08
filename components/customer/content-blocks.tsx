@@ -99,10 +99,10 @@ function Band({ block }: { block: Block }) {
     <section
       className={
         hero
-          ? "pn-band-pine py-14 md:py-20"
+          ? "pn-band-pine pn-section"
           : promo
-            ? "bg-pn-gold-50 py-14 md:py-20"
-            : "bg-pn-sage-100 py-14 md:py-20"
+            ? "bg-pn-gold-50 pn-section"
+            : "bg-pn-sage-100 pn-section"
       }
     >
       <div className="pn-container grid items-center gap-8 md:grid-cols-[1.1fr_0.9fr]">
@@ -110,18 +110,18 @@ function Band({ block }: { block: Block }) {
           <p className="pn-eyebrow text-pn-green-700 md:text-current md:opacity-70">
             {promo ? "Bundle & save" : "From the nursery"}
           </p>
-          <h2 className="pn-editorial mt-3 text-3xl leading-tight md:text-4xl">
+          <h2 className="mt-3">
             {block.title}
           </h2>
           {block.subtitle && (
-            <p className="mt-3 max-w-prose text-muted-foreground">
+            <p className="pn-lede mt-4">
               {block.subtitle}
             </p>
           )}
           {block.link && (
             <Link
               href={block.link}
-              className="mt-6 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+              className="mt-6 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-[color-mix(in_oklch,var(--primary),black_14%)]"
             >
               {cta}
               <ArrowRight className="size-4" aria-hidden />

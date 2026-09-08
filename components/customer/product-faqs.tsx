@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { IllustrationWateringCan } from "@/components/shared/illustrations";
 
 export type Faq = { question: string; answer: string };
 
@@ -34,39 +36,45 @@ export function ProductFaqs({ faqs }: { faqs: Faq[] }) {
   if (faqs.length === 0) return null;
 
   return (
-    <section className="pn-container py-14 md:py-20">
-      <div className="mx-auto max-w-3xl">
-        <h2 className="pn-editorial text-3xl md:text-4xl">FAQs</h2>
-
-        <div className="mt-8 divide-y divide-border border-y border-border">
-          {faqs.map((faq) => (
-            <details key={faq.question} className="group py-4">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-medium">
-                {faq.question}
-                <ChevronDown
-                  className="size-4 shrink-0 text-pn-neutral-600 transition-transform group-open:rotate-180"
-                  aria-hidden
-                />
-              </summary>
-              <p className="mt-3 max-w-prose text-sm leading-relaxed text-pn-neutral-700">
-                {faq.answer}
-              </p>
-            </details>
-          ))}
+    <section className="pn-section pn-container">
+      <div className="grid gap-10 md:grid-cols-[0.8fr_1.2fr] md:gap-14">
+        {/* The panel is the emotional half and the list is the useful half,
+            side by side — an FAQ stacked under a full-width headline pushes
+            the first question below the fold on a laptop. */}
+        <div className="pn-panel pn-band-pine relative flex flex-col justify-end overflow-hidden p-7 md:p-8">
+          <span aria-hidden className="pn-sun -top-14 -right-10 size-44 opacity-90" />
+          <IllustrationWateringCan className="relative size-20" />
+          <p className="pn-editorial relative mt-6 text-[length:var(--pn-text-h3)] leading-tight">
+            Bindass poochho.
+          </p>
+          <p className="relative mt-3 text-sm text-muted-foreground">
+            Anything not answered here, a real person at the nursery will
+            answer. No bots, no ticket number.
+          </p>
+          <Button variant="secondary" size="lg" className="relative mt-6 self-start" asChild>
+            <Link href="/services/diagnosis">Ask Dr. Green</Link>
+          </Button>
         </div>
 
-        <div className="mt-10 rounded-3xl bg-pn-green-600 px-6 py-10 text-center text-pn-neutral-0">
-          <h3 className="pn-editorial text-2xl leading-tight md:text-3xl">
-            Stuck with plant care?
-            <br />
-            We are here to help.
-          </h3>
-          <Link
-            href="/services/diagnosis"
-            className="mt-6 inline-flex min-h-11 items-center rounded-full bg-pn-forest-pine px-6 text-sm font-medium transition-colors hover:bg-pn-green-900"
-          >
-            Ask Dr. Green
-          </Link>
+        <div>
+          <h2>FAQs</h2>
+
+          <div className="mt-6 divide-y divide-border border-y border-border">
+            {faqs.map((faq) => (
+              <details key={faq.question} className="group">
+                <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-4 text-[0.9375rem] font-semibold">
+                  {faq.question}
+                  <ChevronDown
+                    className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                    aria-hidden
+                  />
+                </summary>
+                <p className="pn-prose pb-5 text-sm text-muted-foreground">
+                  {faq.answer}
+                </p>
+              </details>
+            ))}
+          </div>
         </div>
       </div>
     </section>

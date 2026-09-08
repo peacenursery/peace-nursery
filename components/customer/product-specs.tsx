@@ -49,7 +49,7 @@ export function ProductSpecs({
   return (
     <section>
       <h2 className="text-base font-semibold">Product specifications</h2>
-      <div className="mt-4 overflow-hidden rounded-2xl ring-1 ring-foreground/10">
+      <div className="mt-4 overflow-hidden rounded-card ring-1 ring-foreground/10">
         <table className="w-full text-sm">
           <tbody>
             {rows.map((row, i) => (
@@ -63,7 +63,7 @@ export function ProductSpecs({
                 >
                   {row.label}
                 </th>
-                <td className="px-4 py-3 text-pn-neutral-700">{row.value}</td>
+                <td className="px-4 py-3 text-muted-foreground">{row.value}</td>
               </tr>
             ))}
           </tbody>

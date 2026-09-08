@@ -73,9 +73,20 @@ not reach for:
 - Neon, acid or "cyber" palettes
 - Glassmorphism, brutalism, or heavy 3D
 - Dark-mode-first design (this is a light brand — Guide §36)
-- Meme voice, ironic copy, or excessive emoji
+- ~~Meme voice, ironic copy, or excessive emoji~~ — **superseded, see below**
 - Generic AI-startup gradients
 - Anything that reads as a Blinkit / Zepto / Amazon / Flipkart clone
+
+> **Superseded on 7 September 2026 — copy only.** The owner decided the
+> writing should carry Hinglish and internet voice, and
+> `docs/Design_System_Guide.md` **§40** is now the standing rule for it. Every
+> other line in the list above is untouched and still binding: this was a
+> decision about *words*, not about neon, glass, gradients or dark mode.
+>
+> §40 carries the constraint that makes it safe: **a joke may be the headline,
+> but the sentence under it does the work in plain language.** Prices,
+> delivery estimates, stock state, refunds, payment and errors are never
+> funny. Read §40 before writing a single string.
 
 The brand already has a distinctive aesthetic. Your job is to **execute it
 properly for the first time**, not to replace it with a trend that will look

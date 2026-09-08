@@ -57,7 +57,7 @@ export function RecentlyViewed() {
             <Link
               key={product.id}
               href={`/shop/${product.slug}`}
-              className="group w-36 shrink-0 overflow-hidden rounded-3xl bg-pn-ivory ring-1 ring-foreground/8"
+              className="pn-card group w-36 shrink-0 overflow-hidden"
             >
               {/* Square and frameless, matching ProductCard — this rail sits
                   directly under a grid of them. */}

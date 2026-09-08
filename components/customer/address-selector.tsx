@@ -45,7 +45,7 @@ export function AddressSelector({
           aria-checked={selectedId === addr.id}
           onClick={() => onSelect(addr.id)}
           className={cn(
-            "w-full rounded-2xl border p-4 text-left transition-colors",
+            "w-full rounded-card border p-4 text-left transition-colors",
             selectedId === addr.id
               ? "border-primary bg-pn-green-50 ring-1 ring-primary"
               : "border-border bg-pn-ivory hover:border-pn-sage-400"

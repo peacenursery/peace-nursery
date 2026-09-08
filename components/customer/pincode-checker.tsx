@@ -72,7 +72,7 @@ export function PincodeChecker({
   }
 
   return (
-    <div className="rounded-2xl bg-pn-ivory p-5 ring-1 ring-foreground/8">
+    <div className="pn-card p-5">
       <p className="pn-eyebrow text-pn-green-700">
         <MapPin className="mr-1.5 inline size-3.5 align-[-2px]" aria-hidden />
         Check delivery

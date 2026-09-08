@@ -85,9 +85,9 @@ export default async function CheckoutPage({
   return (
     // Guide §15: checkout is the calmest page on the site. No promotions, no
     // cross-sell, no banner — just the three things being confirmed.
-    <section className="py-10 md:py-16">
+    <section className="pn-section-tight">
       <div className="pn-container">
-        <h1 className="pn-editorial text-3xl leading-tight md:text-4xl">
+        <h1>
           Secure checkout
         </h1>
         <p className="mt-2 text-muted-foreground">

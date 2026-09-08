@@ -26,7 +26,7 @@ export function BuyingReasons({
   if (reasons.length === 0) return null;
 
   return (
-    <section className="pn-band-pine py-14 md:py-20">
+    <section className="pn-band-pine pn-section">
       <div className="pn-container grid items-center gap-10 md:grid-cols-2 md:gap-16">
         <div className="pn-arch relative aspect-square bg-pn-green-800">
           {image ? (
@@ -45,7 +45,7 @@ export function BuyingReasons({
         </div>
 
         <div>
-          <h2 className="pn-editorial text-3xl leading-tight md:text-4xl">
+          <h2>
             {reasons.length} reasons to{" "}
             <em className="italic">buy this plant.</em>
           </h2>
@@ -61,7 +61,7 @@ export function BuyingReasons({
                   strokeWidth={2.5}
                   aria-hidden
                 />
-                <span className="text-sm leading-relaxed text-pn-gold-200">
+                <span className="text-sm leading-relaxed text-muted-foreground">
                   {reason}
                 </span>
               </li>

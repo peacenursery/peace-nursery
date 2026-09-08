@@ -1,0 +1,617 @@
+{
+  "outDir": "public/assets/nature",
+  "alphaLow": 14,
+  "alphaHigh": 243,
+  "minArea": 1500,
+  "sheets": [
+    {
+      "tag": "e1",
+      "source": "public/assets/elements.png",
+      "merge": [],
+      "split": [
+        "18:x:243"
+      ],
+      "names": {
+        "1": {
+          "name": "pothos-vine-trailing",
+          "description": "trailing pothos vine with variegated heart leaves",
+          "tags": [
+            "vine",
+            "trailing",
+            "corner-accent"
+          ]
+        },
+        "2": {
+          "name": "olive-branch",
+          "description": "slim olive branch with narrow silver-green leaves",
+          "tags": [
+            "branch",
+            "accent",
+            "divider"
+          ]
+        },
+        "3": {
+          "name": "eucalyptus-branch",
+          "description": "eucalyptus stem with round silver-blue leaves",
+          "tags": [
+            "branch",
+            "accent",
+            "muted"
+          ]
+        },
+        "4": {
+          "name": "palm-frond",
+          "description": "feathery palm frond",
+          "tags": [
+            "frond",
+            "tropical",
+            "corner-accent"
+          ]
+        },
+        "5": {
+          "name": "banana-leaf",
+          "description": "single broad banana leaf",
+          "tags": [
+            "leaf",
+            "large",
+            "hero-accent"
+          ]
+        },
+        "6": {
+          "name": "monstera-leaf",
+          "description": "single split monstera leaf",
+          "tags": [
+            "leaf",
+            "large",
+            "hero-accent"
+          ]
+        },
+        "7": {
+          "name": "pothos-leaf-variegated",
+          "description": "single variegated pothos leaf",
+          "tags": [
+            "leaf",
+            "small",
+            "sprinkle"
+          ]
+        },
+        "8": {
+          "name": "eucalyptus-leaf-round",
+          "description": "single round eucalyptus leaf, muted",
+          "tags": [
+            "leaf",
+            "small",
+            "muted"
+          ]
+        },
+        "9": {
+          "name": "pothos-leaf-heart",
+          "description": "single heart-shaped pothos leaf",
+          "tags": [
+            "leaf",
+            "small",
+            "sprinkle"
+          ]
+        },
+        "10": {
+          "name": "peace-lily-flower",
+          "description": "white peace lily bloom with leaves",
+          "tags": [
+            "flower",
+            "white",
+            "feature"
+          ]
+        },
+        "11": {
+          "name": "hibiscus-flower-pink",
+          "description": "pink hibiscus bloom with leaves",
+          "tags": [
+            "flower",
+            "pink",
+            "feature"
+          ]
+        },
+        "12": {
+          "name": "plumeria-flowers-white",
+          "description": "white and yellow plumeria blooms",
+          "tags": [
+            "flower",
+            "white",
+            "feature"
+          ]
+        },
+        "13": {
+          "name": "jasmine-flowers-white",
+          "description": "white jasmine cluster with buds",
+          "tags": [
+            "flower",
+            "white",
+            "feature"
+          ]
+        },
+        "14": {
+          "name": "leaf-slim-diagonal",
+          "description": "slim green leaf angled down-right",
+          "tags": [
+            "leaf",
+            "small",
+            "sprinkle"
+          ]
+        },
+        "15": {
+          "name": "leaf-pointed-diagonal",
+          "description": "pointed green leaf angled down-left",
+          "tags": [
+            "leaf",
+            "small",
+            "sprinkle"
+          ]
+        },
+        "16": {
+          "name": "butterfly-monarch",
+          "description": "orange monarch butterfly",
+          "tags": [
+            "fauna",
+            "accent",
+            "delight"
+          ]
+        },
+        "17": {
+          "name": "leaf-broad-horizontal",
+          "description": "broad green leaf lying horizontal",
+          "tags": [
+            "leaf",
+            "medium",
+            "sprinkle"
+          ]
+        },
+        "18": {
+          "name": "peace-lily-potted",
+          "description": "peace lily in white ceramic pot",
+          "tags": [
+            "potted-plant",
+            "product",
+            "shelf"
+          ]
+        },
+        "19": {
+          "name": "snake-plant-potted",
+          "description": "snake plant in grey stone pot",
+          "tags": [
+            "potted-plant",
+            "product",
+            "shelf"
+          ]
+        },
+        "20": {
+          "name": "leaf-curved-broad",
+          "description": "broad curved leaf",
+          "tags": [
+            "leaf",
+            "medium",
+            "sprinkle"
+          ]
+        },
+        "21": {
+          "name": "pothos-potted",
+          "description": "trailing pothos in white pot",
+          "tags": [
+            "potted-plant",
+            "product",
+            "shelf"
+          ]
+        },
+        "22": {
+          "name": "bonsai-tree-potted",
+          "description": "bonsai tree in shallow ceramic bowl",
+          "tags": [
+            "potted-plant",
+            "product",
+            "hero"
+          ]
+        },
+        "23": {
+          "name": "moss-rock-with-clover",
+          "description": "mossy rock with clover sprouts",
+          "tags": [
+            "ground",
+            "rock",
+            "base"
+          ]
+        },
+        "24": {
+          "name": "leaf-small-flat",
+          "description": "small flat green leaf",
+          "tags": [
+            "leaf",
+            "tiny",
+            "sprinkle"
+          ]
+        },
+        "25": {
+          "name": "soil-mound",
+          "description": "mound of dark potting soil",
+          "tags": [
+            "ground",
+            "soil",
+            "base"
+          ]
+        },
+        "26": {
+          "name": "zen-stones-stacked",
+          "description": "three stacked zen pebbles",
+          "tags": [
+            "decor",
+            "stone",
+            "calm"
+          ]
+        },
+        "27": {
+          "name": "seedling-in-soil",
+          "description": "young seedling growing from soil",
+          "tags": [
+            "ground",
+            "growth",
+            "base"
+          ]
+        },
+        "28": {
+          "name": "mossy-rocks-with-plants",
+          "description": "mossy rocks with small leafy plants",
+          "tags": [
+            "ground",
+            "rock",
+            "base"
+          ]
+        },
+        "29": {
+          "name": "flowering-groundcover-white",
+          "description": "low groundcover with tiny white flowers",
+          "tags": [
+            "ground",
+            "border",
+            "base"
+          ]
+        },
+        "30": {
+          "name": "grass-patch",
+          "description": "flat patch of green grass",
+          "tags": [
+            "ground",
+            "border",
+            "base"
+          ]
+        }
+      }
+    },
+    {
+      "tag": "e2",
+      "source": "public/assets/elements-2.png",
+      "merge": [
+        "12+13",
+        "14+21"
+      ],
+      "split": [
+        "32:x:742",
+        "26:x:385"
+      ],
+      "names": {
+        "1": {
+          "name": "monstera-cluster",
+          "description": "cluster of several split monstera leaves",
+          "tags": [
+            "leaf",
+            "large",
+            "hero-accent"
+          ]
+        },
+        "2": {
+          "name": "bird-of-paradise-leaves",
+          "description": "upright bird of paradise leaf fan",
+          "tags": [
+            "leaf",
+            "large",
+            "hero-accent"
+          ]
+        },
+        "3": {
+          "name": "pothos-vine-lush",
+          "description": "dense trailing variegated pothos vine",
+          "tags": [
+            "vine",
+            "trailing",
+            "corner-accent"
+          ]
+        },
+        "4": {
+          "name": "areca-palm-frond",
+          "description": "arching areca palm frond",
+          "tags": [
+            "frond",
+            "tropical",
+            "corner-accent"
+          ]
+        },
+        "5": {
+          "name": "olive-branch-with-olives",
+          "description": "olive branch bearing green olives",
+          "tags": [
+            "branch",
+            "accent",
+            "divider"
+          ]
+        },
+        "6": {
+          "name": "eucalyptus-branch-round-leaves",
+          "description": "eucalyptus branch with round silver leaves",
+          "tags": [
+            "branch",
+            "accent",
+            "muted"
+          ]
+        },
+        "7": {
+          "name": "peace-lily-plant",
+          "description": "full peace lily plant with white bloom",
+          "tags": [
+            "plant",
+            "product",
+            "feature"
+          ]
+        },
+        "8": {
+          "name": "hibiscus-flower-pink-large",
+          "description": "large pink hibiscus bloom on foliage",
+          "tags": [
+            "flower",
+            "pink",
+            "feature"
+          ]
+        },
+        "9": {
+          "name": "plumeria-flowers-white-cluster",
+          "description": "plumeria blooms on leafy rosette",
+          "tags": [
+            "flower",
+            "white",
+            "feature"
+          ]
+        },
+        "10": {
+          "name": "creeper-vine-light-green",
+          "description": "airy light-green creeper vine",
+          "tags": [
+            "vine",
+            "trailing",
+            "corner-accent"
+          ]
+        },
+        "11": {
+          "name": "jasmine-flowers-white-cluster",
+          "description": "jasmine blooms and buds on leaves",
+          "tags": [
+            "flower",
+            "white",
+            "feature"
+          ]
+        },
+        "12": {
+          "name": "foliage-sprig-branching",
+          "description": "branching sprig of small oval leaves",
+          "tags": [
+            "branch",
+            "filler",
+            "sprinkle"
+          ]
+        },
+        "13": {
+          "name": "ivy-vine",
+          "description": "trailing ivy vine",
+          "tags": [
+            "vine",
+            "trailing",
+            "corner-accent"
+          ]
+        },
+        "14": {
+          "name": "snake-plant",
+          "description": "snake plant clump, no pot",
+          "tags": [
+            "plant",
+            "product",
+            "feature"
+          ]
+        },
+        "15": {
+          "name": "fiddle-leaf-fig-plant",
+          "description": "fiddle leaf fig bush",
+          "tags": [
+            "plant",
+            "product",
+            "feature"
+          ]
+        },
+        "16": {
+          "name": "fern-frond",
+          "description": "single serrated fern frond",
+          "tags": [
+            "frond",
+            "filler",
+            "sprinkle"
+          ]
+        },
+        "17": {
+          "name": "calathea-plant",
+          "description": "calathea rosette with striped leaves",
+          "tags": [
+            "plant",
+            "product",
+            "feature"
+          ]
+        },
+        "18": {
+          "name": "fan-palm-cluster",
+          "description": "spiky fan palm cluster",
+          "tags": [
+            "plant",
+            "tropical",
+            "feature"
+          ]
+        },
+        "19": {
+          "name": "rubber-plant-burgundy",
+          "description": "burgundy rubber plant rosette",
+          "tags": [
+            "plant",
+            "product",
+            "feature"
+          ]
+        },
+        "20": {
+          "name": "topiary-tree-on-moss",
+          "description": "round topiary tree on mossy mound",
+          "tags": [
+            "plant",
+            "tree",
+            "base"
+          ]
+        },
+        "21": {
+          "name": "leaf-glossy-large",
+          "description": "large glossy leaf angled down-right",
+          "tags": [
+            "leaf",
+            "medium",
+            "sprinkle"
+          ]
+        },
+        "22": {
+          "name": "flower-white-single",
+          "description": "single white five-petal flower",
+          "tags": [
+            "flower",
+            "white",
+            "sprinkle"
+          ]
+        },
+        "23": {
+          "name": "leaf-pink",
+          "description": "single pink leaf",
+          "tags": [
+            "leaf",
+            "pink",
+            "sprinkle"
+          ]
+        },
+        "24": {
+          "name": "leaf-dark-glossy",
+          "description": "dark glossy leaf angled down-left",
+          "tags": [
+            "leaf",
+            "medium",
+            "sprinkle"
+          ]
+        },
+        "25": {
+          "name": "leaf-slim-tilted",
+          "description": "slim leaf tilted down-right",
+          "tags": [
+            "leaf",
+            "small",
+            "sprinkle"
+          ]
+        },
+        "26": {
+          "name": "leaf-bright-textured",
+          "description": "bright textured leaf, upright",
+          "tags": [
+            "leaf",
+            "medium",
+            "sprinkle"
+          ]
+        },
+        "27": {
+          "name": "leaf-with-dew",
+          "description": "leaf with dew drops",
+          "tags": [
+            "leaf",
+            "small",
+            "sprinkle"
+          ]
+        },
+        "28": {
+          "name": "leaf-veined-small",
+          "description": "small strongly veined leaf",
+          "tags": [
+            "leaf",
+            "small",
+            "sprinkle"
+          ]
+        },
+        "29": {
+          "name": "leaf-lime-small",
+          "description": "small lime-green leaf",
+          "tags": [
+            "leaf",
+            "small",
+            "sprinkle"
+          ]
+        },
+        "30": {
+          "name": "leaf-round-textured",
+          "description": "round textured leaf",
+          "tags": [
+            "leaf",
+            "small",
+            "sprinkle"
+          ]
+        },
+        "31": {
+          "name": "boxwood-shrub-round",
+          "description": "round green boxwood shrub",
+          "tags": [
+            "shrub",
+            "ground",
+            "base"
+          ]
+        },
+        "32": {
+          "name": "mossy-rocks-cluster",
+          "description": "cluster of mossy rocks and ferns",
+          "tags": [
+            "ground",
+            "rock",
+            "base"
+          ]
+        },
+        "33": {
+          "name": "flowering-shrub-white",
+          "description": "shrub covered in small white flowers",
+          "tags": [
+            "shrub",
+            "ground",
+            "base"
+          ]
+        },
+        "34": {
+          "name": "grass-tuft",
+          "description": "tall tuft of ornamental grass",
+          "tags": [
+            "ground",
+            "border",
+            "base"
+          ]
+        },
+        "35": {
+          "name": "mossy-boulder",
+          "description": "large moss-covered boulder",
+          "tags": [
+            "ground",
+            "rock",
+            "base"
+          ]
+        }
+      }
+    }
+  ]
+}

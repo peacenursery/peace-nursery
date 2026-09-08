@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
  */
 export default function ShopLoading() {
   return (
-    <div className="pn-container py-10 md:py-16">
+    <div className="pn-container pn-section-tight">
       <p className="sr-only" role="status">
         Loading
       </p>
@@ -27,7 +27,7 @@ export default function ShopLoading() {
         {Array.from({ length: 6 }).map((_, i) => (
           <div
             key={i}
-            className="rounded-2xl bg-pn-ivory p-2 ring-1 ring-foreground/8"
+            className="pn-card p-2"
           >
             <Skeleton className="pn-arch aspect-4/5 w-full" />
             <div className="space-y-2 px-2 pt-3 pb-2">

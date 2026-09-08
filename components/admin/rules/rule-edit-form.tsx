@@ -112,13 +112,6 @@ interface RuleEditFormProps {
   initialData?: Partial<RuleFormData>
 }
 
-function toDatetimeLocal(date: Date | string | null | undefined): string {
-  if (!date) return ""
-  const d = new Date(date)
-  if (isNaN(d.getTime())) return ""
-  return d.toISOString().slice(0, 16)
-}
-
 export function RuleEditForm({ mode, ruleId, initialData }: RuleEditFormProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -731,5 +724,3 @@ function AdjustPriceValueField({
     </div>
   )
 }
-
-export { toDatetimeLocal }

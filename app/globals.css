@@ -85,6 +85,25 @@
   --pn-neutral-900: #202722;
 
   /* ---------------------------------------------------------
+     ILLUSTRATION TINTS (Guide §23)
+
+     Illustration-scoped and nothing else. No button, border,
+     band or text may take one of these — they exist because a
+     terracotta pot is terracotta, and drawing soil in Botanical
+     Green is what makes an icon set look like one logo repeated
+     nine times.
+
+     This does not contradict brief §3's "do not introduce a new
+     primary colour": none of these is a primary, none is a
+     semantic token, and none appears in interface chrome.
+     --------------------------------------------------------- */
+
+  --pn-ill-terracotta: #c9784c;
+  --pn-ill-clay: #a35c37;
+  --pn-ill-soil: #6b4a33;
+  --pn-ill-blush: #f0d6c6;
+
+  /* ---------------------------------------------------------
      FUNCTIONAL COLOURS (Guide §17)
 
      Different from the brand palette on purpose: error is red, warning
@@ -209,6 +228,43 @@
   --pn-container: 1200px;
   --pn-container-wide: 1440px;
   --pn-mobile-nav-height: 64px;
+
+  /* ---------------------------------------------------------
+     VERTICAL RHYTHM
+
+     Every band on a customer page used to pick its own pair of
+     paddings — py-16/24, py-14/20, py-12/20, py-20, py-16 — so
+     adjacent sections sat at different heights and the page read
+     as assembled rather than composed. One clamp now drives all
+     of them, and it interpolates instead of stepping at `md`.
+     --------------------------------------------------------- */
+
+  --pn-section-y: clamp(3.5rem, 6.5vw, 6.5rem);
+  --pn-section-y-tight: clamp(2.5rem, 4.5vw, 4rem);
+  /* Gap between a section's heading block and its content. */
+  --pn-heading-gap: clamp(2rem, 3.5vw, 2.75rem);
+
+  /* ---------------------------------------------------------
+     SHAPE SCALE
+
+     Four radii, each with a stated job, so nothing is picked by
+     eye. Reaching for a fifth is a mistake.
+
+       control  `rounded-lg`, = --radius   buttons, inputs, chips
+       inset    `rounded-inset`           anything nested INSIDE a
+                                          card: thumbnails, stepper
+                                          groups, mini-maps
+       card     `rounded-card`            a card or tile in a grid
+       panel    `rounded-panel`           a full-width feature block
+
+     Before this the same rank of surface was drawn at 2xl in one
+     file and 3xl in the next — 42 and 23 uses respectively, often
+     side by side in the same grid.
+     --------------------------------------------------------- */
+
+  --pn-r-inset: 1rem;
+  --pn-r-card: 1.25rem;
+  --pn-r-panel: 1.75rem;
 
   --pn-shadow-xs: 0 1px 2px rgb(32 39 34 / 5%);
   --pn-shadow-sm: 0 2px 8px rgb(32 39 34 / 7%);
@@ -353,6 +409,11 @@
   --color-pn-gold-600: var(--pn-gold-600);
   --color-pn-gold-700: var(--pn-gold-700);
 
+  --color-pn-ill-terracotta: var(--pn-ill-terracotta);
+  --color-pn-ill-clay: var(--pn-ill-clay);
+  --color-pn-ill-soil: var(--pn-ill-soil);
+  --color-pn-ill-blush: var(--pn-ill-blush);
+
   --color-pn-success: var(--pn-success);
   --color-pn-success-ink: var(--pn-success-ink);
   --color-pn-success-tint: var(--pn-success-tint);
@@ -394,144 +455,183 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
 
+  /* Role-named radii. `rounded-card` / `rounded-panel` say what the shape is
+     for; `rounded-2xl` vs `rounded-3xl` only said how round it is, which is
+     why the two drifted apart across the catalogue. Controls keep
+     `rounded-lg`, which is already `--radius`. */
+  --radius-inset: var(--pn-r-inset);
+  --radius-card: var(--pn-r-card);
+  --radius-panel: var(--pn-r-panel);
+
   --font-heading: var(--font-display);
 }
 
 /* ---------------------------------------------------------
    BASE
+
+   Everything below is inside `@layer base` ON PURPOSE.
+
+   It used to be unlayered, and unlayered CSS beats every Tailwind layer —
+   so the element rules here silently outranked every utility a component
+   tried to use. `<h2 className="text-sm">` rendered at the h2 clamp, in
+   Fraunces, because `h2 { font-size: var(--pn-text-h2) }` won. Every
+   heading on the site was pinned to its scale size and no `text-*` utility
+   could move it, which is what made card titles and panel headings turn up
+   two or three steps larger than the layout wanted.
+
+   Layer order is theme < base < components < utilities, so now:
+     h2                base       the default
+     .pn-card-title    components a role, beats the element
+     text-sm           utilities  a one-off, beats both
    --------------------------------------------------------- */
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  border-color: var(--border);
-}
+@layer base {
 
-html {
-  background: var(--background);
-  color-scheme: light;
-  scroll-behavior: smooth;
-}
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    border-color: var(--border);
+  }
 
-html.dark {
-  color-scheme: dark;
-}
+  html {
+    background: var(--background);
+    color-scheme: light;
+    scroll-behavior: smooth;
+  }
 
-body {
-  min-width: 320px;
-  min-height: 100vh;
-  margin: 0;
-  font-family: var(--font-sans);
-  font-size: 16px;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
+  html.dark {
+    color-scheme: dark;
+  }
 
-button,
-input,
-textarea,
-select {
-  font: inherit;
-}
+  body {
+    min-width: 320px;
+    min-height: 100vh;
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
 
-button {
-  cursor: pointer;
-}
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
 
-button:disabled {
-  cursor: not-allowed;
-}
+  button {
+    cursor: pointer;
+  }
 
-img,
-svg,
-video,
-canvas {
-  display: block;
-  max-width: 100%;
-}
+  button:disabled {
+    cursor: not-allowed;
+  }
 
-img {
-  height: auto;
-}
+  img,
+  svg,
+  video,
+  canvas {
+    display: block;
+    max-width: 100%;
+  }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
+  img {
+    height: auto;
+  }
 
-p,
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  margin: 0;
-}
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
 
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  font-family: var(--font-display);
-  font-variation-settings: var(--pn-fraunces-editorial);
-  color: var(--foreground);
-  font-weight: 600;
-  line-height: 1.08;
-  letter-spacing: -0.02em;
-  text-wrap: balance;
-}
+  p,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    margin: 0;
+  }
 
-h1 {
-  font-size: var(--pn-text-h1);
-}
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-display);
+    font-variation-settings: var(--pn-fraunces-editorial);
+    color: var(--foreground);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
 
-h2 {
-  font-size: var(--pn-text-h2);
-}
+  /* Leading tightens as the type grows, rather than one 1.08 applied to every
+     level. At 1.08 a two-line h2 on a phone had its descenders touching the
+     next line's caps, and an h4 at that leading was unreadable. */
 
-h3 {
-  font-size: var(--pn-text-h3);
-}
+  h1 {
+    font-size: var(--pn-text-h1);
+    line-height: 1.06;
+  }
 
-h4 {
-  font-size: var(--pn-text-h4);
-}
+  h2 {
+    font-size: var(--pn-text-h2);
+    line-height: 1.12;
+  }
 
-h5 {
-  font-size: 1.25rem;
-}
+  h3 {
+    font-size: var(--pn-text-h3);
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+  }
 
-h6 {
-  font-size: 1.125rem;
-}
+  h4 {
+    font-size: var(--pn-text-h4);
+    line-height: 1.28;
+    letter-spacing: -0.01em;
+  }
 
-/* Guide §3: Fraunces never touches admin. The heading rule above is a global
-   element selector, so admin has been rendering display type since day one.
-   `.pn-admin` on the admin shell opts the whole subtree back to Jakarta.
-   The `.font-display` clause is a guard, not a workaround — the explicit uses
-   have been removed from every admin file, and this keeps a future one from
-   quietly reintroducing display type into a table. */
-.pn-admin :is(h1, h2, h3, h4, h5, h6),
-.pn-admin .font-display {
-  font-family: var(--font-sans);
-  font-variation-settings: normal;
-  letter-spacing: -0.01em;
-  line-height: 1.25;
-}
+  h5 {
+    font-size: 1.25rem;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
 
-::selection {
-  background: var(--pn-sage);
-  color: var(--pn-charcoal);
-}
+  h6 {
+    font-size: 1.125rem;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+  }
 
-:focus-visible {
-  outline: 3px solid var(--pn-focus);
-  outline-offset: 3px;
+  /* Guide §3: Fraunces never touches admin. The heading rule above is a global
+     element selector, so admin has been rendering display type since day one.
+     `.pn-admin` on the admin shell opts the whole subtree back to Jakarta.
+     The `.font-display` clause is a guard, not a workaround — the explicit uses
+     have been removed from every admin file, and this keeps a future one from
+     quietly reintroducing display type into a table. */
+  .pn-admin :is(h1, h2, h3, h4, h5, h6),
+  .pn-admin .font-display {
+    font-family: var(--font-sans);
+    font-variation-settings: normal;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+  }
+
+  ::selection {
+    background: var(--pn-sage);
+    color: var(--pn-charcoal);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--pn-focus);
+    outline-offset: 3px;
+  }
 }
 
 /* ---------------------------------------------------------
@@ -550,6 +650,13 @@ h6 {
   line-height: 0.94;
   letter-spacing: -0.035em;
   text-wrap: balance;
+  /* A line-height below 1 means the glyphs are taller than their own line
+     box, so the descenders of the last line hang OUTSIDE it. At 84px the
+     tails of "begging for a plant" ate most of the 24px gap under the
+     headline and collided with the standfirst. This gives the box back the
+     room the descenders were already using, in `em` so it scales with the
+     clamp instead of only being right at one viewport. */
+  padding-block-end: 0.11em;
 }
 
 /* Section headings and pull quotes: same family, calmer axes. */
@@ -572,6 +679,103 @@ h6 {
   line-height: 1;
   letter-spacing: 0.16em;
   text-transform: uppercase;
+}
+
+/* The standing-off line under a section heading. One size, one measure, one
+   colour — previously this was written five different ways
+   (`text-muted-foreground`, `text-pn-neutral-700`, `opacity-80`,
+   `text-pn-gold-200`, bare `text-sm`) and the page had no consistent
+   secondary voice. */
+@layer components {
+  .pn-lede {
+    font-family: var(--font-sans);
+    font-size: 1.0625rem;
+    /* 1.55, not 1.6. The jump from a heading at 1.12 to body at 1.6 is what
+       made a title and its standfirst read as two unrelated blocks rather
+       than one thought — the pair is what the eye measures, not either
+       line-height on its own. */
+    line-height: 1.55;
+    color: var(--muted-foreground);
+    max-width: 52ch;
+    text-wrap: pretty;
+  }
+
+  /* --- Heading-to-body rhythm -----------------------------------------
+
+     Every display size on this site is a `clamp()`: `--pn-text-h2` runs
+     28px on a phone to 40px on a desktop. The gap under it was a fixed
+     `mt-4` — 16px at both ends, so 57% of the title's size on a phone and
+     40% on a desktop. That drift is the "spacing between the title and the
+     text feels off" bug, and it got worse the further a viewport sat from
+     wherever the value was originally eyeballed.
+
+     Setting the gap in `em` on the HEADING makes it scale with the type it
+     belongs to, at every viewport, at every level, with one number. The
+     larger the heading, the tighter the ratio it wants — a 40px title needs
+     proportionally less air under it than a 20px one — hence two values.
+
+     Applied via `.pn-stack` rather than globally, because dozens of
+     existing blocks set their own `mt-*` and a global rule would double
+     every one of those gaps. */
+  .pn-stack > :is(h1, h2, h3, h4, h5, h6):not(:last-child) {
+    margin-bottom: 0.42em;
+  }
+
+  .pn-stack > :is(h1, h2):not(:last-child) {
+    margin-bottom: 0.34em;
+  }
+
+  /* A paragraph inside a stack owns no top margin — the heading above it
+     already set the gap, and two sources for one space is how they drift. */
+  .pn-stack > :is(h1, h2, h3, h4, h5, h6) + :is(p, ul, ol, dl) {
+    margin-top: 0;
+  }
+
+  /* Same idea for a standfirst that cannot be a sibling of its heading —
+     `SectionHeading` has to keep its trailing link on the title's row, so
+     the description sits outside that row and takes the gap from the type
+     scale directly instead of from a heading it is no longer next to. */
+  .pn-title-gap {
+    margin-top: calc(var(--pn-text-h2) * 0.34);
+  }
+}
+
+/* Running copy. Serif-free, so 1.65 rather than the 1.75 a Fraunces
+   paragraph would want; capped at the 66ch that keeps a line scannable. */
+@layer components {
+  .pn-prose {
+    font-family: var(--font-sans);
+    line-height: 1.65;
+    max-width: 66ch;
+    text-wrap: pretty;
+  }
+}
+
+/* The numeral voice: prices, quantities, ETAs, counts. Tabular so a column
+   of prices aligns and a live-updating total does not jitter. */
+/* The title of a card in a grid.
+
+   NOT an `h3` at scale size. The type scale's h3 runs to 1.75rem, which is a
+   section sub-heading — at that size in a three-up grid it wrapped to two
+   lines in one card and one line in the others, so the body underneath
+   started at a different height in every column. That is what "the cards look
+   misaligned" actually was. A card title is functional type: it labels a
+   tile, it does not open a section. */
+@layer components {
+  .pn-card-title {
+    font-family: var(--font-display);
+    font-variation-settings: var(--pn-fraunces-editorial);
+    font-size: 1.125rem;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    font-weight: 600;
+    text-wrap: balance;
+  }
+}
+
+.pn-numeric {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
 
 /* --- Shape ------------------------------------------------------------- */
@@ -618,6 +822,87 @@ h6 {
   border-radius: 9999px;
   background: var(--pn-marigold);
   pointer-events: none;
+}
+
+/* These live in `@layer components`, unlike the older `.pn-*` helpers above,
+   so a Tailwind utility still wins against them: `pn-card bg-pn-gold-50` has
+   to give the gold ground, and `pn-section py-0` has to flatten the band.
+   Unlayered CSS beats every Tailwind layer, which would silently ignore both. */
+@layer components {
+  /* --- Rhythm ---------------------------------------------------------- */
+
+  /* The only vertical padding a customer-facing band should set. Adjacent
+     sections now share one height, which is what makes a scroll feel composed
+     rather than stitched. */
+  .pn-section {
+    padding-block: var(--pn-section-y);
+  }
+
+  /* For a band that is a continuation of the one above it rather than a new
+     idea — a related-products strip under a grid, say. */
+  .pn-section-tight {
+    padding-block: var(--pn-section-y-tight);
+  }
+
+  /* The gap between a section's heading block and whatever it introduces.
+     Was `mt-10` in some places and `mt-8` or `mb-10` in others. */
+  .pn-heading-gap {
+    margin-top: var(--pn-heading-gap);
+  }
+
+  /* --- Surfaces -------------------------------------------------------- */
+
+  /* One card. Ivory on Cream, the hairline that reads on both, the card
+     radius. Half the catalogue drew this with `ring-1 ring-foreground/8` and
+     the other half with `border border-border`, at two different radii.
+
+     The hairline is an inset shadow rather than a border so it costs no
+     layout box — a card can still be measured and gridded as if it had none,
+     which is what `ring-1` was being used for. */
+  .pn-card {
+    background: var(--card);
+    border-radius: var(--pn-r-card);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in oklch, var(--foreground) 8%, transparent);
+  }
+
+  /* A full-width feature block: bigger radius, no hairline, because it
+     carries its own ground colour. */
+  .pn-panel {
+    border-radius: var(--pn-r-panel);
+  }
+
+  /* --- Marigold -------------------------------------------------------- */
+
+  /* The accent's structural job. A short marigold bar set above a heading —
+     the sun's edge, cropped to a rule. Marigold is 1.78:1 on Cream and can
+     never be ink, so every appearance of it is a surface, and this is the
+     cheapest honest one. */
+  .pn-accent-rule {
+    display: block;
+    width: 2.5rem;
+    height: 0.1875rem;
+    border-radius: 9999px;
+    background: var(--pn-marigold);
+  }
+
+  /* Underline that grows from the left on intent — for nav and text links
+     where the accent should appear only when someone is going somewhere. */
+  .pn-underline-accent {
+    background-image: linear-gradient(var(--pn-marigold), var(--pn-marigold));
+    background-repeat: no-repeat;
+    background-position: 0 100%;
+    background-size: 0 0.125rem;
+    transition: background-size 220ms var(--pn-ease);
+  }
+
+  .pn-underline-accent:hover,
+  .pn-underline-accent:focus-visible,
+  .pn-underline-accent[aria-current="page"],
+  :hover > .pn-underline-accent,
+  :focus-visible > .pn-underline-accent {
+    background-size: 100% 0.125rem;
+  }
 }
 
 .pn-container {

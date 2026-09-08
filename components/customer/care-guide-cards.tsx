@@ -1,5 +1,11 @@
 import Link from "next/link";
-import { Droplets, Sun, Wind } from "lucide-react";
+import {
+  IconBreeze,
+  IconChip,
+  IconSunLeaf,
+  IconWateringCan,
+} from "@/components/shared/icons";
+import { SectionHeading } from "@/components/customer/section-heading";
 
 /**
  * The three things that kill a houseplant, in the order they kill it.
@@ -8,28 +14,30 @@ import { Droplets, Sun, Wind } from "lucide-react";
  * plant we sell, so it is written here rather than pulled from a table.
  * Anything plant-specific belongs on the product page's care panel instead
  * (see CareChips), and the two must not drift into saying different things.
+ *
+ * Each pillar's ground is a different tint of the palette so the row reads as
+ * three subjects rather than three copies of one card, and the icons are the
+ * brand's own set rather than Lucide's droplet/sun/wind — those three are the
+ * most generic marks in the entire library and made the section look bought.
  */
 const PILLARS = [
   {
-    icon: Droplets,
+    icon: IconWateringCan,
     title: "Water",
     body: "More plants die of kindness than neglect. Wait until the top inch of soil is dry, then water until it runs out of the bottom.",
-    tone: "bg-pn-sage-100",
-    iconTone: "bg-pn-green-600 text-pn-neutral-0",
+    chip: "green",
   },
   {
-    icon: Sun,
+    icon: IconSunLeaf,
     title: "Light",
     body: "Bright but indirect suits nearly everything indoors. A north window in Hazaribagh still beats the middle of a room.",
-    tone: "bg-pn-gold-50",
-    iconTone: "bg-pn-gold-400 text-pn-charcoal",
+    chip: "gold",
   },
   {
-    icon: Wind,
+    icon: IconBreeze,
     title: "Air",
     body: "Still, dry air is what browns the leaf tips. Keep pots off the path of a cooler or a fan, and group them so they hold their own humidity.",
-    tone: "bg-pn-green-50",
-    iconTone: "bg-pn-forest-pine text-pn-neutral-0",
+    chip: "green",
   },
 ] as const;
 
@@ -39,28 +47,26 @@ export function CareGuideCards({
   action?: { href: string; label: string };
 }) {
   return (
-    <section className="pn-container py-14 md:py-20">
-      <div className="text-center">
-        <p className="pn-eyebrow text-pn-green-700">Plant care</p>
-        <h2 className="mt-3">The care guide</h2>
-        <p className="mx-auto mt-3 max-w-md text-muted-foreground">
-          Three things to get right. Everything else is detail.
-        </p>
-      </div>
+    <section className="pn-section pn-container">
+      <SectionHeading
+        eyebrow="Plant care"
+        title="Keeping it alive: a guide"
+        description="Three things to get right. Everything else is detail."
+      />
 
-      <ul className="mt-10 grid gap-4 md:grid-cols-3">
-        {PILLARS.map(({ icon: Icon, title, body, tone, iconTone }) => (
-          <li
-            key={title}
-            className={`rounded-3xl p-6 ring-1 ring-foreground/8 ${tone}`}
-          >
-            <span
-              className={`flex size-11 items-center justify-center rounded-full ${iconTone}`}
-            >
-              <Icon className="size-5" aria-hidden />
-            </span>
-            <h3 className="pn-editorial mt-5 text-2xl">{title}</h3>
-            <p className="mt-2 text-sm leading-relaxed text-pn-neutral-700">
+      {/* One ground for all three, not sage / gold / green.
+          Three cards in three different tints made the row read as three
+          unrelated things, and it was the only place on the page where a
+          card was not Ivory. Colour belongs in the icon chip, which is small
+          enough that three of them are an accent rather than three fields. */}
+      <ul className="pn-heading-gap grid gap-4 md:grid-cols-3 md:gap-5">
+        {PILLARS.map(({ icon: Icon, title, body, chip }) => (
+          <li key={title} className="pn-card p-6 md:p-7">
+            <IconChip tone={chip}>
+              <Icon className="size-7" />
+            </IconChip>
+            <h3 className="pn-card-title mt-5">{title}</h3>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
               {body}
             </p>
           </li>
@@ -68,12 +74,12 @@ export function CareGuideCards({
       </ul>
 
       {action && (
-        <div className="mt-8 text-center">
+        <div className="mt-9">
           <Link
             href={action.href}
-            className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+            className="inline-flex min-h-11 items-center text-sm font-semibold text-primary"
           >
-            {action.label}
+            <span className="pn-underline-accent pb-0.5">{action.label}</span>
           </Link>
         </div>
       )}

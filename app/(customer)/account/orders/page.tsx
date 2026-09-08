@@ -1,12 +1,12 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
+import { EmptyState } from "@/components/customer/empty-state";
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { getUserOrders } from "@/lib/actions/orders";
 import { auth } from "@/lib/auth";
-import { Button } from "@/components/ui/button";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { OrderStatusBadge } from "@/components/customer/order-status-badge";
 import { BuyAgain } from "@/components/customer/buy-again";
@@ -29,22 +29,17 @@ export default async function OrdersPage() {
   return (
     <div className="max-w-3xl">
       <p className="pn-eyebrow text-pn-green-700">Orders</p>
-      <h1 className="pn-editorial mt-3 text-3xl leading-tight md:text-4xl">
+      <h1 className="mt-3">
         Order history
       </h1>
 
       {orders.length === 0 ? (
-        <div className="mt-8 flex flex-col items-center rounded-3xl border border-dashed border-border py-16 text-center">
-          <LeafMark className="size-10 text-pn-sage-400" strokeWidth={1.25} />
-          <p className="mt-4 text-lg">No orders yet</p>
-          <p className="mt-1 max-w-xs text-sm text-muted-foreground">
-            When you order something it will show up here, with where it has
-            got to.
-          </p>
-          <Button size="lg" className="mt-6" asChild>
-            <Link href="/shop">Browse the shop</Link>
-          </Button>
-        </div>
+        <EmptyState
+          className="mt-8"
+          title="No orders yet"
+          body="When you order something it will show up here, with where it has got to."
+          action={{ href: "/shop", label: "Browse the shop" }}
+        />
       ) : (
         <ul className="mt-8 space-y-4">
           {orders.map((order) => {
@@ -56,7 +51,7 @@ export default async function OrdersPage() {
             return (
               <li
                 key={order.id}
-                className="overflow-hidden rounded-2xl bg-pn-ivory ring-1 ring-foreground/8"
+                className="overflow-hidden pn-card"
               >
                 {/* Order-level facts in the header, the actual products
                     below. An order number and a date are not memorable —
@@ -85,7 +80,7 @@ export default async function OrdersPage() {
 
                     return (
                       <li key={item.id} className="flex items-center gap-4 px-5 py-4">
-                        <div className="relative size-16 shrink-0 overflow-hidden rounded-xl bg-pn-sage-100">
+                        <div className="relative size-16 shrink-0 overflow-hidden rounded-inset bg-pn-sage-100">
                           {media ? (
                             <Image
                               src={media.url}

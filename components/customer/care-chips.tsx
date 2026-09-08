@@ -110,18 +110,18 @@ export function CareChips({
   }
 
   return (
-    <ul className="mt-6 grid gap-2.5 sm:grid-cols-2">
+    <ul className="mt-6 grid gap-2.5 sm:grid-cols-3">
       {chips.map(({ key, icon: Icon, title, detail, tone }) => (
         <li
           key={key}
-          className={`flex items-start gap-3 rounded-2xl px-3.5 py-3 ${TONES[tone]}`}
+          className={`flex items-start gap-3 rounded-card px-3.5 py-3 ${TONES[tone]}`}
         >
           <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-pn-neutral-0/70">
             <Icon className={`size-4 ${ICON_TONES[tone]}`} aria-hidden />
           </span>
           <span className="min-w-0">
             <span className="block text-sm font-semibold">{title}</span>
-            <span className="block text-xs leading-snug text-pn-neutral-700">
+            <span className="block text-xs leading-snug text-muted-foreground">
               {detail}
             </span>
           </span>

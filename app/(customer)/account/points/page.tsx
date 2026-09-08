@@ -45,10 +45,10 @@ export default async function PointsPage() {
         </p>
       </div>
 
-        <div className="pn-band-pine relative flex items-center gap-5 overflow-hidden rounded-3xl p-6">
+        <div className="pn-band-pine relative flex items-center gap-5 overflow-hidden rounded-panel p-6">
           {/* The one Marigold moment on this page. */}
           <span aria-hidden className="pn-sun -top-10 -right-6 size-32" />
-          <span className="relative flex size-12 shrink-0 items-center justify-center rounded-xl bg-white/10">
+          <span className="relative flex size-12 shrink-0 items-center justify-center rounded-inset bg-white/10">
             <Sparkles className="size-6 text-pn-marigold" aria-hidden />
           </span>
           <div className="relative">
@@ -71,7 +71,7 @@ export default async function PointsPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl bg-pn-ivory p-6 text-sm text-muted-foreground ring-1 ring-foreground/8">
+        <div className="pn-card p-6 text-sm text-muted-foreground">
           <p className="font-medium text-foreground">How it works</p>
           <ul className="mt-3 list-disc space-y-1 pl-5">
               <li>Points land when your order is marked delivered.</li>
@@ -87,11 +87,11 @@ export default async function PointsPage() {
         <div className="space-y-3">
           <h2 className="text-xl">History</h2>
           {history.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
+            <p className="rounded-card border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
               Nothing yet — your first delivered order will start this off.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-2xl bg-pn-ivory ring-1 ring-foreground/8">
+            <div className="overflow-x-auto pn-card">
                 <Table>
                   <TableHeader>
                     <TableRow>

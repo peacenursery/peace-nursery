@@ -63,7 +63,7 @@ export async function BuyAgain() {
           return (
             <li
               key={product.id}
-              className="flex gap-3 rounded-2xl bg-pn-ivory p-3 ring-1 ring-foreground/8"
+              className="flex gap-3 pn-card p-3"
             >
               <div className="pn-arch relative size-16 shrink-0 bg-pn-sage-100">
                 {media ? (

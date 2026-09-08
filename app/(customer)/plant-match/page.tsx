@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function PlantMatchPage() {
   return (
-    <div className="pn-container py-12 md:py-20">
+    <div className="pn-container pn-section">
       <PlantMatchQuiz />
     </div>
   );

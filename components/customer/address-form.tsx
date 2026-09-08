@@ -91,8 +91,14 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
     setForm((prev) => ({ ...prev, latitude: null, longitude: null }));
   }, []);
 
+  const pinned = form.latitude !== null && form.longitude !== null;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!pinned) {
+      toast.error("Set the exact delivery location on the map");
+      return;
+    }
     setLoading(true);
 
     try {
@@ -137,20 +143,29 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
       <DialogTrigger render={trigger as React.JSX.Element} />
       {/* The form is already near full height on a phone; opening the map
           panel pushes the submit button off-screen unless this scrolls. */}
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>
               {initialData?.id ? "Edit Address" : "Add New Address"}
             </DialogTitle>
             <DialogDescription>
-              {initialData?.id
-                ? "Update your delivery address."
-                : "Add a new delivery address."}
+              Set the pin on the map first — that is where the rider is sent —
+              then fill in the details.
             </DialogDescription>
           </DialogHeader>
 
           <div className="mt-4 grid gap-4">
+            {/* Map leads the form: the pin is the authoritative delivery point
+                and it drives service-zone matching. */}
+            <MapLocationField
+              latitude={form.latitude}
+              longitude={form.longitude}
+              pincodeHint={form.pincode}
+              onPick={handlePick}
+              onClear={handleClearPin}
+            />
+
             <div className="grid gap-1.5">
               <Label htmlFor="addr-label">Label</Label>
               <Input
@@ -256,14 +271,6 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
               </div>
             </div>
 
-            <MapLocationField
-              latitude={form.latitude}
-              longitude={form.longitude}
-              pincodeHint={form.pincode}
-              onPick={handlePick}
-              onClear={handleClearPin}
-            />
-
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
                 checked={form.isDefault}
@@ -273,8 +280,13 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
             </label>
           </div>
 
-          <DialogFooter className="mt-4">
-            <Button type="submit" disabled={loading}>
+          <DialogFooter className="mt-4 flex-col items-stretch gap-1.5 sm:flex-col sm:items-stretch">
+            {!pinned && (
+              <p className="text-xs text-muted-foreground">
+                Set the pin on the map to continue.
+              </p>
+            )}
+            <Button type="submit" disabled={loading || !pinned}>
               {loading && <Loader2 className="size-4 animate-spin" />}
               {initialData?.id ? "Update Address" : "Add Address"}
             </Button>

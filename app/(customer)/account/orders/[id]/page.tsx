@@ -39,7 +39,7 @@ function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-2xl bg-pn-ivory p-6 ring-1 ring-foreground/8">
+    <section className="pn-card p-6">
       <h2 className="text-base font-medium">{title}</h2>
       <div className="mt-4">{children}</div>
     </section>
@@ -89,7 +89,7 @@ export default async function OrderDetailPage(props: {
       </Button>
 
       <div className="text-center">
-        <h1 className="pn-editorial text-3xl leading-tight md:text-4xl">
+        <h1>
           {delivered ? "Your order" : "Track your order"}
         </h1>
         <p className="mt-2 font-mono text-sm text-muted-foreground">
@@ -120,7 +120,7 @@ export default async function OrderDetailPage(props: {
 
         <div className="space-y-4">
           {arrival && (
-            <section className="rounded-2xl bg-pn-forest-pine p-5 text-pn-neutral-0">
+            <section className="rounded-card bg-pn-forest-pine p-5 text-pn-neutral-0">
               <p className="flex items-center gap-2 text-xs font-semibold opacity-80">
                 <CalendarDays className="size-3.5" aria-hidden />
                 {delivered ? "Delivered" : "Estimated arrival"}
@@ -180,7 +180,7 @@ export default async function OrderDetailPage(props: {
             </Button>
           </Panel>
 
-          <section className="rounded-2xl bg-pn-sage-50 p-5 text-center">
+          <section className="rounded-card bg-pn-sage-50 p-5 text-center">
             <p className="text-sm text-muted-foreground">
               Have questions about your delivery?
             </p>

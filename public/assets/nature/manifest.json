@@ -1,0 +1,912 @@
+[
+  {
+    "file": "/assets/nature/areca-palm-frond.png",
+    "name": "areca-palm-frond",
+    "description": "arching areca palm frond",
+    "tags": [
+      "frond",
+      "tropical",
+      "corner-accent"
+    ],
+    "width": 285,
+    "height": 317,
+    "bytes": 158582,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/banana-leaf.png",
+    "name": "banana-leaf",
+    "description": "single broad banana leaf",
+    "tags": [
+      "leaf",
+      "large",
+      "hero-accent"
+    ],
+    "width": 194,
+    "height": 391,
+    "bytes": 113023,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/bird-of-paradise-leaves.png",
+    "name": "bird-of-paradise-leaves",
+    "description": "upright bird of paradise leaf fan",
+    "tags": [
+      "leaf",
+      "large",
+      "hero-accent"
+    ],
+    "width": 297,
+    "height": 336,
+    "bytes": 159469,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/bonsai-tree-potted.png",
+    "name": "bonsai-tree-potted",
+    "description": "bonsai tree in shallow ceramic bowl",
+    "tags": [
+      "potted-plant",
+      "product",
+      "hero"
+    ],
+    "width": 259,
+    "height": 277,
+    "bytes": 129311,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/boxwood-shrub-round.png",
+    "name": "boxwood-shrub-round",
+    "description": "round green boxwood shrub",
+    "tags": [
+      "shrub",
+      "ground",
+      "base"
+    ],
+    "width": 245,
+    "height": 199,
+    "bytes": 103658,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/butterfly-monarch.png",
+    "name": "butterfly-monarch",
+    "description": "orange monarch butterfly",
+    "tags": [
+      "fauna",
+      "accent",
+      "delight"
+    ],
+    "width": 121,
+    "height": 122,
+    "bytes": 26694,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/calathea-plant.png",
+    "name": "calathea-plant",
+    "description": "calathea rosette with striped leaves",
+    "tags": [
+      "plant",
+      "product",
+      "feature"
+    ],
+    "width": 256,
+    "height": 221,
+    "bytes": 113816,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/creeper-vine-light-green.png",
+    "name": "creeper-vine-light-green",
+    "description": "airy light-green creeper vine",
+    "tags": [
+      "vine",
+      "trailing",
+      "corner-accent"
+    ],
+    "width": 232,
+    "height": 241,
+    "bytes": 102199,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/eucalyptus-branch.png",
+    "name": "eucalyptus-branch",
+    "description": "eucalyptus stem with round silver-blue leaves",
+    "tags": [
+      "branch",
+      "accent",
+      "muted"
+    ],
+    "width": 198,
+    "height": 378,
+    "bytes": 105647,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/eucalyptus-branch-round-leaves.png",
+    "name": "eucalyptus-branch-round-leaves",
+    "description": "eucalyptus branch with round silver leaves",
+    "tags": [
+      "branch",
+      "accent",
+      "muted"
+    ],
+    "width": 244,
+    "height": 346,
+    "bytes": 131197,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/eucalyptus-leaf-round.png",
+    "name": "eucalyptus-leaf-round",
+    "description": "single round eucalyptus leaf, muted",
+    "tags": [
+      "leaf",
+      "small",
+      "muted"
+    ],
+    "width": 69,
+    "height": 66,
+    "bytes": 7554,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/fan-palm-cluster.png",
+    "name": "fan-palm-cluster",
+    "description": "spiky fan palm cluster",
+    "tags": [
+      "plant",
+      "tropical",
+      "feature"
+    ],
+    "width": 214,
+    "height": 219,
+    "bytes": 91245,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/fern-frond.png",
+    "name": "fern-frond",
+    "description": "single serrated fern frond",
+    "tags": [
+      "frond",
+      "filler",
+      "sprinkle"
+    ],
+    "width": 207,
+    "height": 203,
+    "bytes": 72405,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/fiddle-leaf-fig-plant.png",
+    "name": "fiddle-leaf-fig-plant",
+    "description": "fiddle leaf fig bush",
+    "tags": [
+      "plant",
+      "product",
+      "feature"
+    ],
+    "width": 252,
+    "height": 222,
+    "bytes": 102270,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/flower-white-single.png",
+    "name": "flower-white-single",
+    "description": "single white five-petal flower",
+    "tags": [
+      "flower",
+      "white",
+      "sprinkle"
+    ],
+    "width": 103,
+    "height": 83,
+    "bytes": 15747,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/flowering-groundcover-white.png",
+    "name": "flowering-groundcover-white",
+    "description": "low groundcover with tiny white flowers",
+    "tags": [
+      "ground",
+      "border",
+      "base"
+    ],
+    "width": 352,
+    "height": 136,
+    "bytes": 108309,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/flowering-shrub-white.png",
+    "name": "flowering-shrub-white",
+    "description": "shrub covered in small white flowers",
+    "tags": [
+      "shrub",
+      "ground",
+      "base"
+    ],
+    "width": 291,
+    "height": 188,
+    "bytes": 126712,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/foliage-sprig-branching.png",
+    "name": "foliage-sprig-branching",
+    "description": "branching sprig of small oval leaves",
+    "tags": [
+      "branch",
+      "filler",
+      "sprinkle"
+    ],
+    "width": 221,
+    "height": 219,
+    "bytes": 80610,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/grass-patch.png",
+    "name": "grass-patch",
+    "description": "flat patch of green grass",
+    "tags": [
+      "ground",
+      "border",
+      "base"
+    ],
+    "width": 493,
+    "height": 123,
+    "bytes": 146615,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/grass-tuft.png",
+    "name": "grass-tuft",
+    "description": "tall tuft of ornamental grass",
+    "tags": [
+      "ground",
+      "border",
+      "base"
+    ],
+    "width": 249,
+    "height": 167,
+    "bytes": 100802,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/hibiscus-flower-pink.png",
+    "name": "hibiscus-flower-pink",
+    "description": "pink hibiscus bloom with leaves",
+    "tags": [
+      "flower",
+      "pink",
+      "feature"
+    ],
+    "width": 268,
+    "height": 236,
+    "bytes": 106812,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/hibiscus-flower-pink-large.png",
+    "name": "hibiscus-flower-pink-large",
+    "description": "large pink hibiscus bloom on foliage",
+    "tags": [
+      "flower",
+      "pink",
+      "feature"
+    ],
+    "width": 285,
+    "height": 245,
+    "bytes": 126966,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/ivy-vine.png",
+    "name": "ivy-vine",
+    "description": "trailing ivy vine",
+    "tags": [
+      "vine",
+      "trailing",
+      "corner-accent"
+    ],
+    "width": 254,
+    "height": 196,
+    "bytes": 87121,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/jasmine-flowers-white.png",
+    "name": "jasmine-flowers-white",
+    "description": "white jasmine cluster with buds",
+    "tags": [
+      "flower",
+      "white",
+      "feature"
+    ],
+    "width": 217,
+    "height": 224,
+    "bytes": 78271,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/jasmine-flowers-white-cluster.png",
+    "name": "jasmine-flowers-white-cluster",
+    "description": "jasmine blooms and buds on leaves",
+    "tags": [
+      "flower",
+      "white",
+      "feature"
+    ],
+    "width": 271,
+    "height": 240,
+    "bytes": 118105,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/leaf-bright-textured.png",
+    "name": "leaf-bright-textured",
+    "description": "bright textured leaf, upright",
+    "tags": [
+      "leaf",
+      "medium",
+      "sprinkle"
+    ],
+    "width": 87,
+    "height": 85,
+    "bytes": 15932,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/leaf-broad-horizontal.png",
+    "name": "leaf-broad-horizontal",
+    "description": "broad green leaf lying horizontal",
+    "tags": [
+      "leaf",
+      "medium",
+      "sprinkle"
+    ],
+    "width": 173,
+    "height": 116,
+    "bytes": 28507,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/leaf-curved-broad.png",
+    "name": "leaf-curved-broad",
+    "description": "broad curved leaf",
+    "tags": [
+      "leaf",
+      "medium",
+      "sprinkle"
+    ],
+    "width": 98,
+    "height": 95,
+    "bytes": 13335,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/leaf-dark-glossy.png",
+    "name": "leaf-dark-glossy",
+    "description": "dark glossy leaf angled down-left",
+    "tags": [
+      "leaf",
+      "medium",
+      "sprinkle"
+    ],
+    "width": 116,
+    "height": 93,
+    "bytes": 18845,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/leaf-glossy-large.png",
+    "name": "leaf-glossy-large",
+    "description": "large glossy leaf angled down-right",
+    "tags": [
+      "leaf",
+      "medium",
+      "sprinkle"
+    ],
+    "width": 112,
+    "height": 87,
+    "bytes": 18190,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/leaf-lime-small.png",
+    "name": "leaf-lime-small",
+    "description": "small lime-green leaf",
+    "tags": [
+      "leaf",
+      "small",
+      "sprinkle"
+    ],
+    "width": 77,
+    "height": 56,
+    "bytes": 8293,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/leaf-pink.png",
+    "name": "leaf-pink",
+    "description": "single pink leaf",
+    "tags": [
+      "leaf",
+      "pink",
+      "sprinkle"
+    ],
+    "width": 87,
+    "height": 94,
+    "bytes": 15046,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/leaf-pointed-diagonal.png",
+    "name": "leaf-pointed-diagonal",
+    "description": "pointed green leaf angled down-left",
+    "tags": [
+      "leaf",
+      "small",
+      "sprinkle"
+    ],
+    "width": 96,
+    "height": 122,
+    "bytes": 16517,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/leaf-round-textured.png",
+    "name": "leaf-round-textured",
+    "description": "round textured leaf",
+    "tags": [
+      "leaf",
+      "small",
+      "sprinkle"
+    ],
+    "width": 95,
+    "height": 75,
+    "bytes": 16883,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/leaf-slim-diagonal.png",
+    "name": "leaf-slim-diagonal",
+    "description": "slim green leaf angled down-right",
+    "tags": [
+      "leaf",
+      "small",
+      "sprinkle"
+    ],
+    "width": 50,
+    "height": 79,
+    "bytes": 6398,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/leaf-slim-tilted.png",
+    "name": "leaf-slim-tilted",
+    "description": "slim leaf tilted down-right",
+    "tags": [
+      "leaf",
+      "small",
+      "sprinkle"
+    ],
+    "width": 87,
+    "height": 82,
+    "bytes": 12321,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/leaf-small-flat.png",
+    "name": "leaf-small-flat",
+    "description": "small flat green leaf",
+    "tags": [
+      "leaf",
+      "tiny",
+      "sprinkle"
+    ],
+    "width": 95,
+    "height": 45,
+    "bytes": 6669,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/leaf-veined-small.png",
+    "name": "leaf-veined-small",
+    "description": "small strongly veined leaf",
+    "tags": [
+      "leaf",
+      "small",
+      "sprinkle"
+    ],
+    "width": 121,
+    "height": 75,
+    "bytes": 16550,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/leaf-with-dew.png",
+    "name": "leaf-with-dew",
+    "description": "leaf with dew drops",
+    "tags": [
+      "leaf",
+      "small",
+      "sprinkle"
+    ],
+    "width": 122,
+    "height": 52,
+    "bytes": 11694,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/monstera-cluster.png",
+    "name": "monstera-cluster",
+    "description": "cluster of several split monstera leaves",
+    "tags": [
+      "leaf",
+      "large",
+      "hero-accent"
+    ],
+    "width": 336,
+    "height": 305,
+    "bytes": 186247,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/monstera-leaf.png",
+    "name": "monstera-leaf",
+    "description": "single split monstera leaf",
+    "tags": [
+      "leaf",
+      "large",
+      "hero-accent"
+    ],
+    "width": 341,
+    "height": 324,
+    "bytes": 186876,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/moss-rock-with-clover.png",
+    "name": "moss-rock-with-clover",
+    "description": "mossy rock with clover sprouts",
+    "tags": [
+      "ground",
+      "rock",
+      "base"
+    ],
+    "width": 207,
+    "height": 209,
+    "bytes": 81959,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/mossy-boulder.png",
+    "name": "mossy-boulder",
+    "description": "large moss-covered boulder",
+    "tags": [
+      "ground",
+      "rock",
+      "base"
+    ],
+    "width": 245,
+    "height": 165,
+    "bytes": 93546,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/mossy-rocks-cluster.png",
+    "name": "mossy-rocks-cluster",
+    "description": "cluster of mossy rocks and ferns",
+    "tags": [
+      "ground",
+      "rock",
+      "base"
+    ],
+    "width": 244,
+    "height": 188,
+    "bytes": 103036,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/mossy-rocks-with-plants.png",
+    "name": "mossy-rocks-with-plants",
+    "description": "mossy rocks with small leafy plants",
+    "tags": [
+      "ground",
+      "rock",
+      "base"
+    ],
+    "width": 302,
+    "height": 143,
+    "bytes": 89982,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/olive-branch.png",
+    "name": "olive-branch",
+    "description": "slim olive branch with narrow silver-green leaves",
+    "tags": [
+      "branch",
+      "accent",
+      "divider"
+    ],
+    "width": 213,
+    "height": 412,
+    "bytes": 124019,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/olive-branch-with-olives.png",
+    "name": "olive-branch-with-olives",
+    "description": "olive branch bearing green olives",
+    "tags": [
+      "branch",
+      "accent",
+      "divider"
+    ],
+    "width": 213,
+    "height": 333,
+    "bytes": 109018,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/palm-frond.png",
+    "name": "palm-frond",
+    "description": "feathery palm frond",
+    "tags": [
+      "frond",
+      "tropical",
+      "corner-accent"
+    ],
+    "width": 295,
+    "height": 346,
+    "bytes": 152023,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/peace-lily-flower.png",
+    "name": "peace-lily-flower",
+    "description": "white peace lily bloom with leaves",
+    "tags": [
+      "flower",
+      "white",
+      "feature"
+    ],
+    "width": 210,
+    "height": 271,
+    "bytes": 82540,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/peace-lily-plant.png",
+    "name": "peace-lily-plant",
+    "description": "full peace lily plant with white bloom",
+    "tags": [
+      "plant",
+      "product",
+      "feature"
+    ],
+    "width": 235,
+    "height": 279,
+    "bytes": 108456,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/peace-lily-potted.png",
+    "name": "peace-lily-potted",
+    "description": "peace lily in white ceramic pot",
+    "tags": [
+      "potted-plant",
+      "product",
+      "shelf"
+    ],
+    "width": 224,
+    "height": 339,
+    "bytes": 116852,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/plumeria-flowers-white.png",
+    "name": "plumeria-flowers-white",
+    "description": "white and yellow plumeria blooms",
+    "tags": [
+      "flower",
+      "white",
+      "feature"
+    ],
+    "width": 299,
+    "height": 205,
+    "bytes": 93715,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/plumeria-flowers-white-cluster.png",
+    "name": "plumeria-flowers-white-cluster",
+    "description": "plumeria blooms on leafy rosette",
+    "tags": [
+      "flower",
+      "white",
+      "feature"
+    ],
+    "width": 299,
+    "height": 226,
+    "bytes": 113206,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/pothos-leaf-heart.png",
+    "name": "pothos-leaf-heart",
+    "description": "single heart-shaped pothos leaf",
+    "tags": [
+      "leaf",
+      "small",
+      "sprinkle"
+    ],
+    "width": 55,
+    "height": 81,
+    "bytes": 8033,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/pothos-leaf-variegated.png",
+    "name": "pothos-leaf-variegated",
+    "description": "single variegated pothos leaf",
+    "tags": [
+      "leaf",
+      "small",
+      "sprinkle"
+    ],
+    "width": 84,
+    "height": 59,
+    "bytes": 9319,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/pothos-potted.png",
+    "name": "pothos-potted",
+    "description": "trailing pothos in white pot",
+    "tags": [
+      "potted-plant",
+      "product",
+      "shelf"
+    ],
+    "width": 228,
+    "height": 294,
+    "bytes": 119269,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/pothos-vine-lush.png",
+    "name": "pothos-vine-lush",
+    "description": "dense trailing variegated pothos vine",
+    "tags": [
+      "vine",
+      "trailing",
+      "corner-accent"
+    ],
+    "width": 312,
+    "height": 485,
+    "bytes": 289586,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/pothos-vine-trailing.png",
+    "name": "pothos-vine-trailing",
+    "description": "trailing pothos vine with variegated heart leaves",
+    "tags": [
+      "vine",
+      "trailing",
+      "corner-accent"
+    ],
+    "width": 286,
+    "height": 473,
+    "bytes": 222602,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/rubber-plant-burgundy.png",
+    "name": "rubber-plant-burgundy",
+    "description": "burgundy rubber plant rosette",
+    "tags": [
+      "plant",
+      "product",
+      "feature"
+    ],
+    "width": 250,
+    "height": 209,
+    "bytes": 93128,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/seedling-in-soil.png",
+    "name": "seedling-in-soil",
+    "description": "young seedling growing from soil",
+    "tags": [
+      "ground",
+      "growth",
+      "base"
+    ],
+    "width": 292,
+    "height": 185,
+    "bytes": 98432,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/snake-plant.png",
+    "name": "snake-plant",
+    "description": "snake plant clump, no pot",
+    "tags": [
+      "plant",
+      "product",
+      "feature"
+    ],
+    "width": 190,
+    "height": 237,
+    "bytes": 89965,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/snake-plant-potted.png",
+    "name": "snake-plant-potted",
+    "description": "snake plant in grey stone pot",
+    "tags": [
+      "potted-plant",
+      "product",
+      "shelf"
+    ],
+    "width": 169,
+    "height": 317,
+    "bytes": 103767,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/soil-mound.png",
+    "name": "soil-mound",
+    "description": "mound of dark potting soil",
+    "tags": [
+      "ground",
+      "soil",
+      "base"
+    ],
+    "width": 264,
+    "height": 164,
+    "bytes": 85928,
+    "source": "assets/elements.png"
+  },
+  {
+    "file": "/assets/nature/topiary-tree-on-moss.png",
+    "name": "topiary-tree-on-moss",
+    "description": "round topiary tree on mossy mound",
+    "tags": [
+      "plant",
+      "tree",
+      "base"
+    ],
+    "width": 279,
+    "height": 332,
+    "bytes": 188673,
+    "source": "assets/elements-2.png"
+  },
+  {
+    "file": "/assets/nature/zen-stones-stacked.png",
+    "name": "zen-stones-stacked",
+    "description": "three stacked zen pebbles",
+    "tags": [
+      "decor",
+      "stone",
+      "calm"
+    ],
+    "width": 141,
+    "height": 151,
+    "bytes": 41130,
+    "source": "assets/elements.png"
+  }
+]

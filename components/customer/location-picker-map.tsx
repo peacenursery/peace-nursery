@@ -127,8 +127,10 @@ export function LocationPickerMap({
 
       setResolving(true);
       try {
-        const { results } = await geocoder.geocode({ location: { lat, lng } });
-        const top = results?.[0];
+        // An invalid/blocked key makes geocode() resolve to `undefined`
+        // rather than reject, so this is read defensively.
+        const response = await geocoder.geocode({ location: { lat, lng } });
+        const top = response?.results?.[0];
         if (!top) {
           setLabel(null);
           onPick({ latitude: lat, longitude: lng });
@@ -205,8 +207,8 @@ export function LocationPickerMap({
         .geocode({
           componentRestrictions: { postalCode: pincodeHint, country: "IN" },
         })
-        .then(({ results }) => {
-          const loc = results?.[0]?.geometry?.location;
+        .then((response) => {
+          const loc = response?.results?.[0]?.geometry?.location;
           if (cancelled || !loc) return;
           setTarget({ lat: loc.lat(), lng: loc.lng(), zoom: 14 });
         })
@@ -260,7 +262,7 @@ export function LocationPickerMap({
 
   return (
     <div className="space-y-2">
-      <div className="relative h-56 overflow-hidden rounded-xl border">
+      <div className="relative h-72 overflow-hidden rounded-inset border sm:h-80">
         <MapContainer
           center={[
             initial?.lat ?? INDIA_CENTRE.lat,

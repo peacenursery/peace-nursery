@@ -92,6 +92,13 @@ async function main() {
     { resource: "order", action: "update" },
     { resource: "order", action: "cancel" },
     { resource: "order", action: "refund" },
+    // `coupon:read` backs every /admin/rules page and action (getRules,
+    // getRuleById, simulateCheckout, getRuleStats, …). It was never in this
+    // list, so `hasPermission(_, "coupon", "read")` matched no Permission row
+    // and `requirePermission("coupon", "read")` threw for everyone —
+    // SUPER_ADMIN included — turning the whole rules/coupons section into a
+    // 500.
+    { resource: "coupon", action: "read" },
     { resource: "coupon", action: "create" },
     { resource: "coupon", action: "update" },
     { resource: "coupon", action: "delete" },
@@ -176,7 +183,7 @@ async function main() {
     // Refunds are money leaving the business, so `order:refund` lives here
     // and in the two admin roles above it — nowhere else.
     FINANCE_MANAGER: {
-      order: ["read", "refund"], coupon: ["read" as never], analytics: "*",
+      order: ["read", "refund"], coupon: ["read"], analytics: "*",
       settings: ["read"],
     },
     ANALYST: {

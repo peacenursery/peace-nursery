@@ -117,7 +117,7 @@ export function ContentForm({
           Add Content Block
         </DialogTrigger>
       )}
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{isEdit ? "Edit" : "Add"} Content Block</DialogTitle>
           <DialogDescription>
