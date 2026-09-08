@@ -68,7 +68,7 @@ export function SiteHeader({
         <div className="pn-container-header flex h-16 items-center gap-3 md:gap-6">
           <Logo priority />
 
-          <div className="mx-auto hidden w-full max-w-xl md:block">
+          <div className="mx-auto hidden w-full max-w-3xl md:block">
             <SearchCommand />
           </div>
 
