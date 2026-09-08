@@ -65,7 +65,7 @@ export function SiteHeader({
       </div>
 
       <div className="border-b border-border/70 bg-pn-cream/95 backdrop-blur-sm">
-        <div className="pn-container-header flex h-14 items-center gap-3 md:gap-6">
+        <div className="pn-container-header flex h-16 items-center gap-3 md:gap-6">
           <Logo priority />
 
           <div className="mx-auto hidden w-full max-w-xl md:block">
@@ -145,7 +145,7 @@ export function SiteHeader({
             links here would push the product grid below the fold. */}
         <nav
           aria-label="Categories"
-          className="pn-container-header hidden h-9 items-center justify-center gap-1 pb-1 md:flex"
+          className="pn-container-header hidden h-11 items-center justify-center gap-1 md:flex"
         >
           <HeaderLink href="/shop">Shop all</HeaderLink>
           {categories.map((category) => (
@@ -190,7 +190,7 @@ function HeaderLink({
   return (
     <Link
       href={href}
-      className="group flex h-9 items-center px-3 text-sm font-medium"
+      className="group flex h-11 items-center px-3 text-sm font-medium"
     >
       <span className="pn-underline-accent pb-1">{children}</span>
     </Link>

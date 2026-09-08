@@ -922,23 +922,25 @@
   }
 }
 
-/* The header sits on a tighter gutter than the sections below it, so the nav
-   reads as the frame around the page rather than one more column in it. Same
-   centred track, roughly half the side margin at every breakpoint. */
+/* The header runs much wider than the sections below it — a thin fixed gutter
+   rather than the section track — so the nav reads as the frame around the
+   page. Capped well past the wide container so an ultrawide screen does not
+   stretch the links apart. */
 .pn-container-header {
-  width: min(calc(100% - 1rem), var(--pn-container-wide));
+  width: calc(100% - 1.5rem);
+  max-width: 1800px;
   margin-inline: auto;
 }
 
 @media (min-width: 768px) {
   .pn-container-header {
-    width: min(calc(100% - 1.5rem), var(--pn-container-wide));
+    width: calc(100% - 2.5rem);
   }
 }
 
 @media (min-width: 1280px) {
   .pn-container-header {
-    width: min(calc(100% - 2rem), var(--pn-container-wide));
+    width: calc(100% - 4rem);
   }
 }
 
