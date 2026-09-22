@@ -1,6 +1,20 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
-export default function ProductLoading() {
+/**
+ * The product-page loading skeleton.
+ *
+ * This used to be `app/(customer)/shop/[slug]/loading.tsx`. A `loading.tsx`
+ * wraps its whole route segment in a Suspense boundary, which means the
+ * response starts streaming with a 200 before the page component has run — so
+ * the `notFound()` for a product that does not exist could no longer change the
+ * status, and every dead product URL answered 200 with the not-found UI. Search
+ * engines read that as a live page and index it.
+ *
+ * Kept as a component rather than deleted so it can be used as an explicit
+ * <Suspense fallback> around genuinely slow sub-trees, where streaming is a
+ * choice rather than something imposed on the whole route.
+ */
+export function ProductSkeleton() {
   return (
     <div className="pn-container pn-section-tight">
       <p className="sr-only" role="status">

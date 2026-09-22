@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { prisma } from "@/lib/prisma";
+import { requirePermissionOrRedirect } from "@/lib/auth-guard";
 import { getFulfilmentLocations, getServiceZones } from "@/lib/actions/inventory";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -24,6 +25,14 @@ const LOCATION_TYPE_LABELS: Record<string, string> = {
 };
 
 export default async function SettingsPage() {
+  // This page lists every role and its permission counts alongside the
+  // fulfilment locations and service zones. It never checked `settings`
+  // permission of its own — the only gates were the layout's "is staff" check
+  // and the `inventory:read` inside getFulfilmentLocations/getServiceZones. So
+  // any role holding `inventory:read` could read the whole permission model:
+  // ANALYST, for one, which is granted no `settings` access at all.
+  await requirePermissionOrRedirect("settings", "read");
+
   const [roles, locations, zones] = await Promise.all([
     prisma.role.findMany({
       include: { _count: { select: { userRoles: true, rolePermissions: true } } },

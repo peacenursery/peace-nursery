@@ -7,6 +7,7 @@ import { createNotification } from "@/lib/actions/in-app-notifications";
 import { rateLimit, userKey } from "@/lib/rate-limit";
 import { TICKET_STATUSES } from "@/lib/constants";
 import { revalidatePath } from "next/cache";
+import { idSchema, parseOrThrow, textSchema } from "@/lib/validation";
 
 /**
  * Support tickets and messages.
@@ -32,10 +33,19 @@ export async function createTicket(input: {
   if (!session?.user?.id) throw new Error("Not authenticated");
   const userId = session.user.id;
 
-  const subject = input.subject.trim();
-  const body = input.message.trim();
-  if (!subject || !body) throw new Error("Subject and message are required");
-  if (body.length > MAX_BODY_LENGTH) throw new Error("Message is too long");
+  // `input` itself can be missing: a server action is called with whatever
+  // arguments the request carried, and a body of `[]` leaves it undefined.
+  // Reading `.subject` off that threw a TypeError before any validation ran.
+  if (input === null || typeof input !== "object") {
+    throw new Error("Subject and message are required");
+  }
+
+  // `input.subject.trim()` assumed a string. Over the wire the argument is
+  // whatever JSON was posted, so a number or null threw
+  // "input.subject.trim is not a function" — an internal error, shown to the
+  // customer, rather than "Subject is required".
+  const subject = parseOrThrow(textSchema(200, "Subject"), input.subject);
+  const body = parseOrThrow(textSchema(MAX_BODY_LENGTH, "Message"), input.message);
 
   // An order can only be attached if it belongs to this customer — otherwise
   // a ticket becomes a way to probe whether an order id exists.
@@ -138,9 +148,9 @@ export async function sendTicketMessage(input: {
   if (!session?.user?.id) throw new Error("Not authenticated");
   const senderId = session.user.id;
 
-  const body = input.body.trim();
-  if (!body) throw new Error("Message cannot be empty");
-  if (body.length > MAX_BODY_LENGTH) throw new Error("Message is too long");
+  // Same reasoning as createTicket: `input.body` is whatever JSON arrived.
+  const body = parseOrThrow(textSchema(MAX_BODY_LENGTH, "Message"), input.body);
+  const ticketId = parseOrThrow(idSchema, input.ticketId);
 
   if (!rateLimit(`support:${userKey(senderId)}`, MESSAGE_LIMIT, MESSAGE_WINDOW_MS)) {
     throw new Error("Too many messages — please slow down");
@@ -156,7 +166,7 @@ export async function sendTicketMessage(input: {
 
   // A customer may only post into their own ticket; staff into any.
   const ticket = await prisma.supportTicket.findFirst({
-    where: isStaff ? { id: input.ticketId } : { id: input.ticketId, userId: senderId },
+    where: isStaff ? { id: ticketId } : { id: ticketId, userId: senderId },
   });
   if (!ticket) throw new Error("Conversation not found");
   if (ticket.status === "CLOSED") throw new Error("This conversation is closed");

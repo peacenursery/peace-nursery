@@ -30,7 +30,15 @@ import { SITE_URL } from "@/lib/constants";
 export async function generateMetadata(props: { params: Promise<{ slug: string }> }) {
   const { slug } = await props.params;
   const product = await getProductBySlug(slug);
-  if (!product) return { title: "Product Not Found" };
+
+  // notFound() here rather than in the page body, because this route has a
+  // loading.tsx: that wraps the page in a Suspense boundary, so by the time the
+  // page component runs the response has already begun streaming with a 200 and
+  // the status can no longer be changed. The result was a soft 404 — the
+  // not-found UI rendered, but search engines were told the page was fine and
+  // indexed dead products as live ones. generateMetadata runs before the shell
+  // is sent, so the status is still ours to set.
+  if (!product) notFound();
 
   const title = product.seoTitle || product.name;
   const description =

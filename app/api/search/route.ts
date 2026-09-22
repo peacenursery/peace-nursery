@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { rateLimit, clientKey } from "@/lib/rate-limit";
+import { safeQueryString } from "@/lib/validation";
 
 /** Typeahead fires per keystroke, so this is set well above human typing. */
 const SEARCH_LIMIT = 60;
@@ -44,7 +45,9 @@ function toResult(p: SearchRow) {
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
-  const q = params.get("q")?.trim();
+  // Sanitised, not just trimmed: a null byte in `q` is rejected by Postgres and
+  // surfaces as an internal error rather than an empty result set.
+  const q = safeQueryString(params.get("q"));
 
   /**
    * Lookup by slug, for the recently-viewed rail. `RecentlyViewed` has always

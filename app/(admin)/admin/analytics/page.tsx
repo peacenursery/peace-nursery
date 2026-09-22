@@ -21,6 +21,7 @@ import {
 import { IndianRupee, ShoppingBag, TrendingUp } from "lucide-react";
 import { statusBarClass } from "@/components/admin/status-pill";
 import { PageHeader } from "@/components/admin/page-header";
+import { requirePermissionOrRedirect } from "@/lib/auth-guard";
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-IN", {
@@ -31,6 +32,13 @@ function formatCurrency(amount: number) {
 }
 
 export default async function AnalyticsPage() {
+  // every analytics action on this page calls requirePermission("analytics","read"), which throws.
+  // A throw during render
+  // lands in the error boundary, so a staff member missing just this one grant
+  // saw "something went wrong" rather than being told they lack access. Checking
+  // up front bounces them to /admin instead.
+  await requirePermissionOrRedirect("analytics", "read");
+
   const [
     orderAnalytics,
     productAnalytics,

@@ -1,0 +1,7 @@
+# Test configuration. `bun test` only — this file does not affect `next dev`,
+# `next build`, or `bun install`.
+[test]
+# Stubs the `server-only` marker package so the stateful stock/money modules can
+# be imported and tested directly. See scripts/harness/preload.ts for why that
+# is safe.
+preload = ["./scripts/harness/preload.ts"]

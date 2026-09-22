@@ -9,6 +9,14 @@ import { deleteObject } from "@/lib/storage";
 import { notifyPriceDrop } from "@/lib/actions/wishlist-alerts";
 import { decimalToPaise, toPaise } from "@/lib/commerce";
 import { createAuditLog } from "@/lib/actions/audit";
+import { safeEnum, safePageNumber, safeQueryString } from "@/lib/validation";
+
+/**
+ * Columns the shop grid may sort by. An allowlist because `sort` arrives in
+ * the query string and is interpolated into Prisma's orderBy — any other
+ * value is a crash, not an empty result.
+ */
+const PRODUCT_SORT_FIELDS = ["createdAt", "updatedAt", "name", "status"] as const;
 
 // getProducts, getProductBySlug, getProductById, getFeaturedProducts and
 // getProductCount are shared with the public shop/search pages — they are
@@ -58,10 +66,15 @@ export async function getProducts(params: PaginationParams & {
 
   const where: Record<string, unknown> = {};
 
-  if (search) {
+  // Postgres rejects U+0000 in text, and Prisma reports that as an internal
+  // error — so `/search?q=%00` took down the page for anonymous visitors.
+  // Sanitised rather than rejected: a junk search term should return nothing,
+  // not fail the render.
+  const safeSearch = safeQueryString(search);
+  if (safeSearch) {
     where.OR = [
-      { name: { contains: search, mode: "insensitive" } },
-      { description: { contains: search, mode: "insensitive" } },
+      { name: { contains: safeSearch, mode: "insensitive" } },
+      { description: { contains: safeSearch, mode: "insensitive" } },
     ];
   }
 
@@ -107,6 +120,16 @@ export async function getProducts(params: PaginationParams & {
     };
   }
 
+  // `page`, `sort` and `order` come from the query string on /shop, so they are
+  // caller-supplied text, not trusted values. Unclamped they reached Prisma
+  // directly: `?page=-1` produced a negative `skip` and `?sort=nope` an orderBy
+  // on a column that does not exist — both crashed the page for an anonymous
+  // visitor. A bad filter should narrow or be ignored, never fail the render.
+  const safePage = safePageNumber(page);
+  const safeLimit = Math.min(Math.max(Math.trunc(Number(limit)) || ITEMS_PER_PAGE, 1), 100);
+  const safeSort = safeEnum(sort, PRODUCT_SORT_FIELDS, "createdAt");
+  const safeOrder = safeEnum(order, ["asc", "desc"] as const, "desc");
+
   const [data, total] = await Promise.all([
     prisma.product.findMany({
       where,
@@ -116,9 +139,9 @@ export async function getProducts(params: PaginationParams & {
         categories: { include: { category: true } },
         productType: true,
       },
-      orderBy: { [sort]: order },
-      skip: (page - 1) * limit,
-      take: limit,
+      orderBy: { [safeSort]: safeOrder },
+      skip: (safePage - 1) * safeLimit,
+      take: safeLimit,
     }),
     prisma.product.count({ where }),
   ]);
@@ -126,9 +149,9 @@ export async function getProducts(params: PaginationParams & {
   return {
     data,
     total,
-    page,
-    limit,
-    totalPages: Math.ceil(total / limit),
+    page: safePage,
+    limit: safeLimit,
+    totalPages: Math.ceil(total / safeLimit),
   } satisfies PaginatedResult<typeof data[number]>;
 }
 

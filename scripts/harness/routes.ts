@@ -1,0 +1,108 @@
+/**
+ * Route discovery.
+ *
+ * Derived from the filesystem, never hand-written: a checked-in list of URLs
+ * rots the first time someone adds a page, and rots silently — the suite keeps
+ * passing while covering less. Globbing means a new route is covered the moment
+ * it exists, and a deleted one stops being tested.
+ */
+
+import { Glob } from "bun";
+import { prisma } from "@/lib/prisma";
+
+export type Area = "public" | "account" | "admin";
+
+export type Route = {
+  /** URL with route groups stripped, e.g. "/shop/[slug]". */
+  url: string;
+  file: string;
+  dynamic: boolean;
+  area: Area;
+};
+
+/**
+ * Routes that require a session despite not living under /account or /admin.
+ *
+ * proxy.ts matches on URL prefix, so prefix is the obvious way to decide which
+ * tier a route belongs to — but /checkout guards itself inside the page
+ * component instead, and is every bit as private as an account page. Classing
+ * it "public" made the public tier assert it renders anonymously, which it
+ * rightly does not.
+ */
+const AUTH_REQUIRED_OUTSIDE_PREFIXES = new Set(["/checkout"]);
+
+function areaOf(url: string): Area {
+  if (url.startsWith("/admin")) return "admin";
+  if (url.startsWith("/account")) return "account";
+  if (AUTH_REQUIRED_OUTSIDE_PREFIXES.has(url)) return "account";
+  return "public";
+}
+
+export async function discoverRoutes(): Promise<Route[]> {
+  const out: Route[] = [];
+  for await (const file of new Glob("app/**/page.tsx").scan(".")) {
+    const normalised = file.replace(/\\/g, "/");
+    const url =
+      "/" +
+      normalised
+        .replace(/^app\//, "")
+        .replace(/\/page\.tsx$/, "")
+        .replace(/\([^/)]*\)\/?/g, "") // (customer), (admin)
+        .replace(/@[^/]+\//g, ""); // parallel-route slots
+    const clean = url.replace(/\/+$/, "") || "/";
+    out.push({ url: clean, file: normalised, dynamic: clean.includes("["), area: areaOf(clean) });
+  }
+  return out.sort((a, b) => a.url.localeCompare(b.url));
+}
+
+export async function routesIn(area: Area): Promise<Route[]> {
+  return (await discoverRoutes()).filter((r) => r.area === area);
+}
+
+/**
+ * Real ids for dynamic segments, pulled from whatever the dev database happens
+ * to hold. A resolver returning null means the fixture data does not exist —
+ * callers skip loudly rather than failing, because an empty catalogue is not a
+ * regression.
+ */
+export const paramResolvers: Record<string, () => Promise<string | null>> = {
+  "/shop/[slug]": async () =>
+    (await prisma.product.findFirst({ where: { status: "PUBLISHED" }, select: { slug: true } }))?.slug ?? null,
+
+  "/admin/products/[id]": async () =>
+    (await prisma.product.findFirst({ select: { id: true } }))?.id ?? null,
+
+  "/admin/rules/[id]": async () =>
+    (await prisma.commerceRule.findFirst({ select: { id: true } }))?.id ?? null,
+
+  "/admin/locations/[id]": async () =>
+    (await prisma.serviceZone.findFirst({ select: { id: true } }))?.id ?? null,
+
+  "/admin/support/[id]": async () =>
+    (await prisma.supportTicket.findFirst({ select: { id: true } }))?.id ?? null,
+
+  "/account/orders/[id]": async () =>
+    (await prisma.order.findFirst({ select: { id: true } }))?.id ?? null,
+
+  "/account/orders/[id]/return": async () =>
+    (await prisma.order.findFirst({ select: { id: true } }))?.id ?? null,
+
+  "/order-confirmation/[id]": async () =>
+    (await prisma.order.findFirst({ select: { id: true } }))?.id ?? null,
+};
+
+/** Substitutes a resolved value into the single dynamic segment of a route. */
+export async function concreteUrl(route: Route): Promise<string | null> {
+  if (!route.dynamic) return route.url;
+  const resolve = paramResolvers[route.url];
+  if (!resolve) return null;
+  const value = await resolve();
+  if (!value) return null;
+  return route.url.replace(/\[[^\]]+\]/, encodeURIComponent(value));
+}
+
+/**
+ * An id that is syntactically plausible but cannot exist — used to assert the
+ * not-found path of every dynamic route.
+ */
+export const BOGUS_ID = "pntest0does0not0exist";

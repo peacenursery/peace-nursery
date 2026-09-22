@@ -44,7 +44,13 @@ One account, one cart architecture, one commerce engine; two fulfilment experien
 
 These have each caused a real bug. Treat them as rules.
 
-- **No automated tests.** Standing instruction. Verify with `tsc --noEmit`, `bun run lint`, and curl against the running dev server.
+- **There is now a smoke suite.** `bun test scripts/smoke` — 720+ checks over every
+  route, API handler and server action, run against a live `next dev`. It replaces the
+  former "no automated tests" standing instruction, which was lifted on 12 Sep 2026.
+  Still verify with `tsc --noEmit` and `bun run lint`; the suite runs both itself in
+  its `10-static` tier. Harness and conventions: `scripts/harness/README.md`.
+  It needs the dev server up, writes `pntest_`-namespaced rows to the dev database,
+  and cleans them up in `99-teardown`.
 - **Prisma client** is `@/generated/prisma/client`, never `@prisma/client`. Instance from `@/lib/prisma`.
 - **`Button` uses a custom `asChild`** (`lib/slot.tsx`). Dialog, DropdownMenu, Sidebar, Select, Popover use base-ui's **`render`** prop. Mixing these is the most common build break here.
 - **`Select`'s `onValueChange` returns `string | null`** — always guard.

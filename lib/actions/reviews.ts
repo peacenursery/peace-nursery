@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { requirePermission } from "@/lib/auth-guard";
 import { revalidatePath } from "next/cache";
 import { ORDER_STATUSES } from "@/lib/constants";
+import { idSchema, optionalTextSchema, parseOrThrow, ratingSchema } from "@/lib/validation";
 
 export async function createReview(data: {
   productId: string;
@@ -17,24 +18,32 @@ export async function createReview(data: {
     const session = await auth();
     if (!session?.user?.id) throw new Error("Not authenticated");
 
+    // A rating is rendered as stars and averaged into the product score, so an
+    // out-of-range or fractional value corrupts every aggregate that reads it.
+    // Nothing upstream enforced the 1-5 range: a rating of 0 stored cleanly.
+    const productId = parseOrThrow(idSchema, data.productId);
+    const rating = parseOrThrow(ratingSchema, data.rating);
+    const title = parseOrThrow(optionalTextSchema(200), data.title);
+    const comment = parseOrThrow(optionalTextSchema(5_000), data.comment);
+
     const hasOrdered = await prisma.orderItem.findFirst({
       where: {
         order: {
           userId: session.user.id,
           status: ORDER_STATUSES.DELIVERED,
         },
-        variant: { productId: data.productId },
+        variant: { productId },
       },
     });
 
     const review = await prisma.review.create({
       data: {
-        productId: data.productId,
+        productId,
         userId: session.user.id,
-        rating: data.rating,
-        title: data.title,
-        comment: data.comment,
-        images: data.images ?? [],
+        rating,
+        title,
+        comment,
+        images: Array.isArray(data.images) ? data.images.slice(0, 10).map(String) : [],
         isVerified: !!hasOrdered,
       },
     });
@@ -42,6 +51,11 @@ export async function createReview(data: {
     revalidatePath(`/products`);
     return { success: true, review };
   } catch (error) {
+    // The one-review-per-product constraint surfaces as P2002. Translated here
+    // so the customer reads a sentence rather than a database error.
+    if ((error as { code?: string }).code === "P2002") {
+      return { success: false, error: "You have already reviewed this product" };
+    }
     return { success: false, error: (error as Error).message };
   }
 }

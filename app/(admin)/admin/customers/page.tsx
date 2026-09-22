@@ -14,6 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { requirePermissionOrRedirect } from "@/lib/auth-guard";
 
 function segmentLabel(slug: string) {
   const words = slug.replace(/_/g, " ").toLowerCase();
@@ -23,6 +24,13 @@ function segmentLabel(slug: string) {
 export default async function CustomersPage(
   props: PageProps<"/admin/customers">
 ) {
+  // getUsers() calls requirePermission("user","read"), which throws.
+  // A throw during render
+  // lands in the error boundary, so a staff member missing just this one grant
+  // saw "something went wrong" rather than being told they lack access. Checking
+  // up front bounces them to /admin instead.
+  await requirePermissionOrRedirect("user", "read");
+
   const searchParams = (await props.searchParams) ?? {};
   const page = Number(searchParams?.page ?? 1);
   const search = (searchParams?.search as string) ?? undefined;

@@ -1027,6 +1027,12 @@ model Review {
 
   /// The product page reads approved reviews for one product, newest first.
   @@index([productId, isApproved, createdAt])
+
+  /// One review per customer per product. Nothing stopped a second one before,
+  /// so a single customer could post repeatedly and move the product's average
+  /// on their own. Enforced here rather than with a read-then-write check in
+  /// createReview, because that check loses the race against a double submit.
+  @@unique([userId, productId])
 }
 
 // ─────────────────────────────────────────────

@@ -131,3 +131,23 @@ export async function requireAdminOrRedirect() {
   }
   return session;
 }
+
+/**
+ * Fine-grained version of the above, for a page whose own resource is narrower
+ * than "is staff".
+ *
+ * `requirePermission` throws, which is right inside an action — the caller
+ * handles it. Thrown from a page's render it reaches the error boundary, and a
+ * staff member who simply lacks one grant is shown "something went wrong"
+ * rather than being told they do not have access. This redirects to the admin
+ * dashboard instead, the same way requireAdminOrRedirect bounces a non-admin.
+ *
+ * Use it in page components; keep requirePermission in server actions.
+ */
+export async function requirePermissionOrRedirect(resource: string, action: string) {
+  const session = await requireAdminOrRedirect();
+  if (!(await hasPermission(session.user!.id!, resource, action))) {
+    redirect("/admin");
+  }
+  return session;
+}
