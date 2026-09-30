@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { updateZoneDeliveryPromise } from "@/lib/actions/inventory";
-import { formatQuickEta } from "@/lib/constants";
+import { formatQuickEta, QUICK_COMMERCE_ENABLED } from "@/lib/constants";
 
 
 /**
@@ -92,19 +92,21 @@ export function ZoneDeliveryForm({
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="quick">Quick delivery (minutes)</Label>
-            <Input
-              id="quick"
-              inputMode="numeric"
-              placeholder="Leave blank for the 24-hour default"
-              value={quick}
-              onChange={(e) => setQuick(e.target.value.replace(/\D/g, ""))}
-            />
-            <p className="text-xs text-muted-foreground">
-              Customers will see: <span className="font-medium">{preview}</span>
-            </p>
-          </div>
+          {QUICK_COMMERCE_ENABLED && (
+            <div className="space-y-2">
+              <Label htmlFor="quick">Quick delivery (minutes)</Label>
+              <Input
+                id="quick"
+                inputMode="numeric"
+                placeholder="Leave blank for the 24-hour default"
+                value={quick}
+                onChange={(e) => setQuick(e.target.value.replace(/\D/g, ""))}
+              />
+              <p className="text-xs text-muted-foreground">
+                Customers will see: <span className="font-medium">{preview}</span>
+              </p>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">

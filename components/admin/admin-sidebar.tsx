@@ -35,6 +35,7 @@ import {
   SidebarMenuItem,
   SidebarSeparator,
 } from "@/components/ui/sidebar"
+import { QUICK_COMMERCE_ENABLED } from "@/lib/constants"
 
 const navSections = [
   {
@@ -53,7 +54,9 @@ const navSections = [
     label: "COMMERCE",
     items: [
       { title: "Orders", href: "/admin/orders", icon: ShoppingBag },
-      { title: "Quick ops", href: "/admin/quick", icon: Zap },
+      ...(QUICK_COMMERCE_ENABLED
+        ? [{ title: "Quick ops", href: "/admin/quick", icon: Zap }]
+        : []),
       { title: "Rules & coupons", href: "/admin/rules", icon: Scale },
       { title: "Gift cards", href: "/admin/gift-cards", icon: Gift },
       { title: "Simulator", href: "/admin/rules/simulate", icon: FlaskConical },

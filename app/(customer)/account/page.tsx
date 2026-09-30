@@ -50,8 +50,7 @@ export default async function AccountPage() {
 
   return (
     <div className="max-w-3xl">
-      <p className="pn-eyebrow text-pn-green-700">Your account</p>
-      <h1 className="mt-3">
+      <h1>
         {user.name ? `Hello, ${user.name.split(" ")[0]}` : "Hello"}
       </h1>
 

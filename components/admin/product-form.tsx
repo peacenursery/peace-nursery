@@ -28,6 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { QUICK_COMMERCE_ENABLED } from "@/lib/constants"
 import { Plus, Upload, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { MediaUploader } from "@/components/admin/media-uploader"
@@ -621,19 +622,21 @@ export function ProductForm({
               />
               Standard Commerce
             </label>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={watch("quickEnabled")}
-                onCheckedChange={(checked: boolean) => {
-                  setValue("quickEnabled", checked);
-                  // Turning Quick off clears the zone selection rather than
-                  // leaving orphan rows that would reappear if it were
-                  // switched back on months later.
-                  if (!checked) setValue("quickZoneIds", []);
-                }}
-              />
-              Quick Commerce
-            </label>
+            {QUICK_COMMERCE_ENABLED && (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={watch("quickEnabled")}
+                  onCheckedChange={(checked: boolean) => {
+                    setValue("quickEnabled", checked);
+                    // Turning Quick off clears the zone selection rather than
+                    // leaving orphan rows that would reappear if it were
+                    // switched back on months later.
+                    if (!checked) setValue("quickZoneIds", []);
+                  }}
+                />
+                Quick Commerce
+              </label>
+            )}
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
                 checked={watch("isFeatured")}
@@ -648,7 +651,7 @@ export function ProductForm({
           {/* Quick assortment: which zones actually stock this product.
               Product.quickEnabled alone used to mean "Quick everywhere", with
               no way to run a different assortment per area. */}
-          {watch("quickEnabled") && (
+          {QUICK_COMMERCE_ENABLED && watch("quickEnabled") && (
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Quick delivery zones</CardTitle>
@@ -715,7 +718,9 @@ export function ProductForm({
                       <TableHead>SKU</TableHead>
                       <TableHead>Price</TableHead>
                       <TableHead>Compare Price</TableHead>
-                      <TableHead>Quick Price</TableHead>
+                      {QUICK_COMMERCE_ENABLED && (
+                        <TableHead>Quick Price</TableHead>
+                      )}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -729,9 +734,11 @@ export function ProductForm({
                         <TableCell>
                           {v.comparePrice ? `₹${Number(v.comparePrice)}` : "—"}
                         </TableCell>
-                        <TableCell>
-                          {v.quickPrice ? `₹${Number(v.quickPrice)}` : "—"}
-                        </TableCell>
+                        {QUICK_COMMERCE_ENABLED && (
+                          <TableCell>
+                            {v.quickPrice ? `₹${Number(v.quickPrice)}` : "—"}
+                          </TableCell>
+                        )}
                       </TableRow>
                     ))}
                   </TableBody>
@@ -772,7 +779,9 @@ export function ProductForm({
                       <TableHead>SKU</TableHead>
                       <TableHead>Price (₹)</TableHead>
                       <TableHead>Compare Price (₹)</TableHead>
-                      <TableHead>Quick Price (₹)</TableHead>
+                      {QUICK_COMMERCE_ENABLED && (
+                        <TableHead>Quick Price (₹)</TableHead>
+                      )}
                       <TableHead className="w-[50px]" />
                     </TableRow>
                   </TableHeader>
@@ -807,14 +816,16 @@ export function ProductForm({
                             placeholder="0"
                           />
                         </TableCell>
-                        <TableCell>
-                          <Input
-                            type="number"
-                            step="0.01"
-                            {...register(`variants.${index}.quickPrice`)}
-                            placeholder="0"
-                          />
-                        </TableCell>
+                        {QUICK_COMMERCE_ENABLED && (
+                          <TableCell>
+                            <Input
+                              type="number"
+                              step="0.01"
+                              {...register(`variants.${index}.quickPrice`)}
+                              placeholder="0"
+                            />
+                          </TableCell>
+                        )}
                         <TableCell>
                           <Button
                             type="button"

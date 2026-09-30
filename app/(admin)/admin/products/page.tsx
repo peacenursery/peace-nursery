@@ -4,7 +4,7 @@ import Link from "next/link"
 import Image from "next/image"
 import { Plus } from "lucide-react"
 import { getProducts } from "@/lib/actions/products"
-import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants"
+import { ADMIN_ITEMS_PER_PAGE, QUICK_COMMERCE_ENABLED } from "@/lib/constants"
 import {
   Table,
   TableBody,
@@ -167,7 +167,7 @@ export default async function ProductsPage(
                                 label="Standard"
                               />
                             )}
-                            {product.quickEnabled && (
+                            {QUICK_COMMERCE_ENABLED && product.quickEnabled && (
                               <StatusPill
                                 status="QUICK"
                                 tone="info"

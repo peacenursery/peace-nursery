@@ -3,7 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
-import { ITEMS_PER_PAGE } from "@/lib/constants";
+import { ITEMS_PER_PAGE, QUICK_COMMERCE_ENABLED } from "@/lib/constants";
 import { requirePermission } from "@/lib/auth-guard";
 import { deleteObject } from "@/lib/storage";
 import { notifyPriceDrop } from "@/lib/actions/wishlist-alerts";
@@ -82,7 +82,9 @@ export async function getProducts(params: PaginationParams & {
   if (featured) where.isFeatured = true;
   if (type) where.productType = { slug: type };
 
-  if (commerceMode === "QUICK") where.quickEnabled = true;
+  // Quick catalogue filter is inert while the mode is not shipping — otherwise
+  // a stale `?commerceMode=QUICK` link would empty the shop for visitors.
+  if (commerceMode === "QUICK" && QUICK_COMMERCE_ENABLED) where.quickEnabled = true;
   if (commerceMode === "STANDARD") where.standardEnabled = true;
 
   if (category) {

@@ -1,0 +1,127 @@
+{
+  "title": "Choose the visual world",
+  "question": "Palette stays Botanical Green / Cream / Marigold. The roll assigned The Ceramic Shelf. Keep it, take an alternate, or re-roll.",
+  "options": [
+    {
+      "id": "assigned",
+      "label": "The Ceramic Shelf",
+      "kicker": "THE ROLL",
+      "lineage": "independent ceramic studio open shelving",
+      "thesis": "Plants and pots sell as objects on open shelves, not as marketplace tiles.",
+      "palette": ["#F8F5ED", "#FFFDF8", "#245C45", "#F2AD35", "#14502D", "#202722"],
+      "materials": ["unglazed clay", "ivory plinths", "soft shelf shadow", "paper price tickets"],
+      "viewport": "Hero is one plant on a deep shelf niche; brand and one CTA sit beside it; the next shelves start just below the fold.",
+      "risk": "Looks like a furniture brand if nursery locality and living-plant care stay quiet.",
+      "raised": [
+        { "from": "suminagashi basin", "raise": "One continuous cream plane: shelves emerge from the canvas, not a collage of cards." },
+        { "from": "power-hammer forge", "raise": "One full-width deliberate blow for the Quick band: one strike, one mode, one ETA." },
+        { "from": "CD-ROM console", "raise": "Primary buttons depress with real travel on press, like a tactile studio control." },
+        { "from": "saturday title card", "raise": "Standard and Quick swap with bumper clarity: a hard segment cut, not a soft theme change." }
+      ],
+      "comp": ".impeccable/mocks/decision/assigned.webp"
+    },
+    {
+      "id": "model-pick",
+      "label": "The Room Corner",
+      "kicker": "IMPECCABLE’S PICK",
+      "lineage": "urban apartment corner lifestyle photography",
+      "thesis": "Every product is judged as the corner of a room it can fix.",
+      "palette": ["#F8F5ED", "#245C45", "#8FAF8A", "#F2AD35", "#202722"],
+      "materials": ["afternoon window light", "plaster wall", "floor shadow", "one plant as subject"],
+      "viewport": "Full-bleed corner photo plane; Peace Nursery wordmark large in the empty wall; one CTA low; no inset hero card.",
+      "risk": "Also the direction most plant-lifestyle runs land on: familiar Instagram shop energy.",
+      "comp": ".impeccable/mocks/decision/model-pick.webp"
+    },
+    {
+      "id": "challenger-split-flap",
+      "label": "Nursery Departure Board",
+      "verdict": "competitive",
+      "lineage": "rail concourse split-flap boards",
+      "thesis": "Delivery is a live board: Quick and Standard as rows that flip character by character.",
+      "palette": ["#202722", "#F8F5ED", "#F2AD35", "#245C45"],
+      "materials": ["matte flap faces", "ruled rows", "amber delay lamps", "steel frame"],
+      "viewport": "Hero is a ruled board of destinations and ETAs; shop entry is a row you can open.",
+      "case": "Wins product clarity for dual-mode delivery; loses audience ID against a ceramic lifestyle shelf.",
+      "risk": "Reads transit-tech if plant imagery never owns a frame.",
+      "comp": ".impeccable/mocks/decision/challenger-split-flap.webp",
+      "hero": "https://impeccable.style/worlds/cards/signals-instruments-split-flap-concourse-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/signals-instruments-split-flap-concourse.webp"
+    },
+    {
+      "id": "challenger-film",
+      "label": "Hand-Processed Strip",
+      "verdict": "competitive",
+      "lineage": "hand-processed 16mm film",
+      "thesis": "Browsing is a film strip: each plant is a frame with marigold light-leak as the only accent flare.",
+      "palette": ["#202722", "#F8F5ED", "#F2AD35", "#245C45"],
+      "materials": ["silver emulsion", "sprocket margin", "light-leak flare", "chemical stain"],
+      "viewport": "A horizontal strip of plant frames under the brand; the active frame blooms with marigold leak.",
+      "case": "Holds Gen Z photographic identification; loses object-commerce clarity to the ceramic shelf.",
+      "risk": "Costume grain if every section gets the same film filter.",
+      "comp": ".impeccable/mocks/decision/challenger-film.webp",
+      "hero": "https://impeccable.style/worlds/cards/cinema-cinematography-editing-hand-processed-film-bloom-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/cinema-cinematography-editing-hand-processed-film-bloom.webp"
+    },
+    {
+      "id": "challenger-suminagashi",
+      "label": "Ink Basin",
+      "verdict": "declined",
+      "lineage": "suminagashi ink basin",
+      "thesis": "The page is one fluid cream surface stirred by botanical green ink.",
+      "palette": ["#FFFDF8", "#245C45", "#8FAF8A", "#202722"],
+      "materials": ["ink on water", "paper-white basin", "finger drag"],
+      "case": "Loses audience ID for a nursery shop and loses product clarity for buying plants.",
+      "kept": "One continuous material field owning the first viewport.",
+      "hero": "https://impeccable.style/worlds/cards/medium-native-fluid-ink-basin-hero.webp"
+    },
+    {
+      "id": "challenger-forge",
+      "label": "Power Hammer",
+      "verdict": "declined",
+      "lineage": "blacksmith power-hammer forging",
+      "thesis": "Each CTA is one strike that lengthens the offer with brutal clarity.",
+      "palette": ["#202722", "#F2AD35", "#F8F5ED"],
+      "materials": ["anvil steel", "scale flecks", "heat gradient"],
+      "case": "Loses both axes: forge energy fights living-plant trust and soft lifestyle shopping.",
+      "kept": "One deliberate full-width action moment.",
+      "hero": "https://impeccable.style/worlds/cards/metal-forging-patina-blacksmith-scale-shower-hero.webp"
+    },
+    {
+      "id": "challenger-cartoon",
+      "label": "Saturday Title Card",
+      "verdict": "declined",
+      "lineage": "saturday-morning cartoon title cards",
+      "thesis": "Mode changes slam in like bumper cards with theme-song energy.",
+      "palette": ["#F2AD35", "#245C45", "#F8F5ED", "#202722"],
+      "materials": ["cel paint", "starburst", "thick outline"],
+      "case": "Loses trust for living plants and replacement promises.",
+      "kept": "Hard bumper cuts between Standard and Quick.",
+      "hero": "https://impeccable.style/worlds/cards/pop-culture-shelf-saturday-title-card-hero.webp"
+    },
+    {
+      "id": "challenger-cdrom",
+      "label": "CD-ROM Console",
+      "verdict": "declined",
+      "lineage": "mid-nineties CD-ROM chrome interfaces",
+      "thesis": "The shop is a rendered console with a small bright plant window.",
+      "palette": ["#F8F5ED", "#245C45", "#8FAF8A", "#202722"],
+      "materials": ["beveled panels", "embossed toggles", "inset travel"],
+      "case": "Loses both axes: retro machine chrome fights botanical lifestyle.",
+      "kept": "Tactile depressed controls on primary actions.",
+      "hero": "https://impeccable.style/worlds/cards/digital-design-canon-cdrom-chrome-navigation-hero.webp"
+    }
+  ],
+  "reroll": { "registers": ["safer", "bolder"] },
+  "buildPath": { "value": "code", "toggle": false },
+  "canon": true,
+  "canonCard": {
+    "label": "The category standard",
+    "thesis": "Clean plant ecommerce: hero, category grid, product cards, trust row.",
+    "palette": ["#F8F5ED", "#245C45", "#202722", "#F2AD35"],
+    "materials": ["product photography", "soft cards", "clean grid"],
+    "viewport": "Centered lifestyle hero, shop CTA, then category and product grids.",
+    "risk": "Indistinguishable from other plant shop templates by design.",
+    "comp": ".impeccable/mocks/decision/canon.webp"
+  },
+  "steer": true
+}

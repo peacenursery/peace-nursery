@@ -17,6 +17,7 @@ import type {
 } from "@/lib/commerce/types"
 import { toPaise, toRupees } from "@/lib/commerce/money"
 import { Plus, Trash2 } from "lucide-react"
+import { QUICK_COMMERCE_ENABLED } from "@/lib/constants"
 
 const FIELD_OPTIONS = [
   { value: "commerceMode", label: "Commerce Mode", type: "enum" as const },
@@ -293,7 +294,9 @@ function ValueInput({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="STANDARD">Standard</SelectItem>
-          <SelectItem value="QUICK">Quick</SelectItem>
+          {QUICK_COMMERCE_ENABLED && (
+            <SelectItem value="QUICK">Quick</SelectItem>
+          )}
         </SelectContent>
       </Select>
     )

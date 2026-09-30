@@ -129,12 +129,15 @@ type NatureAccentProps = {
   /**
    * Positioning and effects. This is where the `absolute inset-*`, rotation
    * and `opacity-*` utilities go — the component only sets `pointer-events`
-   * and `select-none`.
+   * and `select-none`. Pass `inline` to keep the image in normal flow
+   * (e.g. centered inside an arch) instead of absolute positioning.
    */
   className?: string;
   style?: React.CSSProperties;
   /** Set on an accent that is above the fold and large enough to matter. */
   priority?: boolean;
+  /** Keep the cutout in document flow instead of `position: absolute`. */
+  inline?: boolean;
 };
 
 /**
@@ -146,6 +149,7 @@ export function NatureAccent({
   className,
   style,
   priority = false,
+  inline = false,
 }: NatureAccentProps) {
   const dim = DIMENSIONS[name] ?? { w: width, h: width };
   const height = Math.round((width / dim.w) * dim.h);
@@ -161,7 +165,11 @@ export function NatureAccent({
       height={height}
       sizes={`${width}px`}
       priority={priority}
-      className={cn("pointer-events-none absolute select-none", className)}
+      className={cn(
+        "pointer-events-none select-none",
+        !inline && "absolute",
+        className
+      )}
       style={style}
     />
   );

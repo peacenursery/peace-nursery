@@ -10,8 +10,8 @@
  * repo holds no founder record and none was invented here: a made-up name
  * and photograph on an About page is a lie a customer can catch. Everything
  * else is grounded in what the business actually is — a working nursery in
- * Hazaribagh, Jharkhand, growing what it sells, with same-day Quick delivery
- * in its own city and standard delivery beyond it.
+ * Hazaribagh, Jharkhand, growing what it sells, with standard delivery across
+ * India and Quick delivery coming next for its own city.
  */
 
 export const FOUNDER = {
@@ -43,8 +43,8 @@ export const STORY_BODY = [
  */
 export const STORY_STATS = [
   {
-    value: "Same day",
-    label: "Quick delivery inside Hazaribagh",
+    value: "Hazaribagh",
+    label: "Grown and packed at our nursery",
   },
   {
     value: "Grown, not resold",
@@ -67,6 +67,6 @@ export const STORY_PRINCIPLES = [
   },
   {
     title: "Local first, honestly",
-    body: "Quick delivery is same-day, and only inside the zones we actually serve. Everywhere else gets standard delivery and a straight answer about when it will arrive.",
+    body: "We pack from our own nursery in Hazaribagh and give a straight answer about when your order will arrive — no invented same-day promises outside where we can keep them.",
   },
 ] as const;

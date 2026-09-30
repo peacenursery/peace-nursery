@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { createServiceZone } from "@/lib/actions/inventory";
+import { QUICK_COMMERCE_ENABLED } from "@/lib/constants";
 
 /** Sentinel — a Select item cannot carry an empty value (see category-dialog). */
 const NO_LOCATION = "__none__";
@@ -222,15 +223,17 @@ export function AddServiceZoneDialog({
             </div>
           </div>
 
-          <label className="flex items-center gap-2.5 text-sm">
-            <Checkbox
-              checked={quickEnabled}
-              onCheckedChange={(checked: boolean) => setQuickEnabled(checked)}
-            />
-            Quick delivery live in this zone
-          </label>
+          {QUICK_COMMERCE_ENABLED && (
+            <label className="flex items-center gap-2.5 text-sm">
+              <Checkbox
+                checked={quickEnabled}
+                onCheckedChange={(checked: boolean) => setQuickEnabled(checked)}
+              />
+              Quick delivery live in this zone
+            </label>
+          )}
 
-          {quickEnabled && (
+          {QUICK_COMMERCE_ENABLED && quickEnabled && (
             <div className="space-y-2">
               <Label htmlFor="zone-eta">Quick promise (minutes)</Label>
               <Input

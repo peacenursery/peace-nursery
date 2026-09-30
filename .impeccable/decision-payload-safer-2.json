@@ -1,0 +1,40 @@
+{
+  "title": "Choose the visual world",
+  "question": "Last safer leftovers from the grounded list, plus the category standard. If none fit, reply with the quality you want (calmer / more local / more Gen Z / clearer delivery / other) instead of re-rolling again.",
+  "options": [
+    {
+      "id": "shade-house",
+      "label": "Shade-House Walk",
+      "kicker": "FAMILIAR",
+      "lineage": "nursery shade-house beds under cloth",
+      "thesis": "Shopping feels like walking the nursery beds under shade cloth, not scrolling a grid.",
+      "palette": ["#F8F5ED", "#245C45", "#8FAF8A", "#14502D", "#F2AD35", "#202722"],
+      "materials": ["shade cloth dappled light", "soil bed rows", "path gravel", "handwritten bed tags"],
+      "viewport": "Horizontal bed of plants under a soft canopy band; brand and CTA sit on the path; delivery promise is a tag on the bed.",
+      "risk": "Horizontal scroll / path metaphor can feel heavy on phones if not collapsed cleanly."
+    },
+    {
+      "id": "ikebana",
+      "label": "Tokonoma Quiet",
+      "kicker": "FAMILIAR",
+      "lineage": "ikebana / tokonoma display niche",
+      "thesis": "Extreme cream emptiness with one plant as the entire composition.",
+      "palette": ["#FFFDF8", "#245C45", "#202722", "#F2AD35"],
+      "materials": ["empty wall", "single niche", "asymmetric stem", "tiny marigold punctuation"],
+      "viewport": "Most of the first screen is empty ivory; one plant niche right; small brand and CTA bottom-left.",
+      "risk": "Reads luxury Japanese gallery more than a Hazaribagh nursery shop."
+    }
+  ],
+  "reroll": { "registers": ["safer", "bolder"] },
+  "buildPath": { "value": "code", "toggle": false },
+  "canon": true,
+  "canonCard": {
+    "label": "The category standard",
+    "thesis": "Full-craft plant ecommerce like Ugaoo / NurseryLive / GreenHaus shapes, in Peace Nursery colour only.",
+    "palette": ["#F8F5ED", "#245C45", "#202722", "#F2AD35"],
+    "materials": ["product photography", "soft cards", "clean grid"],
+    "viewport": "Lifestyle hero, shop CTA, category row, product grid, trust strip, pine footer.",
+    "risk": "Safe and shippable; brand differentiation is mostly colour and copy."
+  },
+  "steer": true
+}

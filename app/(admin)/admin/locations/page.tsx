@@ -17,7 +17,7 @@ import { RegenerateCoverageButton } from "@/components/admin/regenerate-coverage
 import { ZoneDeliveryForm } from "@/components/admin/zone-delivery-form";
 import { AddServiceZoneDialog } from "@/components/admin/add-service-zone-dialog";
 
-import { QUICK_ETA_DEFAULT_MINUTES, formatQuickEta } from "@/lib/constants";
+import { QUICK_ETA_DEFAULT_MINUTES, QUICK_COMMERCE_ENABLED, formatQuickEta } from "@/lib/constants";
 import { PageHeader } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/admin/status-pill";
 
@@ -120,11 +120,13 @@ export default async function LocationsPage() {
                       <TableHead>Zone</TableHead>
                       <TableHead>City</TableHead>
                       <TableHead>Pincodes</TableHead>
-                      <TableHead>Quick</TableHead>
+                      {QUICK_COMMERCE_ENABLED && <TableHead>Quick</TableHead>}
                       <TableHead>Fee</TableHead>
                       <TableHead>Free above</TableHead>
                       <TableHead>Fulfilment</TableHead>
-                      <TableHead>Quick promise</TableHead>
+                      {QUICK_COMMERCE_ENABLED && (
+                        <TableHead>Quick promise</TableHead>
+                      )}
                       <TableHead>Coverage</TableHead>
                       <TableHead />
                     </TableRow>
@@ -137,13 +139,15 @@ export default async function LocationsPage() {
                         <TableCell className="text-sm text-muted-foreground">
                           {zone.pincodes.join(", ") || "—"}
                         </TableCell>
-                        <TableCell>
-                          <StatusPill
-                            status={zone.quickEnabled ? "ACTIVE" : "PAUSED"}
-                            tone={zone.quickEnabled ? "success" : "neutral"}
-                            label={zone.quickEnabled ? "Quick live" : "Quick off"}
-                          />
-                        </TableCell>
+                        {QUICK_COMMERCE_ENABLED && (
+                          <TableCell>
+                            <StatusPill
+                              status={zone.quickEnabled ? "ACTIVE" : "PAUSED"}
+                              tone={zone.quickEnabled ? "success" : "neutral"}
+                              label={zone.quickEnabled ? "Quick live" : "Quick off"}
+                            />
+                          </TableCell>
+                        )}
                         <TableCell>
                           {zone.deliveryFee != null ? `₹${Number(zone.deliveryFee)}` : "—"}
                         </TableCell>
@@ -155,16 +159,18 @@ export default async function LocationsPage() {
                         <TableCell className="text-sm">
                           {zone.fulfilmentLocation?.name ?? "Not linked"}
                         </TableCell>
-                        <TableCell className="text-sm">
-                          {formatQuickEta(
-                            zone.quickEtaMinutes ?? QUICK_ETA_DEFAULT_MINUTES
-                          )}
-                          {zone.quickEtaMinutes == null && (
-                            <span className="block text-xs text-muted-foreground">
-                              default
-                            </span>
-                          )}
-                        </TableCell>
+                        {QUICK_COMMERCE_ENABLED && (
+                          <TableCell className="text-sm">
+                            {formatQuickEta(
+                              zone.quickEtaMinutes ?? QUICK_ETA_DEFAULT_MINUTES
+                            )}
+                            {zone.quickEtaMinutes == null && (
+                              <span className="block text-xs text-muted-foreground">
+                                default
+                              </span>
+                            )}
+                          </TableCell>
+                        )}
                         <TableCell className="text-sm text-muted-foreground">
                           {zone.h3Cells.length > 0
                             ? `${zone.h3Cells.length} cells`

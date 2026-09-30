@@ -10,7 +10,6 @@ import { SectionHeading } from "@/components/customer/section-heading";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ContentBlocks } from "@/components/customer/content-blocks";
-import { NatureAccent } from "@/components/shared/nature-accent";
 import { ShopFilters } from "@/components/customer/shop-filters";
 import { QuizBand } from "@/components/customer/quiz-band";
 import {
@@ -26,14 +25,14 @@ import { getCollections } from "@/lib/actions/collections";
 import { resolveCustomerLocation, resolveServiceZone } from "@/lib/location";
 import { resolveQuickBadgeAvailability } from "@/lib/delivery-availability";
 import { getRatingsForProducts } from "@/lib/actions/reviews";
-import { ITEMS_PER_PAGE } from "@/lib/constants";
+import { ITEMS_PER_PAGE, QUICK_COMMERCE_ENABLED } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import type { ServiceZone } from "@/generated/prisma/client";
 
 export const metadata: Metadata = {
   title: "Shop plants, pots and gardening",
   description:
-    "Browse indoor and outdoor plants, handmade pots, soil, plant care and gardening essentials. Delivered across India, with Quick delivery in Hazaribagh.",
+    "Browse indoor and outdoor plants, handmade pots, soil, plant care and gardening essentials. Delivered across India from our nursery in Hazaribagh.",
   alternates: { canonical: "/shop" },
 };
 
@@ -73,7 +72,9 @@ async function ProductGrid({
     collection: str(searchParams.collection),
     search: str(searchParams.search),
     sort: str(searchParams.sort),
-    commerceMode: str(searchParams.commerceMode),
+    commerceMode: QUICK_COMMERCE_ENABLED
+      ? str(searchParams.commerceMode)
+      : undefined,
     featured: searchParams.featured === "true" ? true : undefined,
     // Unrecognised values are dropped rather than passed through: a
     // hand-edited `?difficulty=easy` should show the shop, not an empty grid.
@@ -222,11 +223,16 @@ export default async function ShopPage(props: {
     ? await resolveServiceZone(location.pincode, location.lat, location.lng)
     : null;
 
-  const quickOnly = searchParams.commerceMode === "QUICK";
+  const quickOnly =
+    QUICK_COMMERCE_ENABLED && searchParams.commerceMode === "QUICK";
   const featuredOnly = searchParams.featured === "true";
   // Any narrowing at all, care attributes included — otherwise "All" stays lit
-  // while the grid is filtered down to one plant.
-  const anyFilter = FILTER_KEYS.some((key) => Boolean(str(searchParams[key])));
+  // while the grid is filtered down to one plant. Ignore a stale Quick deep
+  // link while that mode is off so the All chip doesn't look deselected.
+  const anyFilter = FILTER_KEYS.some((key) => {
+    if (key === "commerceMode" && !QUICK_COMMERCE_ENABLED) return false;
+    return Boolean(str(searchParams[key]));
+  });
 
   // An empty collection is a dead end, so it is not offered as a filter.
   const filterCollections = collections
@@ -240,14 +246,8 @@ export default async function ShopPage(props: {
       <ContentBlocks page={quickOnly ? "quick" : "shop"} />
 
       <div className="pn-container pn-section-tight relative isolate overflow-x-clip">
-      <NatureAccent
-        name="monstera-cluster"
-        width={300}
-        className="-top-6 -right-10 -z-10 hidden opacity-70 md:block"
-      />
       <SectionHeading
         level={1}
-        eyebrow="The whole shop"
         title={quickOnly ? "Ready today, near you" : "Everything we grow and sell"}
         description={
           quickOnly
@@ -263,9 +263,11 @@ export default async function ShopPage(props: {
         <FilterChip href="/shop" active={!anyFilter}>
           All
         </FilterChip>
-        <FilterChip href="/shop?commerceMode=QUICK" active={quickOnly}>
-          Quick delivery
-        </FilterChip>
+        {QUICK_COMMERCE_ENABLED && (
+          <FilterChip href="/shop?commerceMode=QUICK" active={quickOnly}>
+            Quick delivery
+          </FilterChip>
+        )}
         {/* `isFeatured` is set in the admin and `getProducts` has always
             supported filtering on it — nothing had ever linked to it, so the
             toggle did nothing a customer could see. */}

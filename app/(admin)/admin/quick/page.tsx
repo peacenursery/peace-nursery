@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { redirect } from "next/navigation";
 import { Zap } from "lucide-react";
 import { getOrders } from "@/lib/actions/orders";
 import { getServiceZones } from "@/lib/actions/inventory";
@@ -9,6 +10,7 @@ import {
   DELIVERY_TIMEZONE,
   ORDER_STATUSES,
   ORDER_STEP_LABELS,
+  QUICK_COMMERCE_ENABLED,
   QUICK_ETA_DEFAULT_MINUTES,
 } from "@/lib/constants";
 
@@ -45,6 +47,8 @@ async function readClock() {
 }
 
 export default async function QuickOpsPage() {
+  if (!QUICK_COMMERCE_ENABLED) redirect("/admin/orders");
+
   const [result, zones, now] = await Promise.all([
     getOrders({ commerceMode: "QUICK", limit: 100 }),
     getServiceZones(),

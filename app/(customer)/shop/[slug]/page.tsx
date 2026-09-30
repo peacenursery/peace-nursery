@@ -25,7 +25,7 @@ import { resolveCustomerLocation } from "@/lib/location";
 import { getProductRating } from "@/lib/actions/reviews";
 import { isInWishlist } from "@/lib/actions/wishlist";
 import { prisma } from "@/lib/prisma";
-import { SITE_URL } from "@/lib/constants";
+import { SITE_URL, QUICK_COMMERCE_ENABLED } from "@/lib/constants";
 
 export async function generateMetadata(props: { params: Promise<{ slug: string }> }) {
   const { slug } = await props.params;
@@ -253,7 +253,7 @@ export default async function ProductPage(
                   </p>
                 )}
 
-                {product.quickEnabled && (
+                {QUICK_COMMERCE_ENABLED && product.quickEnabled && (
                   <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
                     <IconQuickBolt className="size-5" />
                     Available on Quick

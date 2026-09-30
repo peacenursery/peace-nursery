@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "appRoot": "D:\\Coding\\projects\\peacenursery",
+  "repoRoot": "D:\\Coding\\projects\\peacenursery",
+  "contextRoot": "D:\\Coding\\projects\\peacenursery",
+  "sessionRoot": "D:\\Coding\\projects\\peacenursery\\.impeccable\\live",
+  "productPath": "D:\\Coding\\projects\\peacenursery\\PRODUCT.md",
+  "designPath": "D:\\Coding\\projects\\peacenursery\\DESIGN.md",
+  "resolvedFrom": "target:app\\(customer)\\page.tsx"
+}

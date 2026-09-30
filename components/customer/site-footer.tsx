@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/shared/logo";
 import { NatureAccent } from "@/components/shared/nature-accent";
-import { APP_NAME } from "@/lib/constants";
+import { APP_NAME, QUICK_COMMERCE_ENABLED } from "@/lib/constants";
 
 /**
  * Forest Pine is the footer's home (Guide §5). The logo cannot sit directly on
@@ -19,7 +19,9 @@ const COLUMNS = [
     heading: "Shop",
     links: [
       { href: "/shop", label: "All plants & pots" },
-      { href: "/shop?commerceMode=QUICK", label: "Quick delivery" },
+      ...(QUICK_COMMERCE_ENABLED
+        ? [{ href: "/shop?commerceMode=QUICK", label: "Quick delivery" }]
+        : []),
       { href: "/search", label: "Search" },
     ],
   },

@@ -3,15 +3,10 @@
 import { useState } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import { IconPottedPlant } from "@/components/shared/icons";
+import { NatureAccent } from "@/components/shared/nature-accent";
 
 /**
  * Pot sizing, explained rather than filtered.
- *
- * It would be easy to make each row a /shop link, but nothing in the data
- * model records a pot's diameter — sizes live in free-text variant names, and
- * matching on those would send customers to a grid that quietly omits half
- * the stock. So this reads as what it is: guidance, on the page where someone
- * is deciding, with the shop one honest click away.
  */
 const SIZES = [
   {
@@ -45,11 +40,14 @@ export function SizeGuide() {
   const active = SIZES.find((s) => s.id === selected) ?? SIZES[1];
 
   return (
-    <section className="pn-band-pine pn-section">
+    <section className="pn-band-pine pn-section relative isolate overflow-x-clip">
+      <NatureAccent
+        name="fern-frond"
+        width={160}
+        className="pn-leaf-sway -top-4 right-4 -z-10 hidden opacity-50 lg:block"
+      />
       <div className="pn-container grid items-center gap-10 md:grid-cols-2 md:gap-14">
         <div>
-          {/* The rule, like every other section on the page. This band was
-              the one place a title started flush with no mark above it. */}
           <span className="pn-accent-rule" aria-hidden />
           <h2 className="mt-5">Size matters (for pots)</h2>
           <p className="pn-lede pn-title-gap">
@@ -66,10 +64,10 @@ export function SizeGuide() {
                     type="button"
                     onClick={() => setSelected(size.id)}
                     aria-pressed={isActive}
-                    className={`flex w-full items-center gap-4 rounded-card px-5 py-4 text-left transition-colors ${
+                    className={`flex w-full items-center gap-4 rounded-card px-5 py-4 text-left transition-[background-color,transform] duration-200 active:scale-[0.99] ${
                       isActive
                         ? "bg-pn-neutral-0/15 ring-1 ring-pn-neutral-0/40"
-                        : "bg-pn-neutral-0/5 hover:bg-pn-neutral-0/10"
+                        : "bg-pn-neutral-0/5 hover:translate-x-0.5 hover:bg-pn-neutral-0/10"
                     }`}
                   >
                     <span className="min-w-0 flex-1">
@@ -96,15 +94,10 @@ export function SizeGuide() {
           </ul>
         </div>
 
-        {/* The detail panel is the selector's output, so it announces itself
-            to a screen reader when the selection changes rather than leaving
-            a sighted-only update. */}
-        {/* Left-aligned, not centred. Four lines of centred ragged text was
-            the hardest thing on the band to read, and the panel sat
-            top-heavy with the copy floating in the middle of it. */}
         <div
           aria-live="polite"
-          className="pn-panel flex h-full flex-col justify-center bg-pn-neutral-0/10 p-8 md:p-10"
+          key={active.id}
+          className="pn-panel pn-rise flex h-full flex-col justify-center bg-pn-neutral-0/10 p-8 md:p-10"
         >
           <span className="flex size-20 items-center justify-center rounded-full bg-pn-neutral-0/10 text-pn-sage-300">
             <IconPottedPlant className="size-11" />

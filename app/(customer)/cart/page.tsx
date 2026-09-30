@@ -11,6 +11,8 @@ import { CartItemControls } from "@/components/customer/cart-item-controls";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { CouponInput } from "@/components/customer/coupon-input";
 import { LeafMark } from "@/components/shared/leaf-mark";
+import { NatureAccent } from "@/components/shared/nature-accent";
+import { QUICK_COMMERCE_ENABLED } from "@/lib/constants";
 
 export const metadata = { title: "Cart" };
 
@@ -42,7 +44,8 @@ export default async function CartPage() {
       0
     );
 
-  const isQuick = cart?.commerceMode === "QUICK";
+  const isQuick =
+    QUICK_COMMERCE_ENABLED && cart?.commerceMode === "QUICK";
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
   const freeDeliveryProgress =
@@ -61,9 +64,13 @@ export default async function CartPage() {
       : null;
 
   return (
-    <div className="pn-container pn-section-tight">
-      <p className="pn-eyebrow text-pn-green-700">Your cart</p>
-      <h1 className="mt-3">
+    <div className="pn-container pn-section-tight relative isolate overflow-x-clip">
+      <NatureAccent
+        name="eucalyptus-leaf-round"
+        width={140}
+        className="pn-leaf-sway-slow -top-2 right-4 -z-10 hidden opacity-60 md:block"
+      />
+      <h1>
         {itemCount} {itemCount === 1 ? "thing" : "things"} on the way to you
       </h1>
 

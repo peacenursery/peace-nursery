@@ -60,7 +60,7 @@ export function CuratedCollections({
           <li key={tile.href} className={cn(i % 2 === 1 && "md:translate-y-8")}>
             <Link
               href={tile.href}
-              className="group pn-panel relative block aspect-4/5 overflow-hidden bg-pn-sage-100 ring-1 ring-foreground/8"
+              className="group pn-panel pn-lift relative block aspect-4/5 overflow-hidden bg-pn-sage-100 ring-1 ring-foreground/8"
             >
               {tile.image ? (
                 <Image
