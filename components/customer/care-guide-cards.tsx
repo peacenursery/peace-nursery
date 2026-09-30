@@ -61,8 +61,11 @@ export function CareGuideCards({
           enough that three of them are an accent rather than three fields. */}
       <ul className="pn-heading-gap grid gap-4 md:grid-cols-3 md:gap-5">
         {PILLARS.map(({ icon: Icon, title, body, chip }) => (
-          <li key={title} className="pn-card p-6 md:p-7">
-            <IconChip tone={chip}>
+          <li key={title} className="pn-card pn-lift group p-6 md:p-7">
+            <IconChip
+              tone={chip}
+              className="transition-transform duration-300 group-hover:-translate-y-1 group-hover:rotate-3"
+            >
               <Icon className="size-7" />
             </IconChip>
             <h3 className="pn-card-title mt-5">{title}</h3>

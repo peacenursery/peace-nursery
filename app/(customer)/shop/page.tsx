@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ContentBlocks } from "@/components/customer/content-blocks";
 import { ShopFilters } from "@/components/customer/shop-filters";
 import { QuizBand } from "@/components/customer/quiz-band";
+import { Reveal, Stagger, StaggerItem } from "@/components/customer/reveal";
 import {
   asAttribute,
   DIFFICULTY_VALUES,
@@ -110,17 +111,18 @@ async function ProductGrid({
         {total === 1 ? "product" : "products"}
       </p>
 
-      <div className="mt-5 grid grid-cols-2 gap-4 md:gap-5 lg:grid-cols-3">
+      <Stagger className="mt-5 grid grid-cols-2 gap-4 md:gap-5 lg:grid-cols-3">
         {products.map((product, i) => (
-          <ProductCard
-            key={product.id}
-            product={product}
-            priority={i < 3}
-            quickAvailable={quickBadgeProductIds.has(product.id)}
-            rating={ratings[product.id]}
-          />
+          <StaggerItem key={product.id}>
+            <ProductCard
+              product={product}
+              priority={i < 3}
+              quickAvailable={quickBadgeProductIds.has(product.id)}
+              rating={ratings[product.id]}
+            />
+          </StaggerItem>
         ))}
-      </div>
+      </Stagger>
 
       {totalPages > 1 && (
         <nav
@@ -197,9 +199,9 @@ function FilterChip({
       href={href}
       aria-current={active ? "true" : undefined}
       className={cn(
-        "inline-flex min-h-11 items-center rounded-full border px-4 text-sm transition-colors",
+        "pn-press inline-flex min-h-11 items-center rounded-full border px-4 text-sm",
         active
-          ? "border-primary bg-pn-green-50 font-semibold text-primary"
+          ? "border-primary bg-pn-green-50 font-semibold text-primary shadow-pn-xs"
           : "border-border bg-pn-ivory text-foreground hover:border-pn-sage-400"
       )}
     >
@@ -245,6 +247,7 @@ export default async function ShopPage(props: {
           the two audiences the admin's page picker distinguishes. */}
       <ContentBlocks page={quickOnly ? "quick" : "shop"} />
 
+      <Reveal>
       <div className="pn-container pn-section-tight relative isolate overflow-x-clip">
       <SectionHeading
         level={1}
@@ -308,8 +311,11 @@ export default async function ShopPage(props: {
         </div>
       </div>
       </div>
+      </Reveal>
 
-      <QuizBand />
+      <Reveal>
+        <QuizBand />
+      </Reveal>
     </>
   );
 }

@@ -1048,6 +1048,23 @@
   transform: translateY(-1px) scale(0.99);
 }
 
+/* Soft press for chips, filter pills, compact controls. */
+.pn-press {
+  transition:
+    transform 180ms var(--pn-ease),
+    background-color 180ms var(--pn-ease),
+    border-color 180ms var(--pn-ease),
+    box-shadow 180ms var(--pn-ease);
+}
+
+.pn-press:hover {
+  transform: translateY(-1px);
+}
+
+.pn-press:active {
+  transform: scale(0.97);
+}
+
 /* Icon nudge used on nav/action glyphs. */
 .pn-icon-pop {
   transition: transform 220ms var(--pn-ease);
@@ -1056,6 +1073,15 @@
 .pn-icon-pop:hover,
 :hover > .pn-icon-pop {
   transform: scale(1.08);
+}
+
+/* Link row slide used in footers and account lists. */
+.pn-link-slide {
+  transition: transform 200ms var(--pn-ease), color 200ms var(--pn-ease);
+}
+
+.pn-link-slide:hover {
+  transform: translateX(3px);
 }
 
 /* The header offer strip. Translating by exactly -100% works because the
@@ -1090,7 +1116,10 @@
   }
 
   .pn-lift:hover,
-  .pn-lift:active {
+  .pn-lift:active,
+  .pn-press:hover,
+  .pn-press:active,
+  .pn-link-slide:hover {
     transform: none;
   }
 }

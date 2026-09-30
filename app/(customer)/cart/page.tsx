@@ -12,6 +12,7 @@ import { PriceDisplay } from "@/components/customer/price-display";
 import { CouponInput } from "@/components/customer/coupon-input";
 import { LeafMark } from "@/components/shared/leaf-mark";
 import { NatureAccent } from "@/components/shared/nature-accent";
+import { Reveal, Stagger, StaggerItem } from "@/components/customer/reveal";
 import { QUICK_COMMERCE_ENABLED } from "@/lib/constants";
 
 export const metadata = { title: "Cart" };
@@ -22,9 +23,7 @@ export default async function CartPage() {
 
   if (items.length === 0) {
     return (
-      <div className="pn-container pn-section">
-        {/* An empty planter waiting for a plant, not a sad crossed-out
-            trolley — the asset prompt's own empty-state direction. */}
+      <Reveal className="pn-container pn-section">
         <EmptyState
           className="mx-auto max-w-md"
           titleAs="h1"
@@ -32,7 +31,7 @@ export default async function CartPage() {
           body="Pick something out and it will wait for you here."
           action={{ href: "/shop", label: "Browse the shop" }}
         />
-      </div>
+      </Reveal>
     );
   }
 
@@ -64,13 +63,13 @@ export default async function CartPage() {
       : null;
 
   return (
-    <div className="pn-container pn-section-tight relative isolate overflow-x-clip">
+    <Reveal className="pn-container pn-section-tight relative isolate overflow-x-clip">
       <NatureAccent
         name="eucalyptus-leaf-round"
         width={140}
         className="pn-leaf-sway-slow -top-2 right-4 -z-10 hidden opacity-60 md:block"
       />
-      <h1>
+      <h1 className="pn-rise">
         {itemCount} {itemCount === 1 ? "thing" : "things"} on the way to you
       </h1>
 
@@ -93,60 +92,59 @@ export default async function CartPage() {
       </p>
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_22rem] lg:gap-12">
-        <ul className="space-y-3">
+        <Stagger className="space-y-3" role="list">
           {items.map((item) => {
             const product = item.variant.product;
             const image = product.media[0];
 
             return (
-              <li
-                key={item.id}
-                className="flex gap-4 pn-card p-3"
-              >
-                {/* Not a second link to the same place: the product name
-                    below already goes there, and a duplicate link is noise in
-                    the tab order and the accessibility tree. */}
-                <div className="pn-arch relative size-24 shrink-0 bg-pn-sage-100">
-                  {image ? (
-                    <Image
-                      src={image.url}
-                      alt=""
-                      fill
-                      className="object-cover"
-                      sizes="96px"
-                    />
-                  ) : (
-                    <span className="flex h-full items-center justify-center text-pn-sage-400">
-                      <LeafMark className="size-6" />
-                    </span>
-                  )}
-                </div>
+              <StaggerItem key={item.id} className="list-none" role="listitem">
+                <div className="pn-card pn-lift flex gap-4 p-3">
+                  <div className="pn-arch relative size-24 shrink-0 bg-pn-sage-100">
+                    {image ? (
+                      <Image
+                        src={image.url}
+                        alt=""
+                        fill
+                        className="object-cover"
+                        sizes="96px"
+                      />
+                    ) : (
+                      <span className="flex h-full items-center justify-center text-pn-sage-400">
+                        <LeafMark className="size-6" />
+                      </span>
+                    )}
+                  </div>
 
-                <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
-                  <div className="min-w-0">
-                    <Link
-                      href={`/shop/${product.slug}`}
-                      className="font-medium hover:underline"
-                    >
-                      {product.name}
-                    </Link>
-                    <p className="text-sm text-muted-foreground">
-                      {item.variant.name}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-end justify-between gap-3">
-                    <CartItemControls itemId={item.id} quantity={item.quantity} />
-                    <PriceDisplay
-                      price={Number(item.variant.price) * item.quantity}
-                    />
+                  <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
+                    <div className="min-w-0">
+                      <Link
+                        href={`/shop/${product.slug}`}
+                        className="font-medium hover:underline"
+                      >
+                        {product.name}
+                      </Link>
+                      <p className="text-sm text-muted-foreground">
+                        {item.variant.name}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                      <CartItemControls
+                        itemId={item.id}
+                        quantity={item.quantity}
+                      />
+                      <PriceDisplay
+                        price={Number(item.variant.price) * item.quantity}
+                      />
+                    </div>
                   </div>
                 </div>
-              </li>
+              </StaggerItem>
             );
           })}
-        </ul>
+        </Stagger>
 
-        <aside className="h-fit pn-card p-6 lg:sticky lg:top-32">
+        <aside className="pn-card h-fit p-6 lg:sticky lg:top-32">
           <h2 className="text-lg">Summary</h2>
 
           <dl className="mt-5 space-y-3 text-sm">
@@ -255,6 +253,6 @@ export default async function CartPage() {
           </Button>
         </aside>
       </div>
-    </div>
+    </Reveal>
   );
 }

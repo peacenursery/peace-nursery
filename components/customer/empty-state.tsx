@@ -64,7 +64,11 @@ export function EmptyState({
       {/* An empty screen is the one place worth spending a full painterly
           illustration: there is nothing else on it, and the drawing is what
           keeps a dead end from feeling like a failure. */}
-      <IllustrationDisc tone="sage" size="lg">
+      <IllustrationDisc
+        tone="sage"
+        size="lg"
+        className="transition-transform duration-300 hover:-translate-y-1 hover:scale-105"
+      >
         {icon ?? <IllustrationEmptyPot className="size-20" />}
       </IllustrationDisc>
 

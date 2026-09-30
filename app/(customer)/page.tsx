@@ -15,6 +15,7 @@ import { CareGuideCards } from "@/components/customer/care-guide-cards";
 import { QuizBand } from "@/components/customer/quiz-band";
 import { SizeGuide } from "@/components/customer/size-guide";
 import { CanopyHero } from "@/components/customer/canopy-hero";
+import { Reveal, Stagger, StaggerItem } from "@/components/customer/reveal";
 import { NatureAccent } from "@/components/shared/nature-accent";
 import {
   IconChip,
@@ -173,103 +174,124 @@ export default async function HomePage() {
         }
       />
 
-      <CategoryRail available={stockedCategories} />
+      <Reveal>
+        <CategoryRail available={stockedCategories} />
+      </Reveal>
 
       {tiles.length > 0 && (
-        <section className="pn-section pn-container">
-          <SectionHeading
-            title="Shop by vibe, not by botanical name"
-            description="Pick the corner you are trying to fix and we will name the plant."
-            action={{ href: "/shop", label: "See everything" }}
-          />
+        <Reveal>
+          <section className="pn-section pn-container">
+            <SectionHeading
+              title="Shop by vibe, not by botanical name"
+              description="Pick the corner you are trying to fix and we will name the plant."
+              action={{ href: "/shop", label: "See everything" }}
+            />
 
-          <div className="pn-heading-gap grid auto-rows-[minmax(9.5rem,auto)] grid-cols-2 gap-4 sm:grid-cols-4 md:gap-5">
-            {tiles.map((tile) => (
-              <Link
-                key={tile.href}
-                href={tile.href}
-                className={`group pn-panel pn-lift relative flex flex-col justify-end overflow-hidden p-5 md:p-6 ${tile.span} ${TILE_TONES[tile.tone]}`}
-              >
-                {tile.tone === "pine" && (
-                  <span
-                    aria-hidden
-                    className="pn-sun -top-16 -right-10 size-40 opacity-90 transition-transform duration-500 group-hover:scale-110 md:size-52"
-                  />
-                )}
-                <LeafMark className="absolute top-5 left-5 size-5 opacity-40 transition-transform duration-300 group-hover:rotate-12 md:top-6 md:left-6" />
-                <p className="pn-eyebrow relative opacity-70">{tile.eyebrow}</p>
-                <p className="pn-editorial relative mt-2 text-xl leading-tight font-semibold md:text-2xl">
-                  {tile.title}
-                </p>
-                <span className="relative mt-3 inline-flex items-center gap-1 text-xs font-medium opacity-80">
-                  Browse
-                  <ArrowRight
-                    className="size-3.5 transition-transform duration-300 group-hover:translate-x-1"
-                    aria-hidden
-                  />
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
+            <Stagger className="pn-heading-gap grid auto-rows-[minmax(9.5rem,auto)] grid-cols-2 gap-4 sm:grid-cols-4 md:gap-5">
+              {tiles.map((tile) => (
+                <StaggerItem key={tile.href}>
+                  <Link
+                    href={tile.href}
+                    className={`group pn-panel pn-lift relative flex h-full flex-col justify-end overflow-hidden p-5 md:p-6 ${tile.span} ${TILE_TONES[tile.tone]}`}
+                  >
+                    {tile.tone === "pine" && (
+                      <span
+                        aria-hidden
+                        className="pn-sun -top-16 -right-10 size-40 opacity-90 transition-transform duration-500 group-hover:scale-110 md:size-52"
+                      />
+                    )}
+                    <LeafMark className="absolute top-5 left-5 size-5 opacity-40 transition-transform duration-300 group-hover:rotate-12 md:top-6 md:left-6" />
+                    <p className="pn-eyebrow relative opacity-70">{tile.eyebrow}</p>
+                    <p className="pn-editorial relative mt-2 text-xl leading-tight font-semibold md:text-2xl">
+                      {tile.title}
+                    </p>
+                    <span className="relative mt-3 inline-flex items-center gap-1 text-xs font-medium opacity-80">
+                      Browse
+                      <ArrowRight
+                        className="size-3.5 transition-transform duration-300 group-hover:translate-x-1"
+                        aria-hidden
+                      />
+                    </span>
+                  </Link>
+                </StaggerItem>
+              ))}
+            </Stagger>
+          </section>
+        </Reveal>
       )}
 
-      <CuratedCollections
-        tiles={collectionTiles}
-        title="Curated collections"
-        action={{ href: "/shop", label: "View All" }}
-      />
+      <Reveal>
+        <CuratedCollections
+          tiles={collectionTiles}
+          title="Curated collections"
+          action={{ href: "/shop", label: "View All" }}
+        />
+      </Reveal>
 
       {QUICK_COMMERCE_ENABLED && (
-        <QuickSection
-          pincode={location?.pincode}
-          zoneName={zone?.name ?? null}
-          quickEta={quickEta}
-          quickEnabledHere={Boolean(zone?.quickEnabled)}
-          operatingHours={zone?.operatingHours ?? null}
-          products={quickReady}
-          ratings={ratings}
-        />
+        <Reveal>
+          <QuickSection
+            pincode={location?.pincode}
+            zoneName={zone?.name ?? null}
+            quickEta={quickEta}
+            quickEnabledHere={Boolean(zone?.quickEnabled)}
+            operatingHours={zone?.operatingHours ?? null}
+            products={quickReady}
+            ratings={ratings}
+          />
+        </Reveal>
       )}
 
       {beginnerPicks.data.length > 0 && (
-        <section className="pn-section pn-container">
-          <SectionHeading
-            title="No thoughts, just leaves"
-            description="Every one of these survives a fortnight of neglect and a north-facing window."
-            action={{
-              href: "/shop?collection=beginner-picks",
-              label: "All beginner picks",
-            }}
-          />
-          <div className="pn-heading-gap grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-5">
-            {beginnerPicks.data.map((product) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                quickAvailable={quickReadyIds.has(product.id)}
-                rating={ratings[product.id]}
-              />
-            ))}
-          </div>
-        </section>
+        <Reveal>
+          <section className="pn-section pn-container">
+            <SectionHeading
+              title="No thoughts, just leaves"
+              description="Every one of these survives a fortnight of neglect and a north-facing window."
+              action={{
+                href: "/shop?collection=beginner-picks",
+                label: "All beginner picks",
+              }}
+            />
+            <Stagger className="pn-heading-gap grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-5">
+              {beginnerPicks.data.map((product) => (
+                <StaggerItem key={product.id}>
+                  <ProductCard
+                    product={product}
+                    quickAvailable={quickReadyIds.has(product.id)}
+                    rating={ratings[product.id]}
+                  />
+                </StaggerItem>
+              ))}
+            </Stagger>
+          </section>
+        </Reveal>
       )}
 
-      <FounderNote />
+      <Reveal>
+        <FounderNote />
+      </Reveal>
 
-      <QuizBand />
+      <Reveal>
+        <QuizBand />
+      </Reveal>
 
-      <CareGuideCards
-        action={{
-          href: "/services/diagnosis",
-          label: "Something already going wrong? Ask Dr. Green",
-        }}
-      />
+      <Reveal>
+        <CareGuideCards
+          action={{
+            href: "/services/diagnosis",
+            label: "Something already going wrong? Ask Dr. Green",
+          }}
+        />
+      </Reveal>
 
-      {/* Last two sections keep nature imagery */}
-      <SizeGuide />
+      <Reveal>
+        <SizeGuide />
+      </Reveal>
 
-      <Trust />
+      <Reveal>
+        <Trust />
+      </Reveal>
     </>
   );
 }
@@ -312,16 +334,17 @@ function QuickSection({
         />
 
         {products.length > 0 ? (
-          <div className="pn-heading-gap grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-5">
+          <Stagger className="pn-heading-gap grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-5">
             {products.slice(0, 4).map((product) => (
-              <ProductCard
-                key={product.slug}
-                product={product}
-                quickAvailable
-                rating={ratings[product.id]}
-              />
+              <StaggerItem key={product.slug}>
+                <ProductCard
+                  product={product}
+                  quickAvailable
+                  rating={ratings[product.id]}
+                />
+              </StaggerItem>
             ))}
-          </div>
+          </Stagger>
         ) : (
           <div className="pn-card pn-heading-gap flex max-w-xl flex-col items-start gap-4 p-6 md:p-7">
             <IconChip tone="sage">

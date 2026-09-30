@@ -102,7 +102,7 @@ export function SiteFooter() {
                         href={link.href}
                         className="group -mx-2 flex min-h-11 items-center px-2 text-sm text-pn-cream/90"
                       >
-                        <span className="pn-underline-accent pb-0.5">
+                        <span className="pn-underline-accent pn-link-slide pb-0.5">
                           {link.label}
                         </span>
                       </Link>

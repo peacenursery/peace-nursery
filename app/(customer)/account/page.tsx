@@ -8,6 +8,7 @@ import { signOut } from "@/lib/auth";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { ProfileForm } from "@/components/customer/profile-form";
+import { Reveal } from "@/components/customer/reveal";
 
 export const metadata = { title: "My Account" };
 
@@ -49,12 +50,12 @@ export default async function AccountPage() {
   const now = new Date();
 
   return (
-    <div className="max-w-3xl">
-      <h1>
+    <Reveal className="max-w-3xl">
+      <h1 className="pn-rise">
         {user.name ? `Hello, ${user.name.split(" ")[0]}` : "Hello"}
       </h1>
 
-      <section className="mt-8 flex flex-wrap items-center gap-4 pn-card p-5">
+      <section className="pn-card pn-lift mt-8 flex flex-wrap items-center gap-4 p-5">
         <Avatar size="lg">
           {user.image && <AvatarImage src={user.image} alt="" aria-hidden />}
           <AvatarFallback>
@@ -97,6 +98,6 @@ export default async function AccountPage() {
           <ProfileForm name={user.name} phone={user.phone} email={user.email} />
         </div>
       </section>
-    </div>
+    </Reveal>
   );
 }

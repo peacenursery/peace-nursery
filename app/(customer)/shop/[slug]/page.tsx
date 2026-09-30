@@ -20,6 +20,7 @@ import { ProductAssurances } from "@/components/customer/product-assurances";
 import { StarRating } from "@/components/customer/star-rating";
 import { RecentlyViewed } from "@/components/customer/recently-viewed";
 import { TrackRecentlyViewed } from "@/components/customer/track-recently-viewed";
+import { Reveal } from "@/components/customer/reveal";
 import { auth } from "@/lib/auth";
 import { resolveCustomerLocation } from "@/lib/location";
 import { getProductRating } from "@/lib/actions/reviews";
@@ -318,29 +319,33 @@ export default async function ProductPage(
         </div>
       </section>
 
-      <BuyingReasons
-        reasons={product.buyingReasons}
-        productName={product.name}
-        image={reasonsImage}
-      />
+      <Reveal>
+        <BuyingReasons
+          reasons={product.buyingReasons}
+          productName={product.name}
+          image={reasonsImage}
+        />
+      </Reveal>
 
-      <ProductReviews
-        productId={product.id}
-        productName={product.name}
-        productImage={product.media[0] ?? null}
-        reviews={product.reviews ?? []}
-        rating={rating}
-        signedIn={Boolean(session?.user)}
-      />
+      <Reveal>
+        <ProductReviews
+          productId={product.id}
+          productName={product.name}
+          productImage={product.media[0] ?? null}
+          reviews={product.reviews ?? []}
+          rating={rating}
+          signedIn={Boolean(session?.user)}
+        />
+      </Reveal>
 
-      <ProductFaqs faqs={faqs} />
+      <Reveal>
+        <ProductFaqs faqs={faqs} />
+      </Reveal>
 
-      <div className="pn-container pb-16">
-        {/* Writes this slug to localStorage. `RecentlyViewed` has always read
-            that key and nothing has ever written it. */}
+      <Reveal className="pn-container pb-16">
         <TrackRecentlyViewed slug={product.slug} />
         <RecentlyViewed />
-      </div>
+      </Reveal>
     </>
   );
 }
