@@ -4,6 +4,7 @@ import type {
   CartItemContext,
   AppliedRule,
   RejectedRule,
+  RuleWithScopes,
 } from "./types";
 import { loadCandidateRules } from "./loader";
 import { resolveItemRules } from "./resolver";
@@ -15,7 +16,14 @@ import { decimalToPaise, clampNonNegative, toPaise } from "./money";
  */
 export async function calculatePrice(
   item: CartItemContext,
-  context: CommerceContext
+  context: CommerceContext,
+  /**
+   * PRICE_RULE candidates already loaded for this context. The rules do not
+   * depend on the item — only the filtering that follows does — so a caller
+   * pricing several lines loads them once and passes them in. Omitted, they
+   * are loaded here.
+   */
+  preloadedCandidates?: RuleWithScopes[]
 ): Promise<PricingResult & { rejectedRules: RejectedRule[] }> {
   let basePricePaise = item.basePrice;
 
@@ -23,7 +31,8 @@ export async function calculatePrice(
     basePricePaise = item.quickPrice;
   }
 
-  const candidates = await loadCandidateRules("PRICE_RULE", context);
+  const candidates =
+    preloadedCandidates ?? (await loadCandidateRules("PRICE_RULE", context));
 
   const { applied, rejected } = resolveItemRules(candidates, context, {
     productId: item.productId,
@@ -63,7 +72,8 @@ export async function calculatePrice(
  * Calculate prices for all items in a cart.
  */
 export async function calculateCartPrices(
-  context: CommerceContext
+  context: CommerceContext,
+  preloadedCandidates?: RuleWithScopes[]
 ): Promise<{
   items: Array<PricingResult & { quantity: number; lineTotal: number }>;
   subtotal: number;
@@ -74,9 +84,15 @@ export async function calculateCartPrices(
   const allRejected: RejectedRule[] = [];
   let subtotal = 0;
 
+  // One rules query for the whole cart. This used to sit inside calculatePrice,
+  // so a cart of N lines ran the identical PRICE_RULE query (rules plus their
+  // scopes and coupon codes) N times, all in parallel against the same pool.
+  const candidates =
+    preloadedCandidates ?? (await loadCandidateRules("PRICE_RULE", context));
+
   const items = await Promise.all(
     context.cart.items.map(async (item) => {
-      const result = await calculatePrice(item, context);
+      const result = await calculatePrice(item, context, candidates);
       allApplied.push(...result.appliedRules);
       allRejected.push(...result.rejectedRules);
       const lineTotal = result.effectivePrice * item.quantity;

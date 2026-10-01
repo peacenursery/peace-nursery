@@ -1,15 +1,14 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { requirePermission } from "@/lib/auth-guard";
+import { CACHE_TAGS, getCachedCollections } from "@/lib/data/catalogue";
 
 export async function getCollections() {
-  return prisma.collection.findMany({
-    where: { isActive: true },
-    include: { _count: { select: { products: true } } },
-    orderBy: { sortOrder: "asc" },
-  });
+  // Shared by every visitor; served from the data cache. Create/update below
+  // expire the tag so the admin sees their change on the next load.
+  return getCachedCollections();
 }
 
 export async function getCollectionBySlug(slug: string) {
@@ -42,6 +41,7 @@ export async function createCollection(data: {
 }) {
   await requirePermission("category", "create");
   const collection = await prisma.collection.create({ data });
+  updateTag(CACHE_TAGS.collections);
   revalidatePath("/admin/collections");
   return collection;
 }
@@ -58,6 +58,7 @@ export async function updateCollection(
 ) {
   await requirePermission("category", "update");
   const collection = await prisma.collection.update({ where: { id }, data });
+  updateTag(CACHE_TAGS.collections);
   revalidatePath("/admin/collections");
   return collection;
 }

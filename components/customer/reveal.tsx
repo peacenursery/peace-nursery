@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { MotionConfig, motion } from "motion/react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -8,7 +8,13 @@ const EASE = [0.16, 1, 0.3, 1] as const;
 
 /**
  * Soft scroll entrance. Opacity never starts at 0 — content stays readable
- * if Motion hydrates late. Collapses under prefers-reduced-motion.
+ * if Motion hydrates late.
+ *
+ * Reduced motion is handled by `MotionConfig reducedMotion="user"`, not by
+ * branching `initial` on `useReducedMotion()`: that hook is null on the
+ * server and true in the browser, so the first client render disagreed with
+ * the HTML and React threw a hydration mismatch for exactly those visitors.
+ * With the config, the markup is identical and Motion drops the movement.
  */
 export function Reveal({
   children,
@@ -21,22 +27,18 @@ export function Reveal({
   delay?: number;
   y?: number;
 }) {
-  const reduce = useReducedMotion();
-
   return (
-    <motion.div
-      className={cn(className)}
-      initial={reduce ? false : { y, opacity: 0.72, scale: 0.985 }}
-      whileInView={{ y: 0, opacity: 1, scale: 1 }}
-      viewport={{ once: true, amount: 0.12, margin: "0px 0px -40px 0px" }}
-      transition={{
-        duration: 0.55,
-        delay: reduce ? 0 : delay,
-        ease: EASE,
-      }}
-    >
-      {children}
-    </motion.div>
+    <MotionConfig reducedMotion="user">
+      <motion.div
+        className={cn(className)}
+        initial={{ y, opacity: 0.72, scale: 0.985 }}
+        whileInView={{ y: 0, opacity: 1, scale: 1 }}
+        viewport={{ once: true, amount: 0.12, margin: "0px 0px -40px 0px" }}
+        transition={{ duration: 0.55, delay, ease: EASE }}
+      >
+        {children}
+      </motion.div>
+    </MotionConfig>
   );
 }
 
@@ -54,27 +56,22 @@ export function Stagger({
   stagger?: number;
   role?: React.AriaRole;
 }) {
-  const reduce = useReducedMotion();
-
   return (
-    <motion.div
-      className={cn(className)}
-      role={role}
-      initial={reduce ? false : "hidden"}
-      whileInView="show"
-      viewport={{ once: true, amount: 0.08 }}
-      variants={{
-        hidden: {},
-        show: {
-          transition: {
-            staggerChildren: reduce ? 0 : stagger,
-            delayChildren: reduce ? 0 : 0.04,
-          },
-        },
-      }}
-    >
-      {children}
-    </motion.div>
+    <MotionConfig reducedMotion="user">
+      <motion.div
+        className={cn(className)}
+        role={role}
+        initial="hidden"
+        whileInView="show"
+        viewport={{ once: true, amount: 0.08 }}
+        variants={{
+          hidden: {},
+          show: { transition: { staggerChildren: stagger, delayChildren: 0.04 } },
+        }}
+      >
+        {children}
+      </motion.div>
+    </MotionConfig>
   );
 }
 
@@ -87,16 +84,12 @@ export function StaggerItem({
   className?: string;
   role?: React.AriaRole;
 }) {
-  const reduce = useReducedMotion();
-
   return (
     <motion.div
       className={cn(className)}
       role={role}
       variants={{
-        hidden: reduce
-          ? { opacity: 1, y: 0 }
-          : { opacity: 0.65, y: 18, scale: 0.98 },
+        hidden: { opacity: 0.65, y: 18, scale: 0.98 },
         show: {
           opacity: 1,
           y: 0,

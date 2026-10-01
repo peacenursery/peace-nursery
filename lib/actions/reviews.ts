@@ -124,20 +124,28 @@ export async function getRatingsForProducts(
 }
 
 export async function getProductRating(productId: string) {
-  const reviews = await prisma.review.findMany({
+  // One row per star level (five at most) instead of one row per review: the
+  // distribution is the only thing the page needs, and the average and count
+  // both fall out of it. Pulling every review's rating over the wire grew with
+  // the product's popularity.
+  const grouped = await prisma.review.groupBy({
+    by: ["rating"],
     where: { productId, isApproved: true },
-    select: { rating: true },
+    _count: { rating: true },
   });
 
-  const count = reviews.length;
-  if (count === 0) {
-    return { average: 0, count: 0, distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } };
+  const distribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  let count = 0;
+  let sum = 0;
+  for (const row of grouped) {
+    const n = row._count.rating;
+    distribution[row.rating] = (distribution[row.rating] ?? 0) + n;
+    count += n;
+    sum += row.rating * n;
   }
 
-  const sum = reviews.reduce((acc, r) => acc + r.rating, 0);
-  const distribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-  for (const r of reviews) {
-    distribution[r.rating] = (distribution[r.rating] ?? 0) + 1;
+  if (count === 0) {
+    return { average: 0, count: 0, distribution };
   }
 
   return {

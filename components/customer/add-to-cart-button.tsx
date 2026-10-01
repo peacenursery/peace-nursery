@@ -9,32 +9,54 @@ import { Button } from "@/components/ui/button";
 export function AddToCartButton({
   variantId,
   quantity = 1,
+  addOnVariantId,
+  size = "lg",
+  variant,
   className,
+  children,
 }: {
+  size?: "lg" | "default" | "sm";
+  variant?: "default" | "outline";
   variantId: string;
   /** Comes from the stepper on the product page; every other caller sends one. */
   quantity?: number;
+  /** A second line added at the same quantity, e.g. the planter paired on the PDP. */
+  addOnVariantId?: string;
   className?: string;
+  /** Visible label. Must start with the action ("Add…") so the name matches what is read. */
+  children?: React.ReactNode;
 }) {
   const [isPending, startTransition] = useTransition();
 
   return (
     <Button
-      size="lg"
+      size={size}
+      variant={variant}
       className={className}
       disabled={isPending}
       onClick={() => {
         startTransition(async () => {
-          await addToCart(variantId, quantity);
+          try {
+            await addToCart(variantId, quantity);
+            if (addOnVariantId) await addToCart(addOnVariantId, quantity);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "";
+            toast.error(
+              message === "Not authenticated"
+                ? "Sign in to add this to your cart"
+                : message || "Could not add this to your cart. Try again."
+            );
+            return;
+          }
           // Adding from a sticky bar can happen with the cart icon off screen,
           // so the confirmation has to be said out loud rather than implied by
           // a badge the shopper cannot see.
-          toast.success("Added to your cart");
+          toast.success(addOnVariantId ? "Both added to your cart" : "Added to your cart");
         });
       }}
     >
       <ShoppingBag data-icon="inline-start" />
-      {isPending ? "Adding…" : "Add to cart"}
+      {isPending ? "Adding…" : (children ?? "Add to cart")}
     </Button>
   );
 }

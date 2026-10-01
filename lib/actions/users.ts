@@ -12,10 +12,13 @@ export async function getCurrentUser() {
   const session = await auth();
   if (!session?.user?.id) return null;
 
+  // Addresses only. The role join (UserRole, then Role: two more queries) was
+  // loaded here for every account, checkout and address page view, and none of
+  // them reads it — admin access is decided by lib/auth-guard.ts, which queries
+  // the roles itself.
   return prisma.user.findUnique({
     where: { id: session.user.id },
     include: {
-      userRoles: { include: { role: true } },
       addresses: { orderBy: { isDefault: "desc" } },
     },
   });

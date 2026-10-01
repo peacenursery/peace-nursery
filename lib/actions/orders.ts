@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { cache } from "react";
 import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import {
@@ -174,7 +175,7 @@ export async function createOrder(data: {
             include: {
               product: {
                 include: {
-                  categories: { include: { category: true } },
+                  categories: { select: { categoryId: true } },
                   collectionProducts: true,
                 },
               },
@@ -191,23 +192,32 @@ export async function createOrder(data: {
   // before we try to reserve more, so a busy item doesn't look falsely
   // out-of-stock between cron runs. Never let a sweep failure block
   // checkout.
-  try {
-    await sweepStaleReservations();
-  } catch (err) {
+  //
+  // Started here and awaited just before the reservation transaction rather
+  // than run to completion first: it has to finish before stock is reserved,
+  // not before the customer, address and segment lookups below.
+  const sweep = sweepStaleReservations().catch((err) => {
     console.error("sweepStaleReservations failed (non-fatal):", err);
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
-    include: { _count: { select: { orders: true } } },
   });
 
-  // Scope by userId, not just id — an address must belong to the ordering
-  // customer, otherwise an order can ship to (and quote fees for) another
-  // user's saved address (IDOR).
-  const address = await prisma.address.findFirst({
-    where: { id: data.addressId, userId },
-  });
+  // Scope the address by userId, not just id — an address must belong to the
+  // ordering customer, otherwise an order can ship to (and quote fees for)
+  // another user's saved address (IDOR).
+  //
+  // Segments must match what buildCommerceContext computes for the cart.
+  // Leaving them hardcoded to [] while the cart resolved real segments would
+  // mean a VIP-only discount showed at checkout and then silently failed to
+  // apply at order creation — the customer charged more than the page quoted.
+  const [user, address, segments] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      include: { _count: { select: { orders: true } } },
+    }),
+    prisma.address.findFirst({
+      where: { id: data.addressId, userId },
+    }),
+    evaluateUserSegments(userId),
+  ]);
   if (!address) throw new Error("Address not found");
 
   const commerceMode = data.commerceMode ?? cart.commerceMode;
@@ -241,12 +251,6 @@ export async function createOrder(data: {
     (sum, item) => sum + item.basePrice * item.quantity,
     0
   );
-
-  // Must match what buildCommerceContext computes for the cart. Leaving this
-  // hardcoded to [] while the cart resolved real segments would mean a
-  // VIP-only discount showed at checkout and then silently failed to apply at
-  // order creation — the customer charged more than the page quoted.
-  const segments = user ? await evaluateUserSegments(user.id) : [];
 
   const context: CommerceContext = {
     user: user
@@ -301,6 +305,10 @@ export async function createOrder(data: {
   // keeps the order and its coupon redemption an all-or-nothing unit
   // instead of the old two-step (order commits, then redeemCoupon runs
   // separately and can strand a PENDING order holding reserved stock).
+  //
+  // (The stale-reservation sweep started earlier has to be done first.)
+  await sweep;
+
   const order = await prisma.$transaction(async (tx) => {
     const reservation = await reserveOrderInventory(
       tx,
@@ -618,6 +626,12 @@ export async function getOrderCount() {
 }
 
 export async function getOrderByIdForCustomer(id: string) {
+  // Memoised per request: the order and return pages call this from both
+  // generateMetadata and the page body, and the load is six queries.
+  return loadOrderForCustomer(id);
+}
+
+const loadOrderForCustomer = cache(async (id: string) => {
   const session = await auth();
   if (!session?.user?.id) return null;
 
@@ -640,7 +654,7 @@ export async function getOrderByIdForCustomer(id: string) {
       statusEvents: { orderBy: { createdAt: "asc" } },
     },
   });
-}
+});
 
 export async function cancelOrder(orderId: string, reason: string) {
   const session = await auth();

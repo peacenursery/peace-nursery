@@ -1,27 +1,17 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { requirePermission } from "@/lib/auth-guard";
+import { CACHE_TAGS, getCachedContentBlocks } from "@/lib/data/catalogue";
 
 // getContentBlocks (active, in-window blocks for a given public page) backs
 // the customer-facing site — deliberately NOT guarded.
+//
+// Served from the shared data cache: the same banners go to every visitor, and
+// this ran on each home and shop render. The mutations below expire the tag.
 export async function getContentBlocks(page = "home") {
-  const now = new Date();
-
-  return prisma.contentBlock.findMany({
-    where: {
-      page,
-      isActive: true,
-      OR: [
-        { startDate: null, endDate: null },
-        { startDate: { lte: now }, endDate: null },
-        { startDate: null, endDate: { gte: now } },
-        { startDate: { lte: now }, endDate: { gte: now } },
-      ],
-    },
-    orderBy: { sortOrder: "asc" },
-  });
+  return getCachedContentBlocks(page);
 }
 
 // Admin-only: every block on every page, including inactive/scheduled ones.
@@ -57,6 +47,7 @@ export async function createContentBlock(data: {
       },
     });
 
+    updateTag(CACHE_TAGS.content);
     revalidatePath("/admin/content");
     revalidatePath("/");
     return { success: true, block };
@@ -92,6 +83,7 @@ export async function updateContentBlock(
       },
     });
 
+    updateTag(CACHE_TAGS.content);
     revalidatePath("/admin/content");
     revalidatePath("/");
     return { success: true, block };
@@ -105,6 +97,7 @@ export async function deleteContentBlock(id: string) {
     await requirePermission("content", "update");
     await prisma.contentBlock.delete({ where: { id } });
 
+    updateTag(CACHE_TAGS.content);
     revalidatePath("/admin/content");
     revalidatePath("/");
     return { success: true };
@@ -124,6 +117,7 @@ export async function toggleContentBlock(id: string) {
       data: { isActive: !block.isActive },
     });
 
+    updateTag(CACHE_TAGS.content);
     revalidatePath("/admin/content");
     revalidatePath("/");
     return { success: true, block: updated };

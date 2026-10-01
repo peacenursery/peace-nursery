@@ -1,9 +1,10 @@
+import { cache } from "react";
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/prisma";
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const nextAuth = NextAuth({
   adapter: PrismaAdapter(prisma),
   providers: [
     Google({
@@ -50,3 +51,27 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
   },
 });
+
+export const { handlers, signIn, signOut } = nextAuth;
+
+/**
+ * One session lookup per request.
+ *
+ * With database sessions, every `auth()` is two queries (Session, then User).
+ * A single page render calls it from the layout, the page, the header's cart
+ * count, the notification bell, the support badge, the wishlist check and more
+ * — each one an independent round trip to the same two rows. Memoising per
+ * request turns a dozen identical lookups into one.
+ *
+ * Only the bare `auth()` call is memoised. The same export is also the
+ * proxy/middleware entry point (`export { auth as proxy }`) and has a
+ * wrapper form, `auth(handler)`; both pass arguments and go straight through.
+ * Outside a React render (route handlers, the proxy) `cache` is a pass-through,
+ * so nothing there changes.
+ */
+const sessionForRequest = cache(() => nextAuth.auth());
+
+export const auth = ((...args: unknown[]) =>
+  args.length === 0
+    ? sessionForRequest()
+    : (nextAuth.auth as (...a: unknown[]) => unknown)(...args)) as typeof nextAuth.auth;

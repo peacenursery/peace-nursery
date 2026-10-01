@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { Check } from "lucide-react";
-import { LeafMark } from "@/components/shared/leaf-mark";
+import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 
 /**
  * "Reasons to buy this plant" — the deep Pine band partway down the product
@@ -38,9 +38,7 @@ export function BuyingReasons({
               sizes="(max-width: 768px) 100vw, 45vw"
             />
           ) : (
-            <span className="flex size-full items-center justify-center text-pn-green-500">
-              <LeafMark className="size-14" strokeWidth={1.25} />
-            </span>
+            <ImagePlaceholder label="Product photo" hint="4:5, a second angle or the plant in use" />
           )}
         </div>
 

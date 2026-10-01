@@ -165,9 +165,12 @@ export async function evaluatePromotions(
     sku: string;
     effectivePricePaise: number;
     quantity: number;
-  }>
+  }>,
+  /** PROMOTION_RULE candidates already loaded for this context, if the caller has them. */
+  preloadedCandidates?: RuleWithScopes[]
 ): Promise<PromotionResult & { rejectedRules: RejectedRule[] }> {
-  const candidates = await loadCandidateRules("PROMOTION_RULE", context);
+  const candidates =
+    preloadedCandidates ?? (await loadCandidateRules("PROMOTION_RULE", context));
 
   const itemDiscounts: PromotionResult["itemDiscounts"] = [];
   const appliedRules: AppliedRule[] = [];

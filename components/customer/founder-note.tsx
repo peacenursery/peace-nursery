@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { LeafMark } from "@/components/shared/leaf-mark";
+import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import { Button } from "@/components/ui/button";
 import {
   FOUNDER,
@@ -28,9 +28,11 @@ export function FounderNote() {
                 sizes="(max-width: 768px) 100vw, 40vw"
               />
             ) : (
-              <span className="flex h-full flex-col items-center justify-center text-pn-sage-400">
-                <LeafMark className="size-12" strokeWidth={1.25} />
-              </span>
+              <ImagePlaceholder
+                label="Founder portrait"
+                hint="4:5, at work among the nursery beds"
+                className="pb-16"
+              />
             )}
           </div>
 

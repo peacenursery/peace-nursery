@@ -43,10 +43,13 @@ function whenDue(date: Date, now: Date) {
  * where the same list already existed under "Upcoming care".
  */
 export default async function AccountPage() {
-  const user = await getCurrentUser();
+  // Neither depends on the other; the redirect for a signed-out visitor is
+  // decided after both are back.
+  const [user, points] = await Promise.all([
+    getCurrentUser(),
+    getMyPointsSummary(),
+  ]);
   if (!user) redirect("/auth/login");
-
-  const points = await getMyPointsSummary();
   const now = new Date();
 
   return (

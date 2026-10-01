@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { LeafMark } from "@/components/shared/leaf-mark";
+import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import { cn } from "@/lib/utils";
 
 type Tile = {
@@ -55,7 +55,7 @@ export function CuratedCollections({
 
       {/* The stagger leaves the last row uneven by design, so the grid keeps
           bottom room for the dropped tiles instead of clipping them. */}
-      <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 md:pb-8 lg:grid-cols-4">
+      <ul className={cn("grid grid-cols-1 gap-4 md:grid-cols-2 md:pb-8", tiles.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4")}>
         {tiles.map((tile, i) => (
           <li key={tile.href} className={cn(i % 2 === 1 && "md:translate-y-8")}>
             <Link
@@ -75,14 +75,21 @@ export function CuratedCollections({
                   priority={i < 2}
                 />
               ) : (
-                <span className="flex h-full w-full items-center justify-center text-pn-sage-400">
-                  <LeafMark className="size-10" strokeWidth={1.25} />
-                </span>
+                <ImagePlaceholder
+                  label={`${tile.name} photo`}
+                  hint="4:5, the collection together in one room"
+                  className="pb-28"
+                />
               )}
 
               <span
                 aria-hidden
-                className="absolute inset-0 bg-gradient-to-t from-pn-forest-pine/85 via-pn-forest-pine/30 to-transparent"
+                className={cn(
+                  "absolute inset-0 bg-gradient-to-t to-transparent",
+                  tile.image
+                    ? "from-pn-forest-pine/85 via-pn-forest-pine/30"
+                    : "from-pn-forest-pine/90 via-transparent via-45%"
+                )}
               />
 
               <span className="absolute inset-x-0 bottom-0 p-6">

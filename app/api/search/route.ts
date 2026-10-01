@@ -110,20 +110,25 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const products = await prisma.product.findMany({
-    where: {
-      status: "PUBLISHED",
-      OR: [
-        { name: { contains: q, mode: "insensitive" } },
-        { shortDescription: { contains: q, mode: "insensitive" } },
-      ],
-    },
-    select: { ...PRODUCT_SELECT, shortDescription: true },
-    take: 8,
-    orderBy: { name: "asc" },
-  });
-
-  const session = await auth();
+  // The session is only needed to attribute the log row, not to search, so it
+  // is looked up alongside the product query instead of after it. For a
+  // signed-in visitor that is two queries off the critical path of every
+  // keystroke.
+  const [products, session] = await Promise.all([
+    prisma.product.findMany({
+      where: {
+        status: "PUBLISHED",
+        OR: [
+          { name: { contains: q, mode: "insensitive" } },
+          { shortDescription: { contains: q, mode: "insensitive" } },
+        ],
+      },
+      select: { ...PRODUCT_SELECT, shortDescription: true },
+      take: 8,
+      orderBy: { name: "asc" },
+    }),
+    auth(),
+  ]);
   prisma.searchQuery
     .create({
       data: {

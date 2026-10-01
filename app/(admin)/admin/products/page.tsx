@@ -53,6 +53,8 @@ export default async function ProductsPage(
     limit: ADMIN_ITEMS_PER_PAGE,
     search,
     status,
+    // The table shows each product's primary category.
+    withCategories: true,
   })
 
   return (
@@ -119,7 +121,7 @@ export default async function ProductsPage(
                   {products.data.map((product) => {
                     const primaryMedia = product.media[0]
                     const firstVariant = product.variants[0]
-                    const primaryCategory = product.categories[0]?.category
+                    const primaryCategory = product.categories?.[0]?.category
 
                     return (
                       <TableRow key={product.id}>

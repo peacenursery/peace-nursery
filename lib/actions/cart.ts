@@ -19,6 +19,7 @@ export async function getCart() {
               product: {
                 include: {
                   media: { where: { isPrimary: true }, take: 1 },
+                  productType: { select: { slug: true } },
                 },
               },
             },
@@ -34,12 +35,15 @@ export async function getCartItemCount() {
   const session = await auth();
   if (!session?.user?.id) return 0;
 
-  const cart = await prisma.cart.findUnique({
-    where: { userId: session.user.id },
-    include: { items: { select: { quantity: true } } },
+  // The header and the mobile nav show this on every page, so it is one
+  // aggregate over the cart's items rather than loading the cart and then its
+  // items as two queries and summing in JavaScript.
+  const total = await prisma.cartItem.aggregate({
+    where: { cart: { userId: session.user.id } },
+    _sum: { quantity: true },
   });
 
-  return cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
+  return total._sum.quantity ?? 0;
 }
 
 export async function addToCart(variantId: string, quantity = 1) {

@@ -9,7 +9,7 @@ import { getWishlist } from "@/lib/actions/wishlist";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { WishlistRemoveButton } from "@/components/customer/wishlist-remove-button";
 import { AddToCartButton } from "@/components/customer/add-to-cart-button";
-import { LeafMark } from "@/components/shared/leaf-mark";
+import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 
 export const metadata = { title: "My Wishlist" };
 
@@ -67,9 +67,7 @@ export default async function WishlistPage() {
                         sizes="(max-width: 768px) 50vw, 33vw"
                       />
                     ) : (
-                      <span className="flex h-full items-center justify-center text-pn-sage-400">
-                        <LeafMark className="size-10" />
-                      </span>
+                      <ImagePlaceholder label="Product photo" />
                     )}
                   </Link>
 

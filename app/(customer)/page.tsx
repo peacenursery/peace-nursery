@@ -24,7 +24,9 @@ import {
   IconPottedPlant,
 } from "@/components/shared/icons";
 import { LeafMark } from "@/components/shared/leaf-mark";
+import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import { getProducts } from "@/lib/actions/products";
+import { getCachedPublishedProductCount } from "@/lib/data/catalogue";
 import { getRatingsForProducts } from "@/lib/actions/reviews";
 import { getCollections } from "@/lib/actions/collections";
 import { getCategories } from "@/lib/actions/categories";
@@ -44,35 +46,35 @@ const VIBE_TILES = [
     href: "/shop?collection=bedroom-plants",
     eyebrow: "For the bedroom",
     title: "Quiet, leafy, low light",
-    span: "sm:col-span-2 sm:row-span-2",
+    feature: true,
     tone: "pine",
   },
   {
     href: "/shop?collection=beginner-picks",
     eyebrow: "First plant",
     title: "Hard to kill",
-    span: "",
+    feature: false,
     tone: "sage",
   },
   {
     href: "/shop?collection=under-500",
     eyebrow: "Under ₹500",
     title: "Small spend, big change",
-    span: "",
+    feature: false,
     tone: "gold",
   },
   {
     href: "/shop?category=pots-planters",
     eyebrow: "Pots & planters",
     title: "Give it a good home",
-    span: "",
+    feature: false,
     tone: "cream",
   },
   {
     href: "/shop?category=plant-care",
     eyebrow: "Plant care",
     title: "Soil, feed, first aid",
-    span: "",
+    feature: false,
     tone: "cream",
   },
 ] as const;
@@ -85,13 +87,29 @@ const TILE_TONES = {
 } as const;
 
 export default async function HomePage() {
-  const location = await resolveCustomerLocation();
-  const zone = location
-    ? await resolveServiceZone(location.pincode, location.lat, location.lng)
-    : null;
+  // The visitor's location and the catalogue reads are independent, so they
+  // start together. Location is a short chain of its own (cookie or default
+  // address, then the zone lookup); sequencing it ahead of the product queries
+  // put that whole chain on the critical path for nothing.
+  const locationAndZone = resolveCustomerLocation().then(async (found) => ({
+    location: found,
+    zone: found
+      ? await resolveServiceZone(found.pincode, found.lat, found.lng)
+      : null,
+  }));
 
-  const [collections, quickCandidates, beginnerPicks] = await Promise.all([
+  const [
+    { location, zone },
+    collections,
+    categories,
+    quickCandidates,
+    beginnerPicks,
+    featured,
+    catalogueCount,
+  ] = await Promise.all([
+    locationAndZone,
     getCollections(),
+    getCategories(),
     QUICK_COMMERCE_ENABLED
       ? getProducts({
           commerceMode: "QUICK",
@@ -99,6 +117,7 @@ export default async function HomePage() {
           limit: 8,
           sort: "name",
           order: "asc",
+          withTotal: false,
         })
       : Promise.resolve({ data: [] as Awaited<ReturnType<typeof getProducts>>["data"] }),
     getProducts({
@@ -107,20 +126,41 @@ export default async function HomePage() {
       limit: 4,
       sort: "name",
       order: "asc",
+      withTotal: false,
     }),
+    getProducts({
+      featured: true,
+      status: "PUBLISHED",
+      limit: 6,
+      sort: "name",
+      order: "asc",
+      withTotal: false,
+    }),
+    getCachedPublishedProductCount(),
   ]);
 
-  const quickReadyIds = QUICK_COMMERCE_ENABLED
-    ? await resolveQuickBadgeAvailability(quickCandidates.data, zone)
-    : new Set<string>();
-  const quickReady = quickCandidates.data.filter((p) => quickReadyIds.has(p.id));
+  // A plant first: the hero's care chip only has something to say for one.
+  const spotlight =
+    featured.data.find((p) => p.productType?.slug === "plant" && p.wateringIntervalDays) ??
+    featured.data[0] ??
+    null;
 
-  const ratings = await getRatingsForProducts([
-    ...new Set([
-      ...quickReady.map((p) => p.id),
-      ...beginnerPicks.data.map((p) => p.id),
+  // Availability and ratings don't depend on each other. Ratings are asked for
+  // every Quick candidate rather than only the ones that turn out to be
+  // available: at most eight ids, and it lets the two queries run together
+  // instead of one after the other.
+  const [quickReadyIds, ratings] = await Promise.all([
+    QUICK_COMMERCE_ENABLED
+      ? resolveQuickBadgeAvailability(quickCandidates.data, zone)
+      : Promise.resolve(new Set<string>()),
+    getRatingsForProducts([
+      ...new Set([
+        ...quickCandidates.data.map((p) => p.id),
+        ...beginnerPicks.data.map((p) => p.id),
+      ]),
     ]),
   ]);
+  const quickReady = quickCandidates.data.filter((p) => quickReadyIds.has(p.id));
 
   const quickOpen =
     QUICK_COMMERCE_ENABLED &&
@@ -135,7 +175,7 @@ export default async function HomePage() {
   );
 
   const stockedCategories = new Set(
-    (await getCategories()).flatMap((parent) =>
+    categories.flatMap((parent) =>
       parent._count.products > 0
         ? [
             parent.slug,
@@ -172,6 +212,8 @@ export default async function HomePage() {
         standardEta={
           zone ? `${zone.standardEtaDaysMin}–${zone.standardEtaDaysMax} days` : null
         }
+        catalogueCount={catalogueCount}
+        spotlight={spotlight}
       />
 
       <Reveal>
@@ -187,20 +229,37 @@ export default async function HomePage() {
               action={{ href: "/shop", label: "See everything" }}
             />
 
-            <Stagger className="pn-heading-gap grid auto-rows-[minmax(9.5rem,auto)] grid-cols-2 gap-4 sm:grid-cols-4 md:gap-5">
+            <Stagger className="pn-heading-gap grid auto-rows-[minmax(10.5rem,auto)] grid-cols-2 gap-4 sm:grid-cols-4 md:gap-5">
               {tiles.map((tile) => (
-                <StaggerItem key={tile.href}>
+                // Grid placement belongs on the grid item. On the inner link
+                // the feature tile never spanned and the fifth tile wrapped
+                // onto a row of its own.
+                <StaggerItem
+                  key={tile.href}
+                  className={tile.feature ? "col-span-2 sm:row-span-2" : undefined}
+                >
                   <Link
                     href={tile.href}
-                    className={`group pn-panel pn-lift relative flex h-full flex-col justify-end overflow-hidden p-5 md:p-6 ${tile.span} ${TILE_TONES[tile.tone]}`}
+                    className={`group pn-panel pn-lift relative flex h-full flex-col justify-end overflow-hidden p-5 md:p-6 ${TILE_TONES[tile.tone]}`}
                   >
-                    {tile.tone === "pine" && (
-                      <span
-                        aria-hidden
-                        className="pn-sun -top-16 -right-10 size-40 opacity-90 transition-transform duration-500 group-hover:scale-110 md:size-52"
-                      />
+                    {tile.feature ? (
+                      <>
+                        <span className="absolute inset-x-3 top-3 bottom-28 overflow-hidden rounded-card md:bottom-32">
+                          <ImagePlaceholder
+                            tone="dark"
+                            label="Collection photo"
+                            hint="A calm bedroom corner with low-light plants"
+                          />
+                        </span>
+                        <NatureAccent
+                          name="peace-lily-potted"
+                          width={150}
+                          className="pn-leaf-sway-slow right-4 bottom-4 z-10 hidden h-auto transition-transform duration-500 group-hover:-translate-y-1 sm:block md:w-44"
+                        />
+                      </>
+                    ) : (
+                      <LeafMark className="absolute top-5 left-5 size-5 opacity-40 transition-transform duration-300 group-hover:rotate-12 md:top-6 md:left-6" />
                     )}
-                    <LeafMark className="absolute top-5 left-5 size-5 opacity-40 transition-transform duration-300 group-hover:rotate-12 md:top-6 md:left-6" />
                     <p className="pn-eyebrow relative opacity-70">{tile.eyebrow}</p>
                     <p className="pn-editorial relative mt-2 text-xl leading-tight font-semibold md:text-2xl">
                       {tile.title}

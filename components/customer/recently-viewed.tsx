@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { RECENTLY_VIEWED_KEY } from "@/components/customer/track-recently-viewed";
-import { LeafMark } from "@/components/shared/leaf-mark";
+import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 
 interface RecentProduct {
   id: string;
@@ -71,9 +71,7 @@ export function RecentlyViewed() {
                     sizes="144px"
                   />
                 ) : (
-                  <span className="flex h-full items-center justify-center text-pn-sage-400">
-                    <LeafMark className="size-6" />
-                  </span>
+                  <ImagePlaceholder label="Product photo" compact />
                 )}
               </div>
               <div className="p-3">

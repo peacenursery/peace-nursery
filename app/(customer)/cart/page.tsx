@@ -10,7 +10,19 @@ import { Button } from "@/components/ui/button";
 import { CartItemControls } from "@/components/customer/cart-item-controls";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { CouponInput } from "@/components/customer/coupon-input";
-import { LeafMark } from "@/components/shared/leaf-mark";
+import { AddToCartButton } from "@/components/customer/add-to-cart-button";
+import { ASSURANCES, AssuranceList } from "@/components/customer/assurance-list";
+import { PotTapered } from "@/components/shared/icons";
+import { ImagePlaceholder } from "@/components/shared/image-placeholder";
+import { getPlanterOffers } from "@/lib/planters";
+import { inchesOf, matchPlanters } from "@/lib/plant-sizing";
+
+const formatINR = (value: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(value);
 import { NatureAccent } from "@/components/shared/nature-accent";
 import { Reveal, Stagger, StaggerItem } from "@/components/customer/reveal";
 import { QUICK_COMMERCE_ENABLED } from "@/lib/constants";
@@ -35,7 +47,16 @@ export default async function CartPage() {
     );
   }
 
-  const checkout = await calculateCartTotal();
+  const isPlantLine = (item: (typeof items)[number]) =>
+    item.variant.product.productType?.slug === "plant";
+  const hasPlanter = items.some((item) => item.variant.product.productType?.slug === "pot");
+
+  // A planter is offered beside each plant only while the cart holds none:
+  // once the customer has chosen one, suggesting another is noise.
+  const [checkout, planters] = await Promise.all([
+    calculateCartTotal(),
+    !hasPlanter && items.some(isPlantLine) ? getPlanterOffers(1) : Promise.resolve([]),
+  ]);
   const subtotal =
     checkout?.subtotal ??
     items.reduce(
@@ -96,11 +117,15 @@ export default async function CartPage() {
           {items.map((item) => {
             const product = item.variant.product;
             const image = product.media[0];
+            const planter = isPlantLine(item)
+              ? matchPlanters(planters, inchesOf(item.variant.name))[0]
+              : undefined;
 
             return (
               <StaggerItem key={item.id} className="list-none" role="listitem">
-                <div className="pn-card pn-lift flex gap-4 p-3">
-                  <div className="pn-arch relative size-24 shrink-0 bg-pn-sage-100">
+                <div className="pn-card pn-lift overflow-hidden">
+                <div className="flex gap-4 p-3">
+                  <div className="pn-arch relative size-24 shrink-0 overflow-hidden bg-pn-sage-100">
                     {image ? (
                       <Image
                         src={image.url}
@@ -110,9 +135,7 @@ export default async function CartPage() {
                         sizes="96px"
                       />
                     ) : (
-                      <span className="flex h-full items-center justify-center text-pn-sage-400">
-                        <LeafMark className="size-6" />
-                      </span>
+                      <ImagePlaceholder label={`${product.name} photo`} compact />
                     )}
                   </div>
 
@@ -138,6 +161,32 @@ export default async function CartPage() {
                       />
                     </div>
                   </div>
+                </div>
+
+                {planter && (
+                  <div className="flex flex-wrap items-center gap-3 border-t border-pn-green-100 bg-pn-green-50 px-4 py-3">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-inset bg-pn-ivory text-pn-green-700">
+                      <PotTapered className="size-6" />
+                    </span>
+                    <p className="min-w-0 flex-1 text-sm">
+                      <span className="block font-semibold">Give it a planter</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {planter.name}, {planter.variant.name},{" "}
+                        <span className="pn-numeric">{formatINR(planter.variant.price)}</span>
+                        {item.quantity > 1 && ` each`}
+                      </span>
+                    </p>
+                    <AddToCartButton
+                      variantId={planter.variant.id}
+                      quantity={item.quantity}
+                      size="default"
+                      variant="outline"
+                      className="min-h-11 bg-pn-ivory"
+                    >
+                      Add {item.quantity > 1 ? `${item.quantity} planters` : "planter"}
+                    </AddToCartButton>
+                  </div>
+                )}
                 </div>
               </StaggerItem>
             );
@@ -240,6 +289,11 @@ export default async function CartPage() {
             />
           </div>
 
+          <AssuranceList
+            className="mt-5"
+            lines={[ASSURANCES.healthy, ASSURANCES.care, ASSURANCES.payment]}
+          />
+
           <Button className="mt-5 w-full" size="lg" asChild>
             <Link
               href={
@@ -249,6 +303,9 @@ export default async function CartPage() {
               }
             >
               Checkout
+              <span className="font-normal opacity-85">
+                and bring {itemCount === 1 ? "it" : "them"} home
+              </span>
             </Link>
           </Button>
         </aside>

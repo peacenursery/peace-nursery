@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { LeafMark } from "@/components/shared/leaf-mark";
+import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import { cn } from "@/lib/utils";
 
 type Media = {
@@ -84,15 +84,11 @@ export function ProductGallery({
               priority
             />
           ) : (
-            /* The catalogue still has products with no photography. The arch
-               and the Sage field are what the rest of the site shows in that
-               case — a deliberate empty frame, not a broken one. */
-            <span className="flex h-full flex-col items-center justify-center gap-3 text-pn-sage-400">
-              <LeafMark className="size-14" strokeWidth={1.25} />
-              <span className="pn-eyebrow text-pn-sage-700">
-                Photography coming
-              </span>
-            </span>
+            <ImagePlaceholder
+              label={`${productName} photo`}
+              hint="4:5, the plant in a lived-in room, daylight"
+              className="rounded-[inherit]"
+            />
           )}
         </div>
       </div>
