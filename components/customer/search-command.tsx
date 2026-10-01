@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { ArrowRight, Flame, Search, TrendingUp } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { LeafMark } from "@/components/shared/leaf-mark";
+import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import { cn } from "@/lib/utils";
 
 interface SearchResult {
@@ -225,9 +225,7 @@ export function SearchCommand({
                           sizes="44px"
                         />
                       ) : (
-                        <span className="flex h-full items-center justify-center text-pn-sage-400">
-                          <LeafMark className="size-4" />
-                        </span>
+                        <ImagePlaceholder label="Product photo" compact />
                       )}
                     </span>
 
@@ -314,9 +312,7 @@ export function SearchCommand({
                                 sizes="140px"
                               />
                             ) : (
-                              <span className="flex h-full items-center justify-center text-pn-sage-400">
-                                <LeafMark className="size-6" />
-                              </span>
+                              <ImagePlaceholder label="Product photo" compact />
                             )}
                           </span>
                           <span className="block p-2.5">

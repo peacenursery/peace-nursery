@@ -59,12 +59,15 @@ function resolveBaseDeliveryFee(
  */
 export async function calculateDelivery(
   context: CommerceContext,
-  subtotalPaise: number
+  subtotalPaise: number,
+  /** DELIVERY_RULE candidates already loaded for this context, if the caller has them. */
+  preloadedCandidates?: RuleWithScopes[]
 ): Promise<DeliveryResult & { rejectedRules: RejectedRule[] }> {
   const allApplied: AppliedRule[] = [];
   const allRejected: RejectedRule[] = [];
 
-  const candidates = await loadCandidateRules("DELIVERY_RULE", context);
+  const candidates =
+    preloadedCandidates ?? (await loadCandidateRules("DELIVERY_RULE", context));
   const baseDeliveryFee = resolveBaseDeliveryFee(context, candidates);
 
   const { applied, rejected } = resolveRules(candidates, context, baseDeliveryFee);

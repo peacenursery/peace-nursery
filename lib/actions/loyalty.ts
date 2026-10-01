@@ -20,20 +20,22 @@ export async function getMyPointsSummary(): Promise<{
   if (!session?.user?.id) return null;
   const userId = session.user.id;
 
-  const balance = await getPointsBalance(userId);
-
   // The next batch that will lapse, so the account page can say so rather
-  // than letting points quietly vanish.
-  const nextBatch = await prisma.pointsLedger.findFirst({
-    where: {
-      userId,
-      reason: POINTS_REASONS.EARNED_ORDER,
-      expiredAt: null,
-      expiresAt: { not: null },
-    },
-    orderBy: { expiresAt: "asc" },
-    select: { delta: true, expiresAt: true },
-  });
+  // than letting points quietly vanish. Independent of the balance, so the
+  // two reads run together.
+  const [balance, nextBatch] = await Promise.all([
+    getPointsBalance(userId),
+    prisma.pointsLedger.findFirst({
+      where: {
+        userId,
+        reason: POINTS_REASONS.EARNED_ORDER,
+        expiredAt: null,
+        expiresAt: { not: null },
+      },
+      orderBy: { expiresAt: "asc" },
+      select: { delta: true, expiresAt: true },
+    }),
+  ]);
 
   return {
     balance,

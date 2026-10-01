@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "bun test scripts/smoke",
+    "test:bail": "bun test scripts/smoke --bail=5"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.3",
@@ -28,6 +30,7 @@
     "h3-js": "^4.5.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.39.0",
+    "motion": "^13.4.6",
     "next": "16.3.4",
     "next-auth": "^5.0.0-beta.32",
     "next-themes": "^0.4.6",
@@ -48,7 +51,9 @@
     "zod": "^4.5.4"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4",
+    "@types/bun": "^1.4.2",
     "@types/google.maps": "^3.66.2",
     "@types/leaflet": "^1.9.22",
     "@types/node": "^26.4.1",

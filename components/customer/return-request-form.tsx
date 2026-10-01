@@ -5,13 +5,7 @@ import { useRouter } from "next/navigation";
 import { createReturnRequest } from "@/lib/actions/returns";
 import { ImageUpload } from "@/components/customer/image-upload";
 import { MEDIA_FOLDERS } from "@/lib/constants";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "@/components/ui/select";
+import { ChoiceGroup } from "@/components/customer/choice-group";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -19,9 +13,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { toast } from "sonner";
 
 const REQUEST_TYPES = [
-  { value: "RETURN", label: "Return" },
-  { value: "REPLACEMENT", label: "Replacement" },
-  { value: "REFUND", label: "Refund" },
+  { value: "REPLACEMENT", label: "Replacement", hint: "We send a fresh one in its place" },
+  { value: "REFUND", label: "Refund", hint: "You get your money back" },
+  { value: "RETURN", label: "Return", hint: "You send the item back to us" },
 ];
 
 const REASONS = [
@@ -74,37 +68,20 @@ export function ReturnRequestForm({ orderId }: ReturnRequestFormProps) {
     <Card className="mt-6">
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-5">
-          <div className="space-y-2">
-            <Label>Request Type *</Label>
-            <Select value={type} onValueChange={(v) => v && setType(v)}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select type" />
-              </SelectTrigger>
-              <SelectContent>
-                {REQUEST_TYPES.map((t) => (
-                  <SelectItem key={t.value} value={t.value}>
-                    {t.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <ChoiceGroup
+            label="What would you like? *"
+            layout="cards"
+            options={REQUEST_TYPES}
+            value={type}
+            onChange={setType}
+          />
 
-          <div className="space-y-2">
-            <Label>Reason *</Label>
-            <Select value={reason} onValueChange={(v) => v && setReason(v)}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select reason" />
-              </SelectTrigger>
-              <SelectContent>
-                {REASONS.map((r) => (
-                  <SelectItem key={r} value={r}>
-                    {r}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <ChoiceGroup
+            label="What went wrong? *"
+            options={REASONS.map((r) => ({ value: r, label: r }))}
+            value={reason}
+            onChange={setReason}
+          />
 
           <div className="space-y-2">
             <Label>Description (optional)</Label>

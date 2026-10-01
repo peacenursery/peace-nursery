@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { setLocation, checkDeliveryAvailabilityAction } from "@/lib/actions/location";
 import type { DeliveryAvailability, ModeAvailability } from "@/lib/delivery-availability";
+import { QUICK_COMMERCE_ENABLED } from "@/lib/constants";
 
 function ModeRow({
   icon,
@@ -101,11 +102,13 @@ export function PincodeChecker({
             label="Standard delivery"
             mode={result.standard}
           />
-          <ModeRow
-            icon={<Zap className="size-4" />}
-            label="Peace Quick"
-            mode={result.quick}
-          />
+          {QUICK_COMMERCE_ENABLED && (
+            <ModeRow
+              icon={<Zap className="size-4" />}
+              label="Peace Quick"
+              mode={result.quick}
+            />
+          )}
           {result.zone && (
             <p className="pt-2 text-xs text-muted-foreground">
               Serving {result.zone.name}

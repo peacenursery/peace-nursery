@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/shared/logo";
-import { APP_NAME } from "@/lib/constants";
+import { NatureAccent } from "@/components/shared/nature-accent";
+import { APP_NAME, QUICK_COMMERCE_ENABLED } from "@/lib/constants";
 
 /**
  * Forest Pine is the footer's home (Guide §5). The logo cannot sit directly on
@@ -18,7 +19,9 @@ const COLUMNS = [
     heading: "Shop",
     links: [
       { href: "/shop", label: "All plants & pots" },
-      { href: "/shop?commerceMode=QUICK", label: "Quick delivery" },
+      ...(QUICK_COMMERCE_ENABLED
+        ? [{ href: "/shop?commerceMode=QUICK", label: "Quick delivery" }]
+        : []),
       { href: "/search", label: "Search" },
     ],
   },
@@ -41,10 +44,37 @@ const COLUMNS = [
   },
 ];
 
+/**
+ * One large frond rooted in the bottom-right corner at low opacity, so it
+ * reads as a tone-on-tone silhouette on the Pine rather than a picture — the
+ * way the reference footer is laid out. Decorative — aria-hidden, ignores the
+ * pointer — and nature/README allows it to sit outside the band.
+ */
+function FooterFoliage() {
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 z-0 hidden overflow-hidden md:block"
+    >
+      <NatureAccent
+        name="foliage-sprig-branching"
+        width={520}
+        className="-right-16 -bottom-20 opacity-[0.14]"
+      />
+      <NatureAccent
+        name="fern-frond"
+        width={340}
+        className="right-6 -bottom-14 opacity-[0.12]"
+      />
+    </div>
+  );
+}
+
 export function SiteFooter() {
   return (
-    <footer className="pn-band-pine mt-16">
-      <div className="pn-container pn-section">
+    <footer className="pn-band-pine relative isolate mt-16 overflow-x-clip">
+      <FooterFoliage />
+      <div className="pn-container pn-section relative z-10">
         <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_auto] md:gap-16">
           <div className="max-w-sm">
             <span className="pn-arch inline-flex bg-pn-cream px-6 pt-6 pb-4">
@@ -72,7 +102,7 @@ export function SiteFooter() {
                         href={link.href}
                         className="group -mx-2 flex min-h-11 items-center px-2 text-sm text-pn-cream/90"
                       >
-                        <span className="pn-underline-accent pb-0.5">
+                        <span className="pn-underline-accent pn-link-slide pb-0.5">
                           {link.label}
                         </span>
                       </Link>

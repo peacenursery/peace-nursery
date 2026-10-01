@@ -2,7 +2,7 @@ import { Clock, MapPin, Zap } from "lucide-react";
 import { resolveCustomerLocation, resolveServiceZone } from "@/lib/location";
 import { isWithinOperatingHours } from "@/lib/delivery-availability";
 import { LocationPicker } from "@/components/customer/location-picker";
-import { QUICK_ETA_DEFAULT_MINUTES, formatQuickEta } from "@/lib/constants";
+import { QUICK_ETA_DEFAULT_MINUTES, QUICK_COMMERCE_ENABLED, formatQuickEta } from "@/lib/constants";
 
 /**
  * The delivery strip that sits above every page.
@@ -31,6 +31,7 @@ export async function DeliveryPromise() {
   );
 
   const quickOpen =
+    QUICK_COMMERCE_ENABLED &&
     Boolean(zone?.quickEnabled) &&
     isWithinOperatingHours(zone?.operatingHours ?? null);
 
@@ -51,19 +52,20 @@ export async function DeliveryPromise() {
       />
 
       {/* Icon + text, never colour alone (Guide §27). */}
-      {quickLabel ? (
-        <span className="hidden items-center gap-1.5 whitespace-nowrap sm:inline-flex">
-          <Zap className="size-3.5 shrink-0 text-pn-marigold" aria-hidden />
-          Quick delivery {quickLabel}
-        </span>
-      ) : (
-        zone?.quickEnabled && (
+      {QUICK_COMMERCE_ENABLED &&
+        (quickLabel ? (
           <span className="hidden items-center gap-1.5 whitespace-nowrap sm:inline-flex">
-            <Clock className="size-3.5 shrink-0" aria-hidden />
-            Quick delivery resumes {zone.operatingHours}
+            <Zap className="size-3.5 shrink-0 text-pn-marigold" aria-hidden />
+            Quick delivery {quickLabel}
           </span>
-        )
-      )}
+        ) : (
+          zone?.quickEnabled && (
+            <span className="hidden items-center gap-1.5 whitespace-nowrap sm:inline-flex">
+              <Clock className="size-3.5 shrink-0" aria-hidden />
+              Quick delivery resumes {zone.operatingHours}
+            </span>
+          )
+        ))}
 
       {standardLabel && (
         <span className="hidden items-center gap-1.5 whitespace-nowrap lg:inline-flex">

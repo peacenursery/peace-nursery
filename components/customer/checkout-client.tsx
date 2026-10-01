@@ -11,7 +11,8 @@ import {
   type AppliedGiftCard,
 } from "@/components/customer/gift-card-input";
 import { PriceDisplay } from "@/components/customer/price-display";
-import { LeafMark } from "@/components/shared/leaf-mark";
+import { ASSURANCES, AssuranceList } from "@/components/customer/assurance-list";
+import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import { Truck, Loader2, Lock, PackageCheck } from "lucide-react";
 import { calculateCartTotalForAddress } from "@/lib/actions/commerce";
 
@@ -179,9 +180,7 @@ export function CheckoutClient({
                         sizes="64px"
                       />
                     ) : (
-                      <span className="flex h-full items-center justify-center text-pn-sage-400">
-                        <LeafMark className="size-5" />
-                      </span>
+                      <ImagePlaceholder label={`${product.name} photo`} compact />
                     )}
                   </div>
                   <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
@@ -307,6 +306,11 @@ export function CheckoutClient({
             <span className="font-medium">Total</span>
             <PriceDisplay price={quote.grandTotal} size="lg" />
           </div>
+
+          <AssuranceList
+            className="mt-5"
+            lines={[ASSURANCES.healthy, ASSURANCES.care]}
+          />
 
           <div className="mt-5">
             <CheckoutPayment

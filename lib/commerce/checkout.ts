@@ -9,6 +9,7 @@ import { calculateCartPrices } from "./pricing";
 import { evaluatePromotions } from "./promotion";
 import { validateCoupon } from "./coupon";
 import { calculateDelivery } from "./delivery";
+import { loadCandidateRules } from "./loader";
 import { clampNonNegative, toRupees } from "./money";
 import {
   getPointsBalance,
@@ -38,8 +39,22 @@ export async function calculateCheckout(
   const allApplied: AppliedRule[] = [];
   const allRejected: RejectedRule[] = [];
 
+  // Everything the pipeline reads from the database that does not depend on an
+  // earlier step is requested up front, together: the three rule sets and the
+  // customer's points balance. They were loaded one after another as each step
+  // was reached (and the price rules once per cart line), which made the
+  // quote a chain of round trips. The steps below still run in order — only
+  // the reads move.
+  const [priceRules, promotionRules, deliveryRules, loadedPointsBalance] =
+    await Promise.all([
+      loadCandidateRules("PRICE_RULE", context),
+      loadCandidateRules("PROMOTION_RULE", context),
+      loadCandidateRules("DELIVERY_RULE", context),
+      context.user ? getPointsBalance(context.user.id) : Promise.resolve(0),
+    ]);
+
   // Step 1-2: Calculate item prices + subtotal
-  const pricingResult = await calculateCartPrices(context);
+  const pricingResult = await calculateCartPrices(context, priceRules);
   allApplied.push(...pricingResult.appliedRules);
   allRejected.push(...pricingResult.rejectedRules);
 
@@ -61,7 +76,8 @@ export async function calculateCheckout(
         effectivePricePaise: item.effectivePrice,
         quantity: item.quantity,
       };
-    })
+    }),
+    promotionRules
   );
   allApplied.push(...promotionResult.appliedRules);
   allRejected.push(...promotionResult.rejectedRules);
@@ -113,7 +129,7 @@ export async function calculateCheckout(
   let maxPoints = 0;
 
   if (context.user) {
-    pointsBalance = await getPointsBalance(context.user.id);
+    pointsBalance = loadedPointsBalance;
     maxPoints = maxRedeemablePoints(pointsBalance, afterCouponSubtotal);
 
     if (context.redeemPoints && context.redeemPoints > 0) {
@@ -139,7 +155,8 @@ export async function calculateCheckout(
   // and cost them the free delivery they had a moment earlier.
   const deliveryResult = await calculateDelivery(
     { ...context, cart: { ...context.cart, subtotal: afterCouponSubtotal } },
-    afterCouponSubtotal
+    afterCouponSubtotal,
+    deliveryRules
   );
   allApplied.push(...deliveryResult.appliedRules);
   allRejected.push(...deliveryResult.rejectedRules);

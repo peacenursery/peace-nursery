@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ContentBlocks } from "@/components/customer/content-blocks";
 import { ShopFilters } from "@/components/customer/shop-filters";
 import { QuizBand } from "@/components/customer/quiz-band";
+import { Reveal, Stagger, StaggerItem } from "@/components/customer/reveal";
 import {
   asAttribute,
   DIFFICULTY_VALUES,
@@ -25,14 +26,14 @@ import { getCollections } from "@/lib/actions/collections";
 import { resolveCustomerLocation, resolveServiceZone } from "@/lib/location";
 import { resolveQuickBadgeAvailability } from "@/lib/delivery-availability";
 import { getRatingsForProducts } from "@/lib/actions/reviews";
-import { ITEMS_PER_PAGE } from "@/lib/constants";
+import { ITEMS_PER_PAGE, QUICK_COMMERCE_ENABLED } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import type { ServiceZone } from "@/generated/prisma/client";
 
 export const metadata: Metadata = {
   title: "Shop plants, pots and gardening",
   description:
-    "Browse indoor and outdoor plants, handmade pots, soil, plant care and gardening essentials. Delivered across India, with Quick delivery in Hazaribagh.",
+    "Browse indoor and outdoor plants, handmade pots, soil, plant care and gardening essentials. Delivered across India from our nursery in Hazaribagh.",
   alternates: { canonical: "/shop" },
 };
 
@@ -72,7 +73,9 @@ async function ProductGrid({
     collection: str(searchParams.collection),
     search: str(searchParams.search),
     sort: str(searchParams.sort),
-    commerceMode: str(searchParams.commerceMode),
+    commerceMode: QUICK_COMMERCE_ENABLED
+      ? str(searchParams.commerceMode)
+      : undefined,
     featured: searchParams.featured === "true" ? true : undefined,
     // Unrecognised values are dropped rather than passed through: a
     // hand-edited `?difficulty=easy` should show the shop, not an empty grid.
@@ -108,17 +111,18 @@ async function ProductGrid({
         {total === 1 ? "product" : "products"}
       </p>
 
-      <div className="mt-5 grid grid-cols-2 gap-4 md:gap-5 lg:grid-cols-3">
+      <Stagger className="mt-5 grid grid-cols-2 gap-4 md:gap-5 lg:grid-cols-3">
         {products.map((product, i) => (
-          <ProductCard
-            key={product.id}
-            product={product}
-            priority={i < 3}
-            quickAvailable={quickBadgeProductIds.has(product.id)}
-            rating={ratings[product.id]}
-          />
+          <StaggerItem key={product.id}>
+            <ProductCard
+              product={product}
+              priority={i < 3}
+              quickAvailable={quickBadgeProductIds.has(product.id)}
+              rating={ratings[product.id]}
+            />
+          </StaggerItem>
         ))}
-      </div>
+      </Stagger>
 
       {totalPages > 1 && (
         <nav
@@ -195,9 +199,9 @@ function FilterChip({
       href={href}
       aria-current={active ? "true" : undefined}
       className={cn(
-        "inline-flex min-h-11 items-center rounded-full border px-4 text-sm transition-colors",
+        "pn-press inline-flex min-h-11 items-center rounded-full border px-4 text-sm",
         active
-          ? "border-primary bg-pn-green-50 font-semibold text-primary"
+          ? "border-primary bg-pn-green-50 font-semibold text-primary shadow-pn-xs"
           : "border-border bg-pn-ivory text-foreground hover:border-pn-sage-400"
       )}
     >
@@ -221,11 +225,16 @@ export default async function ShopPage(props: {
     ? await resolveServiceZone(location.pincode, location.lat, location.lng)
     : null;
 
-  const quickOnly = searchParams.commerceMode === "QUICK";
+  const quickOnly =
+    QUICK_COMMERCE_ENABLED && searchParams.commerceMode === "QUICK";
   const featuredOnly = searchParams.featured === "true";
   // Any narrowing at all, care attributes included — otherwise "All" stays lit
-  // while the grid is filtered down to one plant.
-  const anyFilter = FILTER_KEYS.some((key) => Boolean(str(searchParams[key])));
+  // while the grid is filtered down to one plant. Ignore a stale Quick deep
+  // link while that mode is off so the All chip doesn't look deselected.
+  const anyFilter = FILTER_KEYS.some((key) => {
+    if (key === "commerceMode" && !QUICK_COMMERCE_ENABLED) return false;
+    return Boolean(str(searchParams[key]));
+  });
 
   // An empty collection is a dead end, so it is not offered as a filter.
   const filterCollections = collections
@@ -238,10 +247,10 @@ export default async function ShopPage(props: {
           the two audiences the admin's page picker distinguishes. */}
       <ContentBlocks page={quickOnly ? "quick" : "shop"} />
 
-      <div className="pn-container pn-section-tight">
+      <Reveal>
+      <div className="pn-container pn-section-tight relative isolate overflow-x-clip">
       <SectionHeading
         level={1}
-        eyebrow="The whole shop"
         title={quickOnly ? "Ready today, near you" : "Everything we grow and sell"}
         description={
           quickOnly
@@ -257,9 +266,11 @@ export default async function ShopPage(props: {
         <FilterChip href="/shop" active={!anyFilter}>
           All
         </FilterChip>
-        <FilterChip href="/shop?commerceMode=QUICK" active={quickOnly}>
-          Quick delivery
-        </FilterChip>
+        {QUICK_COMMERCE_ENABLED && (
+          <FilterChip href="/shop?commerceMode=QUICK" active={quickOnly}>
+            Quick delivery
+          </FilterChip>
+        )}
         {/* `isFeatured` is set in the admin and `getProducts` has always
             supported filtering on it — nothing had ever linked to it, so the
             toggle did nothing a customer could see. */}
@@ -300,8 +311,11 @@ export default async function ShopPage(props: {
         </div>
       </div>
       </div>
+      </Reveal>
 
-      <QuizBand />
+      <Reveal>
+        <QuizBand />
+      </Reveal>
     </>
   );
 }

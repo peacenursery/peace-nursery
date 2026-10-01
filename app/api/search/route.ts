@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { rateLimit, clientKey } from "@/lib/rate-limit";
+import { safeQueryString } from "@/lib/validation";
 
 /** Typeahead fires per keystroke, so this is set well above human typing. */
 const SEARCH_LIMIT = 60;
@@ -44,7 +45,9 @@ function toResult(p: SearchRow) {
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
-  const q = params.get("q")?.trim();
+  // Sanitised, not just trimmed: a null byte in `q` is rejected by Postgres and
+  // surfaces as an internal error rather than an empty result set.
+  const q = safeQueryString(params.get("q"));
 
   /**
    * Lookup by slug, for the recently-viewed rail. `RecentlyViewed` has always
@@ -107,20 +110,25 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const products = await prisma.product.findMany({
-    where: {
-      status: "PUBLISHED",
-      OR: [
-        { name: { contains: q, mode: "insensitive" } },
-        { shortDescription: { contains: q, mode: "insensitive" } },
-      ],
-    },
-    select: { ...PRODUCT_SELECT, shortDescription: true },
-    take: 8,
-    orderBy: { name: "asc" },
-  });
-
-  const session = await auth();
+  // The session is only needed to attribute the log row, not to search, so it
+  // is looked up alongside the product query instead of after it. For a
+  // signed-in visitor that is two queries off the critical path of every
+  // keystroke.
+  const [products, session] = await Promise.all([
+    prisma.product.findMany({
+      where: {
+        status: "PUBLISHED",
+        OR: [
+          { name: { contains: q, mode: "insensitive" } },
+          { shortDescription: { contains: q, mode: "insensitive" } },
+        ],
+      },
+      select: { ...PRODUCT_SELECT, shortDescription: true },
+      take: 8,
+      orderBy: { name: "asc" },
+    }),
+    auth(),
+  ]);
   prisma.searchQuery
     .create({
       data: {

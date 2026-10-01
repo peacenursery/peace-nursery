@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { PlantMatchQuiz } from "@/components/customer/plant-match-quiz";
+import { Reveal } from "@/components/customer/reveal";
+import { NatureAccent } from "@/components/shared/nature-accent";
 
 export const metadata: Metadata = {
   title: "Plant match",
@@ -10,8 +12,13 @@ export const metadata: Metadata = {
 
 export default function PlantMatchPage() {
   return (
-    <div className="pn-container pn-section">
+    <Reveal className="pn-container pn-section relative isolate overflow-x-clip">
+      <NatureAccent
+        name="calathea-plant"
+        width={180}
+        className="top-4 right-0 -z-10 hidden opacity-40 lg:block"
+      />
       <PlantMatchQuiz />
-    </div>
+    </Reveal>
   );
 }

@@ -4,7 +4,7 @@ import Link from "next/link"
 import Image from "next/image"
 import { Plus } from "lucide-react"
 import { getProducts } from "@/lib/actions/products"
-import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants"
+import { ADMIN_ITEMS_PER_PAGE, QUICK_COMMERCE_ENABLED } from "@/lib/constants"
 import {
   Table,
   TableBody,
@@ -53,6 +53,8 @@ export default async function ProductsPage(
     limit: ADMIN_ITEMS_PER_PAGE,
     search,
     status,
+    // The table shows each product's primary category.
+    withCategories: true,
   })
 
   return (
@@ -119,7 +121,7 @@ export default async function ProductsPage(
                   {products.data.map((product) => {
                     const primaryMedia = product.media[0]
                     const firstVariant = product.variants[0]
-                    const primaryCategory = product.categories[0]?.category
+                    const primaryCategory = product.categories?.[0]?.category
 
                     return (
                       <TableRow key={product.id}>
@@ -167,7 +169,7 @@ export default async function ProductsPage(
                                 label="Standard"
                               />
                             )}
-                            {product.quickEnabled && (
+                            {QUICK_COMMERCE_ENABLED && product.quickEnabled && (
                               <StatusPill
                                 status="QUICK"
                                 tone="info"

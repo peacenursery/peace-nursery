@@ -22,6 +22,7 @@ import { createRule, updateRule, publishRule } from "@/lib/actions/rules"
 import type { ConditionGroup, RuleAction } from "@/lib/commerce/types"
 import { toast } from "sonner"
 import { Save, Rocket, X } from "lucide-react"
+import { QUICK_COMMERCE_ENABLED } from "@/lib/constants"
 
 const RULE_TYPES = [
   { value: "PRICE_RULE", label: "Pricing Rule" },
@@ -32,8 +33,12 @@ const RULE_TYPES = [
 
 const COMMERCE_MODES = [
   { value: "STANDARD", label: "Standard" },
-  { value: "QUICK", label: "Quick" },
-  { value: "BOTH", label: "Both" },
+  ...(QUICK_COMMERCE_ENABLED
+    ? [
+        { value: "QUICK", label: "Quick" },
+        { value: "BOTH", label: "Both" },
+      ]
+    : [{ value: "BOTH", label: "Both" }]),
 ]
 
 const VISIBILITY_OPTIONS = [

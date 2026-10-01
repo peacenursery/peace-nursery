@@ -1,19 +1,16 @@
 import type { Metadata } from "next";
-import { Fraunces, Plus_Jakarta_Sans } from "next/font/google";
+import { Bricolage_Grotesque, Plus_Jakarta_Sans } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { APP_NAME, SITE_URL } from "@/lib/constants";
 import "./globals.css";
 
-// Both families load as variable fonts (no `weight` key), which is what lets
-// the theme reach Fraunces' optical-size, SOFT and WONK axes. The display
-// treatment in globals.css depends on those axes existing — pinning static
-// weights here would silently flatten every headline back to a default serif.
-const fraunces = Fraunces({
+// Calm Canopy display: soft geometric grotesque — nature-calm, lightly Gen Z.
+// Plus Jakarta stays the functional UI face (nav, forms, prices, admin).
+const bricolage = Bricolage_Grotesque({
   subsets: ["latin"],
   variable: "--font-display",
   display: "swap",
-  axes: ["SOFT", "WONK", "opsz"],
 });
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -44,7 +41,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${fraunces.variable} ${plusJakartaSans.variable} h-full antialiased`}
+      className={`${bricolage.variable} ${plusJakartaSans.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <TooltipProvider>

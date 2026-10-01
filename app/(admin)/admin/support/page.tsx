@@ -15,6 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { requirePermissionOrRedirect } from "@/lib/auth-guard";
 
 const STATUS_FILTERS = [
   { label: "Open", value: "OPEN" },
@@ -25,6 +26,13 @@ const STATUS_FILTERS = [
 ];
 
 export default async function SupportPage(props: PageProps<"/admin/support">) {
+  // getSupportQueue() calls requirePermission("support","read"), which throws.
+  // A throw during render
+  // lands in the error boundary, so a staff member missing just this one grant
+  // saw "something went wrong" rather than being told they lack access. Checking
+  // up front bounces them to /admin instead.
+  await requirePermissionOrRedirect("support", "read");
+
   const searchParams = (await props.searchParams) ?? {};
   const status = (searchParams?.status as string) ?? undefined;
 

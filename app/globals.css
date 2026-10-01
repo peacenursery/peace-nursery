@@ -7,11 +7,11 @@
 /*
  * PEACE NURSERY — SHADCN/Tailwind v4 GLOBAL THEME
  *
- * Brand:
- *   Display: Fraunces
+ * Brand (Calm Canopy redesign):
+ *   Display: Bricolage Grotesque
  *   UI/Body: Plus Jakarta Sans
  *
- * Palette:
+ * Palette (locked):
  *   Botanical Green #245C45
  *   Sage           #8FAF8A
  *   Marigold       #F2AD35
@@ -208,11 +208,9 @@
   --pn-text-h3: clamp(1.375rem, 2.2vw, 1.75rem);
   --pn-text-h4: clamp(1.125rem, 1.6vw, 1.375rem);
 
-  /* Fraunces variable-axis presets. `WONK` swaps in the swashed
-     single-storey forms; it is legible at display size and muddy
-     below ~20px, which is why editorial drops it. */
-  --pn-fraunces-display: "opsz" 144, "SOFT" 44, "WONK" 1;
-  --pn-fraunces-editorial: "opsz" 72, "SOFT" 24, "WONK" 0;
+  /* Calm Canopy type — soft grotesque display, no serif optical axes. */
+  --pn-display-tracking: -0.03em;
+  --pn-editorial-tracking: -0.02em;
 
   /* ---------------------------------------------------------
      SHAPE — the arch
@@ -239,10 +237,10 @@
      of them, and it interpolates instead of stepping at `md`.
      --------------------------------------------------------- */
 
-  --pn-section-y: clamp(3.5rem, 6.5vw, 6.5rem);
-  --pn-section-y-tight: clamp(2.5rem, 4.5vw, 4rem);
+  --pn-section-y: clamp(4rem, 7.5vw, 7.5rem);
+  --pn-section-y-tight: clamp(2.75rem, 5vw, 4.5rem);
   /* Gap between a section's heading block and its content. */
-  --pn-heading-gap: clamp(2rem, 3.5vw, 2.75rem);
+  --pn-heading-gap: clamp(2.25rem, 3.8vw, 3rem);
 
   /* ---------------------------------------------------------
      SHAPE SCALE
@@ -564,10 +562,10 @@
   h5,
   h6 {
     font-family: var(--font-display);
-    font-variation-settings: var(--pn-fraunces-editorial);
+    font-variation-settings: normal;
     color: var(--foreground);
     font-weight: 600;
-    letter-spacing: -0.02em;
+    letter-spacing: var(--pn-editorial-tracking);
     text-wrap: balance;
   }
 
@@ -609,12 +607,8 @@
     letter-spacing: -0.01em;
   }
 
-  /* Guide §3: Fraunces never touches admin. The heading rule above is a global
-     element selector, so admin has been rendering display type since day one.
-     `.pn-admin` on the admin shell opts the whole subtree back to Jakarta.
-     The `.font-display` clause is a guard, not a workaround — the explicit uses
-     have been removed from every admin file, and this keeps a future one from
-     quietly reintroducing display type into a table. */
+  /* Guide §3: display type never touches admin. The heading rule above is a
+     global element selector; `.pn-admin` opts the subtree back to Jakarta. */
   .pn-admin :is(h1, h2, h3, h4, h5, h6),
   .pn-admin .font-display {
     font-family: var(--font-sans);
@@ -640,29 +634,23 @@
 
 /* --- Type roles -------------------------------------------------------- */
 
-/* Hero and campaign headlines only. WONK + a large optical size is the one
-   place the brand's serif is allowed to be loud. */
+/* Hero and campaign headlines only. Calm Canopy display voice. */
 .pn-display {
   font-family: var(--font-display);
-  font-variation-settings: var(--pn-fraunces-display);
+  font-variation-settings: normal;
   font-size: var(--pn-text-display);
   font-weight: 600;
-  line-height: 0.94;
-  letter-spacing: -0.035em;
+  line-height: 1.02;
+  letter-spacing: var(--pn-display-tracking);
   text-wrap: balance;
-  /* A line-height below 1 means the glyphs are taller than their own line
-     box, so the descenders of the last line hang OUTSIDE it. At 84px the
-     tails of "begging for a plant" ate most of the 24px gap under the
-     headline and collided with the standfirst. This gives the box back the
-     room the descenders were already using, in `em` so it scales with the
-     clamp instead of only being right at one viewport. */
-  padding-block-end: 0.11em;
+  padding-block-end: 0.08em;
 }
 
-/* Section headings and pull quotes: same family, calmer axes. */
+/* Section headings and pull quotes: same family, calmer tracking. */
 .pn-editorial {
   font-family: var(--font-display);
-  font-variation-settings: var(--pn-fraunces-editorial);
+  font-variation-settings: normal;
+  letter-spacing: var(--pn-editorial-tracking);
   text-wrap: balance;
 }
 
@@ -764,7 +752,7 @@
 @layer components {
   .pn-card-title {
     font-family: var(--font-display);
-    font-variation-settings: var(--pn-fraunces-editorial);
+    font-variation-settings: normal;
     font-size: 1.125rem;
     line-height: 1.3;
     letter-spacing: -0.01em;
@@ -862,8 +850,10 @@
   .pn-card {
     background: var(--card);
     border-radius: var(--pn-r-card);
-    box-shadow: inset 0 0 0 1px
-      color-mix(in oklch, var(--foreground) 8%, transparent);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in oklch, var(--foreground) 7%, transparent),
+      0 1px 2px color-mix(in oklch, var(--pn-charcoal) 4%, transparent),
+      0 10px 28px color-mix(in oklch, var(--pn-forest-pine) 5%, transparent);
   }
 
   /* A full-width feature block: bigger radius, no hairline, because it
@@ -922,6 +912,28 @@
   }
 }
 
+/* The header runs much wider than the sections below it — a thin fixed gutter
+   rather than the section track — so the nav reads as the frame around the
+   page. Capped well past the wide container so an ultrawide screen does not
+   stretch the links apart. */
+.pn-container-header {
+  width: calc(100% - 1.5rem);
+  max-width: 1560px;
+  margin-inline: auto;
+}
+
+@media (min-width: 768px) {
+  .pn-container-header {
+    width: calc(100% - 2.5rem);
+  }
+}
+
+@media (min-width: 1280px) {
+  .pn-container-header {
+    width: calc(100% - 3rem);
+  }
+}
+
 .pn-shadow-xs {
   box-shadow: var(--pn-shadow-xs);
 }
@@ -958,6 +970,120 @@
   animation-delay: var(--pn-delay, 0ms);
 }
 
+/* Calm Canopy leaf sway — slow, organic, one authored motion language. */
+@keyframes pn-leaf-sway {
+  0%,
+  100% {
+    transform: rotate(-1.4deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: rotate(1.6deg) translate3d(0, 0.35%, 0);
+  }
+}
+
+@keyframes pn-leaf-sway-slow {
+  0%,
+  100% {
+    transform: rotate(1.1deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: rotate(-1.3deg) translate3d(0, -0.4%, 0);
+  }
+}
+
+.pn-leaf-sway {
+  transform-origin: top center;
+  will-change: transform;
+  animation: pn-leaf-sway 9s var(--pn-ease) infinite;
+}
+
+.pn-leaf-sway-slow {
+  transform-origin: 40% 0%;
+  will-change: transform;
+  animation: pn-leaf-sway-slow 13s var(--pn-ease) infinite;
+}
+
+/* Soft green wash used under nature-led bands. */
+.pn-canopy-haze {
+  background:
+    radial-gradient(
+      90% 70% at 50% 0%,
+      color-mix(in oklch, var(--pn-sage) 28%, transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      60% 50% at 100% 80%,
+      color-mix(in oklch, var(--pn-green-200) 22%, transparent),
+      transparent 55%
+    ),
+    var(--pn-cream);
+}
+
+/* Soft ground for operate surfaces (shop, cart) — cream with a quiet leaf wash. */
+.pn-canopy-ground {
+  background:
+    radial-gradient(
+      70% 45% at 0% 0%,
+      color-mix(in oklch, var(--pn-sage) 18%, transparent),
+      transparent 55%
+    ),
+    var(--pn-cream);
+}
+
+/* --- Micro-interactions ----------------------------------------------- */
+
+/* Lift on hover + press — tiles, trust cards, secondary surfaces. */
+.pn-lift {
+  transition:
+    transform 280ms var(--pn-ease),
+    box-shadow 280ms var(--pn-ease);
+}
+
+.pn-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--pn-shadow-md);
+}
+
+.pn-lift:active {
+  transform: translateY(-1px) scale(0.99);
+}
+
+/* Soft press for chips, filter pills, compact controls. */
+.pn-press {
+  transition:
+    transform 180ms var(--pn-ease),
+    background-color 180ms var(--pn-ease),
+    border-color 180ms var(--pn-ease),
+    box-shadow 180ms var(--pn-ease);
+}
+
+.pn-press:hover {
+  transform: translateY(-1px);
+}
+
+.pn-press:active {
+  transform: scale(0.97);
+}
+
+/* Icon nudge used on nav/action glyphs. */
+.pn-icon-pop {
+  transition: transform 220ms var(--pn-ease);
+}
+
+.pn-icon-pop:hover,
+:hover > .pn-icon-pop {
+  transform: scale(1.08);
+}
+
+/* Link row slide used in footers and account lists. */
+.pn-link-slide {
+  transition: transform 200ms var(--pn-ease), color 200ms var(--pn-ease);
+}
+
+.pn-link-slide:hover {
+  transform: translateX(3px);
+}
+
 /* The header offer strip. Translating by exactly -100% works because the
    track is rendered twice, so the second copy is under the cursor at the
    instant the first wraps and the loop has no seam. */
@@ -985,10 +1111,16 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-    /* Without this a staggered `animation-delay` still holds the element at
-       its `both`-filled start frame — invisible content, not just no motion. */
     animation-delay: 0ms !important;
     transition-delay: 0ms !important;
+  }
+
+  .pn-lift:hover,
+  .pn-lift:active,
+  .pn-press:hover,
+  .pn-press:active,
+  .pn-link-slide:hover {
+    transform: none;
   }
 }
 

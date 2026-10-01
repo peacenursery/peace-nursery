@@ -17,12 +17,14 @@ export default async function CheckoutPage({
   const session = await auth();
   if (!session?.user) redirect("/auth/login");
 
-  const cart = await getCart();
+  // The cart and the customer's addresses don't depend on each other.
+  const [cart, user, { coupon }] = await Promise.all([
+    getCart(),
+    getCurrentUser(),
+    searchParams,
+  ]);
   const items = cart?.items ?? [];
   if (items.length === 0) redirect("/cart");
-
-  const { coupon } = await searchParams;
-  const user = await getCurrentUser();
 
   const addresses = (user?.addresses ?? []).map((a) => ({
     id: a.id,

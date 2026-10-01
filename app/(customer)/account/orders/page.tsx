@@ -10,7 +10,7 @@ import { auth } from "@/lib/auth";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { OrderStatusBadge } from "@/components/customer/order-status-badge";
 import { BuyAgain } from "@/components/customer/buy-again";
-import { LeafMark } from "@/components/shared/leaf-mark";
+import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 
 export const metadata = { title: "My Orders" };
 
@@ -90,9 +90,7 @@ export default async function OrdersPage() {
                               sizes="64px"
                             />
                           ) : (
-                            <span className="flex h-full items-center justify-center text-pn-sage-400">
-                              <LeafMark className="size-5" />
-                            </span>
+                            <ImagePlaceholder label="Product photo" compact />
                           )}
                         </div>
 

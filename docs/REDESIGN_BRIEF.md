@@ -319,8 +319,9 @@ Do not stop to ask. Make the call, state it, move on.
 
 ## 12. Working agreement
 
-- **Write no automated tests.** Standing project instruction. Verify with
-  `tsc`, `lint` and `curl`.
+- **Run the smoke suite.** `bun test scripts/smoke`, alongside `tsc` and `lint`.
+  The "write no automated tests" instruction that stood here was lifted on
+  12 Sep 2026; see `docs/PROJECT_CONTEXT.md` and `scripts/harness/README.md`.
 - Work on a branch, verify the merged result, merge to `main` locally.
   **Do not push** — that is the owner's call.
 - Commit trailer: `Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>`

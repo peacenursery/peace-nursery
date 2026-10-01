@@ -19,6 +19,13 @@ export const COMMERCE_MODES = {
   QUICK: "QUICK",
 } as const;
 
+/**
+ * Flip to `true` when Peace Quick ships. While false, every customer and admin
+ * surface that offers Quick is hidden, and `commerceMode=QUICK` is ignored so
+ * deep links cannot open a Quick-only catalogue.
+ */
+export const QUICK_COMMERCE_ENABLED = false;
+
 export const PRODUCT_STATUSES = {
   DRAFT: "DRAFT",
   PUBLISHED: "PUBLISHED",

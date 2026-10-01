@@ -56,7 +56,7 @@ export function SiteHeader({
       <PromoMarquee />
 
       <div className="pn-band-pine">
-        <div className="pn-container flex min-h-9 items-center justify-between gap-4 py-0.5">
+        <div className="pn-container-header flex min-h-9 items-center justify-between gap-4 py-0.5">
           <DeliveryPromise />
           <p className="hidden shrink-0 text-xs text-muted-foreground md:block">
             Grown in Hazaribagh
@@ -64,15 +64,15 @@ export function SiteHeader({
         </div>
       </div>
 
-      <div className="border-b border-border/70 bg-pn-cream/95 backdrop-blur-sm">
-        <div className="pn-container flex h-16 items-center gap-3 md:gap-6">
+      <div className="border-b border-border/40 bg-pn-cream/85 shadow-[0_1px_0_color-mix(in_oklch,var(--pn-sage)_18%,transparent)] backdrop-blur-xl supports-backdrop-filter:bg-pn-cream/75">
+        <div className="pn-container-header flex h-16 items-center gap-3 md:gap-6">
           <Logo priority />
 
-          <div className="mx-auto hidden w-full max-w-xl md:block">
+          <div className="mx-auto hidden w-full max-w-2xl md:block">
             <SearchCommand />
           </div>
 
-          <div className="ml-auto flex items-center gap-1 md:ml-0">
+          <div className="ml-auto flex items-center gap-0.5 md:ml-0">
             {session?.user && (
               <NotificationBell
                 notifications={notifications}
@@ -80,9 +80,6 @@ export function SiteHeader({
               />
             )}
 
-            {/* Saved items had no route into them from anywhere in the shell
-                — only from inside the account section, which is where nobody
-                looks for them. */}
             {session?.user && (
               <Button variant="ghost" size="icon-lg" asChild>
                 <Link href="/account/wishlist" aria-label="Saved for later">
@@ -92,10 +89,9 @@ export function SiteHeader({
             )}
 
             <Button variant="ghost" size="icon-lg" asChild>
-              <Link href="/cart" className="relative" aria-label={cartLabel(cartCount)}>
+              <Link href="/cart" className="relative pn-icon-pop" aria-label={cartLabel(cartCount)}>
                 <ShoppingBag />
                 {cartCount > 0 && (
-                  // Marigold on Charcoal — the accent's one job in the shell.
                   <span
                     aria-hidden
                     className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-pn-marigold text-[10px] font-semibold text-pn-charcoal"
@@ -110,7 +106,7 @@ export function SiteHeader({
               <Link
                 href="/account"
                 aria-label="Your account"
-                className="hidden size-11 items-center justify-center rounded-lg md:flex"
+                className="hidden size-11 items-center justify-center rounded-full md:flex"
               >
                 <Avatar size="sm">
                   {session.user.image && (
@@ -140,12 +136,9 @@ export function SiteHeader({
           </div>
         </div>
 
-        {/* The category row is desktop-only: on a phone the same destinations
-            are in MobileNav and the drawer, and a second scrolling strip of
-            links here would push the product grid below the fold. */}
         <nav
           aria-label="Categories"
-          className="pn-container hidden h-11 items-center gap-1 md:flex"
+          className="pn-container-header hidden h-11 items-center justify-center gap-0.5 md:flex"
         >
           <HeaderLink href="/shop">Shop all</HeaderLink>
           {categories.map((category) => (

@@ -24,6 +24,8 @@ export default async function DiagnosisPage() {
       limit: 6,
       sort: "name",
       order: "asc",
+      // Only the names are used; no pagination to count for.
+      withTotal: false,
     }),
   ]);
 

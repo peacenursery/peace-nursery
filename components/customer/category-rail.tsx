@@ -14,6 +14,7 @@ import {
   IllustrationTools,
   IllustrationWateringCan,
 } from "@/components/shared/illustrations";
+import { QUICK_COMMERCE_ENABLED } from "@/lib/constants";
 
 /**
  * Shop by category, as illustration.
@@ -39,9 +40,17 @@ const TILES = [
 ] as const;
 
 /** Extras that are not categories but are real destinations. */
-const EXTRAS = [
-  { slug: "__quick", href: "/shop?commerceMode=QUICK", label: "Need it today", art: IllustrationSprayer, tone: "gold" },
-] as const;
+const EXTRAS = QUICK_COMMERCE_ENABLED
+  ? ([
+      {
+        slug: "__quick",
+        href: "/shop?commerceMode=QUICK",
+        label: "Need it today",
+        art: IllustrationSprayer,
+        tone: "gold",
+      },
+    ] as const)
+  : ([] as const);
 
 /** Kept so the unused-art lint stays honest about what the set contains. */
 const RESERVE = [
@@ -49,6 +58,7 @@ const RESERVE = [
   IllustrationSeeds,
   IllustrationWateringCan,
   IllustrationGift,
+  ...(QUICK_COMMERCE_ENABLED ? [] : [IllustrationSprayer]),
 ];
 void RESERVE;
 
@@ -79,11 +89,11 @@ export function CategoryRail({
             >
               <IllustrationDisc
                 tone={tone}
-                className="transition-transform duration-300 group-hover:-translate-y-1"
+                className="transition-transform duration-300 ease-out group-hover:-translate-y-1.5 group-hover:scale-105 group-active:scale-95"
               >
-                <Art className="size-14" />
+                <Art className="size-14 transition-transform duration-300 group-hover:rotate-3" />
               </IllustrationDisc>
-              <span className="text-center text-xs leading-snug font-medium text-balance">
+              <span className="text-center text-xs leading-snug font-medium text-balance transition-colors group-hover:text-pn-botanical-green">
                 {label}
               </span>
             </Link>

@@ -1,15 +1,27 @@
 import { signIn } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { LeafMark } from "@/components/shared/leaf-mark";
+import { NatureAccent } from "@/components/shared/nature-accent";
+import { Reveal } from "@/components/customer/reveal";
 
 export const metadata = { title: "Sign in" };
 
 export default function LoginPage() {
   return (
-    <div className="pn-container flex min-h-[70vh] max-w-md flex-col justify-center py-16">
-      <div className="relative">
+    <Reveal className="pn-container flex min-h-[70vh] max-w-md flex-col justify-center py-16">
+      <div className="relative isolate">
         {/* The signature, at its smallest: a sun rising behind an arch. */}
         <span aria-hidden className="pn-sun -top-6 right-8 size-24" />
+        <NatureAccent
+          name="pothos-leaf-heart"
+          width={70}
+          className="-top-4 -left-6 -z-10 opacity-70"
+        />
+        <NatureAccent
+          name="foliage-sprig-branching"
+          width={110}
+          className="-bottom-6 -right-6 -z-10 opacity-45"
+        />
 
         <div className="pn-arch relative bg-pn-ivory px-8 pt-14 pb-8 ring-1 ring-foreground/8">
           <div className="flex flex-col items-center text-center">
@@ -67,6 +79,6 @@ export default function LoginPage() {
       <p className="mt-6 text-center text-xs text-muted-foreground">
         Google is the only sign-in we offer. No passwords to forget.
       </p>
-    </div>
+    </Reveal>
   );
 }

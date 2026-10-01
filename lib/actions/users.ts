@@ -6,15 +6,19 @@ import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
 import { requirePermission } from "@/lib/auth-guard";
+import { addressSchema, addressUpdateSchema, idSchema, parseOrThrow, profileSchema } from "@/lib/validation";
 
 export async function getCurrentUser() {
   const session = await auth();
   if (!session?.user?.id) return null;
 
+  // Addresses only. The role join (UserRole, then Role: two more queries) was
+  // loaded here for every account, checkout and address page view, and none of
+  // them reads it — admin access is decided by lib/auth-guard.ts, which queries
+  // the roles itself.
   return prisma.user.findUnique({
     where: { id: session.user.id },
     include: {
-      userRoles: { include: { role: true } },
       addresses: { orderBy: { isDefault: "desc" } },
     },
   });
@@ -76,9 +80,19 @@ export async function updateUserProfile(data: {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
 
+  // Parsed into an explicit set of fields rather than spread. `data` came
+  // straight off the wire and went straight into prisma.user.update, so any
+  // column name a caller chose to include was writable — `email` among them.
+  // Anything not named here is now dropped rather than persisted.
+  const fields = parseOrThrow(profileSchema, data ?? {});
+
   const user = await prisma.user.update({
     where: { id: session.user.id },
-    data,
+    data: {
+      ...(fields.name !== undefined ? { name: fields.name } : {}),
+      ...(fields.phone !== undefined ? { phone: fields.phone } : {}),
+      ...(fields.image !== undefined ? { image: fields.image } : {}),
+    },
   });
 
   revalidatePath("/account");
@@ -103,7 +117,12 @@ export async function createAddress(data: {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
 
-  if (data.isDefault) {
+  // Same reasoning as updateUserProfile: parsed into named fields, never
+  // spread. This also turns a missing required field into "Name is required"
+  // instead of a PrismaClientValidationError shown to the customer.
+  const fields = parseOrThrow(addressSchema, data ?? {});
+
+  if (fields.isDefault) {
     await prisma.address.updateMany({
       where: { userId: session.user.id },
       data: { isDefault: false },
@@ -111,7 +130,7 @@ export async function createAddress(data: {
   }
 
   const address = await prisma.address.create({
-    data: { ...data, userId: session.user.id },
+    data: { ...fields, userId: session.user.id },
   });
 
   revalidatePath("/account");
@@ -151,8 +170,8 @@ export async function updateAddress(id: string, data: {
   // a 0-count result (id exists but belongs to someone else, or doesn't
   // exist at all) becomes one generic error — never a leak of which.
   const result = await prisma.address.updateMany({
-    where: { id, userId: session.user.id },
-    data,
+    where: { id: parseOrThrow(idSchema, id), userId: session.user.id },
+    data: parseOrThrow(addressUpdateSchema, data ?? {}),
   });
   if (result.count === 0) throw new Error("Address not found");
 

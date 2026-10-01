@@ -2,7 +2,9 @@ export const dynamic = "force-dynamic";
 
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { IconQuickBolt } from "@/components/shared/icons";
+import { IconPlantHouse, IconQuickBolt } from "@/components/shared/icons";
+import { StatusBadges } from "@/components/customer/status-badges";
+import { getPlanterOffers } from "@/lib/planters";
 import { getProductBySlug } from "@/lib/actions/products";
 import { ProductActions } from "@/components/customer/product-actions";
 import { ProductGallery } from "@/components/customer/product-gallery";
@@ -16,21 +18,29 @@ import { ProductFaqs, parseFaqs, type Faq } from "@/components/customer/product-
 import { ProductReviews } from "@/components/customer/product-reviews";
 import { BuyingReasons } from "@/components/customer/buying-reasons";
 import { PincodeChecker } from "@/components/customer/pincode-checker";
-import { ProductAssurances } from "@/components/customer/product-assurances";
 import { StarRating } from "@/components/customer/star-rating";
 import { RecentlyViewed } from "@/components/customer/recently-viewed";
 import { TrackRecentlyViewed } from "@/components/customer/track-recently-viewed";
+import { Reveal } from "@/components/customer/reveal";
 import { auth } from "@/lib/auth";
 import { resolveCustomerLocation } from "@/lib/location";
 import { getProductRating } from "@/lib/actions/reviews";
 import { isInWishlist } from "@/lib/actions/wishlist";
 import { prisma } from "@/lib/prisma";
-import { SITE_URL } from "@/lib/constants";
+import { SITE_URL, QUICK_COMMERCE_ENABLED } from "@/lib/constants";
 
 export async function generateMetadata(props: { params: Promise<{ slug: string }> }) {
   const { slug } = await props.params;
   const product = await getProductBySlug(slug);
-  if (!product) return { title: "Product Not Found" };
+
+  // notFound() here rather than in the page body, because this route has a
+  // loading.tsx: that wraps the page in a Suspense boundary, so by the time the
+  // page component runs the response has already begun streaming with a 200 and
+  // the status can no longer be changed. The result was a soft 404 — the
+  // not-found UI rendered, but search engines were told the page was fine and
+  // indexed dead products as live ones. generateMetadata runs before the shell
+  // is sent, so the status is still ours to set.
+  if (!product) notFound();
 
   const title = product.seoTitle || product.name;
   const description =
@@ -147,8 +157,6 @@ export default async function ProductPage(
 
   if (!product) notFound();
 
-  const location = await resolveCustomerLocation();
-
   // Structured-data inputs. The cheapest ACTIVE variant is what a shopper can
   // actually buy, so that is the price advertised to search engines.
   const activeVariants = product.variants.filter((v) => v.isActive);
@@ -156,15 +164,34 @@ export default async function ProductPage(
     (lowest, v) => (lowest === null || Number(v.price) < Number(lowest.price) ? v : lowest),
     null
   );
-  const [session, rating, stockTotal, inWishlist] = await Promise.all([
+  const isPlant = product.productType?.slug === "plant";
+  // Location joins the batch rather than preceding it: for a signed-in visitor
+  // with no location cookie it falls back to a default-address query, which
+  // used to sit in front of everything else as a round trip of its own.
+  const [location, session, rating, stockRows, inWishlist, planters] = await Promise.all([
+    resolveCustomerLocation(),
     auth(),
     getProductRating(product.id),
-    prisma.inventory.aggregate({
+    prisma.inventory.groupBy({
+      by: ["variantId"],
       where: { variantId: { in: activeVariants.map((v) => v.id) } },
       _sum: { available: true },
+      _min: { lowStockThreshold: true },
     }),
     isInWishlist(product.id),
+    isPlant ? getPlanterOffers() : Promise.resolve([]),
   ]);
+
+  const stock = Object.fromEntries(
+    stockRows.map((row) => [
+      row.variantId,
+      {
+        available: row._sum.available ?? 0,
+        threshold: row._min.lowStockThreshold ?? 0,
+      },
+    ])
+  );
+  const stockTotal = stockRows.reduce((sum, row) => sum + (row._sum.available ?? 0), 0);
 
   const primaryCategory = product.categories.find((c) => c.isPrimary)
     ?? product.categories[0];
@@ -181,7 +208,7 @@ export default async function ProductPage(
         <ProductJsonLd
           product={product}
           price={cheapest ? Number(cheapest.price) : null}
-          inStock={(stockTotal._sum.available ?? 0) > 0}
+          inStock={stockTotal > 0}
           rating={rating}
         />
         <FaqJsonLd faqs={faqs} />
@@ -218,26 +245,39 @@ export default async function ProductPage(
               the column runs out, `items-start` lets the whole page take over
               the scroll — which is why the sticky element is the left column
               itself and not an inner wrapper. */}
-          <div className="mt-6 grid items-start gap-10 md:grid-cols-2 md:gap-14">
+          <div className="mt-6 grid grid-cols-1 items-start gap-10 md:grid-cols-2 md:gap-14">
             <div className="md:sticky md:top-24">
               <ProductGallery media={product.media} productName={product.name} />
             </div>
 
             <div className="space-y-8 pb-24 md:pb-0">
               <div>
-                {rating.count > 0 && (
-                  <p className="flex items-center gap-2 text-sm">
-                    <StarRating value={Math.round(rating.average)} size="sm" />
-                    <span className="font-medium">
-                      {rating.average.toFixed(1)}
-                    </span>
-                    <span className="text-muted-foreground">
-                      ({rating.count} {rating.count === 1 ? "review" : "reviews"})
-                    </span>
-                  </p>
-                )}
+                <StatusBadges product={product} className="mb-3 gap-2" />
 
-                <h1 className="mt-2">{product.name}</h1>
+                <h1>{product.name}</h1>
+
+                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+                  {rating.count > 0 && (
+                    <a href="#reviews" className="flex items-center gap-2 hover:underline">
+                      <StarRating value={Math.round(rating.average)} size="sm" />
+                      <span className="font-semibold">
+                        {rating.average.toFixed(1)}
+                      </span>
+                      <span className="text-muted-foreground">
+                        ({rating.count} {rating.count === 1 ? "review" : "reviews"})
+                      </span>
+                    </a>
+                  )}
+                  {rating.count > 0 && (
+                    <span aria-hidden className="h-4 w-px bg-border" />
+                  )}
+                  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                    <IconPlantHouse className="size-5 text-pn-green-700" />
+                    {isPlant
+                      ? "Grown at our nursery in Hazaribagh"
+                      : "Sold by our nursery in Hazaribagh"}
+                  </span>
+                </div>
 
                 {product.shortDescription && (
                   <p className="mt-3 text-lg text-muted-foreground">
@@ -245,7 +285,7 @@ export default async function ProductPage(
                   </p>
                 )}
 
-                {product.quickEnabled && (
+                {QUICK_COMMERCE_ENABLED && product.quickEnabled && (
                   <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
                     <IconQuickBolt className="size-5" />
                     Available on Quick
@@ -262,25 +302,30 @@ export default async function ProductPage(
                 variantStyle={
                   product.productType?.slug === "pot" ? "planter" : "size"
                 }
-                variants={product.variants.map((v) => ({
+                isPlant={isPlant}
+                planters={planters}
+                stock={stock}
+                variants={activeVariants.map((v) => ({
                   id: v.id,
                   name: v.name,
-                  price: v.price,
-                  comparePrice: v.comparePrice,
+                  price: Number(v.price),
+                  comparePrice: v.comparePrice ? Number(v.comparePrice) : null,
                   sku: v.sku,
                 }))}
               />
 
-              <ProductAssurances />
+              {/* Light / Water / Soil / Pets, straight under the buy panel:
+                  these are the doubts a plant buyer has before paying (will
+                  it live here, will it hurt the cat). Renders nothing for a
+                  pot or a bag of soil. */}
+              <div className="-mt-4">
+                <CareChips product={product} />
+              </div>
 
               <PincodeChecker
                 productId={product.id}
                 initialPincode={location?.pincode}
               />
-
-              {/* Light / Water / Soil / Pets, from the columns added for them.
-                  Renders nothing for a pot or a bag of soil. */}
-              <CareChips product={product} />
 
               <ProductCarePanel product={product} />
 
@@ -310,29 +355,33 @@ export default async function ProductPage(
         </div>
       </section>
 
-      <BuyingReasons
-        reasons={product.buyingReasons}
-        productName={product.name}
-        image={reasonsImage}
-      />
+      <Reveal>
+        <BuyingReasons
+          reasons={product.buyingReasons}
+          productName={product.name}
+          image={reasonsImage}
+        />
+      </Reveal>
 
-      <ProductReviews
-        productId={product.id}
-        productName={product.name}
-        productImage={product.media[0] ?? null}
-        reviews={product.reviews ?? []}
-        rating={rating}
-        signedIn={Boolean(session?.user)}
-      />
+      <Reveal>
+        <ProductReviews
+          productId={product.id}
+          productName={product.name}
+          productImage={product.media[0] ?? null}
+          reviews={product.reviews ?? []}
+          rating={rating}
+          signedIn={Boolean(session?.user)}
+        />
+      </Reveal>
 
-      <ProductFaqs faqs={faqs} />
+      <Reveal>
+        <ProductFaqs faqs={faqs} />
+      </Reveal>
 
-      <div className="pn-container pb-16">
-        {/* Writes this slug to localStorage. `RecentlyViewed` has always read
-            that key and nothing has ever written it. */}
+      <Reveal className="pn-container pb-16">
         <TrackRecentlyViewed slug={product.slug} />
         <RecentlyViewed />
-      </div>
+      </Reveal>
     </>
   );
 }

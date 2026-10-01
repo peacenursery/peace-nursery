@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Megaphone } from "lucide-react";
 import { getContentBlocks } from "@/lib/actions/content";
-import { LeafMark } from "@/components/shared/leaf-mark";
+import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 
 type Block = Awaited<ReturnType<typeof getContentBlocks>>[number];
 
@@ -143,9 +143,7 @@ function Band({ block }: { block: Block }) {
               className="size-full object-cover"
             />
           ) : (
-            <span className="flex size-full items-center justify-center text-pn-sage-400">
-              <LeafMark className="size-10" strokeWidth={1.25} />
-            </span>
+            <ImagePlaceholder label="Banner photo" hint="Set an image for this block in the admin" />
           )}
         </div>
       </div>

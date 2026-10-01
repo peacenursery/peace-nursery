@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { requirePermission } from "@/lib/auth-guard";
 import { revalidatePath } from "next/cache";
 import { ORDER_STATUSES } from "@/lib/constants";
+import { idSchema, optionalTextSchema, parseOrThrow, ratingSchema } from "@/lib/validation";
 
 export async function createReview(data: {
   productId: string;
@@ -17,24 +18,32 @@ export async function createReview(data: {
     const session = await auth();
     if (!session?.user?.id) throw new Error("Not authenticated");
 
+    // A rating is rendered as stars and averaged into the product score, so an
+    // out-of-range or fractional value corrupts every aggregate that reads it.
+    // Nothing upstream enforced the 1-5 range: a rating of 0 stored cleanly.
+    const productId = parseOrThrow(idSchema, data.productId);
+    const rating = parseOrThrow(ratingSchema, data.rating);
+    const title = parseOrThrow(optionalTextSchema(200), data.title);
+    const comment = parseOrThrow(optionalTextSchema(5_000), data.comment);
+
     const hasOrdered = await prisma.orderItem.findFirst({
       where: {
         order: {
           userId: session.user.id,
           status: ORDER_STATUSES.DELIVERED,
         },
-        variant: { productId: data.productId },
+        variant: { productId },
       },
     });
 
     const review = await prisma.review.create({
       data: {
-        productId: data.productId,
+        productId,
         userId: session.user.id,
-        rating: data.rating,
-        title: data.title,
-        comment: data.comment,
-        images: data.images ?? [],
+        rating,
+        title,
+        comment,
+        images: Array.isArray(data.images) ? data.images.slice(0, 10).map(String) : [],
         isVerified: !!hasOrdered,
       },
     });
@@ -42,6 +51,11 @@ export async function createReview(data: {
     revalidatePath(`/products`);
     return { success: true, review };
   } catch (error) {
+    // The one-review-per-product constraint surfaces as P2002. Translated here
+    // so the customer reads a sentence rather than a database error.
+    if ((error as { code?: string }).code === "P2002") {
+      return { success: false, error: "You have already reviewed this product" };
+    }
     return { success: false, error: (error as Error).message };
   }
 }
@@ -110,20 +124,28 @@ export async function getRatingsForProducts(
 }
 
 export async function getProductRating(productId: string) {
-  const reviews = await prisma.review.findMany({
+  // One row per star level (five at most) instead of one row per review: the
+  // distribution is the only thing the page needs, and the average and count
+  // both fall out of it. Pulling every review's rating over the wire grew with
+  // the product's popularity.
+  const grouped = await prisma.review.groupBy({
+    by: ["rating"],
     where: { productId, isApproved: true },
-    select: { rating: true },
+    _count: { rating: true },
   });
 
-  const count = reviews.length;
-  if (count === 0) {
-    return { average: 0, count: 0, distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } };
+  const distribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  let count = 0;
+  let sum = 0;
+  for (const row of grouped) {
+    const n = row._count.rating;
+    distribution[row.rating] = (distribution[row.rating] ?? 0) + n;
+    count += n;
+    sum += row.rating * n;
   }
 
-  const sum = reviews.reduce((acc, r) => acc + r.rating, 0);
-  const distribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-  for (const r of reviews) {
-    distribution[r.rating] = (distribution[r.rating] ?? 0) + 1;
+  if (count === 0) {
+    return { average: 0, count: 0, distribution };
   }
 
   return {

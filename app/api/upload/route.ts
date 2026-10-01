@@ -78,11 +78,22 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid content type" }, { status: 400 });
   }
 
-  if (typeof size === "number" && size > MAX_UPLOAD_BYTES) {
-    return NextResponse.json(
-      { error: `File is too large (max ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)}MB)` },
-      { status: 400 }
-    );
+  // `typeof size === "number"` skipped the cap entirely for anything that was
+  // not a number — and JSON has no Infinity token, so `size: Infinity` arrives
+  // as null and slipped straight past. A negative size passed too, since the
+  // check only had an upper bound. The cap now applies to every request that
+  // declares a size, and a size that is not a usable number is rejected rather
+  // than ignored.
+  if (size !== undefined) {
+    if (typeof size !== "number" || !Number.isFinite(size) || size < 0) {
+      return NextResponse.json({ error: "Invalid file size" }, { status: 400 });
+    }
+    if (size > MAX_UPLOAD_BYTES) {
+      return NextResponse.json(
+        { error: `File is too large (max ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)}MB)` },
+        { status: 400 }
+      );
+    }
   }
 
   const key = generateStorageKey(folder, filename);

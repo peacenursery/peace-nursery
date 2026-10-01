@@ -1,14 +1,32 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import type { Prisma } from "@/generated/prisma/client";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
-import { ITEMS_PER_PAGE } from "@/lib/constants";
+import { ITEMS_PER_PAGE, QUICK_COMMERCE_ENABLED } from "@/lib/constants";
 import { requirePermission } from "@/lib/auth-guard";
 import { deleteObject } from "@/lib/storage";
 import { notifyPriceDrop } from "@/lib/actions/wishlist-alerts";
 import { decimalToPaise, toPaise } from "@/lib/commerce";
 import { createAuditLog } from "@/lib/actions/audit";
+import { safeEnum, safePageNumber, safeQueryString } from "@/lib/validation";
+import { CACHE_TAGS, loadProductBySlug } from "@/lib/data/catalogue";
+
+/**
+ * Columns the shop grid may sort by. An allowlist because `sort` arrives in
+ * the query string and is interpolated into Prisma's orderBy — any other
+ * value is a crash, not an empty result.
+ */
+type ProductListRow = Prisma.ProductGetPayload<{
+  include: { variants: true; media: true; productType: true };
+}> & {
+  categories?: Prisma.ProductGetPayload<{
+    include: { categories: { include: { category: true } } };
+  }>["categories"];
+};
+
+const PRODUCT_SORT_FIELDS = ["createdAt", "updatedAt", "name", "status"] as const;
 
 // getProducts, getProductBySlug, getProductById, getFeaturedProducts and
 // getProductCount are shared with the public shop/search pages — they are
@@ -34,6 +52,20 @@ export async function getProducts(params: PaginationParams & {
   environment?: string;
   difficulty?: string;
   petSafe?: boolean;
+  /**
+   * Also load each product's categories. Only the admin table reads them; the
+   * storefront grids and cards never do, and the include costs two extra
+   * queries (the join table, then the categories) and an extra round-trip of
+   * depth on every listing — so it is opt-in.
+   */
+  withCategories?: boolean;
+  /**
+   * Run the matching COUNT(*) so `total` and `totalPages` are real. Rails that
+   * show a fixed handful of products and never paginate (the home page has
+   * three) pass `false` and save a query each; `total` is then just the number
+   * of rows returned and `totalPages` is 1.
+   */
+  withTotal?: boolean;
 } = {}) {
   const {
     page = 1,
@@ -54,14 +86,21 @@ export async function getProducts(params: PaginationParams & {
     environment,
     difficulty,
     petSafe,
+    withCategories = false,
+    withTotal = true,
   } = params;
 
   const where: Record<string, unknown> = {};
 
-  if (search) {
+  // Postgres rejects U+0000 in text, and Prisma reports that as an internal
+  // error — so `/search?q=%00` took down the page for anonymous visitors.
+  // Sanitised rather than rejected: a junk search term should return nothing,
+  // not fail the render.
+  const safeSearch = safeQueryString(search);
+  if (safeSearch) {
     where.OR = [
-      { name: { contains: search, mode: "insensitive" } },
-      { description: { contains: search, mode: "insensitive" } },
+      { name: { contains: safeSearch, mode: "insensitive" } },
+      { description: { contains: safeSearch, mode: "insensitive" } },
     ];
   }
 
@@ -69,7 +108,9 @@ export async function getProducts(params: PaginationParams & {
   if (featured) where.isFeatured = true;
   if (type) where.productType = { slug: type };
 
-  if (commerceMode === "QUICK") where.quickEnabled = true;
+  // Quick catalogue filter is inert while the mode is not shipping — otherwise
+  // a stale `?commerceMode=QUICK` link would empty the shop for visitors.
+  if (commerceMode === "QUICK" && QUICK_COMMERCE_ENABLED) where.quickEnabled = true;
   if (commerceMode === "STANDARD") where.standardEnabled = true;
 
   if (category) {
@@ -107,47 +148,52 @@ export async function getProducts(params: PaginationParams & {
     };
   }
 
+  // `page`, `sort` and `order` come from the query string on /shop, so they are
+  // caller-supplied text, not trusted values. Unclamped they reached Prisma
+  // directly: `?page=-1` produced a negative `skip` and `?sort=nope` an orderBy
+  // on a column that does not exist — both crashed the page for an anonymous
+  // visitor. A bad filter should narrow or be ignored, never fail the render.
+  const safePage = safePageNumber(page);
+  const safeLimit = Math.min(Math.max(Math.trunc(Number(limit)) || ITEMS_PER_PAGE, 1), 100);
+  const safeSort = safeEnum(sort, PRODUCT_SORT_FIELDS, "createdAt");
+  const safeOrder = safeEnum(order, ["asc", "desc"] as const, "desc");
+
   const [data, total] = await Promise.all([
     prisma.product.findMany({
       where,
       include: {
         variants: { orderBy: { sortOrder: "asc" } },
         media: { orderBy: { sortOrder: "asc" } },
-        categories: { include: { category: true } },
         productType: true,
+        ...(withCategories ? { categories: { include: { category: true } } } : {}),
       },
-      orderBy: { [sort]: order },
-      skip: (page - 1) * limit,
-      take: limit,
+      orderBy: { [safeSort]: safeOrder },
+      skip: (safePage - 1) * safeLimit,
+      take: safeLimit,
     }),
-    prisma.product.count({ where }),
+    withTotal ? prisma.product.count({ where }) : Promise.resolve(null),
   ]);
 
+  const resolvedTotal = total ?? data.length;
+
+  // The include is chosen at runtime, which Prisma's inferred type cannot
+  // follow (it drops the nested `category`), so the row type is stated here:
+  // `categories` is present only when `withCategories` was asked for.
+  const rows = data as ProductListRow[];
+
   return {
-    data,
-    total,
-    page,
-    limit,
-    totalPages: Math.ceil(total / limit),
-  } satisfies PaginatedResult<typeof data[number]>;
+    data: rows,
+    total: resolvedTotal,
+    page: safePage,
+    limit: safeLimit,
+    totalPages: total === null ? 1 : Math.ceil(resolvedTotal / safeLimit),
+  } satisfies PaginatedResult<ProductListRow>;
 }
 
 export async function getProductBySlug(slug: string) {
-  return prisma.product.findUnique({
-    where: { slug },
-    include: {
-      variants: { orderBy: { sortOrder: "asc" } },
-      media: { orderBy: { sortOrder: "asc" } },
-      categories: { include: { category: true } },
-      productType: true,
-      reviews: {
-        where: { isApproved: true },
-        include: { user: { select: { name: true, image: true } } },
-        orderBy: { createdAt: "desc" },
-        take: 10,
-      },
-    },
-  });
+  // Memoised per request: generateMetadata and the page both call this, and
+  // each load is seven queries. See loadProductBySlug.
+  return loadProductBySlug(slug);
 }
 
 export async function getProductById(id: string) {
@@ -229,6 +275,7 @@ export async function createProduct(data: {
     newData: { name: product.name, slug: product.slug, status: product.status },
   });
 
+  updateTag(CACHE_TAGS.catalogue);
   revalidatePath("/admin/products");
   revalidatePath("/shop");
   return product;
@@ -303,6 +350,7 @@ export async function updateProduct(
     newData: { name: product.name, slug: product.slug, status: product.status },
   });
 
+  updateTag(CACHE_TAGS.catalogue);
   revalidatePath("/admin/products");
   revalidatePath("/shop");
   revalidatePath(`/shop/${product.slug}`);
@@ -323,6 +371,7 @@ export async function deleteProduct(id: string) {
     newData: { name: product.name, status: "ARCHIVED" },
   });
 
+  updateTag(CACHE_TAGS.catalogue);
   revalidatePath("/admin/products");
   revalidatePath("/shop");
 }
@@ -339,6 +388,7 @@ export async function createVariant(data: {
 }) {
   await requirePermission("product", "update");
   const variant = await prisma.productVariant.create({ data });
+  updateTag(CACHE_TAGS.catalogue);
   revalidatePath("/admin/products");
   return variant;
 }
@@ -407,6 +457,7 @@ export async function updateVariant(
     },
   });
 
+  updateTag(CACHE_TAGS.catalogue);
   revalidatePath("/admin/products");
   revalidatePath("/shop");
   revalidatePath(`/shop/${before.product.slug}`);

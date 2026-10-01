@@ -31,32 +31,7 @@ async function buildCommerceContext(
   const session = await auth();
   if (!session?.user?.id) return null;
 
-  const cart = await prisma.cart.findUnique({
-    where: { userId: session.user.id },
-    include: {
-      items: {
-        include: {
-          variant: {
-            include: {
-              product: {
-                include: {
-                  categories: { include: { category: true } },
-                  collectionProducts: true,
-                },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
-
-  if (!cart || cart.items.length === 0) return null;
-
-  const user = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    include: { _count: { select: { orders: true } } },
-  });
+  const userId = session.user.id;
 
   // When an addressId is given (checkout, once a shipping address is
   // selected) resolve location from THAT ADDRESS — mirroring createOrder
@@ -64,25 +39,61 @@ async function buildCommerceContext(
   // actually be charged. Otherwise (cart page, or checkout before any
   // address is selected) fall back to the browsing cookie — there is no
   // destination yet, so the cookie's approximation is the best we have.
-  let location;
-  if (addressId) {
-    // Scope by userId, not just id — see the IDOR note in createOrder.
-    const address = await prisma.address.findFirst({
-      where: { id: addressId, userId: session.user.id },
-    });
-    location = address
-      ? await resolveLocationContext(
-          address.pincode,
-          address.latitude ?? undefined,
-          address.longitude ?? undefined
-        )
-      : undefined;
-  } else {
+  const resolveLocation = async () => {
+    if (addressId) {
+      // Scope by userId, not just id — see the IDOR note in createOrder.
+      const address = await prisma.address.findFirst({
+        where: { id: addressId, userId },
+      });
+      return address
+        ? resolveLocationContext(
+            address.pincode,
+            address.latitude ?? undefined,
+            address.longitude ?? undefined
+          )
+        : undefined;
+    }
     const resolved = await resolveCustomerLocation();
-    location = resolved
-      ? await resolveLocationContext(resolved.pincode, resolved.lat, resolved.lng)
+    return resolved
+      ? resolveLocationContext(resolved.pincode, resolved.lat, resolved.lng)
       : undefined;
-  }
+  };
+
+  // The cart, the customer, their segments and the delivery location are four
+  // independent reads. They were awaited one after another — roughly a dozen
+  // queries in a single chain — which is what made /cart and /checkout slow.
+  // Run together, the wall time is the slowest of them, not the sum.
+  const [cart, user, segments, location] = await Promise.all([
+    prisma.cart.findUnique({
+      where: { userId },
+      include: {
+        items: {
+          include: {
+            variant: {
+              include: {
+                product: {
+                  include: {
+                    categories: { select: { categoryId: true } },
+                    collectionProducts: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    }),
+    prisma.user.findUnique({
+      where: { id: userId },
+      include: { _count: { select: { orders: true } } },
+    }),
+    // Segment membership drives `user.segments` conditions in the rule engine.
+    // This was hardcoded to [], so every segment-targeted rule matched nothing.
+    evaluateUserSegments(userId),
+    resolveLocation(),
+  ]);
+
+  if (!cart || cart.items.length === 0) return null;
 
   const cartItems: CartItemContext[] = cart.items.map((item) => ({
     variantId: item.variantId,
@@ -104,10 +115,6 @@ async function buildCommerceContext(
     (sum, item) => sum + item.basePrice * item.quantity,
     0
   );
-
-  // Segment membership drives `user.segments` conditions in the rule engine.
-  // This was hardcoded to [], so every segment-targeted rule matched nothing.
-  const segments = user ? await evaluateUserSegments(user.id) : [];
 
   return {
     user: user

@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 
 import { prisma } from "@/lib/prisma";
 import { createNotification } from "@/lib/actions/in-app-notifications";
@@ -14,9 +14,29 @@ import { createNotification } from "@/lib/actions/in-app-notifications";
  *
  * Neither function throws. An alert that fails to send must not roll back the
  * price change or stock adjustment that triggered it.
+ *
+ * NOT a "use server" module, deliberately.
+ *
+ * These are internal helpers, called only from the price and stock writes in
+ * lib/actions/products.ts and lib/actions/inventory.ts, both of which are
+ * already behind requirePermission. While this file carried "use server" they
+ * were also public POST endpoints with no guard of their own — and because
+ * Next bundles an action into every page that transitively imports it, they
+ * were reachable from a public page with no session at all. An anonymous
+ * caller could fan out a notification, with a title, message and link it
+ * supplied, to every customer holding the product on a wishlist.
+ *
+ * `import "server-only"` replaces the directive: it keeps the module off the
+ * client without turning its exports into callable endpoints.
  */
 
 async function wishlistAudience(productId: string): Promise<string[]> {
+  // Guarded because `where: { productId: undefined }` is not "match nothing" in
+  // Prisma — it drops the filter entirely and returns every wishlist row in the
+  // database. A caller passing a malformed argument would address the whole
+  // customer base rather than one product's watchers.
+  if (typeof productId !== "string" || productId.length === 0) return [];
+
   const items = await prisma.wishlistItem.findMany({
     where: { productId },
     select: { userId: true },

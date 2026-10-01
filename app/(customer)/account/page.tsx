@@ -8,6 +8,7 @@ import { signOut } from "@/lib/auth";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { ProfileForm } from "@/components/customer/profile-form";
+import { Reveal } from "@/components/customer/reveal";
 
 export const metadata = { title: "My Account" };
 
@@ -42,20 +43,22 @@ function whenDue(date: Date, now: Date) {
  * where the same list already existed under "Upcoming care".
  */
 export default async function AccountPage() {
-  const user = await getCurrentUser();
+  // Neither depends on the other; the redirect for a signed-out visitor is
+  // decided after both are back.
+  const [user, points] = await Promise.all([
+    getCurrentUser(),
+    getMyPointsSummary(),
+  ]);
   if (!user) redirect("/auth/login");
-
-  const points = await getMyPointsSummary();
   const now = new Date();
 
   return (
-    <div className="max-w-3xl">
-      <p className="pn-eyebrow text-pn-green-700">Your account</p>
-      <h1 className="mt-3">
+    <Reveal className="max-w-3xl">
+      <h1 className="pn-rise">
         {user.name ? `Hello, ${user.name.split(" ")[0]}` : "Hello"}
       </h1>
 
-      <section className="mt-8 flex flex-wrap items-center gap-4 pn-card p-5">
+      <section className="pn-card pn-lift mt-8 flex flex-wrap items-center gap-4 p-5">
         <Avatar size="lg">
           {user.image && <AvatarImage src={user.image} alt="" aria-hidden />}
           <AvatarFallback>
@@ -98,6 +101,6 @@ export default async function AccountPage() {
           <ProfileForm name={user.name} phone={user.phone} email={user.email} />
         </div>
       </section>
-    </div>
+    </Reveal>
   );
 }

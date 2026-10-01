@@ -28,6 +28,7 @@ import type { CheckoutResult } from "@/lib/commerce/types"
 import { FlaskConical, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
+import { QUICK_COMMERCE_ENABLED } from "@/lib/constants"
 import { PageHeader } from "@/components/admin/page-header";
 
 interface CartItem {
@@ -123,7 +124,9 @@ export default function SimulatorPage() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="STANDARD">Standard</SelectItem>
-                      <SelectItem value="QUICK">Quick</SelectItem>
+                      {QUICK_COMMERCE_ENABLED && (
+                        <SelectItem value="QUICK">Quick</SelectItem>
+                      )}
                     </SelectContent>
                   </Select>
                 </div>

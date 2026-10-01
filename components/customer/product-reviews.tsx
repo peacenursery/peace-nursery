@@ -55,7 +55,7 @@ export function ProductReviews({
   const photos = reviews.flatMap((review) => review.images).slice(0, 12);
 
   return (
-    <section className="pn-container pn-section">
+    <section id="reviews" className="pn-container pn-section scroll-mt-24">
       <div className="mx-auto max-w-3xl">
         <div className="text-center">
           <h2>Ratings &amp; reviews</h2>

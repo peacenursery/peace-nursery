@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Button } from "@/components/ui/button";
 import { PriceDisplay } from "@/components/customer/price-display";
-import { LeafMark } from "@/components/shared/leaf-mark";
+import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import { RefreshCw } from "lucide-react";
 import { ORDER_STATUSES } from "@/lib/constants";
 
@@ -75,9 +75,7 @@ export async function BuyAgain() {
                     sizes="64px"
                   />
                 ) : (
-                  <span className="flex h-full items-center justify-center text-pn-sage-400">
-                    <LeafMark className="size-5" />
-                  </span>
+                  <ImagePlaceholder label="Product photo" compact />
                 )}
               </div>
               <div className="flex flex-1 flex-col justify-between gap-2">

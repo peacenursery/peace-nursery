@@ -1,21 +1,16 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { LeafMark } from "@/components/shared/leaf-mark";
 import { Button } from "@/components/ui/button";
+import { NatureAccent } from "@/components/shared/nature-accent";
 
 /**
- * The "not sure what to pick?" band.
- *
- * It points at /plant-match, which is a real three-question form that ends in
- * a filtered /shop URL — not a lead-capture form and not a promise of a
- * recommendation engine we do not have. The band is deliberately quiet: it
- * sits between product grids and must not out-shout them.
+ * The "not sure what to pick?" band — points at /plant-match.
+ * Decorative cutouts removed; quiet sage well only.
  */
 export function QuizBand({
   image,
 }: {
-  /** Optional photograph. Absent, the tile holds the Sage field. */
   image?: string | null;
 }) {
   return (
@@ -30,34 +25,54 @@ export function QuizBand({
             from — no email required.
           </p>
 
-          {/* Was a hand-rolled anchor styled to look like a button, with its
-              own radius and height. Three of those had drifted apart across
-              the homepage; they are all `Button asChild` now. */}
           <Button size="lg" className="group mt-8" asChild>
             <Link href="/plant-match">
               Take the plant match
               <ArrowRight
                 data-icon="inline-end"
-                className="transition-transform group-hover:translate-x-0.5"
+                className="transition-transform duration-300 group-hover:translate-x-1"
               />
             </Link>
           </Button>
         </div>
 
-        <div className="pn-arch relative aspect-4/3 bg-pn-sage-200">
-          {image ? (
-            <Image
-              src={image}
-              alt=""
-              aria-hidden
-              fill
-              className="object-cover"
-              sizes="(max-width: 768px) 100vw, 45vw"
-            />
-          ) : (
-            <span className="flex size-full items-center justify-center text-pn-sage-400">
-              <LeafMark className="size-12" strokeWidth={1.25} />
-            </span>
+        <div className="relative aspect-4/3">
+          <div className="pn-arch absolute inset-0 overflow-hidden bg-pn-sage-200 transition-transform duration-500 hover:scale-[1.015]">
+            {image ? (
+              <Image
+                src={image}
+                alt=""
+                aria-hidden
+                fill
+                className="object-cover"
+                sizes="(max-width: 768px) 100vw, 45vw"
+              />
+            ) : (
+              // Three answers, three plants: the shortlist the quiz ends on,
+              // drawn with the real cutouts rather than an empty frame.
+              <span className="absolute inset-x-0 bottom-0 flex items-end justify-center gap-2 px-6 sm:gap-6">
+                <NatureAccent inline name="snake-plant-potted" width={120} className="pn-leaf-sway-slow h-auto w-[26%] translate-y-2" />
+                <NatureAccent inline name="peace-lily-potted" width={170} className="pn-leaf-sway h-auto w-[36%]" />
+                <NatureAccent inline name="pothos-potted" width={130} className="pn-leaf-sway-slow h-auto w-[28%] translate-y-1" />
+              </span>
+            )}
+          </div>
+
+          {!image && (
+            <ul aria-hidden className="absolute top-6 left-6 hidden flex-col gap-2 sm:flex">
+              {["Bright, no direct sun", "Waters on weekends", "A cat lives here"].map((answer, i) => (
+                <li
+                  key={answer}
+                  className="pn-rise w-fit rounded-full bg-pn-ivory py-1.5 pr-3.5 pl-2 text-xs font-semibold text-pn-charcoal shadow-pn-sm"
+                  style={{ "--pn-delay": `${i * 90}ms` } as React.CSSProperties}
+                >
+                  <span className="mr-1.5 inline-flex size-5 items-center justify-center rounded-full bg-pn-sage-100 text-[0.6875rem] text-pn-green-700">
+                    {i + 1}
+                  </span>
+                  {answer}
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       </div>

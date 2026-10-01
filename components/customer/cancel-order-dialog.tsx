@@ -12,13 +12,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from "@/components/ui/select";
+import { ChoiceGroup } from "@/components/customer/choice-group";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -80,21 +74,12 @@ export function CancelOrderDialog({
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="space-y-2">
-            <Label>Reason for cancellation</Label>
-            <Select value={reason} onValueChange={(v) => v && setReason(v)}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select a reason" />
-              </SelectTrigger>
-              <SelectContent>
-                {CANCEL_REASONS.map((r) => (
-                  <SelectItem key={r} value={r}>
-                    {r}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <ChoiceGroup
+            label="Reason for cancellation"
+            options={CANCEL_REASONS.map((r) => ({ value: r, label: r }))}
+            value={reason}
+            onChange={setReason}
+          />
 
           <div className="space-y-2">
             <Label>Additional details (optional)</Label>

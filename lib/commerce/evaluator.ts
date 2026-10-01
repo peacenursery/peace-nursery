@@ -6,6 +6,29 @@ import type {
 } from "./types";
 import { isConditionGroup } from "./types";
 
+/**
+ * The one timezone every date/time rule is evaluated in — see the note on the
+ * `date`/`time`/`dayOfWeek` resolvers below.
+ *
+ * Formatters are built once at module load rather than per condition:
+ * constructing an Intl.DateTimeFormat is comparatively expensive, and the
+ * evaluator runs once per rule per item per cart.
+ */
+const IST = "Asia/Kolkata";
+
+/** en-CA renders ISO-style YYYY-MM-DD, which is what rule values are written in. */
+const IST_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: IST });
+
+const IST_TIME = new Intl.DateTimeFormat("en-GB", {
+  timeZone: IST,
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+/** "Mon", "Tue", … — upper-cased at the call site to match SUN/MON/… values. */
+const IST_WEEKDAY = new Intl.DateTimeFormat("en-US", { timeZone: IST, weekday: "short" });
+
 export function evaluateConditions(
   group: ConditionGroup | null | undefined,
   context: CommerceContext
@@ -86,16 +109,22 @@ function resolveField(field: string, ctx: CommerceContext): unknown {
     "user.orderCount": () => ctx.user?.orderCount,
     "user.isFirstOrder": () => ctx.user?.isFirstOrder,
     "user.segments": () => ctx.user?.segments,
-    "date": () => ctx.dateTime.toISOString().split("T")[0],
-    "time": () =>
-      ctx.dateTime.toLocaleTimeString("en-GB", {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-        timeZone: "Asia/Kolkata",
-      }),
-    "dayOfWeek": () =>
-      ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][ctx.dateTime.getDay()],
+    // All three resolve in IST, because a rule author writing "Sunday, 10:00
+    // to 18:00, valid on the 14th" means the Indian Sunday, the Indian clock
+    // and the Indian calendar — the shop, its customers and its promotions are
+    // all in one timezone.
+    //
+    // They used to disagree with each other. `date` came from toISOString(),
+    // which is UTC, and `dayOfWeek` from getDay(), which is the HOST's local
+    // time; only `time` was IST. Between 00:00 and 05:30 IST the Indian day has
+    // advanced while UTC has not, so at 00:30 IST on Monday the 14th a rule saw
+    // date=2026-09-13, time=00:30, and a dayOfWeek that depended on where the
+    // code happened to be running — MON on a developer's IST laptop, SUN on a
+    // UTC production host. A date-and-time rule could not be authored to be
+    // correct in both places at once.
+    "date": () => IST_DATE.format(ctx.dateTime),
+    "time": () => IST_TIME.format(ctx.dateTime),
+    "dayOfWeek": () => IST_WEEKDAY.format(ctx.dateTime).toUpperCase(),
   };
 
   const resolver = map[field];

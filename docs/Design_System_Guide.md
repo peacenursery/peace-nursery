@@ -791,14 +791,20 @@ Avoid:
 
 # 23. Illustrations
 
-All illustration is **code, not image files**, and lives in
+All *illustration* is **code, not image files**, and lives in
 `components/shared/illustrations.tsx`. Reasons: it inherits the theme, it
 scales to any size without a second export, it costs no network request, and
 it can be diffed in review.
 
-## The three registers
+The one exception is the **photographic cutout** register (see the register
+table below): decorative real-plant PNGs in `public/assets/nature/`, rendered
+through `nature-accent.tsx`. Those are images by nature — a photographed leaf
+is not a thing you draw in SVG — and they are decoration, never illustration
+doing category or emotional work.
 
-The site draws in three registers. Mixing them inside one component is the
+## The four registers
+
+The site draws in four registers. Mixing them inside one component is the
 main way this system gets broken.
 
 | Register       | Where it lives                        | How it is drawn                                                    |
@@ -806,6 +812,7 @@ main way this system gets broken.
 | **Painterly**  | `illustrations.tsx`                   | Layered flat shapes, 3–5 tones, one soft shadow, no outline        |
 | **Duotone**    | `icons.tsx`                           | One solid green mass + one marigold highlight                       |
 | **Outline**    | `icons.tsx` (`Pot*` family)           | Single 1.5px stroke, no fill, for shape-comparison pickers          |
+| **Photographic cutout** | `public/assets/nature/` via `nature-accent.tsx` | A real photographed plant, alpha-matted, decoration only |
 
 **Painterly** carries emotional and category work: the shop-by-category rail,
 empty states, the care pillars, the hero. It is what a visitor screenshots.
@@ -816,6 +823,18 @@ delivery promise, a badge. It must read at 20px, which painterly does not.
 **Outline** exists for exactly one job — a picker where the customer is
 comparing *silhouettes*, like choosing a planter. Fills would make eight pots
 read as eight colours instead of eight shapes.
+
+**Photographic cutout** does one job too: decoration that keeps a section from
+reading as empty. It is never content, never sits on a tap target, and never
+carries meaning — every instance is `aria-hidden` with `pointer-events: none`.
+It bleeds off a corner or sits on a band's bottom edge, behind the text, one
+or two per viewport (`NatureAccent`, placement rules in
+`public/assets/nature/README.md`). It coexists with painterly in one *section*
+but never inside one *component* — a painterly disc and a photo leaf in the
+same card is the register break §23 is about. No pinks or lilacs: that is
+Ugaoo's palette, and this set stays greens plus white flowers. This does not
+soften §22's "avoid fake-looking plants" — these are real photographs, and the
+rule against renders and plastic plants stands.
 
 ## Illustration palette
 

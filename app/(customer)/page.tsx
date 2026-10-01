@@ -14,16 +14,19 @@ import { FounderNote } from "@/components/customer/founder-note";
 import { CareGuideCards } from "@/components/customer/care-guide-cards";
 import { QuizBand } from "@/components/customer/quiz-band";
 import { SizeGuide } from "@/components/customer/size-guide";
-import { LeafMark, LeafRule } from "@/components/shared/leaf-mark";
+import { CanopyHero } from "@/components/customer/canopy-hero";
+import { Reveal, Stagger, StaggerItem } from "@/components/customer/reveal";
+import { NatureAccent } from "@/components/shared/nature-accent";
 import {
   IconChip,
-  IconDeliveryTruck,
   IconHandSprout,
   IconParcelLeaf,
   IconPottedPlant,
-  IconQuickBolt,
 } from "@/components/shared/icons";
+import { LeafMark } from "@/components/shared/leaf-mark";
+import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import { getProducts } from "@/lib/actions/products";
+import { getCachedPublishedProductCount } from "@/lib/data/catalogue";
 import { getRatingsForProducts } from "@/lib/actions/reviews";
 import { getCollections } from "@/lib/actions/collections";
 import { getCategories } from "@/lib/actions/categories";
@@ -32,54 +35,46 @@ import {
   isWithinOperatingHours,
   resolveQuickBadgeAvailability,
 } from "@/lib/delivery-availability";
-import { QUICK_ETA_DEFAULT_MINUTES, formatQuickEta } from "@/lib/constants";
+import { QUICK_ETA_DEFAULT_MINUTES, QUICK_COMMERCE_ENABLED, formatQuickEta } from "@/lib/constants";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-/**
- * The bento tiles. Collections are curated by hand in the admin, which at ten
- * products beats any rule; the two category tiles round the grid out so it
- * reads as a shop rather than three lists.
- *
- * Every tile links somewhere that resolves. Nothing here is an editorial or
- * community surface — those have no content and are off the plan.
- */
 const VIBE_TILES = [
   {
     href: "/shop?collection=bedroom-plants",
     eyebrow: "For the bedroom",
     title: "Quiet, leafy, low light",
-    span: "sm:col-span-2 sm:row-span-2",
+    feature: true,
     tone: "pine",
   },
   {
     href: "/shop?collection=beginner-picks",
     eyebrow: "First plant",
     title: "Hard to kill",
-    span: "",
+    feature: false,
     tone: "sage",
   },
   {
     href: "/shop?collection=under-500",
     eyebrow: "Under ₹500",
     title: "Small spend, big change",
-    span: "",
+    feature: false,
     tone: "gold",
   },
   {
     href: "/shop?category=pots-planters",
     eyebrow: "Pots & planters",
     title: "Give it a good home",
-    span: "",
+    feature: false,
     tone: "cream",
   },
   {
     href: "/shop?category=plant-care",
     eyebrow: "Plant care",
     title: "Soil, feed, first aid",
-    span: "",
+    feature: false,
     tone: "cream",
   },
 ] as const;
@@ -92,66 +87,95 @@ const TILE_TONES = {
 } as const;
 
 export default async function HomePage() {
-  const location = await resolveCustomerLocation();
-  const zone = location
-    ? await resolveServiceZone(location.pincode, location.lat, location.lng)
-    : null;
+  // The visitor's location and the catalogue reads are independent, so they
+  // start together. Location is a short chain of its own (cookie or default
+  // address, then the zone lookup); sequencing it ahead of the product queries
+  // put that whole chain on the critical path for nothing.
+  const locationAndZone = resolveCustomerLocation().then(async (found) => ({
+    location: found,
+    zone: found
+      ? await resolveServiceZone(found.pincode, found.lat, found.lng)
+      : null,
+  }));
 
-  const [collections, quickCandidates, beginnerPicks] = await Promise.all([
+  const [
+    { location, zone },
+    collections,
+    categories,
+    quickCandidates,
+    beginnerPicks,
+    featured,
+    catalogueCount,
+  ] = await Promise.all([
+    locationAndZone,
     getCollections(),
-    getProducts({
-      commerceMode: "QUICK",
-      status: "PUBLISHED",
-      limit: 8,
-      sort: "name",
-      order: "asc",
-    }),
+    getCategories(),
+    QUICK_COMMERCE_ENABLED
+      ? getProducts({
+          commerceMode: "QUICK",
+          status: "PUBLISHED",
+          limit: 8,
+          sort: "name",
+          order: "asc",
+          withTotal: false,
+        })
+      : Promise.resolve({ data: [] as Awaited<ReturnType<typeof getProducts>>["data"] }),
     getProducts({
       collection: "beginner-picks",
       status: "PUBLISHED",
       limit: 4,
       sort: "name",
       order: "asc",
+      withTotal: false,
     }),
+    getProducts({
+      featured: true,
+      status: "PUBLISHED",
+      limit: 6,
+      sort: "name",
+      order: "asc",
+      withTotal: false,
+    }),
+    getCachedPublishedProductCount(),
   ]);
 
-  const quickReadyIds = await resolveQuickBadgeAvailability(
-    quickCandidates.data,
-    zone
-  );
-  const quickReady = quickCandidates.data.filter((p) => quickReadyIds.has(p.id));
+  // A plant first: the hero's care chip only has something to say for one.
+  const spotlight =
+    featured.data.find((p) => p.productType?.slug === "plant" && p.wateringIntervalDays) ??
+    featured.data[0] ??
+    null;
 
-  // One aggregate for both grids — the same product can appear in each, and
-  // a Set keeps it from being asked for twice.
-  const ratings = await getRatingsForProducts([
-    ...new Set([
-      ...quickReady.map((p) => p.id),
-      ...beginnerPicks.data.map((p) => p.id),
+  // Availability and ratings don't depend on each other. Ratings are asked for
+  // every Quick candidate rather than only the ones that turn out to be
+  // available: at most eight ids, and it lets the two queries run together
+  // instead of one after the other.
+  const [quickReadyIds, ratings] = await Promise.all([
+    QUICK_COMMERCE_ENABLED
+      ? resolveQuickBadgeAvailability(quickCandidates.data, zone)
+      : Promise.resolve(new Set<string>()),
+    getRatingsForProducts([
+      ...new Set([
+        ...quickCandidates.data.map((p) => p.id),
+        ...beginnerPicks.data.map((p) => p.id),
+      ]),
     ]),
   ]);
+  const quickReady = quickCandidates.data.filter((p) => quickReadyIds.has(p.id));
 
   const quickOpen =
+    QUICK_COMMERCE_ENABLED &&
     Boolean(zone?.quickEnabled) &&
     isWithinOperatingHours(zone?.operatingHours ?? null);
   const quickEta = quickOpen
     ? formatQuickEta(zone?.quickEtaMinutes ?? QUICK_ETA_DEFAULT_MINUTES)
     : null;
 
-  // A collection with nothing in it is a dead end, so it is not offered.
   const populated = new Set(
     collections.filter((c) => c._count.products > 0).map((c) => c.slug)
   );
 
-  // Same rule for the category rail: a tile only renders when the category
-  // behind it actually holds published products. `getCategories` returns the
-  // top level with children nested, and every tile in the rail names a child
-  // ("indoor-plants" sits under "plants"), so the tree is flattened first —
-  // reading only the top level would hide every tile the rail actually has.
-  // Only the top level carries `_count`, so a child's stock is inferred from
-  // its parent holding any: a nested category with no products of its own
-  // still resolves to a non-empty grid through the parent's filter.
   const stockedCategories = new Set(
-    (await getCategories()).flatMap((parent) =>
+    categories.flatMap((parent) =>
       parent._count.products > 0
         ? [
             parent.slug,
@@ -163,8 +187,7 @@ export default async function HomePage() {
         : []
     )
   );
-  // Curated collections, as tiles. Only the ones with products in them, and
-  // the category image is used when the collection has none of its own.
+
   const collectionTiles = collections
     .filter((c) => c._count.products > 0)
     .slice(0, 4)
@@ -181,233 +204,157 @@ export default async function HomePage() {
 
   return (
     <>
-      {/* Announcements sit above the hero, bands below it. Nothing renders
-          at all when there are no active blocks. */}
       <ContentBlocks page="home" />
 
-      <Hero
+      <CanopyHero
         pincode={location?.pincode}
         quickEta={quickEta}
         standardEta={
           zone ? `${zone.standardEtaDaysMin}–${zone.standardEtaDaysMax} days` : null
         }
+        catalogueCount={catalogueCount}
+        spotlight={spotlight}
       />
 
-      {/* Nine drawings read as nine different errands. Nine photographs of
-          nine plants all read as "plant" (Guide §23). */}
-      <CategoryRail available={stockedCategories} />
+      <Reveal>
+        <CategoryRail available={stockedCategories} />
+      </Reveal>
 
       {tiles.length > 0 && (
-        <section className="pn-section pn-container">
-          <SectionHeading
-            title="Shop by vibe, not by botanical name"
-            description="Pick the corner you are trying to fix and we will name the plant."
-            action={{ href: "/shop", label: "See everything" }}
-          />
+        <Reveal>
+          <section className="pn-section pn-container">
+            <SectionHeading
+              title="Shop by vibe, not by botanical name"
+              description="Pick the corner you are trying to fix and we will name the plant."
+              action={{ href: "/shop", label: "See everything" }}
+            />
 
-          <div className="pn-heading-gap grid auto-rows-[minmax(9.5rem,auto)] grid-cols-2 gap-4 sm:grid-cols-4 md:gap-5">
-            {tiles.map((tile) => (
-              <Link
-                key={tile.href}
-                href={tile.href}
-                className={`group pn-panel relative flex flex-col justify-end overflow-hidden p-5 transition-transform duration-300 hover:-translate-y-1 md:p-6 ${tile.span} ${TILE_TONES[tile.tone]}`}
-              >
-                {/* One marigold sun per section, rising behind the largest
-                    tile — the logo's own device, not a floating blob. */}
-                {tile.tone === "pine" && (
-                  <span
-                    aria-hidden
-                    className="pn-sun -top-16 -right-10 size-40 opacity-90 md:size-52"
-                  />
-                )}
-                <LeafMark className="absolute top-5 left-5 size-5 opacity-40 md:top-6 md:left-6" />
-                <p className="pn-eyebrow relative opacity-70">{tile.eyebrow}</p>
-                <p className="pn-editorial relative mt-2 text-xl leading-tight font-semibold md:text-2xl">
-                  {tile.title}
-                </p>
-                <span className="relative mt-3 inline-flex items-center gap-1 text-xs font-medium opacity-80">
-                  Browse
-                  <ArrowRight
-                    className="size-3.5 transition-transform group-hover:translate-x-0.5"
-                    aria-hidden
-                  />
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
+            <Stagger className="pn-heading-gap grid auto-rows-[minmax(10.5rem,auto)] grid-cols-2 gap-4 sm:grid-cols-4 md:gap-5">
+              {tiles.map((tile) => (
+                // Grid placement belongs on the grid item. On the inner link
+                // the feature tile never spanned and the fifth tile wrapped
+                // onto a row of its own.
+                <StaggerItem
+                  key={tile.href}
+                  className={tile.feature ? "col-span-2 sm:row-span-2" : undefined}
+                >
+                  <Link
+                    href={tile.href}
+                    className={`group pn-panel pn-lift relative flex h-full flex-col justify-end overflow-hidden p-5 md:p-6 ${TILE_TONES[tile.tone]}`}
+                  >
+                    {tile.feature ? (
+                      <>
+                        <span className="absolute inset-x-3 top-3 bottom-28 overflow-hidden rounded-card md:bottom-32">
+                          <ImagePlaceholder
+                            tone="dark"
+                            label="Collection photo"
+                            hint="A calm bedroom corner with low-light plants"
+                          />
+                        </span>
+                        <NatureAccent
+                          name="peace-lily-potted"
+                          width={150}
+                          className="pn-leaf-sway-slow right-4 bottom-4 z-10 hidden h-auto transition-transform duration-500 group-hover:-translate-y-1 sm:block md:w-44"
+                        />
+                      </>
+                    ) : (
+                      <LeafMark className="absolute top-5 left-5 size-5 opacity-40 transition-transform duration-300 group-hover:rotate-12 md:top-6 md:left-6" />
+                    )}
+                    <p className="pn-eyebrow relative opacity-70">{tile.eyebrow}</p>
+                    <p className="pn-editorial relative mt-2 text-xl leading-tight font-semibold md:text-2xl">
+                      {tile.title}
+                    </p>
+                    <span className="relative mt-3 inline-flex items-center gap-1 text-xs font-medium opacity-80">
+                      Browse
+                      <ArrowRight
+                        className="size-3.5 transition-transform duration-300 group-hover:translate-x-1"
+                        aria-hidden
+                      />
+                    </span>
+                  </Link>
+                </StaggerItem>
+              ))}
+            </Stagger>
+          </section>
+        </Reveal>
       )}
 
-      {/* Collections the admin actually curated, as photography-led tiles.
-          The bento above is browsing by mood; this is browsing by aisle. */}
-      <CuratedCollections
-        tiles={collectionTiles}
-        title="Curated collections"
-        action={{ href: "/shop", label: "View All" }}
-      />
+      <Reveal>
+        <CuratedCollections
+          tiles={collectionTiles}
+          title="Curated collections"
+          action={{ href: "/shop", label: "View All" }}
+        />
+      </Reveal>
 
-      <QuickSection
-        pincode={location?.pincode}
-        zoneName={zone?.name ?? null}
-        quickEta={quickEta}
-        quickEnabledHere={Boolean(zone?.quickEnabled)}
-        operatingHours={zone?.operatingHours ?? null}
-        products={quickReady}
-        ratings={ratings}
-      />
+      {QUICK_COMMERCE_ENABLED && (
+        <Reveal>
+          <QuickSection
+            pincode={location?.pincode}
+            zoneName={zone?.name ?? null}
+            quickEta={quickEta}
+            quickEnabledHere={Boolean(zone?.quickEnabled)}
+            operatingHours={zone?.operatingHours ?? null}
+            products={quickReady}
+            ratings={ratings}
+          />
+        </Reveal>
+      )}
 
       {beginnerPicks.data.length > 0 && (
-        <section className="pn-section pn-container">
-          <SectionHeading
-            title="No thoughts, just leaves"
-            description="Every one of these survives a fortnight of neglect and a north-facing window."
-            action={{
-              href: "/shop?collection=beginner-picks",
-              label: "All beginner picks",
-            }}
-          />
-          <div className="pn-heading-gap grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-5">
-            {beginnerPicks.data.map((product) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                quickAvailable={quickReadyIds.has(product.id)}
-                rating={ratings[product.id]}
-              />
-            ))}
-          </div>
-        </section>
+        <Reveal>
+          <section className="pn-section pn-container">
+            <SectionHeading
+              title="No thoughts, just leaves"
+              description="Every one of these survives a fortnight of neglect and a north-facing window."
+              action={{
+                href: "/shop?collection=beginner-picks",
+                label: "All beginner picks",
+              }}
+            />
+            <Stagger className="pn-heading-gap grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-5">
+              {beginnerPicks.data.map((product) => (
+                <StaggerItem key={product.id}>
+                  <ProductCard
+                    product={product}
+                    quickAvailable={quickReadyIds.has(product.id)}
+                    rating={ratings[product.id]}
+                  />
+                </StaggerItem>
+              ))}
+            </Stagger>
+          </section>
+        </Reveal>
       )}
 
-      <FounderNote />
+      <Reveal>
+        <FounderNote />
+      </Reveal>
 
-      <QuizBand />
+      <Reveal>
+        <QuizBand />
+      </Reveal>
 
-      <CareGuideCards action={{ href: "/services/diagnosis", label: "Something already going wrong? Ask Dr. Green" }} />
+      <Reveal>
+        <CareGuideCards
+          action={{
+            href: "/services/diagnosis",
+            label: "Something already going wrong? Ask Dr. Green",
+          }}
+        />
+      </Reveal>
 
-      <SizeGuide />
+      <Reveal>
+        <SizeGuide />
+      </Reveal>
 
-      <Trust />
+      <Reveal>
+        <Trust />
+      </Reveal>
     </>
   );
 }
 
-function Hero({
-  pincode,
-  quickEta,
-  standardEta,
-}: {
-  pincode?: string;
-  quickEta: string | null;
-  standardEta: string | null;
-}) {
-  return (
-    <section className="pn-section pn-container grid items-center gap-12 md:grid-cols-[1.05fr_0.95fr] md:gap-16">
-      <div>
-        {/* The accent rule opens the page in place of the tracked-caps label
-            that used to sit here. "Plants · Decor · Greener spaces" was three
-            nouns joined by middle dots — a shape that says nothing a visitor
-            could not see, in the one spot where the brand gets to speak
-            first. */}
-        <span
-          className="pn-accent-rule pn-rise"
-          aria-hidden
-          style={{ "--pn-delay": "0ms" } as React.CSSProperties}
-        />
-
-        <h1
-          className="pn-display pn-rise mt-6"
-          style={{ "--pn-delay": "60ms" } as React.CSSProperties}
-        >
-          POV: your corner is begging for a plant.
-        </h1>
-
-        <p
-          className="pn-lede pn-rise mt-6 text-lg"
-          style={{ "--pn-delay": "120ms" } as React.CSSProperties}
-        >
-          Grown in Hazaribagh. Plants, pots and the small things that make a
-          room feel lived in.
-        </p>
-
-        <div
-          className="pn-rise mt-9 flex flex-wrap items-center gap-3"
-          style={{ "--pn-delay": "180ms" } as React.CSSProperties}
-        >
-          <Button size="lg" asChild>
-            <Link href="/shop">
-              Browse the shop
-              <ArrowRight data-icon="inline-end" />
-            </Link>
-          </Button>
-
-          {quickEta && (
-            <Button variant="outline" size="lg" asChild>
-              <Link href="/shop?commerceMode=QUICK">
-                <IconQuickBolt data-icon="inline-start" className="size-5" />
-                Aaj hi chahiye
-              </Link>
-            </Button>
-          )}
-        </div>
-
-        {/* The delivery promise, stated only where it is known. */}
-        <div
-          className="pn-rise mt-9 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-muted-foreground"
-          style={{ "--pn-delay": "240ms" } as React.CSSProperties}
-        >
-          {pincode ? (
-            <>
-              {quickEta && (
-                <span className="inline-flex items-center gap-2">
-                  <IconQuickBolt className="size-5" />
-                  Quick delivery {quickEta} to {pincode}
-                </span>
-              )}
-              {standardEta && (
-                <span className="inline-flex items-center gap-2">
-                  <IconDeliveryTruck className="size-5" />
-                  Standard {standardEta}
-                </span>
-              )}
-            </>
-          ) : (
-            <span className="inline-flex items-center gap-2">
-              <LocationPicker />
-              to see delivery times near you
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* The signature: an arch, with the sun rising behind it. There is no
-          catalogue photography yet, so this frame carries type and colour
-          rather than pretending to be a picture. */}
-      <div className="relative mx-auto w-full max-w-sm md:max-w-none">
-        <span
-          aria-hidden
-          className="pn-sun top-2 right-6 size-32 md:top-0 md:right-12 md:size-44"
-        />
-        <div className="pn-band-pine pn-arch relative flex aspect-4/5 flex-col items-center justify-center gap-6 px-8 text-center">
-          <LeafMark className="size-12 text-pn-sage-300" strokeWidth={1.25} />
-          <p className="pn-editorial text-3xl leading-tight text-pn-cream md:text-4xl">
-            Build your space with nature.
-          </p>
-          <LeafRule className="w-24 text-pn-sage-300" />
-          <p className="text-sm text-muted-foreground">
-            A working nursery in Hazaribagh, Jharkhand
-          </p>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/**
- * Quick commerce, told honestly in four states: ready and open, on but closed,
- * not offered at this pincode, and pincode unknown. Collapsing those into one
- * "Unavailable" is exactly what the availability model exists to prevent.
- */
 function QuickSection({
   pincode,
   zoneName,
@@ -428,13 +375,10 @@ function QuickSection({
   ratings: Record<string, { average: number; count: number }>;
 }) {
   return (
-    <section className="pn-section bg-pn-sage-100">
+    <section className="pn-section relative isolate overflow-x-clip pn-canopy-haze">
       <div className="pn-container">
         <SectionHeading
           eyebrow="Quick delivery"
-          // The headline carries the voice; the line under it carries the
-          // promise, in plain words with a real ETA in it (Guide §40 — an
-          // delivery estimate is never the joke).
           title="Aaj hi chahiye? Ho jayega."
           description={
             quickEta
@@ -449,19 +393,18 @@ function QuickSection({
         />
 
         {products.length > 0 ? (
-          <div className="pn-heading-gap grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-5">
+          <Stagger className="pn-heading-gap grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-5">
             {products.slice(0, 4).map((product) => (
-              <ProductCard
-                key={product.slug}
-                product={product}
-                quickAvailable
-                rating={ratings[product.id]}
-              />
+              <StaggerItem key={product.slug}>
+                <ProductCard
+                  product={product}
+                  quickAvailable
+                  rating={ratings[product.id]}
+                />
+              </StaggerItem>
             ))}
-          </div>
+          </Stagger>
         ) : (
-          // Capped, not full-bleed. At container width this card was two
-          // lines of text and a button floating in a metre of empty ivory.
           <div className="pn-card pn-heading-gap flex max-w-xl flex-col items-start gap-4 p-6 md:p-7">
             <IconChip tone="sage">
               <IconPottedPlant className="size-7" />
@@ -500,11 +443,6 @@ function QuickSection({
   );
 }
 
-/**
- * Trust sits at the point of decision rather than in the footer. Each claim
- * here is one the business can actually keep — no ratings, no order counts,
- * nothing derived from a database that has no orders in it.
- */
 const TRUST = [
   {
     icon: IconPottedPlant,
@@ -528,15 +466,18 @@ const TRUST = [
 
 function Trust() {
   return (
-    <section className="pn-section pn-container">
-      {/* No eyebrow. "No small print" was a mood, not a facet, and the title
-          already says what the section is. */}
+    <section className="pn-section pn-container relative isolate overflow-x-clip">
+      <NatureAccent
+        name="snake-plant-potted"
+        width={150}
+        className="-top-6 right-0 -z-10 hidden opacity-70 lg:block"
+      />
       <SectionHeading title="Order ke baad kya hota hai" />
 
       <ul className="pn-heading-gap grid gap-4 md:grid-cols-3 md:gap-5">
         {TRUST.map(({ icon: Icon, tone, title, body }) => (
-          <li key={title} className="pn-card p-6 md:p-7">
-            <IconChip tone={tone}>
+          <li key={title} className="pn-card pn-lift group p-6 md:p-7">
+            <IconChip tone={tone} className="transition-transform duration-300 group-hover:-translate-y-1 group-hover:rotate-3">
               <Icon className="size-7" />
             </IconChip>
             <h3 className="pn-card-title mt-5">{title}</h3>

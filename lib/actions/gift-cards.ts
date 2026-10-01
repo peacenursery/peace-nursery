@@ -12,6 +12,7 @@ import {
   normaliseGiftCardCode,
 } from "@/lib/gift-cards";
 import { toPaise } from "@/lib/commerce";
+import { moneySchema, parseOrThrow } from "@/lib/validation";
 
 /** Same shape of guard the coupon endpoint uses, for the same reason. */
 const GIFT_CARD_ATTEMPT_LIMIT = 10;
@@ -27,14 +28,15 @@ export async function issueGiftCard(input: {
 }) {
   const session = await requirePermission("order", "refund");
 
-  if (!Number.isFinite(input.amount) || input.amount <= 0) {
-    throw new Error("A gift card needs a positive amount");
-  }
+  // The finite/positive check was already here and correct. What it missed is
+  // the ceiling: initialAmount is Decimal(10,2), so an amount of 1e9 passed
+  // validation and then failed inside Prisma as a numeric-overflow error.
+  const amount = parseOrThrow(moneySchema, input.amount);
 
   const card = await prisma.giftCard.create({
     data: {
       code: generateGiftCardCode(),
-      initialAmount: input.amount,
+      initialAmount: amount,
       issuedToEmail: input.issuedToEmail?.trim() || null,
       note: input.note?.trim() || null,
       expiresAt: input.expiresAt ?? null,
@@ -47,7 +49,7 @@ export async function issueGiftCard(input: {
     action: "CREATED",
     resource: "giftcard",
     resourceId: card.id,
-    newData: { amount: input.amount, issuedToEmail: card.issuedToEmail },
+    newData: { amount, issuedToEmail: card.issuedToEmail },
   });
 
   revalidatePath("/admin/gift-cards");

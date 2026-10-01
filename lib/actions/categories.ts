@@ -1,30 +1,18 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { requirePermission } from "@/lib/auth-guard";
 import { createAuditLog } from "@/lib/actions/audit";
+import { CACHE_TAGS, getCachedCategories } from "@/lib/data/catalogue";
 
 // getCategories (active only) and getCategoryBySlug back the public shop
 // nav/pages — deliberately NOT guarded.
 export async function getCategories() {
-  return prisma.category.findMany({
-    where: { isActive: true, parentId: null },
-    include: {
-      children: {
-        where: { isActive: true },
-        orderBy: { sortOrder: "asc" },
-        include: {
-          children: {
-            where: { isActive: true },
-            orderBy: { sortOrder: "asc" },
-          },
-        },
-      },
-      _count: { select: { products: true } },
-    },
-    orderBy: { sortOrder: "asc" },
-  });
+  // The nav renders this on every page, and it is identical for every visitor,
+  // so it comes from the shared data cache — see lib/data/catalogue.ts. The
+  // admin mutations below expire the tag.
+  return getCachedCategories();
 }
 
 // Admin-only: includes inactive categories.
@@ -71,6 +59,7 @@ export async function createCategory(data: {
     newData: { name: category.name, slug: category.slug },
   });
 
+  updateTag(CACHE_TAGS.categories);
   revalidatePath("/admin/categories");
   revalidatePath("/shop");
   return category;
@@ -105,6 +94,7 @@ export async function updateCategory(
     },
   });
 
+  updateTag(CACHE_TAGS.categories);
   revalidatePath("/admin/categories");
   revalidatePath("/shop");
   return category;
@@ -112,8 +102,10 @@ export async function updateCategory(
 
 export async function deleteCategory(id: string) {
   await requirePermission("category", "delete");
-  const hasChildren = await prisma.category.count({ where: { parentId: id } });
-  const hasProducts = await prisma.productCategory.count({ where: { categoryId: id } });
+  const [hasChildren, hasProducts] = await Promise.all([
+    prisma.category.count({ where: { parentId: id } }),
+    prisma.productCategory.count({ where: { categoryId: id } }),
+  ]);
 
   if (hasChildren > 0) throw new Error("Cannot delete category with subcategories");
   if (hasProducts > 0) throw new Error("Cannot delete category with products");
@@ -127,6 +119,7 @@ export async function deleteCategory(id: string) {
     oldData: { name: category.name, slug: category.slug },
   });
 
+  updateTag(CACHE_TAGS.categories);
   revalidatePath("/admin/categories");
   revalidatePath("/shop");
 }

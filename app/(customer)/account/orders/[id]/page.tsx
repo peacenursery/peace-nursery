@@ -11,7 +11,7 @@ import { PriceDisplay } from "@/components/customer/price-display";
 import { OrderStatusTimeline } from "@/components/customer/order-status-timeline";
 import { OrderStatusBadge } from "@/components/customer/order-status-badge";
 import { CancelOrderDialog } from "@/components/customer/cancel-order-dialog";
-import { LeafMark } from "@/components/shared/leaf-mark";
+import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import { ORDER_STATUSES } from "@/lib/constants";
 
 const PAYMENT_LABELS: Record<string, string> = {
@@ -157,9 +157,7 @@ export default async function OrderDetailPage(props: {
                           sizes="48px"
                         />
                       ) : (
-                        <span className="flex h-full items-center justify-center text-pn-sage-400">
-                          <LeafMark className="size-4" />
-                        </span>
+                        <ImagePlaceholder label="Product photo" compact />
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
@@ -240,9 +238,7 @@ export default async function OrderDetailPage(props: {
                         sizes="64px"
                       />
                     ) : (
-                      <span className="flex h-full items-center justify-center text-pn-sage-400">
-                        <LeafMark className="size-5" />
-                      </span>
+                      <ImagePlaceholder label="Product photo" compact />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
