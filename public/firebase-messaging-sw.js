@@ -14,12 +14,12 @@ importScripts("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js
 importScripts("https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js");
 
 firebase.initializeApp({
-  apiKey: "AIzaSyAbaNJijsqAX8rood8ddQJgqYTjsM1AVRA",
-  authDomain: "mern-netflix-clone-ba7de.firebaseapp.com",
-  projectId: "mern-netflix-clone-ba7de",
-  storageBucket: "mern-netflix-clone-ba7de.appspot.com",
-  messagingSenderId: "328437739861",
-  appId: "1:328437739861:web:430a33a0090be0f190ffdc",
+  apiKey: "AIzaSyCZEOGyzjd0mAhsDK-C2NUsHQPKI1pKVvI",
+  authDomain: "peacenursery-ce5c2.firebaseapp.com",
+  projectId: "peacenursery-ce5c2",
+  storageBucket: "peacenursery-ce5c2.firebasestorage.app",
+  messagingSenderId: "561699319241",
+  appId: "1:561699319241:web:3549a75b8e6d7d43fa0c18",
 });
 
 const messaging = firebase.messaging();

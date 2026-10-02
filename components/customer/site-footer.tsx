@@ -114,13 +114,30 @@ export function SiteFooter() {
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col gap-2 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-12 flex flex-col gap-3 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p>
             &copy; {new Date().getFullYear()} {APP_NAME}. Hazaribagh, Jharkhand.
           </p>
-          {/* Deliberately silent on tax: `calculateCheckout()` still returns a
-              hard-coded 0 and GST treatment is undecided (brief §14.4). */}
-          <p>All prices in Indian rupees.</p>
+          <nav
+            aria-label="Legal"
+            className="flex flex-wrap items-center gap-x-4 gap-y-1"
+          >
+            <Link
+              href="/privacy"
+              className="underline-offset-2 hover:text-pn-cream hover:underline"
+            >
+              Privacy policy
+            </Link>
+            <Link
+              href="/terms"
+              className="underline-offset-2 hover:text-pn-cream hover:underline"
+            >
+              Terms of service
+            </Link>
+            {/* Deliberately silent on tax: `calculateCheckout()` still returns a
+                hard-coded 0 and GST treatment is undecided (brief §14.4). */}
+            <span>All prices in Indian rupees.</span>
+          </nav>
         </div>
       </div>
     </footer>
