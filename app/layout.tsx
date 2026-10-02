@@ -35,6 +35,10 @@ export const metadata: Metadata = {
     siteName: APP_NAME,
     locale: "en_IN",
   },
+  icons: {
+    icon: "/favicon.png",
+    apple: "/favicon.png",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
