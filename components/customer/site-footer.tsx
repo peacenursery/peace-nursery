@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/shared/logo";
 import { NatureAccent } from "@/components/shared/nature-accent";
-import { APP_NAME, QUICK_COMMERCE_ENABLED } from "@/lib/constants";
+import { APP_NAME, QUICK_COMMERCE_ENABLED, SUPPORT_EMAIL } from "@/lib/constants";
 
 /**
  * Forest Pine is the footer's home (Guide §5). The logo cannot sit directly on
@@ -31,6 +31,7 @@ const COLUMNS = [
       { href: "/our-story", label: "Our story" },
       { href: "/plant-match", label: "Plant match" },
       { href: "/services/diagnosis", label: "Dr. Green diagnosis" },
+      { href: "/contact", label: "Contact us" },
     ],
   },
   {
@@ -134,6 +135,12 @@ export function SiteFooter() {
             >
               Terms of service
             </Link>
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className="underline-offset-2 hover:text-pn-cream hover:underline"
+            >
+              {SUPPORT_EMAIL}
+            </a>
             {/* Deliberately silent on tax: `calculateCheckout()` still returns a
                 hard-coded 0 and GST treatment is undecided (brief §14.4). */}
             <span>All prices in Indian rupees.</span>

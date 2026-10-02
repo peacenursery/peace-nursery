@@ -23,8 +23,23 @@ export const COMMERCE_MODES = {
  * Flip to `true` when Peace Quick ships. While false, every customer and admin
  * surface that offers Quick is hidden, and `commerceMode=QUICK` is ignored so
  * deep links cannot open a Quick-only catalogue.
+ *
+ * Deferred past first launch — see docs/FUTURE_FEATURES.md.
  */
 export const QUICK_COMMERCE_ENABLED = false;
+
+/**
+ * Flip to `true` when the in-app support chat ships to customers. While false,
+ * the floating chat widget and /admin/support are hidden; contact is email via
+ * /contact → support@peacenursery.in.
+ *
+ * Deferred past first launch — see docs/FUTURE_FEATURES.md.
+ */
+export const SUPPORT_CHAT_ENABLED = false;
+
+/** Public support inbox — also the Resend Reply-To / contact form destination. */
+export const SUPPORT_EMAIL =
+  process.env.EMAIL_REPLY_TO ?? "support@peacenursery.in";
 
 export const PRODUCT_STATUSES = {
   DRAFT: "DRAFT",

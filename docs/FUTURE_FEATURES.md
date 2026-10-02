@@ -1,16 +1,57 @@
 # PEACE NURSERY — Future Features
 
-**Last updated:** 5 September 2026
+**Last updated:** 3 October 2026
 
-Ideas that are **not on the plan**. Each was considered and deliberately set
-aside — none is an oversight, a backlog item, or something to pick up when
-there's spare time.
+Ideas that are **not on the plan**, plus features that are **built but
+deferred past first launch**. Each was considered and deliberately set
+aside — none is an oversight.
 
 `docs/REMAINING_FEATURES.md` is what we are actually doing. This file is what
-we are not, and why. Anything here needs a fresh decision to come back.
+we are not shipping yet (or not at all), and why. Anything here needs a fresh
+decision to come back.
 
 Each entry says what would have to change for it to be worth revisiting.
 Without that, a parked-ideas file just becomes a graveyard nobody reads.
+
+---
+
+## Built but deferred past first launch
+
+These exist in the codebase. UI is gated off so launch stays simple. Flip the
+flag and redeploy when operations can support them.
+
+### Peace Quick (quick commerce)
+
+**Deferred 3 October 2026 for first launch.**
+
+Same-day / zone-based Quick delivery, Quick ops board, product Quick toggles,
+and shop `commerceMode=QUICK`.
+
+**Flag:** `QUICK_COMMERCE_ENABLED` in `lib/constants.ts` (currently `false`).
+
+**Why it's off for launch:** Standard delivery is enough to open. Quick needs
+live zones, stock per location, and staff on the Quick ops board. Showing it
+early creates expectation we cannot meet.
+
+**Revisit when:** Hazaribagh zones are drawn, Quick assortment is stocked, and
+someone owns same-day fulfilment. Then set `QUICK_COMMERCE_ENABLED = true`.
+
+### In-app support chat
+
+**Deferred 3 October 2026 for first launch.**
+
+Customer floating chat widget, Postgres tickets, and `/admin/support`.
+
+**Flag:** `SUPPORT_CHAT_ENABLED` in `lib/constants.ts` (currently `false`).
+
+**While off:** customers use `/contact` (Resend → `support@peacenursery.in`).
+Admin Support nav is hidden; `/admin/support` redirects to `/admin`.
+
+**Why it's off for launch:** Chat needs someone monitoring tickets during
+shop hours. Email-to-support is enough for early volume.
+
+**Revisit when:** there is staff time to answer live tickets. Then set
+`SUPPORT_CHAT_ENABLED = true`. Contact form can stay as a fallback.
 
 ---
 

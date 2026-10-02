@@ -10,6 +10,7 @@ import {
 import { ChatWidget } from "@/components/customer/chat-widget";
 import { getUnreadSupportCount } from "@/lib/actions/support";
 import { getCategories } from "@/lib/actions/categories";
+import { SUPPORT_CHAT_ENABLED } from "@/lib/constants";
 
 export default async function CustomerLayout({
   children,
@@ -28,7 +29,7 @@ export default async function CustomerLayout({
     getCartItemCount(),
     getNotifications(),
     getUnreadNotificationCount(),
-    getUnreadSupportCount(),
+    SUPPORT_CHAT_ENABLED ? getUnreadSupportCount() : Promise.resolve(0),
     getCategories(),
   ]);
 
@@ -66,8 +67,11 @@ export default async function CustomerLayout({
       <MobileNav cartCount={cartCount} />
 
       {/* Signed-in only: a ticket needs an owner, and the actions reject
-          anonymous callers anyway. */}
-      {session?.user && <ChatWidget unreadCount={unreadSupport} />}
+          anonymous callers anyway. Deferred past first launch — flip
+          SUPPORT_CHAT_ENABLED when ready (docs/FUTURE_FEATURES.md). */}
+      {SUPPORT_CHAT_ENABLED && session?.user && (
+        <ChatWidget unreadCount={unreadSupport} />
+      )}
     </>
   );
 }

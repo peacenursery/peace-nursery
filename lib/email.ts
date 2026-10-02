@@ -2,7 +2,8 @@ import { Resend } from "resend";
 import { OrderConfirmationEmail } from "@/emails/order-confirmation";
 import { PaymentReceiptEmail } from "@/emails/payment-receipt";
 import { OrderStatusUpdateEmail } from "@/emails/order-status-update";
-import { SITE_URL } from "@/lib/constants";
+import { ContactInquiryEmail } from "@/emails/contact-inquiry";
+import { SITE_URL, SUPPORT_EMAIL } from "@/lib/constants";
 
 /**
  * Transactional email.
@@ -21,9 +22,8 @@ import { SITE_URL } from "@/lib/constants";
 const FROM =
   process.env.EMAIL_FROM ?? "Peace Nursery <noreply@peacenursery.in>";
 
-/** Where Reply lands. From stays noreply; customers never write into that inbox. */
-const REPLY_TO =
-  process.env.EMAIL_REPLY_TO ?? "support@peacenursery.in";
+/** Where Reply lands on transactional mail. Contact form writes TO this inbox. */
+const REPLY_TO = SUPPORT_EMAIL;
 
 let client: Resend | null = null;
 function resend(): Resend | null {
@@ -144,4 +144,44 @@ export async function sendOrderStatusEmail(args: {
       orderUrl: `${SITE_URL}/account/orders/${args.orderId}`,
     }),
   });
+}
+
+/**
+ * Customer → nursery inquiry from /contact.
+ * Delivered TO support@; Reply-To is the customer so staff can answer in-thread.
+ * Returns false when Resend rejects or is unconfigured (caller shows a soft error).
+ */
+export async function sendContactInquiryEmail(args: {
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+}): Promise<boolean> {
+  const mailer = resend();
+  const subject = `Contact: ${args.subject}`;
+
+  if (!mailer) {
+    console.log(
+      `[EMAIL:dry-run] contact-inquiry -> ${SUPPORT_EMAIL} | ${subject} | from=${args.email}`
+    );
+    return true;
+  }
+
+  try {
+    const { error } = await mailer.emails.send({
+      from: FROM,
+      to: SUPPORT_EMAIL,
+      replyTo: args.email,
+      subject,
+      react: ContactInquiryEmail(args),
+    });
+    if (error) {
+      console.warn(`[EMAIL] contact-inquiry failed:`, error.message);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.warn(`[EMAIL] contact-inquiry threw:`, error);
+    return false;
+  }
 }

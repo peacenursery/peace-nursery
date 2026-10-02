@@ -35,7 +35,7 @@ import {
   SidebarMenuItem,
   SidebarSeparator,
 } from "@/components/ui/sidebar"
-import { QUICK_COMMERCE_ENABLED } from "@/lib/constants"
+import { QUICK_COMMERCE_ENABLED, SUPPORT_CHAT_ENABLED } from "@/lib/constants"
 
 const navSections = [
   {
@@ -75,7 +75,9 @@ const navSections = [
       { title: "Customers", href: "/admin/customers", icon: Users },
       { title: "Reviews", href: "/admin/reviews", icon: Star },
       { title: "Returns", href: "/admin/returns", icon: RotateCcw },
-      { title: "Support", href: "/admin/support", icon: LifeBuoy },
+      ...(SUPPORT_CHAT_ENABLED
+        ? [{ title: "Support", href: "/admin/support", icon: LifeBuoy }]
+        : []),
     ],
   },
   {

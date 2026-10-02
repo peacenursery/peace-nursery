@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { MessageCircle } from "lucide-react";
 import { getSupportQueue } from "@/lib/actions/support";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { requirePermissionOrRedirect } from "@/lib/auth-guard";
+import { SUPPORT_CHAT_ENABLED } from "@/lib/constants";
 
 const STATUS_FILTERS = [
   { label: "Open", value: "OPEN" },
@@ -26,6 +28,8 @@ const STATUS_FILTERS = [
 ];
 
 export default async function SupportPage(props: PageProps<"/admin/support">) {
+  if (!SUPPORT_CHAT_ENABLED) redirect("/admin");
+
   // getSupportQueue() calls requirePermission("support","read"), which throws.
   // A throw during render
   // lands in the error boundary, so a staff member missing just this one grant

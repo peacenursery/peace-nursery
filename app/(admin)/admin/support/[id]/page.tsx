@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { getTicket, getAssignableStaff } from "@/lib/actions/support";
 import { Button } from "@/components/ui/button";
@@ -9,8 +9,11 @@ import { TicketConversation } from "@/components/admin/ticket-conversation";
 import { TicketAssign } from "@/components/admin/ticket-assign";
 import { PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/admin/status-pill";
+import { SUPPORT_CHAT_ENABLED } from "@/lib/constants";
 
 export default async function TicketPage(props: PageProps<"/admin/support/[id]">) {
+  if (!SUPPORT_CHAT_ENABLED) redirect("/admin");
+
   const { id } = await props.params;
 
   // getTicket allows staff to read any ticket and scopes customers to their
