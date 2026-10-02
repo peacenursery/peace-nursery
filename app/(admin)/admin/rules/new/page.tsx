@@ -1,13 +1,14 @@
-"use client"
-
 import { RuleEditForm } from "@/components/admin/rules/rule-edit-form"
-import { PageHeader } from "@/components/admin/page-header";
+import { PageHeader } from "@/components/admin/page-header"
+import { getRuleFormOptions } from "@/lib/actions/rules"
 
-export default function NewRulePage() {
+export default async function NewRulePage() {
+  const options = await getRuleFormOptions()
+
   return (
     <div className="space-y-6">
       <PageHeader title="New rule" />
-      <RuleEditForm mode="create" />
+      <RuleEditForm mode="create" options={options} />
     </div>
   )
 }

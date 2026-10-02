@@ -18,8 +18,14 @@ import {
 } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ConditionBuilder } from "@/components/admin/rules/condition-builder"
+import { EntitySelect } from "@/components/admin/rules/entity-select"
 import { createRule, updateRule, publishRule } from "@/lib/actions/rules"
 import type { ConditionGroup, RuleAction } from "@/lib/commerce/types"
+import {
+  EMPTY_RULE_FORM_OPTIONS,
+  optionsForScopeType,
+  type RuleFormOptions,
+} from "@/lib/admin/rule-form-options"
 import { toast } from "sonner"
 import { Save, Rocket, X } from "lucide-react"
 import { QUICK_COMMERCE_ENABLED } from "@/lib/constants"
@@ -115,9 +121,15 @@ interface RuleEditFormProps {
   mode: "create" | "edit"
   ruleId?: string
   initialData?: Partial<RuleFormData>
+  options?: RuleFormOptions
 }
 
-export function RuleEditForm({ mode, ruleId, initialData }: RuleEditFormProps) {
+export function RuleEditForm({
+  mode,
+  ruleId,
+  initialData,
+  options = EMPTY_RULE_FORM_OPTIONS,
+}: RuleEditFormProps) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
 
@@ -157,7 +169,15 @@ export function RuleEditForm({ mode, ruleId, initialData }: RuleEditFormProps) {
 
   function updateScope(index: number, updates: Partial<ScopeEntry>) {
     patch({
-      scopes: form.scopes.map((s, i) => (i === index ? { ...s, ...updates } : s)),
+      scopes: form.scopes.map((s, i) => {
+        if (i !== index) return s
+        const next = { ...s, ...updates }
+        // Changing type invalidates the previous ID (product id ≠ city name).
+        if (updates.scopeType && updates.scopeType !== s.scopeType) {
+          next.scopeId = ""
+        }
+        return next
+      }),
     })
   }
 
@@ -309,6 +329,7 @@ export function RuleEditForm({ mode, ruleId, initialData }: RuleEditFormProps) {
               <ConditionBuilder
                 value={form.conditions}
                 onChange={(conditions) => patch({ conditions })}
+                options={options}
               />
             </CardContent>
           </Card>
@@ -436,11 +457,11 @@ export function RuleEditForm({ mode, ruleId, initialData }: RuleEditFormProps) {
                       ))}
                     </SelectContent>
                   </Select>
-                  <Input
-                    className="flex-1"
-                    placeholder="Scope ID"
+                  <EntitySelect
                     value={scope.scopeId}
-                    onChange={(e) => updateScope(index, { scopeId: e.target.value })}
+                    onChange={(scopeId) => updateScope(index, { scopeId })}
+                    options={optionsForScopeType(scope.scopeType, options)}
+                    placeholder="Select…"
                   />
                   <label className="flex items-center gap-1.5 text-sm whitespace-nowrap">
                     <Checkbox

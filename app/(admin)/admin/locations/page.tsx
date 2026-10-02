@@ -1,7 +1,5 @@
 export const dynamic = "force-dynamic";
 
-import Link from "next/link";
-import { Button } from "@/components/ui/button";
 import { getFulfilmentLocations, getServiceZones } from "@/lib/actions/inventory";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -13,9 +11,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { RegenerateCoverageButton } from "@/components/admin/regenerate-coverage-button";
-import { ZoneDeliveryForm } from "@/components/admin/zone-delivery-form";
 import { AddServiceZoneDialog } from "@/components/admin/add-service-zone-dialog";
+import { EditServiceZoneDialog } from "@/components/admin/edit-service-zone-dialog";
 
 import { QUICK_ETA_DEFAULT_MINUTES, QUICK_COMMERCE_ENABLED, formatQuickEta } from "@/lib/constants";
 import { PageHeader } from "@/components/admin/page-header";
@@ -34,6 +31,13 @@ export default async function LocationsPage() {
     getFulfilmentLocations(),
     getServiceZones(),
   ]);
+
+  const locationOptions = locations.map((loc) => ({
+    id: loc.id,
+    name: loc.name,
+    latitude: loc.latitude,
+    longitude: loc.longitude,
+  }));
 
   return (
     <div className="space-y-6">
@@ -98,14 +102,12 @@ export default async function LocationsPage() {
           <Card>
             <CardHeader className="flex flex-row items-start justify-between gap-4">
               <CardTitle className="text-base font-medium">
-                Coverage is generated from each zone&apos;s centre point and radius,
-                so it is approximate. Regenerate after changing either.
+                Edit a zone to change fees, pincodes, delivery promise and H3
+                coverage. Checkout fees still follow Delivery rules scoped to
+                the zone.
               </CardTitle>
               <AddServiceZoneDialog
-                locations={locations.map((loc) => ({
-                  id: loc.id,
-                  name: loc.name,
-                }))}
+                locations={locationOptions.map(({ id, name }) => ({ id, name }))}
               />
             </CardHeader>
             <CardContent>
@@ -128,7 +130,7 @@ export default async function LocationsPage() {
                         <TableHead>Quick promise</TableHead>
                       )}
                       <TableHead>Coverage</TableHead>
-                      <TableHead />
+                      <TableHead className="w-[1%]" />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -177,21 +179,10 @@ export default async function LocationsPage() {
                             : "Not generated"}
                         </TableCell>
                         <TableCell>
-                          <div className="flex justify-end gap-2">
-                            <Button variant="outline" size="sm" asChild>
-                              <Link href={`/admin/locations/${zone.id}`}>
-                                Edit coverage
-                              </Link>
-                            </Button>
-                            <ZoneDeliveryForm
-                              zoneId={zone.id}
-                              zoneName={zone.name}
-                              quickEtaMinutes={zone.quickEtaMinutes}
-                              standardEtaDaysMin={zone.standardEtaDaysMin}
-                              standardEtaDaysMax={zone.standardEtaDaysMax}
-                            />
-                            <RegenerateCoverageButton zoneId={zone.id} />
-                          </div>
+                          <EditServiceZoneDialog
+                            zone={zone}
+                            locations={locationOptions}
+                          />
                         </TableCell>
                       </TableRow>
                     ))}

@@ -129,6 +129,7 @@ const ADMIN_GUARDED: Array<[string, string, unknown[]]> = [
 
   ["lib/actions/rules.ts", "getRules", EMPTY],
   ["lib/actions/rules.ts", "getRuleById", ID],
+  ["lib/actions/rules.ts", "getRuleFormOptions", NONE],
   ["lib/actions/rules.ts", "getRuleStats", ID],
   ["lib/actions/rules.ts", "createRule", [{ name: testId("rule") }]],
   ["lib/actions/rules.ts", "updateRule", [BOGUS_ID, {}]],

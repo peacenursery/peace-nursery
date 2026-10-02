@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic"
 
 import { notFound } from "next/navigation"
-import { getRuleById, getRuleApprovalState } from "@/lib/actions/rules"
+import { getRuleById, getRuleApprovalState, getRuleFormOptions } from "@/lib/actions/rules"
 import { auth } from "@/lib/auth"
 import { RuleApprovalPanel } from "@/components/admin/rules/rule-approval-panel"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -35,9 +35,10 @@ export default async function EditRulePage(
   const rule = await getRuleById(id)
   if (!rule) notFound()
 
-  const [approval, session] = await Promise.all([
+  const [approval, session, options] = await Promise.all([
     getRuleApprovalState(id),
     auth(),
+    getRuleFormOptions(),
   ])
 
   const initialData = {
@@ -85,7 +86,12 @@ export default async function EditRulePage(
         />
       )}
 
-      <RuleEditForm mode="edit" ruleId={rule.id} initialData={initialData} />
+      <RuleEditForm
+        mode="edit"
+        ruleId={rule.id}
+        initialData={initialData}
+        options={options}
+      />
 
       {/* Audit Log */}
       {rule.auditLogs && rule.auditLogs.length > 0 && (

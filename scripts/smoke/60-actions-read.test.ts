@@ -927,6 +927,14 @@ describe("lib/actions/rules.ts", () => {
     expect(r.value, JSON.stringify(r.value)).toHaveProperty("total");
   }, T);
 
+  test.skipIf(!hasAction(file, "getRuleFormOptions"))("getRuleFormOptions() admin", async () => {
+    const r = await callAction(file, "getRuleFormOptions", [], { cookie: admin.cookie, ip: IP });
+    assertOk(file, "getRuleFormOptions", r);
+    const v = r.value as { products: unknown[]; cities: unknown[] };
+    expect(Array.isArray(v.products), JSON.stringify(r.value)).toBe(true);
+    expect(Array.isArray(v.cities), JSON.stringify(r.value)).toBe(true);
+  }, T);
+
   test.skipIf(!hasAction(file, "getRuleApprovalState") || !ruleId)(
     "getRuleApprovalState() admin, real id",
     async () => {

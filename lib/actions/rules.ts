@@ -568,3 +568,92 @@ export async function decideRuleApproval(
   revalidatePath(`/admin/rules/${approval.ruleId}`);
   return updated;
 }
+
+/**
+ * Prefetch catalogue / location rows for Scope and Condition value dropdowns.
+ * Guarded by coupon:read so MARKETING_MANAGER can build rules without holding
+ * inventory:read / category:read.
+ */
+export async function getRuleFormOptions() {
+  await requirePermission("coupon", "read");
+
+  const [products, categories, collections, serviceZones, fulfilmentLocations] =
+    await Promise.all([
+      prisma.product.findMany({
+        where: { status: { not: "ARCHIVED" } },
+        select: {
+          id: true,
+          name: true,
+          variants: {
+            where: { isActive: true },
+            select: { id: true, name: true, sku: true },
+            orderBy: { sortOrder: "asc" },
+          },
+        },
+        orderBy: { name: "asc" },
+        take: 500,
+      }),
+      prisma.category.findMany({
+        select: { id: true, name: true, parent: { select: { name: true } } },
+        orderBy: { name: "asc" },
+      }),
+      prisma.collection.findMany({
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+      }),
+      prisma.serviceZone.findMany({
+        where: { isActive: true },
+        select: {
+          id: true,
+          name: true,
+          city: true,
+          region: true,
+          pincodes: true,
+        },
+        orderBy: { name: "asc" },
+      }),
+      prisma.fulfilmentLocation.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true, city: true },
+        orderBy: { name: "asc" },
+      }),
+    ]);
+
+  const citySet = new Set<string>();
+  const regionSet = new Set<string>();
+  const pincodeSet = new Set<string>();
+  for (const zone of serviceZones) {
+    if (zone.city) citySet.add(zone.city);
+    if (zone.region) regionSet.add(zone.region);
+    for (const pin of zone.pincodes) pincodeSet.add(pin);
+  }
+  for (const loc of fulfilmentLocations) {
+    if (loc.city) citySet.add(loc.city);
+  }
+
+  return {
+    products: products.map((p) => ({ value: p.id, label: p.name })),
+    variants: products.flatMap((p) =>
+      p.variants.map((v) => ({
+        value: v.id,
+        label: `${p.name} · ${v.name} (${v.sku})`,
+      }))
+    ),
+    categories: categories.map((c) => ({
+      value: c.id,
+      label: c.parent ? `${c.parent.name} / ${c.name}` : c.name,
+    })),
+    collections: collections.map((c) => ({ value: c.id, label: c.name })),
+    serviceZones: serviceZones.map((z) => ({
+      value: z.id,
+      label: z.city ? `${z.name} · ${z.city}` : z.name,
+    })),
+    fulfilmentLocations: fulfilmentLocations.map((l) => ({
+      value: l.id,
+      label: l.city ? `${l.name} · ${l.city}` : l.name,
+    })),
+    cities: [...citySet].sort().map((c) => ({ value: c, label: c })),
+    regions: [...regionSet].sort().map((r) => ({ value: r, label: r })),
+    pincodes: [...pincodeSet].sort().map((p) => ({ value: p, label: p })),
+  };
+}

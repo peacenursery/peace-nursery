@@ -18,6 +18,12 @@ import type {
 import { toPaise, toRupees } from "@/lib/commerce/money"
 import { Plus, Trash2 } from "lucide-react"
 import { QUICK_COMMERCE_ENABLED } from "@/lib/constants"
+import { EntitySelect } from "@/components/admin/rules/entity-select"
+import {
+  EMPTY_RULE_FORM_OPTIONS,
+  optionsForConditionField,
+  type RuleFormOptions,
+} from "@/lib/admin/rule-form-options"
 
 const FIELD_OPTIONS = [
   { value: "commerceMode", label: "Commerce Mode", type: "enum" as const },
@@ -26,6 +32,7 @@ const FIELD_OPTIONS = [
   { value: "location.city", label: "City", type: "string" as const },
   { value: "location.pincode", label: "Pincode", type: "string" as const },
   { value: "location.serviceZone", label: "Service Zone", type: "string" as const },
+  { value: "location.fulfilmentLocation", label: "Fulfilment Location", type: "string" as const },
   { value: "user.isNew", label: "New User", type: "boolean" as const },
   { value: "user.isFirstOrder", label: "First Order", type: "boolean" as const },
   { value: "user.orderCount", label: "Order Count", type: "number" as const },
@@ -100,9 +107,14 @@ function defaultValueForType(type: FieldType): unknown {
 interface ConditionBuilderProps {
   value: ConditionGroup
   onChange: (group: ConditionGroup) => void
+  options?: RuleFormOptions
 }
 
-export function ConditionBuilder({ value, onChange }: ConditionBuilderProps) {
+export function ConditionBuilder({
+  value,
+  onChange,
+  options = EMPTY_RULE_FORM_OPTIONS,
+}: ConditionBuilderProps) {
   const conditions = (value.rules ?? []) as RuleCondition[]
 
   function setOperator(op: LogicalOperator) {
@@ -176,6 +188,7 @@ export function ConditionBuilder({ value, onChange }: ConditionBuilderProps) {
           <ConditionRow
             key={index}
             condition={condition}
+            options={options}
             onChange={(patch) => updateCondition(index, patch)}
             onRemove={() => removeCondition(index)}
           />
@@ -191,10 +204,12 @@ export function ConditionBuilder({ value, onChange }: ConditionBuilderProps) {
 
 function ConditionRow({
   condition,
+  options,
   onChange,
   onRemove,
 }: {
   condition: RuleCondition
+  options: RuleFormOptions
   onChange: (patch: Partial<RuleCondition>) => void
   onRemove: () => void
 }) {
@@ -239,6 +254,7 @@ function ConditionRow({
         fieldType={fieldType}
         field={condition.field}
         value={condition.value}
+        options={options}
         onChange={(val) => onChange({ value: val })}
       />
 
@@ -259,13 +275,31 @@ function ValueInput({
   fieldType,
   field,
   value,
+  options,
   onChange,
 }: {
   fieldType: FieldType
   field: string
   value: unknown
+  options: RuleFormOptions
   onChange: (v: unknown) => void
 }) {
+  const entityOptions = optionsForConditionField(field, options)
+  if (
+    field === "location.city" ||
+    field === "location.pincode" ||
+    field === "location.serviceZone" ||
+    field === "location.fulfilmentLocation"
+  ) {
+    return (
+      <EntitySelect
+        value={String(value ?? "")}
+        onChange={onChange}
+        options={entityOptions}
+        placeholder="Select…"
+      />
+    )
+  }
   if (fieldType === "boolean") {
     return (
       <Select

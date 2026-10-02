@@ -214,7 +214,11 @@ export async function getFulfilmentLocations() {
 export async function getServiceZones() {
   await requirePermission("inventory", "read");
   return prisma.serviceZone.findMany({
-    include: { fulfilmentLocation: { select: { name: true } } },
+    include: {
+      fulfilmentLocation: {
+        select: { name: true, latitude: true, longitude: true },
+      },
+    },
     orderBy: { name: "asc" },
   });
 }
@@ -368,4 +372,142 @@ export async function createServiceZone(data: {
 
   revalidatePath("/admin/locations");
   return { ok: true, zoneId: zone.id, cells: h3Cells.length };
+}
+
+/**
+ * Update every editable field on a service zone from the single Edit modal.
+ * Optionally rebuilds RADIUS coverage from centre + radius (replaces hand-drawn
+ * cells when regenerateCoverage is true).
+ */
+export async function updateServiceZone(
+  zoneId: string,
+  data: {
+    name: string;
+    city: string;
+    region?: string | null;
+    pincodes: string[];
+    fulfilmentLocationId?: string | null;
+    deliveryFee?: number | null;
+    freeDeliveryAbove?: number | null;
+    minimumOrder?: number | null;
+    quickEnabled?: boolean;
+    quickEtaMinutes?: number | null;
+    standardEtaDaysMin: number;
+    standardEtaDaysMax: number;
+    centerLat?: number | null;
+    centerLng?: number | null;
+    radius?: number | null;
+    regenerateCoverage?: boolean;
+  }
+) {
+  await requirePermission("quick", "zone_update");
+
+  const existing = await prisma.serviceZone.findUnique({ where: { id: zoneId } });
+  if (!existing) throw new Error("Zone not found");
+
+  const name = data.name.trim();
+  const city = data.city.trim();
+  if (!name) throw new Error("Give the zone a name");
+  if (!city) throw new Error("Give the zone a city");
+
+  const pincodes = Array.from(
+    new Set(data.pincodes.map((p) => p.trim()).filter(Boolean))
+  );
+
+  for (const value of [
+    data.deliveryFee,
+    data.freeDeliveryAbove,
+    data.minimumOrder,
+  ]) {
+    if (value !== undefined && value !== null && (Number.isNaN(value) || value < 0)) {
+      throw new Error("Fees and thresholds cannot be negative");
+    }
+  }
+
+  if (
+    data.quickEnabled &&
+    data.quickEtaMinutes != null &&
+    (!Number.isInteger(data.quickEtaMinutes) || data.quickEtaMinutes <= 0)
+  ) {
+    throw new Error("Quick promise must be a whole number of minutes");
+  }
+
+  if (
+    data.standardEtaDaysMin <= 0 ||
+    data.standardEtaDaysMax < data.standardEtaDaysMin
+  ) {
+    throw new Error("Standard delivery needs a valid day range");
+  }
+
+  if (data.radius != null && data.radius <= 0) {
+    throw new Error("Radius must be a positive number of kilometres");
+  }
+
+  const centerLat = data.centerLat ?? null;
+  const centerLng = data.centerLng ?? null;
+  const radius = data.radius ?? null;
+
+  let h3Cells = existing.h3Cells;
+  let coverageMode = existing.coverageMode;
+  let h3Resolution = existing.h3Resolution;
+
+  if (data.regenerateCoverage) {
+    if (centerLat == null || centerLng == null || radius == null) {
+      throw new Error(
+        "Centre lat, lng and radius are required to regenerate coverage"
+      );
+    }
+    h3Cells = cellsCoveringDisk(
+      centerLat,
+      centerLng,
+      radius,
+      DEFAULT_H3_RESOLUTION
+    );
+    coverageMode = "RADIUS";
+    h3Resolution = DEFAULT_H3_RESOLUTION;
+  }
+
+  const zone = await prisma.serviceZone.update({
+    where: { id: zoneId },
+    data: {
+      name,
+      city,
+      region: data.region?.trim() || null,
+      pincodes,
+      fulfilmentLocationId: data.fulfilmentLocationId || null,
+      deliveryFee: data.deliveryFee ?? null,
+      freeDeliveryAbove: data.freeDeliveryAbove ?? null,
+      minimumOrder: data.minimumOrder ?? null,
+      quickEnabled: data.quickEnabled ?? false,
+      quickEtaMinutes:
+        data.quickEnabled && data.quickEtaMinutes
+          ? data.quickEtaMinutes
+          : null,
+      standardEtaDaysMin: data.standardEtaDaysMin,
+      standardEtaDaysMax: data.standardEtaDaysMax,
+      centerLat,
+      centerLng,
+      radius,
+      h3Cells,
+      h3Resolution,
+      coverageMode,
+    },
+  });
+
+  await createAuditLog({
+    action: "UPDATED",
+    resource: "service_zone",
+    resourceId: zone.id,
+    oldData: { name: existing.name, city: existing.city },
+    newData: { name: zone.name, city: zone.city, pincodes: zone.pincodes },
+  });
+
+  revalidatePath("/admin/locations");
+  revalidatePath(`/admin/locations/${zoneId}`);
+  return {
+    ok: true,
+    zoneId: zone.id,
+    cells: zone.h3Cells.length,
+    regenerated: Boolean(data.regenerateCoverage),
+  };
 }
