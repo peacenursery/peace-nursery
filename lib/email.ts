@@ -19,7 +19,11 @@ import { SITE_URL } from "@/lib/constants";
  */
 
 const FROM =
-  process.env.EMAIL_FROM ?? "Peace Nursery <onboarding@resend.dev>";
+  process.env.EMAIL_FROM ?? "Peace Nursery <noreply@peacenursery.in>";
+
+/** Where Reply lands. From stays noreply; customers never write into that inbox. */
+const REPLY_TO =
+  process.env.EMAIL_REPLY_TO ?? "support@peacenursery.in";
 
 let client: Resend | null = null;
 function resend(): Resend | null {
@@ -47,7 +51,13 @@ async function send({ to, subject, react, label }: SendArgs): Promise<void> {
   }
 
   try {
-    const { error } = await mailer.emails.send({ from: FROM, to, subject, react });
+    const { error } = await mailer.emails.send({
+      from: FROM,
+      to,
+      replyTo: REPLY_TO,
+      subject,
+      react,
+    });
     if (error) {
       // Resend reports delivery problems in the payload rather than by
       // throwing, so this branch is the common failure, not the exception one.

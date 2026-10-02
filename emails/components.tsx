@@ -114,6 +114,16 @@ export function EmailShell({
 
           <Hr style={{ borderColor: "#E5E0D5", margin: "28px 0 16px" }} />
           <Text style={mutedTextStyle}>
+            This is an automated message from Peace Nursery. Replies go to{" "}
+            <Link
+              href="mailto:support@peacenursery.in"
+              style={{ color: brand.botanicalGreen, textDecoration: "underline" }}
+            >
+              support@peacenursery.in
+            </Link>
+            .
+          </Text>
+          <Text style={{ ...mutedTextStyle, margin: "8px 0 0" }}>
             Peace Nursery · Hazaribagh, Jharkhand
           </Text>
         </Container>

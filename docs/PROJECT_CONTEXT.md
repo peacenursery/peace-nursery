@@ -125,7 +125,7 @@ Reserve at order creation (inside the same transaction as the order and the coup
 | Action | Consequence until done |
 |---|---|
 | `bunx tsx scripts/grant-admin.ts <email> SUPER_ADMIN` (after signing in once) | **Nobody can open `/admin`** — zero role assignments exist |
-| Verify a domain at resend.com/domains, set `EMAIL_FROM` | Order emails reach only `apii.login.id@gmail.com`; everything else logs and drops |
+| Verify peacenursery.in at resend.com/domains; set `EMAIL_FROM` (noreply@) and `EMAIL_REPLY_TO` (support@); ensure Spaceship delivers support@ | Order emails bounce or reply into an empty noreply inbox |
 | Two Maps keys — server IP-restricted (Geocoding), browser referrer-restricted (Places) | Current key is **rejected as invalid**. H3 fallback matching and Places autocomplete stay dormant |
 | Schedule the reservation cron (`CRON_SECRET`-gated) | Abandoned checkouts hold stock indefinitely |
 | Firebase VAPID key + `FIREBASE_SERVICE_ACCOUNT` | Push logs `[PUSH:dry-run]` instead of sending |
