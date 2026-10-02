@@ -2,6 +2,7 @@
 
 import { rateLimit, clientKey } from "@/lib/rate-limit";
 import { sendContactInquiryEmail } from "@/lib/email";
+import { SUPPORT_EMAIL } from "@/lib/constants";
 
 const CONTACT_LIMIT = 5;
 const CONTACT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
@@ -60,8 +61,7 @@ export async function submitContactForm(
   if (!sent) {
     return {
       ok: false,
-      error:
-        "We could not send that just now. Email us directly at support@peacenursery.in.",
+      error: `We could not send that just now. Email us directly at ${SUPPORT_EMAIL}.`,
     };
   }
 

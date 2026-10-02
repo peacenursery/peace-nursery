@@ -10,6 +10,7 @@ import {
   Section,
   Text,
 } from "@react-email/components";
+import { SUPPORT_EMAIL } from "@/lib/constants";
 
 /**
  * Shared shell for every Peace Nursery transactional email.
@@ -116,10 +117,10 @@ export function EmailShell({
           <Text style={mutedTextStyle}>
             This is an automated message from Peace Nursery. Replies go to{" "}
             <Link
-              href="mailto:support@peacenursery.in"
+              href={`mailto:${SUPPORT_EMAIL}`}
               style={{ color: brand.botanicalGreen, textDecoration: "underline" }}
             >
-              support@peacenursery.in
+              {SUPPORT_EMAIL}
             </Link>
             .
           </Text>

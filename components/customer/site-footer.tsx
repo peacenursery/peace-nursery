@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { Logo } from "@/components/shared/logo";
 import { NatureAccent } from "@/components/shared/nature-accent";
-import { APP_NAME, QUICK_COMMERCE_ENABLED, SUPPORT_EMAIL } from "@/lib/constants";
+import {
+  APP_NAME,
+  QUICK_COMMERCE_ENABLED,
+  SUPPORT_EMAIL,
+  SUPPORT_PHONE,
+} from "@/lib/constants";
 
 /**
  * Forest Pine is the footer's home (Guide §5). The logo cannot sit directly on
@@ -141,6 +146,14 @@ export function SiteFooter() {
             >
               {SUPPORT_EMAIL}
             </a>
+            {SUPPORT_PHONE ? (
+              <a
+                href={`tel:${SUPPORT_PHONE.replace(/\s+/g, "")}`}
+                className="underline-offset-2 hover:text-pn-cream hover:underline"
+              >
+                {SUPPORT_PHONE}
+              </a>
+            ) : null}
             {/* Deliberately silent on tax: `calculateCheckout()` still returns a
                 hard-coded 0 and GST treatment is undecided (brief §14.4). */}
             <span>All prices in Indian rupees.</span>

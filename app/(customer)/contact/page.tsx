@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ContactForm } from "@/components/customer/contact-form";
 import { Reveal } from "@/components/customer/reveal";
 import { NatureAccent } from "@/components/shared/nature-accent";
-import { SUPPORT_EMAIL } from "@/lib/constants";
+import { SUPPORT_EMAIL, SUPPORT_PHONE } from "@/lib/constants";
 
 export const metadata: Metadata = {
   title: "Contact us",
@@ -35,6 +35,19 @@ export default function ContactPage() {
               >
                 {SUPPORT_EMAIL}
               </a>
+              {SUPPORT_PHONE ? (
+                <>
+                  {" "}
+                  Or call{" "}
+                  <a
+                    href={`tel:${SUPPORT_PHONE.replace(/\s+/g, "")}`}
+                    className="underline underline-offset-2"
+                  >
+                    {SUPPORT_PHONE}
+                  </a>
+                  .
+                </>
+              ) : null}
             </p>
           </div>
         </section>

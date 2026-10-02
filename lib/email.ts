@@ -22,8 +22,8 @@ import { SITE_URL, SUPPORT_EMAIL } from "@/lib/constants";
 const FROM =
   process.env.EMAIL_FROM ?? "Peace Nursery <noreply@peacenursery.in>";
 
-/** Where Reply lands on transactional mail. Contact form writes TO this inbox. */
-const REPLY_TO = SUPPORT_EMAIL;
+/** Reply-To / contact destination. Prefer EMAIL_REPLY_TO when set separately. */
+const REPLY_TO = process.env.EMAIL_REPLY_TO ?? SUPPORT_EMAIL;
 
 let client: Resend | null = null;
 function resend(): Resend | null {
@@ -162,7 +162,7 @@ export async function sendContactInquiryEmail(args: {
 
   if (!mailer) {
     console.log(
-      `[EMAIL:dry-run] contact-inquiry -> ${SUPPORT_EMAIL} | ${subject} | from=${args.email}`
+      `[EMAIL:dry-run] contact-inquiry -> ${REPLY_TO} | ${subject} | from=${args.email}`
     );
     return true;
   }
@@ -170,7 +170,7 @@ export async function sendContactInquiryEmail(args: {
   try {
     const { error } = await mailer.emails.send({
       from: FROM,
-      to: SUPPORT_EMAIL,
+      to: REPLY_TO,
       replyTo: args.email,
       subject,
       react: ContactInquiryEmail(args),

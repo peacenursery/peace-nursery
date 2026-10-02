@@ -31,15 +31,24 @@ export const QUICK_COMMERCE_ENABLED = false;
 /**
  * Flip to `true` when the in-app support chat ships to customers. While false,
  * the floating chat widget and /admin/support are hidden; contact is email via
- * /contact → support@peacenursery.in.
+ * /contact → NEXT_PUBLIC_SUPPORT_EMAIL.
  *
  * Deferred past first launch — see docs/FUTURE_FEATURES.md.
  */
 export const SUPPORT_CHAT_ENABLED = false;
 
-/** Public support inbox — also the Resend Reply-To / contact form destination. */
+/**
+ * Public support contact. NEXT_PUBLIC_ so client UI (footer, contact form) can
+ * read them. EMAIL_REPLY_TO overrides the inbox used for Resend Reply-To /
+ * contact-form delivery when it must differ from the published address.
+ */
 export const SUPPORT_EMAIL =
-  process.env.EMAIL_REPLY_TO ?? "support@peacenursery.in";
+  process.env.NEXT_PUBLIC_SUPPORT_EMAIL ??
+  process.env.EMAIL_REPLY_TO ??
+  "support@peacenursery.in";
+
+/** Digits or +91… — empty means the UI omits the phone line. */
+export const SUPPORT_PHONE = process.env.NEXT_PUBLIC_SUPPORT_PHONE ?? "";
 
 export const PRODUCT_STATUSES = {
   DRAFT: "DRAFT",

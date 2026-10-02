@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { submitContactForm, type ContactResult } from "@/lib/actions/contact";
-import { SUPPORT_EMAIL } from "@/lib/constants";
+import { SUPPORT_EMAIL, SUPPORT_PHONE } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,6 +29,18 @@ export function ContactForm() {
           >
             {SUPPORT_EMAIL}
           </a>
+          {SUPPORT_PHONE ? (
+            <>
+              {" "}
+              or call{" "}
+              <a
+                href={`tel:${SUPPORT_PHONE.replace(/\s+/g, "")}`}
+                className="text-foreground underline underline-offset-2"
+              >
+                {SUPPORT_PHONE}
+              </a>
+            </>
+          ) : null}
           .
         </p>
       </div>
