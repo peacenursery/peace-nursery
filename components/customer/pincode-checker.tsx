@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { setLocation, checkDeliveryAvailabilityAction } from "@/lib/actions/location";
 import type { DeliveryAvailability, ModeAvailability } from "@/lib/delivery-availability";
 import { QUICK_COMMERCE_ENABLED } from "@/lib/constants";
+import { ButtonSpinner } from "@/components/ui/loaders";
 
 function ModeRow({
   icon,
@@ -88,7 +89,13 @@ export function PincodeChecker({
           onChange={(e) => setPincode(e.target.value.replace(/\D/g, ""))}
           aria-label="Delivery pincode"
         />
-        <Button size="lg" onClick={check} disabled={pending || pincode.length !== 6}>
+        <Button
+          size="lg"
+          onClick={check}
+          disabled={pending || pincode.length !== 6}
+          aria-busy={pending}
+        >
+          <ButtonSpinner pending={pending} />
           {pending ? "Checking…" : "Check"}
         </Button>
       </div>

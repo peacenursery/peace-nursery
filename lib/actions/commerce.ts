@@ -15,6 +15,13 @@ import type { CommerceContext, CartItemContext, CheckoutResult } from "@/lib/com
 import { resolveCustomerLocation } from "@/lib/location";
 import { evaluateUserSegments } from "@/lib/segments";
 import { rateLimit, userKey } from "@/lib/rate-limit";
+import {
+  parseApplyCoupon,
+  cartTotalForAddressSchema,
+  cartTotalQuerySchema,
+  productPriceQuerySchema,
+} from "@/lib/validation/checkout";
+import { parseOrThrow } from "@/lib/validation";
 
 /**
  * Generous enough that a customer trying a few codes from an email never
@@ -144,7 +151,12 @@ export async function calculateCartTotal(
   couponCode?: string,
   redeemPoints?: number
 ): Promise<CheckoutResult | null> {
-  const context = await buildCommerceContext(couponCode, undefined, redeemPoints);
+  const parsed = parseOrThrow(cartTotalQuerySchema, { couponCode, redeemPoints });
+  const context = await buildCommerceContext(
+    parsed.couponCode,
+    undefined,
+    parsed.redeemPoints
+  );
   if (!context) return null;
 
   const result = await calculateCheckout(context);
@@ -162,7 +174,16 @@ export async function calculateCartTotalForAddress(
   couponCode?: string,
   redeemPoints?: number
 ): Promise<CheckoutResult | null> {
-  const context = await buildCommerceContext(couponCode, addressId, redeemPoints);
+  const parsed = parseOrThrow(cartTotalForAddressSchema, {
+    addressId,
+    couponCode,
+    redeemPoints,
+  });
+  const context = await buildCommerceContext(
+    parsed.couponCode,
+    parsed.addressId,
+    parsed.redeemPoints
+  );
   if (!context) return null;
 
   const result = await calculateCheckout(context);
@@ -181,6 +202,7 @@ export async function calculateCartTotalForAddress(
 export async function applyCoupon(code: string): Promise<CheckoutResult | null> {
   const session = await auth();
   if (!session?.user?.id) return null;
+  const couponCode = parseApplyCoupon(code);
 
   if (
     !rateLimit(
@@ -192,7 +214,7 @@ export async function applyCoupon(code: string): Promise<CheckoutResult | null> 
     throw new Error("Too many coupon attempts — please try again in a minute");
   }
 
-  return calculateCartTotal(code);
+  return calculateCartTotal(couponCode);
 }
 
 export async function removeCoupon(): Promise<CheckoutResult | null> {
@@ -221,8 +243,16 @@ export async function getProductPrice(
   variantId: string,
   commerceMode: string = "STANDARD"
 ): Promise<{ basePrice: number; effectivePrice: number; discount: number } | null> {
+  const parsed = parseOrThrow(productPriceQuerySchema, {
+    variantId,
+    commerceMode: commerceMode === "STANDARD" || commerceMode === "QUICK"
+      ? commerceMode
+      : undefined,
+  });
+  const mode = parsed.commerceMode ?? "STANDARD";
+
   const variant = await prisma.productVariant.findUnique({
-    where: { id: variantId },
+    where: { id: parsed.variantId },
     include: {
       product: {
         include: {
@@ -250,8 +280,8 @@ export async function getProductPrice(
   };
 
   const context: CommerceContext = {
-    cart: { items: [item], subtotal: item.basePrice, totalQuantity: 1, commerceMode },
-    commerceMode,
+    cart: { items: [item], subtotal: item.basePrice, totalQuantity: 1, commerceMode: mode },
+    commerceMode: mode,
     dateTime: new Date(),
   };
 

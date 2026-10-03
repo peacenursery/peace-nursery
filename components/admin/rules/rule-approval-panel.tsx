@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { ShieldAlert, Check, X, Clock } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { ButtonSpinner } from "@/components/ui/loaders";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { requestRuleApproval, decideRuleApproval } from "@/lib/actions/rules";
@@ -123,7 +124,13 @@ export function RuleApprovalPanel({
             />
             <div className="flex flex-wrap gap-2">
               {!pendingApproval && (
-                <Button size="sm" onClick={request} disabled={pending}>
+                <Button
+                  size="sm"
+                  onClick={request}
+                  disabled={pending}
+                  aria-busy={pending}
+                >
+                  <ButtonSpinner pending={pending} />
                   Request approval
                 </Button>
               )}
@@ -139,8 +146,11 @@ export function RuleApprovalPanel({
                     size="sm"
                     onClick={() => decide("APPROVED")}
                     disabled={pending}
+                    aria-busy={pending}
                   >
-                    <Check data-icon="inline-start" />
+                    <ButtonSpinner pending={pending}>
+                      <Check data-icon="inline-start" />
+                    </ButtonSpinner>
                     Approve
                   </Button>
                   <Button
@@ -148,8 +158,11 @@ export function RuleApprovalPanel({
                     variant="outline"
                     onClick={() => decide("REJECTED")}
                     disabled={pending}
+                    aria-busy={pending}
                   >
-                    <X data-icon="inline-start" />
+                    <ButtonSpinner pending={pending}>
+                      <X data-icon="inline-start" />
+                    </ButtonSpinner>
                     Reject
                   </Button>
                 </>

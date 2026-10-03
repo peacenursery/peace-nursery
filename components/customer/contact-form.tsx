@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ButtonSpinner } from "@/components/ui/loaders";
 
 const initial: ContactResult | null = null;
 
@@ -121,7 +122,14 @@ export function ContactForm() {
         </p>
       )}
 
-      <Button type="submit" size="lg" disabled={pending} className="w-full sm:w-auto">
+      <Button
+        type="submit"
+        size="lg"
+        disabled={pending}
+        aria-busy={pending}
+        className="w-full sm:w-auto"
+      >
+        <ButtonSpinner pending={pending} />
         {pending ? "Sending…" : "Send message"}
       </Button>
     </form>

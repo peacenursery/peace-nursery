@@ -9,6 +9,7 @@ import { ArrowRight, Droplet, Archive, ArchiveRestore, Leaf } from "lucide-react
 import { cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { ButtonSpinner } from "@/components/ui/loaders";
 import { Badge } from "@/components/ui/badge";
 import { archivePlant, logPlantCare } from "@/lib/actions/plants";
 import { PLANT_CARE_ACTIONS } from "@/lib/constants";
@@ -177,8 +178,10 @@ export function PlantCard({ plant }: { plant: PlantCardData }) {
 
           <div className="mt-4 flex flex-wrap gap-2">
             {!plant.isArchived && (
-              <Button size="sm" onClick={water} disabled={pending}>
-                <Droplet data-icon="inline-start" />
+              <Button size="sm" onClick={water} disabled={pending} aria-busy={pending}>
+                <ButtonSpinner pending={pending}>
+                  <Droplet data-icon="inline-start" />
+                </ButtonSpinner>
                 {pending ? "Saving…" : "Watered"}
               </Button>
             )}
@@ -187,18 +190,16 @@ export function PlantCard({ plant }: { plant: PlantCardData }) {
               variant="outline"
               onClick={toggleArchive}
               disabled={pending}
+              aria-busy={pending}
             >
-              {plant.isArchived ? (
-                <>
+              <ButtonSpinner pending={pending}>
+                {plant.isArchived ? (
                   <ArchiveRestore data-icon="inline-start" />
-                  Restore
-                </>
-              ) : (
-                <>
+                ) : (
                   <Archive data-icon="inline-start" />
-                  Archive
-                </>
-              )}
+                )}
+              </ButtonSpinner>
+              {plant.isArchived ? "Restore" : "Archive"}
             </Button>
           </div>
         </div>

@@ -1,8 +1,14 @@
 "use server";
 
+import { z } from "zod";
 import { rateLimit, clientKey } from "@/lib/rate-limit";
 import { sendContactInquiryEmail } from "@/lib/email";
 import { SUPPORT_EMAIL } from "@/lib/constants";
+import {
+  emailSchema,
+  parseOrError,
+  stripNullBytes,
+} from "@/lib/validation";
 
 const CONTACT_LIMIT = 5;
 const CONTACT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
@@ -13,10 +19,44 @@ export type ContactResult =
 
 function clean(value: FormDataEntryValue | null, max: number): string {
   if (typeof value !== "string") return "";
-  return value.trim().slice(0, max);
+  return stripNullBytes(value).trim().slice(0, max);
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const contactFormSchema = z
+  .object({
+    name: z
+      .string()
+      .transform(stripNullBytes)
+      .transform((s) => s.trim())
+      .pipe(
+        z
+          .string()
+          .min(2, "Please enter your name.")
+          .max(100, "Please enter your name."),
+      ),
+    email: emailSchema,
+    subject: z
+      .string()
+      .transform(stripNullBytes)
+      .transform((s) => s.trim())
+      .pipe(
+        z
+          .string()
+          .min(3, "Please add a short subject.")
+          .max(120, "Please add a short subject."),
+      ),
+    message: z
+      .string()
+      .transform(stripNullBytes)
+      .transform((s) => s.trim())
+      .pipe(
+        z
+          .string()
+          .min(10, "Please write a bit more so we can help.")
+          .max(4000, "Please write a bit more so we can help."),
+      ),
+  })
+  .strip();
 
 /**
  * Public contact form. Delivers to support@ via Resend.
@@ -31,23 +71,17 @@ export async function submitContactForm(
     return { ok: true };
   }
 
-  const name = clean(formData.get("name"), 100);
-  const email = clean(formData.get("email"), 200).toLowerCase();
-  const subject = clean(formData.get("subject"), 120);
-  const message = clean(formData.get("message"), 4000);
+  const parsed = parseOrError(contactFormSchema, {
+    name: clean(formData.get("name"), 100),
+    email: clean(formData.get("email"), 200).toLowerCase(),
+    subject: clean(formData.get("subject"), 120),
+    message: clean(formData.get("message"), 4000),
+  });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error };
+  }
 
-  if (name.length < 2) {
-    return { ok: false, error: "Please enter your name." };
-  }
-  if (!EMAIL_RE.test(email)) {
-    return { ok: false, error: "Please enter a valid email address." };
-  }
-  if (subject.length < 3) {
-    return { ok: false, error: "Please add a short subject." };
-  }
-  if (message.length < 10) {
-    return { ok: false, error: "Please write a bit more so we can help." };
-  }
+  const { name, email, subject, message } = parsed.data;
 
   const key = `contact:${await clientKey()}`;
   if (!rateLimit(key, CONTACT_LIMIT, CONTACT_WINDOW_MS)) {

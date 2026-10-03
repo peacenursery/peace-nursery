@@ -1,19 +1,41 @@
 "use server";
 
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { sendPushToUser } from "@/lib/push";
+import {
+  idSchema,
+  optionalTextSchema,
+  parseOrError,
+  textSchema,
+} from "@/lib/validation";
 
 const BELL_PAGE_SIZE = 15;
 
-export type NotificationType =
-  | "ORDER_UPDATE"
-  | "PAYMENT"
-  | "RETURN_UPDATE"
-  | "PROMOTION"
-  | "PLANT_CARE"
-  | "SYSTEM";
+const NOTIFICATION_TYPES = [
+  "ORDER_UPDATE",
+  "PAYMENT",
+  "RETURN_UPDATE",
+  "PROMOTION",
+  "PLANT_CARE",
+  "SYSTEM",
+] as const;
+
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+const createNotificationSchema = z
+  .object({
+    userId: idSchema,
+    type: z.enum(NOTIFICATION_TYPES, {
+      message: "That notification type is not valid",
+    }),
+    title: textSchema(200, "Title"),
+    message: textSchema(2_000, "Message"),
+    link: optionalTextSchema(500).optional(),
+  })
+  .strip();
 
 /**
  * Create a notification for a user.
@@ -32,21 +54,36 @@ export async function createNotification(input: {
   message: string;
   link?: string;
 }): Promise<void> {
+  const parsed = parseOrError(createNotificationSchema, input ?? {});
+  if (!parsed.success) {
+    console.warn("[notifications] invalid input", parsed.error);
+    return;
+  }
+
   try {
-    await prisma.notification.create({ data: input });
+    const fields = parsed.data;
+    await prisma.notification.create({
+      data: {
+        userId: fields.userId,
+        type: fields.type,
+        title: fields.title,
+        message: fields.message,
+        link: fields.link ?? undefined,
+      },
+    });
 
     // Push mirrors the bell rather than being triggered separately, so the
     // two can never disagree about what a customer was told. sendPushToUser
     // no-ops when the user has no registered device and never throws.
-    await sendPushToUser(input.userId, {
-      title: input.title,
-      body: input.message,
-      link: input.link,
+    await sendPushToUser(fields.userId, {
+      title: fields.title,
+      body: fields.message,
+      link: fields.link ?? undefined,
     });
 
     revalidatePath("/account");
   } catch (error) {
-    console.warn("[notifications] failed to create", input.type, error);
+    console.warn("[notifications] failed to create", parsed.data.type, error);
   }
 }
 
@@ -80,8 +117,11 @@ export async function markNotificationRead(id: string): Promise<void> {
   const session = await auth();
   if (!session?.user?.id) return;
 
+  const parsed = parseOrError(idSchema, id);
+  if (!parsed.success) return;
+
   await prisma.notification.updateMany({
-    where: { id, userId: session.user.id },
+    where: { id: parsed.data, userId: session.user.id },
     data: { isRead: true },
   });
   revalidatePath("/account");

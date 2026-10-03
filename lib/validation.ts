@@ -91,6 +91,43 @@ export const pincodeSchema = z
   .pipe(z.string().regex(/^[1-9][0-9]{5}$/, "That is not a valid pincode"));
 
 /**
+ * URL / catalogue slug. Lowercase letters, digits, and single hyphens between
+ * segments — the same shape every create/update form already asks for.
+ */
+export const slugSchema = z
+  .string({ message: "A slug is required" })
+  .transform(stripNullBytes)
+  .pipe(
+    z
+      .string()
+      .min(1, "A slug is required")
+      .max(120, "That slug is too long")
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "That slug is not valid"),
+  );
+
+/** Normalised email: trimmed, lowercased, length-bounded. */
+export const emailSchema = z
+  .string({ message: "An email is required" })
+  .transform(stripNullBytes)
+  .transform((s) => s.trim().toLowerCase())
+  .pipe(
+    z
+      .string()
+      .min(1, "An email is required")
+      .email("That email is not valid")
+      .max(200, "That email is too long"),
+  );
+
+/** Absent / empty → null; otherwise a valid email. */
+export function optionalEmailSchema() {
+  return z
+    .union([z.string(), z.null(), z.undefined()])
+    .transform((s) => (typeof s === "string" ? stripNullBytes(s).trim().toLowerCase() : ""))
+    .transform((s) => (s.length === 0 ? null : s))
+    .pipe(z.string().email("That email is not valid").max(200).nullable());
+}
+
+/**
  * Search and filter input arriving from a URL. Never rejects — a bad query
  * string should narrow or ignore the filter, not fail the page render. Callers
  * that want rejection should use textSchema instead.

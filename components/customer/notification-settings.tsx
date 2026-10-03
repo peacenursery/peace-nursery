@@ -10,7 +10,8 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
-import { Bell, Loader2 } from "lucide-react";
+import { Bell } from "lucide-react";
+import { SectionLoader } from "@/components/ui/loaders";
 
 interface Preferences {
   email: boolean;
@@ -87,11 +88,7 @@ export function NotificationSettings() {
   }
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center py-8">
-        <Loader2 className="size-5 animate-spin text-muted-foreground" />
-      </div>
-    );
+    return <SectionLoader label="Loading preferences" minHeight="8rem" />;
   }
 
   return (

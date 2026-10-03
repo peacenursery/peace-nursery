@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MapContainer, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { importLibrary, setOptions } from "@googlemaps/js-api-loader";
-import { Crosshair, Loader2, MapPin } from "lucide-react";
+import { Crosshair, MapPin } from "lucide-react";
+import { ButtonSpinner } from "@/components/ui/loaders";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import "leaflet/dist/leaflet.css";
@@ -299,12 +300,11 @@ export function LocationPickerMap({
           className="absolute right-2 bottom-2 z-[1000] shadow"
           onClick={useMyLocation}
           disabled={locating}
+          aria-busy={locating}
         >
-          {locating ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <Crosshair className="size-3.5" />
-          )}
+          <ButtonSpinner pending={locating}>
+            <Crosshair className="size-3.5" data-icon="inline-start" />
+          </ButtonSpinner>
           Use my location
         </Button>
       </div>

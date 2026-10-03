@@ -6,6 +6,8 @@ import {
   CUSTOMER_MEDIA_FOLDERS,
   SIGNED_READ_TTL_SECONDS,
 } from "@/lib/constants";
+import { parseOrError } from "@/lib/validation";
+import { mediaKeySchema, mediaKeysSchema } from "@/lib/validation/catalog";
 
 /**
  * Presigned read URLs for customer-uploaded media.
@@ -26,15 +28,19 @@ export async function getSignedMediaUrl(key: string): Promise<string | null> {
   const session = await auth();
   if (!session?.user?.id) return null;
 
+  const parsed = parseOrError(mediaKeySchema, key);
+  if (!parsed.success) return null;
+  const safeKey = parsed.data;
+
   // Only sign keys inside customer media folders. Without this the action
   // becomes a general-purpose signer for anything in the bucket.
-  const folder = key.split("/")[0];
+  const folder = safeKey.split("/")[0];
   if (!folder || !CUSTOMER_MEDIA_FOLDERS.includes(folder)) return null;
 
   try {
-    return await getObjectUrl(key, SIGNED_READ_TTL_SECONDS);
+    return await getObjectUrl(safeKey, SIGNED_READ_TTL_SECONDS);
   } catch (error) {
-    console.warn("[media] failed to sign", key, error);
+    console.warn("[media] failed to sign", safeKey, error);
     return null;
   }
 }
@@ -46,8 +52,11 @@ export async function getSignedMediaUrls(
   const session = await auth();
   if (!session?.user?.id) return {};
 
+  const parsed = parseOrError(mediaKeysSchema, keys ?? []);
+  if (!parsed.success) return {};
+
   const entries = await Promise.all(
-    keys.map(async (key) => {
+    parsed.data.map(async (key) => {
       const url = await getSignedMediaUrl(key);
       return url ? ([key, url] as const) : null;
     })

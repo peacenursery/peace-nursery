@@ -6,6 +6,7 @@ import { cellToBoundary, latLngToCell, polygonToCells } from "h3-js";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { ButtonSpinner } from "@/components/ui/loaders";
 import { Badge } from "@/components/ui/badge";
 import { saveZoneCoverage } from "@/lib/actions/inventory";
 import "leaflet/dist/leaflet.css";
@@ -196,7 +197,13 @@ export function ZoneMapEditor({
           >
             Clear all
           </Button>
-          <Button size="sm" onClick={save} disabled={pending || !dirty}>
+          <Button
+            size="sm"
+            onClick={save}
+            disabled={pending || !dirty}
+            aria-busy={pending}
+          >
+            <ButtonSpinner pending={pending} />
             {pending ? "Saving…" : "Save coverage"}
           </Button>
         </div>

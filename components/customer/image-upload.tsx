@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
-import { Upload, X, Loader2 } from "lucide-react";
+import { Upload, X } from "lucide-react";
+import { ButtonSpinner } from "@/components/ui/loaders";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { MAX_UPLOAD_BYTES } from "@/lib/constants";
@@ -109,13 +110,12 @@ export function ImageUpload({
           variant="outline"
           size="sm"
           disabled={uploading || value.length >= max}
+          aria-busy={uploading}
           onClick={() => inputRef.current?.click()}
         >
-          {uploading ? (
-            <Loader2 className="animate-spin" data-icon="inline-start" />
-          ) : (
+          <ButtonSpinner pending={uploading}>
             <Upload data-icon="inline-start" />
-          )}
+          </ButtonSpinner>
           {uploading ? "Uploading…" : label}
         </Button>
         <span className="text-xs text-muted-foreground">

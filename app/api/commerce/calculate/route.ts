@@ -1,24 +1,18 @@
 import { NextResponse } from "next/server";
 import { calculateCartTotal } from "@/lib/actions/commerce";
+import { cartTotalQuerySchema } from "@/lib/validation/checkout";
+import { guardJsonBody } from "@/lib/validation/request-guard";
 
 export async function POST(request: Request) {
-  // try/catch rather than `.catch()`: a request with no body and no
-  // content-type makes request.json() throw synchronously, so there is no
-  // promise for `.catch` to attach to and the rejection escapes as a 500.
-  // A malformed body rejects asynchronously. Only try/catch covers both.
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    body = {};
+  const guarded = await guardJsonBody(request, cartTotalQuerySchema);
+  if (!guarded.ok) {
+    return NextResponse.json({ error: guarded.error }, { status: guarded.status });
   }
 
-  const raw = (body ?? {}) as { couponCode?: unknown };
-  // Narrowed to a string: `couponCode` was cast, not checked, so a number or an
-  // object reached calculateCartTotal with the wrong type.
-  const couponCode = typeof raw.couponCode === "string" ? raw.couponCode : undefined;
-
-  const result = await calculateCartTotal(couponCode);
+  const result = await calculateCartTotal(
+    guarded.data.couponCode,
+    guarded.data.redeemPoints
+  );
 
   if (!result) {
     return NextResponse.json(

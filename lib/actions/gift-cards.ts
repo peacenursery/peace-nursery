@@ -1,18 +1,64 @@
 "use server";
 
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { requirePermission } from "@/lib/auth-guard";
-import { revalidatePath } from "next/cache";
 import { rateLimit, userKey } from "@/lib/rate-limit";
 import { createAuditLog } from "@/lib/actions/audit";
+import { invalidateGiftCards } from "@/lib/cache/invalidate";
 import {
   generateGiftCardCode,
   getGiftCardState,
   normaliseGiftCardCode,
 } from "@/lib/gift-cards";
 import { toPaise } from "@/lib/commerce";
-import { moneySchema, parseOrThrow } from "@/lib/validation";
+import {
+  idSchema,
+  moneySchema,
+  optionalEmailSchema,
+  optionalTextSchema,
+  parseOrError,
+  parseOrThrow,
+  stripNullBytes,
+} from "@/lib/validation";
+
+const giftCardCodeSchema = z
+  .string({ message: "A gift card code is required" })
+  .transform(stripNullBytes)
+  .transform((s) => normaliseGiftCardCode(s))
+  .pipe(
+    z
+      .string()
+      .min(4, "That gift card code is not valid")
+      .max(40, "That gift card code is too long")
+      .regex(/^[A-Z0-9-]+$/, "That gift card code is not valid"),
+  );
+
+const giftCardStatusSchema = z.enum(["ACTIVE", "DISABLED"], {
+  message: "That gift card status is not valid",
+});
+
+const issueGiftCardSchema = z
+  .object({
+    amount: moneySchema,
+    issuedToEmail: optionalEmailSchema().optional(),
+    note: optionalTextSchema(500).optional(),
+    expiresAt: z
+      .union([z.date(), z.string(), z.null()])
+      .transform((v, ctx) => {
+        if (v === null || v === undefined || v === "") return null;
+        const d = v instanceof Date ? v : new Date(v);
+        if (Number.isNaN(d.getTime())) {
+          ctx.addIssue({ code: "custom", message: "That expiry date is not valid" });
+          return z.NEVER;
+        }
+        return d;
+      })
+      .optional()
+      .nullable(),
+  })
+  .strip();
 
 /** Same shape of guard the coupon endpoint uses, for the same reason. */
 const GIFT_CARD_ATTEMPT_LIMIT = 10;
@@ -31,15 +77,15 @@ export async function issueGiftCard(input: {
   // The finite/positive check was already here and correct. What it missed is
   // the ceiling: initialAmount is Decimal(10,2), so an amount of 1e9 passed
   // validation and then failed inside Prisma as a numeric-overflow error.
-  const amount = parseOrThrow(moneySchema, input.amount);
+  const fields = parseOrThrow(issueGiftCardSchema, input ?? {});
 
   const card = await prisma.giftCard.create({
     data: {
       code: generateGiftCardCode(),
-      initialAmount: amount,
-      issuedToEmail: input.issuedToEmail?.trim() || null,
-      note: input.note?.trim() || null,
-      expiresAt: input.expiresAt ?? null,
+      initialAmount: fields.amount,
+      issuedToEmail: fields.issuedToEmail ?? null,
+      note: fields.note ?? null,
+      expiresAt: fields.expiresAt ?? null,
       createdBy: session.user?.id ?? null,
     },
   });
@@ -49,26 +95,32 @@ export async function issueGiftCard(input: {
     action: "CREATED",
     resource: "giftcard",
     resourceId: card.id,
-    newData: { amount, issuedToEmail: card.issuedToEmail },
+    newData: { amount: fields.amount, issuedToEmail: card.issuedToEmail },
   });
 
-  revalidatePath("/admin/gift-cards");
+  invalidateGiftCards();
   return card;
 }
 
 export async function setGiftCardStatus(id: string, status: "ACTIVE" | "DISABLED") {
   await requirePermission("order", "refund");
 
-  const card = await prisma.giftCard.update({ where: { id }, data: { status } });
+  const cardId = parseOrThrow(idSchema, id);
+  const nextStatus = parseOrThrow(giftCardStatusSchema, status);
+
+  const card = await prisma.giftCard.update({
+    where: { id: cardId },
+    data: { status: nextStatus },
+  });
 
   await createAuditLog({
     action: "UPDATED",
     resource: "giftcard",
-    resourceId: id,
-    newData: { status },
+    resourceId: cardId,
+    newData: { status: nextStatus },
   });
 
-  revalidatePath("/admin/gift-cards");
+  invalidateGiftCards();
   return card;
 }
 
@@ -129,7 +181,17 @@ export async function checkGiftCard(code: string): Promise<{
     throw new Error("Too many gift card attempts — please try again in a minute");
   }
 
-  const state = await getGiftCardState(normaliseGiftCardCode(code));
+  // One wording for bad shape and unknown/unusable cards — distinguishing
+  // them would tell an attacker which codes exist.
+  const parsed = parseOrError(giftCardCodeSchema, code);
+  if (!parsed.success) {
+    return {
+      valid: false,
+      error: "That gift card can't be used. Check the code and try again.",
+    };
+  }
+
+  const state = await getGiftCardState(parsed.data);
   if (!state || !state.usable) {
     return {
       valid: false,
@@ -156,10 +218,23 @@ export async function quoteGiftCard(
   const session = await auth();
   if (!session?.user?.id) return null;
 
-  const state = await getGiftCardState(normaliseGiftCardCode(code));
+  const parsed = parseOrError(giftCardCodeSchema, code);
+  if (!parsed.success) return null;
+
+  const dueParsed = parseOrError(
+    z
+      .number()
+      .finite("That amount is not a valid number")
+      .min(0, "That amount cannot be negative")
+      .max(99_999_999.99, "That amount is too large"),
+    amountDue,
+  );
+  if (!dueParsed.success) return null;
+
+  const state = await getGiftCardState(parsed.data);
   if (!state || !state.usable) return null;
 
-  const duePaise = toPaise(amountDue);
+  const duePaise = toPaise(dueParsed.data);
   const appliedPaise = Math.max(0, Math.min(state.balancePaise, duePaise));
 
   return {

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ShoppingBag } from "lucide-react";
 import { addToCart } from "@/lib/actions/cart";
 import { Button } from "@/components/ui/button";
+import { ButtonSpinner } from "@/components/ui/loaders";
 
 export function AddToCartButton({
   variantId,
@@ -34,6 +35,7 @@ export function AddToCartButton({
       variant={variant}
       className={className}
       disabled={isPending}
+      aria-busy={isPending}
       onClick={() => {
         startTransition(async () => {
           try {
@@ -55,7 +57,9 @@ export function AddToCartButton({
         });
       }}
     >
-      <ShoppingBag data-icon="inline-start" />
+      <ButtonSpinner pending={isPending}>
+        <ShoppingBag data-icon="inline-start" />
+      </ButtonSpinner>
       {isPending ? "Adding…" : (children ?? "Add to cart")}
     </Button>
   );

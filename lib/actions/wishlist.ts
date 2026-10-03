@@ -3,23 +3,28 @@
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
+import { idSchema, parseOrError } from "@/lib/validation";
 
 export async function addToWishlist(productId: string) {
   try {
     const session = await auth();
     if (!session?.user?.id) throw new Error("Not authenticated");
 
+    const parsed = parseOrError(idSchema, productId);
+    if (!parsed.success) return { success: false, error: parsed.error };
+    const id = parsed.data;
+
     await prisma.wishlistItem.upsert({
       where: {
         userId_productId: {
           userId: session.user.id,
-          productId,
+          productId: id,
         },
       },
       update: {},
       create: {
         userId: session.user.id,
-        productId,
+        productId: id,
       },
     });
 
@@ -35,11 +40,15 @@ export async function removeFromWishlist(productId: string) {
     const session = await auth();
     if (!session?.user?.id) throw new Error("Not authenticated");
 
+    const parsed = parseOrError(idSchema, productId);
+    if (!parsed.success) return { success: false, error: parsed.error };
+    const id = parsed.data;
+
     await prisma.wishlistItem.delete({
       where: {
         userId_productId: {
           userId: session.user.id,
-          productId,
+          productId: id,
         },
       },
     });

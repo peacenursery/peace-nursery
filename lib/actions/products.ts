@@ -1,7 +1,6 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { revalidatePath, updateTag } from "next/cache";
 import type { Prisma } from "@/generated/prisma/client";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { ITEMS_PER_PAGE, QUICK_COMMERCE_ENABLED } from "@/lib/constants";
@@ -10,8 +9,16 @@ import { deleteObject } from "@/lib/storage";
 import { notifyPriceDrop } from "@/lib/actions/wishlist-alerts";
 import { decimalToPaise, toPaise } from "@/lib/commerce";
 import { createAuditLog } from "@/lib/actions/audit";
-import { safeEnum, safePageNumber, safeQueryString } from "@/lib/validation";
-import { CACHE_TAGS, loadProductBySlug } from "@/lib/data/catalogue";
+import { invalidateProducts } from "@/lib/cache/invalidate";
+import { idSchema, parseOrThrow, safeEnum, safePageNumber, safeQueryString } from "@/lib/validation";
+import {
+  parseAddProductMedia,
+  parseCreateProduct,
+  parseCreateVariant,
+  parseUpdateProduct,
+  parseUpdateVariant,
+} from "@/lib/validation/products";
+import { loadProductBySlug } from "@/lib/data/catalogue";
 
 /**
  * Columns the shop grid may sort by. An allowlist because `sort` arrives in
@@ -196,7 +203,8 @@ export async function getProductBySlug(slug: string) {
   return loadProductBySlug(slug);
 }
 
-export async function getProductById(id: string) {
+export async function getProductById(rawId: string) {
+  const id = parseOrThrow(idSchema, rawId);
   return prisma.product.findUnique({
     where: { id },
     include: {
@@ -209,7 +217,7 @@ export async function getProductById(id: string) {
   });
 }
 
-export async function createProduct(data: {
+export async function createProduct(raw: {
   name: string;
   slug: string;
   description?: string;
@@ -241,6 +249,7 @@ export async function createProduct(data: {
   quickZoneIds?: string[];
 }) {
   await requirePermission("product", "create");
+  const data = parseCreateProduct(raw);
   const { categoryIds, quickZoneIds, ...productData } = data;
 
   const product = await prisma.product.create({
@@ -275,15 +284,13 @@ export async function createProduct(data: {
     newData: { name: product.name, slug: product.slug, status: product.status },
   });
 
-  updateTag(CACHE_TAGS.catalogue);
-  revalidatePath("/admin/products");
-  revalidatePath("/shop");
+  invalidateProducts(product.slug);
   return product;
 }
 
 export async function updateProduct(
   id: string,
-  data: {
+  raw: {
     name?: string;
     slug?: string;
     description?: string;
@@ -310,18 +317,20 @@ export async function updateProduct(
   }
 ) {
   await requirePermission("product", "update");
+  const productId = parseOrThrow(idSchema, id);
+  const data = parseUpdateProduct(raw ?? {});
   const { quickZoneIds, ...productData } = data;
 
   // Replace rather than merge: the form sends the complete selection, so
   // deleting-then-creating is what makes unchecking a zone actually remove it.
   if (quickZoneIds !== undefined) {
     await prisma.$transaction([
-      prisma.productQuickZone.deleteMany({ where: { productId: id } }),
+      prisma.productQuickZone.deleteMany({ where: { productId } }),
       ...(productData.quickEnabled !== false && quickZoneIds.length > 0
         ? [
             prisma.productQuickZone.createMany({
               data: quickZoneIds.map((serviceZoneId) => ({
-                productId: id,
+                productId,
                 serviceZoneId,
               })),
               skipDuplicates: true,
@@ -332,7 +341,7 @@ export async function updateProduct(
   }
 
   const product = await prisma.product.update({
-    where: { id },
+    where: { id: productId },
     data: productData,
     include: {
       variants: true,
@@ -350,33 +359,29 @@ export async function updateProduct(
     newData: { name: product.name, slug: product.slug, status: product.status },
   });
 
-  updateTag(CACHE_TAGS.catalogue);
-  revalidatePath("/admin/products");
-  revalidatePath("/shop");
-  revalidatePath(`/shop/${product.slug}`);
+  invalidateProducts(product.slug);
   return product;
 }
 
 export async function deleteProduct(id: string) {
   await requirePermission("product", "delete");
+  const productId = parseOrThrow(idSchema, id);
   const product = await prisma.product.update({
-    where: { id },
+    where: { id: productId },
     data: { status: "ARCHIVED" },
   });
 
   await createAuditLog({
     action: "DELETED",
     resource: "product",
-    resourceId: id,
+    resourceId: productId,
     newData: { name: product.name, status: "ARCHIVED" },
   });
 
-  updateTag(CACHE_TAGS.catalogue);
-  revalidatePath("/admin/products");
-  revalidatePath("/shop");
+  invalidateProducts(product.slug);
 }
 
-export async function createVariant(data: {
+export async function createVariant(raw: {
   productId: string;
   name: string;
   sku: string;
@@ -387,9 +392,9 @@ export async function createVariant(data: {
   weight?: number;
 }) {
   await requirePermission("product", "update");
+  const data = parseCreateVariant(raw);
   const variant = await prisma.productVariant.create({ data });
-  updateTag(CACHE_TAGS.catalogue);
-  revalidatePath("/admin/products");
+  invalidateProducts();
   return variant;
 }
 
@@ -403,7 +408,7 @@ export async function createVariant(data: {
  */
 export async function updateVariant(
   variantId: string,
-  data: {
+  raw: {
     name?: string;
     sku?: string;
     price?: number;
@@ -415,15 +420,17 @@ export async function updateVariant(
   }
 ) {
   await requirePermission("product", "update");
+  const id = parseOrThrow(idSchema, variantId);
+  const data = parseUpdateVariant(raw ?? {});
 
   const before = await prisma.productVariant.findUnique({
-    where: { id: variantId },
+    where: { id },
     include: { product: { select: { id: true, slug: true, name: true } } },
   });
   if (!before) throw new Error("Variant not found");
 
   const variant = await prisma.productVariant.update({
-    where: { id: variantId },
+    where: { id },
     data,
   });
 
@@ -457,14 +464,11 @@ export async function updateVariant(
     },
   });
 
-  updateTag(CACHE_TAGS.catalogue);
-  revalidatePath("/admin/products");
-  revalidatePath("/shop");
-  revalidatePath(`/shop/${before.product.slug}`);
+  invalidateProducts(before.product.slug);
   return variant;
 }
 
-export async function addProductMedia(data: {
+export async function addProductMedia(raw: {
   productId: string;
   url: string;
   storageKey?: string;
@@ -473,6 +477,7 @@ export async function addProductMedia(data: {
   isPrimary?: boolean;
 }) {
   await requirePermission("product", "update");
+  const data = parseAddProductMedia(raw);
 
   if (data.isPrimary) {
     await prisma.productMedia.updateMany({
@@ -493,11 +498,17 @@ export async function addProductMedia(data: {
       })) > 0;
 
   const media = await prisma.productMedia.create({
-    data: { ...data, isPrimary: data.isPrimary || !hasPrimary },
+    data: {
+      productId: data.productId,
+      url: data.url,
+      storageKey: data.storageKey ?? undefined,
+      type: data.type ?? undefined,
+      alt: data.alt ?? undefined,
+      isPrimary: data.isPrimary || !hasPrimary,
+    },
   });
 
-  revalidatePath("/admin/products");
-  revalidatePath("/shop");
+  invalidateProducts();
   return media;
 }
 
@@ -513,11 +524,12 @@ export async function addProductMedia(data: {
  */
 export async function deleteProductMedia(mediaId: string) {
   await requirePermission("product", "update");
+  const id = parseOrThrow(idSchema, mediaId);
 
-  const media = await prisma.productMedia.findUnique({ where: { id: mediaId } });
+  const media = await prisma.productMedia.findUnique({ where: { id } });
   if (!media) return;
 
-  await prisma.productMedia.delete({ where: { id: mediaId } });
+  await prisma.productMedia.delete({ where: { id } });
 
   if (media.storageKey) {
     try {
@@ -544,13 +556,14 @@ export async function deleteProductMedia(mediaId: string) {
     }
   }
 
-  revalidatePath("/admin/products");
+  invalidateProducts();
 }
 
 export async function setPrimaryProductMedia(mediaId: string) {
   await requirePermission("product", "update");
+  const id = parseOrThrow(idSchema, mediaId);
 
-  const media = await prisma.productMedia.findUnique({ where: { id: mediaId } });
+  const media = await prisma.productMedia.findUnique({ where: { id } });
   if (!media) throw new Error("Media not found");
 
   await prisma.$transaction([
@@ -559,12 +572,12 @@ export async function setPrimaryProductMedia(mediaId: string) {
       data: { isPrimary: false },
     }),
     prisma.productMedia.update({
-      where: { id: mediaId },
+      where: { id },
       data: { isPrimary: true },
     }),
   ]);
 
-  revalidatePath("/admin/products");
+  invalidateProducts();
 }
 
 export async function getFeaturedProducts(limit = 8) {

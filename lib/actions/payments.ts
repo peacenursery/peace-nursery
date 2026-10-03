@@ -6,9 +6,10 @@ import { createOrder } from "@/lib/actions/orders";
 import { createRazorpayOrder, verifyPaymentSignature, razorpay } from "@/lib/razorpay";
 import { toPaise } from "@/lib/commerce";
 import type { Payments } from "razorpay/dist/types/payments";
-import { revalidatePath } from "next/cache";
 import { captureOrderInventory, releaseOrderInventory } from "@/lib/inventory-reservation";
 import { createNotification } from "@/lib/actions/in-app-notifications";
+import { invalidateOrders } from "@/lib/cache/invalidate";
+import { parseCheckoutInput, parseVerifyPayment } from "@/lib/validation/checkout";
 
 export interface PaymentInitResult {
   /** True when a gift card covered the whole bill and no charge was needed. */
@@ -25,7 +26,7 @@ export interface PaymentInitResult {
   orderNumber: string;
 }
 
-export async function initiatePayment(data: {
+export async function initiatePayment(raw: {
   addressId: string;
   couponCode?: string;
   commerceMode?: string;
@@ -34,6 +35,7 @@ export async function initiatePayment(data: {
 }): Promise<PaymentInitResult> {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
+  const data = parseCheckoutInput(raw);
 
   const order = await createOrder({
     addressId: data.addressId,
@@ -79,8 +81,7 @@ export async function initiatePayment(data: {
       link: `/account/orders/${order.id}`,
     });
 
-    revalidatePath("/account/orders");
-    revalidatePath("/admin/orders");
+    invalidateOrders(order.id);
 
     return {
       orderId: order.id,
@@ -140,13 +141,14 @@ export async function initiatePayment(data: {
   };
 }
 
-export async function verifyPayment(data: {
+export async function verifyPayment(raw: {
   razorpayPaymentId: string;
   razorpayOrderId: string;
   razorpaySignature: string;
 }): Promise<{ success: boolean; orderId: string; error?: string }> {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
+  const data = parseVerifyPayment(raw);
 
   const payment = await prisma.payment.findFirst({
     where: { razorpayOrderId: data.razorpayOrderId },
@@ -276,8 +278,7 @@ export async function verifyPayment(data: {
     link: `/account/orders/${payment.orderId}`,
   });
 
-  revalidatePath("/account/orders");
-  revalidatePath("/admin/orders");
+  invalidateOrders(payment.orderId);
 
   return { success: true, orderId: payment.orderId };
 }

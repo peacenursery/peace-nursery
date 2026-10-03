@@ -1,9 +1,14 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { revalidatePath, updateTag } from "next/cache";
 import { requirePermission } from "@/lib/auth-guard";
-import { CACHE_TAGS, getCachedContentBlocks } from "@/lib/data/catalogue";
+import { invalidateContent } from "@/lib/cache/invalidate";
+import { getCachedContentBlocks } from "@/lib/data/catalogue";
+import { idSchema, parseOrError } from "@/lib/validation";
+import {
+  createContentBlockSchema,
+  updateContentBlockSchema,
+} from "@/lib/validation/catalog";
 
 // getContentBlocks (active, in-window blocks for a given public page) backs
 // the customer-facing site — deliberately NOT guarded.
@@ -34,22 +39,24 @@ export async function createContentBlock(data: {
 }) {
   try {
     await requirePermission("content", "update");
+    const parsed = parseOrError(createContentBlockSchema, data ?? {});
+    if (!parsed.success) return { success: false, error: parsed.error };
+    const fields = parsed.data;
+
     const block = await prisma.contentBlock.create({
       data: {
-        type: data.type,
-        title: data.title,
-        subtitle: data.subtitle,
-        content: (data.content ?? {}) as object,
-        image: data.image,
-        link: data.link,
-        page: data.page ?? "home",
-        sortOrder: data.sortOrder ?? 0,
+        type: fields.type,
+        title: fields.title,
+        subtitle: fields.subtitle ?? undefined,
+        content: (fields.content ?? {}) as object,
+        image: fields.image ?? undefined,
+        link: fields.link ?? undefined,
+        page: fields.page ?? "home",
+        sortOrder: fields.sortOrder ?? 0,
       },
     });
 
-    updateTag(CACHE_TAGS.content);
-    revalidatePath("/admin/content");
-    revalidatePath("/");
+    invalidateContent();
     return { success: true, block };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -74,18 +81,21 @@ export async function updateContentBlock(
 ) {
   try {
     await requirePermission("content", "update");
-    const { content, ...rest } = data;
+    const blockId = parseOrError(idSchema, id);
+    if (!blockId.success) return { success: false, error: blockId.error };
+    const parsed = parseOrError(updateContentBlockSchema, data ?? {});
+    if (!parsed.success) return { success: false, error: parsed.error };
+
+    const { content, ...rest } = parsed.data;
     const block = await prisma.contentBlock.update({
-      where: { id },
+      where: { id: blockId.data },
       data: {
         ...rest,
         ...(content !== undefined ? { content: content as object } : {}),
       },
     });
 
-    updateTag(CACHE_TAGS.content);
-    revalidatePath("/admin/content");
-    revalidatePath("/");
+    invalidateContent();
     return { success: true, block };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -95,11 +105,12 @@ export async function updateContentBlock(
 export async function deleteContentBlock(id: string) {
   try {
     await requirePermission("content", "update");
-    await prisma.contentBlock.delete({ where: { id } });
+    const blockId = parseOrError(idSchema, id);
+    if (!blockId.success) return { success: false, error: blockId.error };
 
-    updateTag(CACHE_TAGS.content);
-    revalidatePath("/admin/content");
-    revalidatePath("/");
+    await prisma.contentBlock.delete({ where: { id: blockId.data } });
+
+    invalidateContent();
     return { success: true };
   } catch (error) {
     return { success: false, error: (error as Error).message };
@@ -109,17 +120,20 @@ export async function deleteContentBlock(id: string) {
 export async function toggleContentBlock(id: string) {
   try {
     await requirePermission("content", "update");
-    const block = await prisma.contentBlock.findUnique({ where: { id } });
+    const blockId = parseOrError(idSchema, id);
+    if (!blockId.success) return { success: false, error: blockId.error };
+
+    const block = await prisma.contentBlock.findUnique({
+      where: { id: blockId.data },
+    });
     if (!block) throw new Error("Content block not found");
 
     const updated = await prisma.contentBlock.update({
-      where: { id },
+      where: { id: blockId.data },
       data: { isActive: !block.isActive },
     });
 
-    updateTag(CACHE_TAGS.content);
-    revalidatePath("/admin/content");
-    revalidatePath("/");
+    invalidateContent();
     return { success: true, block: updated };
   } catch (error) {
     return { success: false, error: (error as Error).message };

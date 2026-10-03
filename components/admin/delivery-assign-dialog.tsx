@@ -13,6 +13,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { ButtonSpinner } from "@/components/ui/loaders";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -133,7 +134,12 @@ export function DeliveryAssignDialog({
               <Button variant="ghost" onClick={() => setOpen(false)}>
                 Cancel
               </Button>
-              <Button onClick={() => save()} disabled={pending || !name.trim()}>
+              <Button
+                onClick={() => save()}
+                disabled={pending || !name.trim()}
+                aria-busy={pending}
+              >
+                <ButtonSpinner pending={pending} />
                 {pending ? "Saving…" : "Save"}
               </Button>
             </div>

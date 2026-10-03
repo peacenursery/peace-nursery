@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Plus, Ban, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ButtonSpinner } from "@/components/ui/loaders";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -123,7 +124,13 @@ export function IssueGiftCardDialog() {
                 placeholder="Diwali hamper, replacement for PN1234…"
               />
             </div>
-            <Button className="w-full" onClick={submit} disabled={pending}>
+            <Button
+              className="w-full"
+              onClick={submit}
+              disabled={pending}
+              aria-busy={pending}
+            >
+              <ButtonSpinner pending={pending} />
               {pending ? "Issuing…" : "Issue"}
             </Button>
           </div>
@@ -156,18 +163,21 @@ export function GiftCardRowActions({
   }
 
   return (
-    <Button variant="outline" size="sm" onClick={toggle} disabled={pending}>
-      {status === "ACTIVE" ? (
-        <>
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={toggle}
+      disabled={pending}
+      aria-busy={pending}
+    >
+      <ButtonSpinner pending={pending}>
+        {status === "ACTIVE" ? (
           <Ban data-icon="inline-start" />
-          Disable
-        </>
-      ) : (
-        <>
+        ) : (
           <RotateCcw data-icon="inline-start" />
-          Enable
-        </>
-      )}
+        )}
+      </ButtonSpinner>
+      {status === "ACTIVE" ? "Disable" : "Enable"}
     </Button>
   );
 }

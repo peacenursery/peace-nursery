@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ButtonSpinner } from "@/components/ui/loaders";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Panel } from "@/components/admin/page-header";
@@ -147,7 +148,8 @@ export function SearchDiscoveryPanel({
       </div>
 
       <div className="mt-5 flex justify-end">
-        <Button onClick={save} disabled={pending}>
+        <Button onClick={save} disabled={pending} aria-busy={pending}>
+          <ButtonSpinner pending={pending} />
           {pending ? "Saving…" : "Save discovery"}
         </Button>
       </div>

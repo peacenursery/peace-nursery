@@ -1,5 +1,6 @@
 "use server";
 
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
@@ -10,6 +11,53 @@ import {
   PLANT_CARE_ACTIONS,
   isPlantCareAction,
 } from "@/lib/constants";
+import {
+  idSchema,
+  optionalTextSchema,
+  parseOrThrow,
+} from "@/lib/validation";
+
+const PLANT_CARE_ACTION_VALUES = Object.values(PLANT_CARE_ACTIONS) as [
+  string,
+  ...string[],
+];
+
+const wateringIntervalInputSchema = z
+  .union([z.number(), z.null()])
+  .refine(
+    (v) => v === null || (Number.isFinite(v) && v >= 0 && v <= MAX_WATERING_INTERVAL_DAYS * 2),
+    "That watering interval is not valid",
+  )
+  .optional();
+
+const addPlantSchema = z
+  .object({
+    productId: idSchema.optional(),
+    nickname: optionalTextSchema(120).optional(),
+    wateringIntervalDays: wateringIntervalInputSchema,
+    notes: optionalTextSchema(2_000).optional(),
+    imageKey: optionalTextSchema(512).optional(),
+  })
+  .strip();
+
+const updatePlantSchema = z
+  .object({
+    nickname: optionalTextSchema(120).optional(),
+    wateringIntervalDays: wateringIntervalInputSchema,
+    notes: optionalTextSchema(2_000).optional(),
+    imageKey: optionalTextSchema(512).optional(),
+  })
+  .strip();
+
+const logPlantCareSchema = z
+  .object({
+    plantId: idSchema,
+    action: z.enum(PLANT_CARE_ACTION_VALUES, {
+      message: "Unknown care action",
+    }),
+    note: optionalTextSchema(2_000).optional(),
+  })
+  .strip();
 
 /**
  * My Plants — the customer's own collection and its care schedule.
@@ -82,8 +130,9 @@ export async function getMyPlant(plantId: string) {
   const session = await auth();
   if (!session?.user?.id) return null;
 
+  const id = parseOrThrow(idSchema, plantId);
   return prisma.userPlant.findFirst({
-    where: { id: plantId, userId: session.user.id },
+    where: { id, userId: session.user.id },
     include: {
       product: {
         select: {
@@ -169,17 +218,18 @@ export async function addPlant(input: {
   if (!session?.user?.id) throw new Error("Not authenticated");
   const userId = session.user.id;
 
-  const nickname = input.nickname?.trim() || null;
+  const fields = parseOrThrow(addPlantSchema, input ?? {});
+  const nickname = fields.nickname;
 
-  let interval = normaliseInterval(input.wateringIntervalDays);
-  if (input.productId) {
+  let interval = normaliseInterval(fields.wateringIntervalDays);
+  if (fields.productId) {
     const product = await prisma.product.findUnique({
-      where: { id: input.productId },
+      where: { id: fields.productId },
       select: { id: true, wateringIntervalDays: true },
     });
     if (!product) throw new Error("Product not found");
     // Seed the schedule from the catalogue when the customer didn't set one.
-    if (input.wateringIntervalDays === undefined) {
+    if (fields.wateringIntervalDays === undefined) {
       interval = normaliseInterval(product.wateringIntervalDays);
     }
   } else if (!nickname) {
@@ -191,11 +241,11 @@ export async function addPlant(input: {
   const plant = await prisma.userPlant.create({
     data: {
       userId,
-      productId: input.productId ?? null,
+      productId: fields.productId ?? null,
       nickname,
       wateringIntervalDays: interval,
-      notes: input.notes?.trim() || null,
-      imageKey: input.imageKey || null,
+      notes: fields.notes ?? null,
+      imageKey: fields.imageKey ?? null,
       // Start the clock at adoption, not at zero — a plant added today is not
       // already overdue.
       lastWateredAt: null,
@@ -219,25 +269,26 @@ export async function updatePlant(
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
 
+  const id = parseOrThrow(idSchema, plantId);
+  const fields = parseOrThrow(updatePlantSchema, data ?? {});
+
   const existing = await prisma.userPlant.findFirst({
-    where: { id: plantId, userId: session.user.id },
+    where: { id, userId: session.user.id },
     select: { id: true, lastWateredAt: true, wateringIntervalDays: true },
   });
   if (!existing) throw new Error("Plant not found");
 
-  const intervalGiven = data.wateringIntervalDays !== undefined;
+  const intervalGiven = fields.wateringIntervalDays !== undefined;
   const interval = intervalGiven
-    ? normaliseInterval(data.wateringIntervalDays)
+    ? normaliseInterval(fields.wateringIntervalDays)
     : existing.wateringIntervalDays;
 
   await prisma.userPlant.update({
     where: { id: existing.id },
     data: {
-      ...(data.nickname !== undefined
-        ? { nickname: data.nickname?.trim() || null }
-        : {}),
-      ...(data.notes !== undefined ? { notes: data.notes?.trim() || null } : {}),
-      ...(data.imageKey !== undefined ? { imageKey: data.imageKey || null } : {}),
+      ...(fields.nickname !== undefined ? { nickname: fields.nickname } : {}),
+      ...(fields.notes !== undefined ? { notes: fields.notes } : {}),
+      ...(fields.imageKey !== undefined ? { imageKey: fields.imageKey } : {}),
       ...(intervalGiven
         ? {
             wateringIntervalDays: interval,
@@ -253,7 +304,7 @@ export async function updatePlant(
   });
 
   revalidatePath("/account/plants");
-  revalidatePath(`/account/plants/${plantId}`);
+  revalidatePath(`/account/plants/${id}`);
 }
 
 export async function logPlantCare(input: {
@@ -264,12 +315,13 @@ export async function logPlantCare(input: {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
 
-  if (!isPlantCareAction(input.action)) {
-    throw new Error(`Unknown care action: ${input.action}`);
+  const fields = parseOrThrow(logPlantCareSchema, input ?? {});
+  if (!isPlantCareAction(fields.action)) {
+    throw new Error(`Unknown care action: ${fields.action}`);
   }
 
   const plant = await prisma.userPlant.findFirst({
-    where: { id: input.plantId, userId: session.user.id },
+    where: { id: fields.plantId, userId: session.user.id },
     select: { id: true, wateringIntervalDays: true },
   });
   if (!plant) throw new Error("Plant not found");
@@ -280,14 +332,14 @@ export async function logPlantCare(input: {
     await tx.plantCareLog.create({
       data: {
         userPlantId: plant.id,
-        action: input.action,
-        note: input.note?.trim() || null,
+        action: fields.action,
+        note: fields.note ?? null,
       },
     });
 
     // Only watering moves the watering clock. Logging a repot should not
     // silently buy the plant another week without water.
-    if (input.action === PLANT_CARE_ACTIONS.WATERED) {
+    if (fields.action === PLANT_CARE_ACTIONS.WATERED) {
       await tx.userPlant.update({
         where: { id: plant.id },
         data: {
@@ -301,7 +353,7 @@ export async function logPlantCare(input: {
   });
 
   revalidatePath("/account/plants");
-  revalidatePath(`/account/plants/${input.plantId}`);
+  revalidatePath(`/account/plants/${fields.plantId}`);
 }
 
 /**
@@ -313,8 +365,11 @@ export async function archivePlant(plantId: string, archived = true) {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
 
+  const id = parseOrThrow(idSchema, plantId);
+  const isArchived = parseOrThrow(z.boolean(), archived);
+
   const plant = await prisma.userPlant.findFirst({
-    where: { id: plantId, userId: session.user.id },
+    where: { id, userId: session.user.id },
     select: { id: true, wateringIntervalDays: true, lastWateredAt: true },
   });
   if (!plant) throw new Error("Plant not found");
@@ -322,10 +377,10 @@ export async function archivePlant(plantId: string, archived = true) {
   await prisma.userPlant.update({
     where: { id: plant.id },
     data: {
-      isArchived: archived,
+      isArchived,
       // Archiving clears the due date so the sweep skips it; un-archiving has
       // to put one back, or the plant returns permanently silent.
-      nextWaterAt: archived
+      nextWaterAt: isArchived
         ? null
         : plant.wateringIntervalDays
           ? addDays(

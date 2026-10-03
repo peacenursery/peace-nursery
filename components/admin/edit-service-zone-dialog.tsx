@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import { ButtonSpinner } from "@/components/ui/loaders";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -458,7 +459,9 @@ export function EditServiceZoneDialog({
             type="submit"
             form={`edit-zone-${zone.id}`}
             disabled={pending}
+            aria-busy={pending}
           >
+            <ButtonSpinner pending={pending} />
             {pending ? "Saving…" : "Save changes"}
           </Button>
         </div>

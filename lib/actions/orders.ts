@@ -5,15 +5,28 @@ import { auth } from "@/lib/auth";
 import { cache } from "react";
 import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
+import { invalidateOrders } from "@/lib/cache/invalidate";
 import {
   ADMIN_ITEMS_PER_PAGE,
+  COMMERCE_MODES,
   DELIVERY_ASSIGNABLE_STATUSES,
   ORDER_STATUSES,
-  isOrderStatus,
 } from "@/lib/constants";
 import { requirePermission } from "@/lib/auth-guard";
 import { createNotification } from "@/lib/actions/in-app-notifications";
 import { createAuditLog } from "@/lib/actions/audit";
+import {
+  idSchema,
+  parseOrThrow,
+  safePageNumber,
+  safeQueryString,
+} from "@/lib/validation";
+import {
+  assignDeliverySchema,
+  cancelOrderSchema,
+  orderStatusSchema,
+  parseCheckoutInput,
+} from "@/lib/validation/checkout";
 import {
   awardPointsForOrder,
   redeemPointsForOrder,
@@ -75,7 +88,31 @@ export async function getOrders(
   params: PaginationParams & { status?: string; userId?: string; commerceMode?: string } = {}
 ) {
   await requirePermission("order", "read");
-  const { page = 1, limit = ADMIN_ITEMS_PER_PAGE, search, status, userId, commerceMode } = params;
+  const page = safePageNumber(params.page);
+  const limit = Math.min(
+    Math.max(
+      1,
+      typeof params.limit === "number" && Number.isFinite(params.limit)
+        ? Math.trunc(params.limit)
+        : ADMIN_ITEMS_PER_PAGE
+    ),
+    100
+  );
+  const search = safeQueryString(params.search);
+  const statusValues = Object.values(ORDER_STATUSES) as string[];
+  const status =
+    typeof params.status === "string" && statusValues.includes(params.status)
+      ? params.status
+      : undefined;
+  const commerceMode =
+    typeof params.commerceMode === "string" &&
+    (Object.values(COMMERCE_MODES) as string[]).includes(params.commerceMode)
+      ? params.commerceMode
+      : undefined;
+  const userId =
+    typeof params.userId === "string" && params.userId.length > 0
+      ? parseOrThrow(idSchema, params.userId)
+      : undefined;
 
   const where: Record<string, unknown> = {};
   if (status) where.status = status;
@@ -117,8 +154,9 @@ export async function getOrders(
 /** Admin-only — unscoped by user. Customer-facing code must use getOrderByIdForCustomer. */
 export async function getOrderById(id: string) {
   await requirePermission("order", "read");
+  const orderId = parseOrThrow(idSchema, id);
   return prisma.order.findUnique({
-    where: { id },
+    where: { id: orderId },
     include: {
       user: true,
       address: true,
@@ -154,7 +192,7 @@ export async function getUserOrders() {
   });
 }
 
-export async function createOrder(data: {
+export async function createOrder(raw: {
   addressId: string;
   commerceMode?: string;
   couponCode?: string;
@@ -165,6 +203,7 @@ export async function createOrder(data: {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
   const userId = session.user.id;
+  const data = parseCheckoutInput(raw);
 
   const cart = await prisma.cart.findUnique({
     where: { userId },
@@ -462,41 +501,38 @@ export async function createOrder(data: {
   }
 
   revalidatePath("/cart");
-  revalidatePath("/account/orders");
-  revalidatePath("/admin/orders");
+  invalidateOrders(order.id);
   return order;
 }
 
 export async function updateOrderStatus(id: string, status: string) {
   await requirePermission("order", "update");
-
+  const orderId = parseOrThrow(idSchema, id);
   // Allowlist the write. Without this the column accepted any string, which
   // is how PACKED/SHIPPED once leaked in from the Quick Ops board and left
   // the customer timeline unable to locate the order's step.
-  if (!isOrderStatus(status)) {
-    throw new Error(`Unknown order status: ${status}`);
-  }
+  const nextStatus = parseOrThrow(orderStatusSchema, status);
 
   const previous = await prisma.order.findUnique({
-    where: { id },
+    where: { id: orderId },
     select: { status: true, deliveredAt: true },
   });
   if (!previous) throw new Error("Order not found");
 
   const order = await prisma.order.update({
-    where: { id },
+    where: { id: orderId },
     data: {
-      status,
+      status: nextStatus,
       // Stamp once. Re-entering DELIVERED (an operator correcting a status
       // back and forth) must not move the delivery time.
-      ...(status === ORDER_STATUSES.DELIVERED && !previous.deliveredAt
+      ...(nextStatus === ORDER_STATUSES.DELIVERED && !previous.deliveredAt
         ? { deliveredAt: new Date() }
         : {}),
       // Append-only history, which is what puts a real time beside each step
       // of the customer's tracking timeline. Written only when the status
       // actually changed, so re-saving the same status does not add a row.
-      ...(previous.status !== status
-        ? { statusEvents: { create: { status } } }
+      ...(previous.status !== nextStatus
+        ? { statusEvents: { create: { status: nextStatus } } }
         : {}),
     },
   });
@@ -505,11 +541,11 @@ export async function updateOrderStatus(id: string, status: string) {
   // order should never have paid out. awardPointsForOrder is idempotent
   // through a unique (orderId, reason) constraint, so re-marking an order
   // DELIVERED cannot credit it twice.
-  if (status === ORDER_STATUSES.DELIVERED) {
+  if (nextStatus === ORDER_STATUSES.DELIVERED) {
     await awardPointsForOrder(order.id);
   }
   // A refund takes back what the order earned and returns what it spent.
-  if (status === ORDER_STATUSES.REFUNDED) {
+  if (nextStatus === ORDER_STATUSES.REFUNDED) {
     await reversePointsForOrder(order.id);
     // Gift-card value goes back on the card, not to the payment method — it
     // never came from the payment method in the first place.
@@ -524,13 +560,13 @@ export async function updateOrderStatus(id: string, status: string) {
     resource: "order",
     resourceId: order.id,
     oldData: { status: previous.status },
-    newData: { status },
+    newData: { status: nextStatus },
   });
 
   // The customer, not the admin performing the change, is the recipient.
   // createNotification swallows its own failures — a notification that fails
   // to record must not undo a status change that already committed.
-  const statusLabel = ORDER_STATUS_LABELS[status] ?? status.toLowerCase();
+  const statusLabel = ORDER_STATUS_LABELS[nextStatus] ?? nextStatus.toLowerCase();
 
   await createNotification({
     userId: order.userId,
@@ -551,12 +587,11 @@ export async function updateOrderStatus(id: string, status: string) {
       orderNumber: order.orderNumber,
       orderId: order.id,
       statusLabel,
-      message: ORDER_STATUS_MESSAGES[status] ?? `is now ${statusLabel}.`,
+      message: ORDER_STATUS_MESSAGES[nextStatus] ?? `is now ${statusLabel}.`,
     });
   }
 
-  revalidatePath("/admin/orders");
-  revalidatePath("/account/orders");
+  invalidateOrders(orderId);
   return order;
 }
 
@@ -577,14 +612,16 @@ export async function assignDelivery(
   data: { assignee: string | null; phone?: string | null; notes?: string | null }
 ) {
   await requirePermission("order", "update");
+  const id = parseOrThrow(idSchema, orderId);
+  const fields = parseOrThrow(assignDeliverySchema, data ?? {});
+  const assignee = fields.assignee;
 
-  const assignee = data.assignee?.trim() || null;
   const order = await prisma.order.update({
-    where: { id: orderId },
+    where: { id },
     data: {
       deliveryAssignee: assignee,
-      deliveryAssigneePhone: assignee ? data.phone?.trim() || null : null,
-      deliveryNotes: assignee ? data.notes?.trim() || null : null,
+      deliveryAssigneePhone: assignee ? fields.phone ?? null : null,
+      deliveryNotes: assignee ? fields.notes ?? null : null,
       deliveryAssignedAt: assignee ? new Date() : null,
     },
   });
@@ -608,15 +645,14 @@ export async function assignDelivery(
       title: onTheWay
         ? `${order.orderNumber} is out for delivery`
         : `${order.orderNumber} has a delivery partner`,
-      message: data.phone
-        ? `${assignee} is bringing it — ${data.phone}`
+      message: fields.phone
+        ? `${assignee} is bringing it — ${fields.phone}`
         : `${assignee} is bringing it over.`,
       link: `/account/orders/${order.id}`,
     });
   }
 
-  revalidatePath("/admin/orders");
-  revalidatePath(`/account/orders/${orderId}`);
+  invalidateOrders(id);
   return order;
 }
 
@@ -659,9 +695,10 @@ const loadOrderForCustomer = cache(async (id: string) => {
 export async function cancelOrder(orderId: string, reason: string) {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
+  const parsed = parseOrThrow(cancelOrderSchema, { orderId, reason });
 
   const order = await prisma.order.findFirst({
-    where: { id: orderId, userId: session.user.id },
+    where: { id: parsed.orderId, userId: session.user.id },
   });
 
   if (!order) throw new Error("Order not found");
@@ -670,33 +707,36 @@ export async function cancelOrder(orderId: string, reason: string) {
   }
 
   const updated = await prisma.order.update({
-    where: { id: orderId },
+    where: { id: parsed.orderId },
     data: {
       status: "CANCELLED",
       cancelledAt: new Date(),
-      cancellationReason: reason,
+      cancellationReason: parsed.reason,
       statusEvents: { create: { status: "CANCELLED" } },
     },
   });
 
   // Idempotent: no-ops if this order's inventory was already released
   // (e.g. a stale-reservation sweep beat the customer to it).
-  await releaseOrderInventory(orderId);
+  await releaseOrderInventory(parsed.orderId);
 
-  revalidatePath("/account/orders");
-  revalidatePath(`/account/orders/${orderId}`);
+  invalidateOrders(parsed.orderId);
   return updated;
 }
 
 export async function getRecentOrders(limit = 5) {
   await requirePermission("order", "read");
+  const take = Math.min(
+    Math.max(1, typeof limit === "number" && Number.isFinite(limit) ? Math.trunc(limit) : 5),
+    50
+  );
   return prisma.order.findMany({
     include: {
       user: { select: { name: true, email: true } },
       _count: { select: { items: true } },
     },
     orderBy: { createdAt: "desc" },
-    take: limit,
+    take,
   });
 }
 

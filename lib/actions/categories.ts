@@ -1,10 +1,16 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { revalidatePath, updateTag } from "next/cache";
 import { requirePermission } from "@/lib/auth-guard";
 import { createAuditLog } from "@/lib/actions/audit";
-import { CACHE_TAGS, getCachedCategories } from "@/lib/data/catalogue";
+import { invalidateCategories } from "@/lib/cache/invalidate";
+import { getCachedCategories } from "@/lib/data/catalogue";
+import { idSchema } from "@/lib/validation";
+import {
+  createCategorySchema,
+  updateCategorySchema,
+} from "@/lib/validation/catalog";
+import { guardInput } from "@/lib/validation/request-guard";
 
 // getCategories (active only) and getCategoryBySlug back the public shop
 // nav/pages — deliberately NOT guarded.
@@ -50,7 +56,8 @@ export async function createCategory(data: {
   seoDescription?: string;
 }) {
   await requirePermission("category", "create");
-  const category = await prisma.category.create({ data });
+  const fields = guardInput(createCategorySchema, data ?? {});
+  const category = await prisma.category.create({ data: fields });
 
   await createAuditLog({
     action: "CREATED",
@@ -59,9 +66,7 @@ export async function createCategory(data: {
     newData: { name: category.name, slug: category.slug },
   });
 
-  updateTag(CACHE_TAGS.categories);
-  revalidatePath("/admin/categories");
-  revalidatePath("/shop");
+  invalidateCategories();
   return category;
 }
 
@@ -81,7 +86,12 @@ export async function updateCategory(
   }
 ) {
   await requirePermission("category", "update");
-  const category = await prisma.category.update({ where: { id }, data });
+  const categoryId = guardInput(idSchema, id);
+  const fields = guardInput(updateCategorySchema, data ?? {});
+  const category = await prisma.category.update({
+    where: { id: categoryId },
+    data: fields,
+  });
 
   await createAuditLog({
     action: "UPDATED",
@@ -94,32 +104,29 @@ export async function updateCategory(
     },
   });
 
-  updateTag(CACHE_TAGS.categories);
-  revalidatePath("/admin/categories");
-  revalidatePath("/shop");
+  invalidateCategories();
   return category;
 }
 
 export async function deleteCategory(id: string) {
   await requirePermission("category", "delete");
+  const categoryId = guardInput(idSchema, id);
   const [hasChildren, hasProducts] = await Promise.all([
-    prisma.category.count({ where: { parentId: id } }),
-    prisma.productCategory.count({ where: { categoryId: id } }),
+    prisma.category.count({ where: { parentId: categoryId } }),
+    prisma.productCategory.count({ where: { categoryId } }),
   ]);
 
   if (hasChildren > 0) throw new Error("Cannot delete category with subcategories");
   if (hasProducts > 0) throw new Error("Cannot delete category with products");
 
-  const category = await prisma.category.delete({ where: { id } });
+  const category = await prisma.category.delete({ where: { id: categoryId } });
 
   await createAuditLog({
     action: "DELETED",
     resource: "category",
-    resourceId: id,
+    resourceId: categoryId,
     oldData: { name: category.name, slug: category.slug },
   });
 
-  updateTag(CACHE_TAGS.categories);
-  revalidatePath("/admin/categories");
-  revalidatePath("/shop");
+  invalidateCategories();
 }

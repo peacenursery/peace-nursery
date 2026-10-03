@@ -19,7 +19,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Loader2 } from "lucide-react";
+import { ButtonSpinner } from "@/components/ui/loaders";
 
 interface AddressData {
   id?: string;
@@ -286,8 +286,12 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
                 Set the pin on the map to continue.
               </p>
             )}
-            <Button type="submit" disabled={loading || !pinned}>
-              {loading && <Loader2 className="size-4 animate-spin" />}
+            <Button
+              type="submit"
+              disabled={loading || !pinned}
+              aria-busy={loading}
+            >
+              <ButtonSpinner pending={loading} />
               {initialData?.id ? "Update Address" : "Add Address"}
             </Button>
           </DialogFooter>

@@ -10,6 +10,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { setLocation, clearLocation } from "@/lib/actions/location";
+import { ButtonSpinner } from "@/components/ui/loaders";
 
 /**
  * The header's delivery chip, and the only place outside a product page
@@ -116,8 +117,10 @@ export function LocationPicker({
             size="lg"
             onClick={save}
             disabled={pending || value.length !== 6}
+            aria-busy={pending}
           >
-            {pending ? "…" : "Save"}
+            <ButtonSpinner pending={pending} />
+            {pending ? "Saving…" : "Save"}
           </Button>
         </div>
 

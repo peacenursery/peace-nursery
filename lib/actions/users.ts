@@ -185,8 +185,9 @@ export async function deleteAddress(id: string) {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
 
+  const addressId = parseOrThrow(idSchema, id);
   const result = await prisma.address.deleteMany({
-    where: { id, userId: session.user.id },
+    where: { id: addressId, userId: session.user.id },
   });
   if (result.count === 0) throw new Error("Address not found");
 

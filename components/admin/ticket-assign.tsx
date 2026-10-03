@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
+import { InlineLoader } from "@/components/ui/loaders"
 
 const UNASSIGNED = "__unassigned__"
 
@@ -61,28 +62,32 @@ export function TicketAssign({
   return (
     <div className="space-y-2">
       <Label id="ticket-assignee">Handled by</Label>
-      <Select
-        value={assignedTo ?? UNASSIGNED}
-        onValueChange={handleChange}
-        disabled={pending}
-      >
-        <SelectTrigger
-          size="sm"
-          className="w-56"
-          aria-labelledby="ticket-assignee"
+      <div className="flex items-center gap-2">
+        <Select
+          value={assignedTo ?? UNASSIGNED}
+          onValueChange={handleChange}
+          disabled={pending}
         >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={UNASSIGNED}>Nobody yet</SelectItem>
-          {staff.map((person) => (
-            <SelectItem key={person.id} value={person.id}>
-              {person.name}
-              {person.roles.length > 0 && ` · ${person.roles[0]}`}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+          <SelectTrigger
+            size="sm"
+            className="w-56"
+            aria-labelledby="ticket-assignee"
+            aria-busy={pending}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={UNASSIGNED}>Nobody yet</SelectItem>
+            {staff.map((person) => (
+              <SelectItem key={person.id} value={person.id}>
+                {person.name}
+                {person.roles.length > 0 && ` · ${person.roles[0]}`}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {pending && <InlineLoader label="Updating" className="text-xs" />}
+      </div>
     </div>
   )
 }

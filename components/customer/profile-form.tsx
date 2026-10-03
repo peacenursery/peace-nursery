@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { updateUserProfile } from "@/lib/actions/users";
 import { Button } from "@/components/ui/button";
+import { ButtonSpinner } from "@/components/ui/loaders";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -114,7 +115,13 @@ export function ProfileForm({
       )}
 
       <div className="sm:col-span-2">
-        <Button type="submit" size="lg" disabled={pending || !dirty}>
+        <Button
+          type="submit"
+          size="lg"
+          disabled={pending || !dirty}
+          aria-busy={pending}
+        >
+          <ButtonSpinner pending={pending} />
           {pending ? "Saving…" : "Save changes"}
         </Button>
       </div>

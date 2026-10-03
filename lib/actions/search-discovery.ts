@@ -1,9 +1,11 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/auth-guard";
 import { createAuditLog } from "@/lib/actions/audit";
+import { invalidateSearchDiscovery } from "@/lib/cache/invalidate";
+import { parseOrThrow } from "@/lib/validation";
+import { saveSearchDiscoverySchema } from "@/lib/validation/catalog";
 
 /**
  * The "Popular choices" (categories) and "Our picks" (products) shown in the
@@ -151,8 +153,9 @@ export async function saveSearchDiscovery(input: {
 }) {
   await requirePermission("content", "update");
 
-  const categorySlugs = Array.from(new Set(input.categorySlugs)).slice(0, 8);
-  const productSlugs = Array.from(new Set(input.productSlugs)).slice(0, 12);
+  const fields = parseOrThrow(saveSearchDiscoverySchema, input ?? {});
+  const categorySlugs = Array.from(new Set(fields.categorySlugs)).slice(0, 8);
+  const productSlugs = Array.from(new Set(fields.productSlugs)).slice(0, 12);
   const content = { categorySlugs, productSlugs } satisfies DiscoveryContent;
 
   const existing = await prisma.contentBlock.findFirst({
@@ -162,7 +165,7 @@ export async function saveSearchDiscovery(input: {
   const block = existing
     ? await prisma.contentBlock.update({
         where: { id: existing.id },
-        data: { content, isActive: input.isActive },
+        data: { content, isActive: fields.isActive },
       })
     : await prisma.contentBlock.create({
         data: {
@@ -171,7 +174,7 @@ export async function saveSearchDiscovery(input: {
           title: "Search discovery",
           subtitle: "Popular choices and Our picks in the search panel",
           content,
-          isActive: input.isActive,
+          isActive: fields.isActive,
         },
       });
 
@@ -179,9 +182,9 @@ export async function saveSearchDiscovery(input: {
     action: existing ? "UPDATED" : "CREATED",
     resource: "content",
     resourceId: block.id,
-    newData: { categorySlugs, productSlugs, isActive: input.isActive },
+    newData: { categorySlugs, productSlugs, isActive: fields.isActive },
   });
 
-  revalidatePath("/admin/content");
+  invalidateSearchDiscovery();
   return { success: true };
 }

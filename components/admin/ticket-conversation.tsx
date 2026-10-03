@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ButtonSpinner } from "@/components/ui/loaders";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
@@ -140,8 +141,14 @@ export function TicketConversation({
           rows={3}
           aria-label="Reply"
         />
-        <Button onClick={reply} disabled={pending || !draft.trim()}>
-          <Send data-icon="inline-start" />
+        <Button
+          onClick={reply}
+          disabled={pending || !draft.trim()}
+          aria-busy={pending}
+        >
+          <ButtonSpinner pending={pending}>
+            <Send data-icon="inline-start" />
+          </ButtonSpinner>
           {pending ? "Sending…" : "Send"}
         </Button>
       </div>

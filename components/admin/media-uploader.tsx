@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Upload, X, Star, Loader2, ImageIcon } from "lucide-react"
+import { Upload, X, Star, ImageIcon } from "lucide-react"
+import { Spinner } from "@/components/ui/spinner"
 import { toast } from "sonner"
 import { MEDIA_FOLDERS } from "@/lib/constants"
 import {
@@ -246,7 +247,7 @@ export function MediaUploader({ productId, existingMedia = [] }: MediaUploaderPr
                     />
                     <div className="absolute inset-0 flex items-center justify-center">
                       {p.state === "uploading" && (
-                        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                        <Spinner className="size-6 text-primary" />
                       )}
                       {p.state === "error" && (
                         <span className="text-xs text-destructive font-medium">

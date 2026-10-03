@@ -1,11 +1,23 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { revalidatePath } from "next/cache";
 import { cellsCoveringDisk, DEFAULT_H3_RESOLUTION } from "@/lib/h3";
 import { notifyBackInStock } from "@/lib/actions/wishlist-alerts";
 import { requirePermission } from "@/lib/auth-guard";
 import { createAuditLog } from "@/lib/actions/audit";
+import {
+  invalidateLocations,
+  invalidateStock,
+} from "@/lib/cache/invalidate";
+import { idSchema } from "@/lib/validation";
+import { adjustInventorySchema } from "@/lib/validation/checkout";
+import {
+  createServiceZoneSchema,
+  saveZoneCoverageSchema,
+  updateServiceZoneSchema,
+  updateZoneDeliveryPromiseSchema,
+} from "@/lib/validation/inventory";
+import { guardInput, guardInputResult } from "@/lib/validation/request-guard";
 
 export async function getInventory(locationId?: string) {
   await requirePermission("inventory", "read");
@@ -60,13 +72,25 @@ export async function adjustInventory(
   reason?: string
 ) {
   await requirePermission("inventory", "adjust");
+  const parsed = guardInput(adjustInventorySchema, {
+    variantId,
+    fulfilmentLocationId,
+    adjustment,
+    reason,
+  });
+
   const inventory = await prisma.inventory.findUnique({
-    where: { variantId_fulfilmentLocationId: { variantId, fulfilmentLocationId } },
+    where: {
+      variantId_fulfilmentLocationId: {
+        variantId: parsed.variantId,
+        fulfilmentLocationId: parsed.fulfilmentLocationId,
+      },
+    },
   });
 
   if (!inventory) throw new Error("Inventory record not found");
 
-  const newAvailable = inventory.available + adjustment;
+  const newAvailable = inventory.available + parsed.adjustment;
   if (newAvailable < 0) throw new Error("Cannot reduce below zero");
 
   const updated = await prisma.inventory.update({
@@ -83,10 +107,10 @@ export async function adjustInventory(
     oldData: { available: inventory.available },
     newData: {
       available: newAvailable,
-      adjustment,
-      reason: reason ?? null,
-      variantId,
-      fulfilmentLocationId,
+      adjustment: parsed.adjustment,
+      reason: parsed.reason ?? null,
+      variantId: parsed.variantId,
+      fulfilmentLocationId: parsed.fulfilmentLocationId,
     },
   });
 
@@ -96,7 +120,7 @@ export async function adjustInventory(
   // ever wishlisted it.
   if (inventory.available === 0 && newAvailable > 0) {
     const variant = await prisma.productVariant.findUnique({
-      where: { id: variantId },
+      where: { id: parsed.variantId },
       include: { product: { select: { id: true, slug: true, name: true } } },
     });
 
@@ -119,8 +143,7 @@ export async function adjustInventory(
     }
   }
 
-  revalidatePath("/admin/products");
-  revalidatePath("/admin/stock");
+  invalidateStock();
   return updated;
 }
 
@@ -153,12 +176,13 @@ export async function getQuickZonesForAssortment() {
 
 export async function saveZoneCoverage(zoneId: string, cells: string[]) {
   await requirePermission("quick", "zone_update");
+  const fields = guardInput(saveZoneCoverageSchema, { zoneId, cells });
 
   // De-duplicate: painting across a hexagon can emit the same cell repeatedly.
-  const unique = Array.from(new Set(cells));
+  const unique = Array.from(new Set(fields.cells));
 
   const zone = await prisma.serviceZone.update({
-    where: { id: zoneId },
+    where: { id: fields.zoneId },
     data: {
       h3Cells: unique,
       h3Resolution: DEFAULT_H3_RESOLUTION,
@@ -166,7 +190,7 @@ export async function saveZoneCoverage(zoneId: string, cells: string[]) {
     },
   });
 
-  revalidatePath("/admin/locations");
+  invalidateLocations();
   return { ok: true, cells: unique.length, zone };
 }
 
@@ -185,20 +209,15 @@ export async function updateZoneDeliveryPromise(
   }
 ) {
   await requirePermission("quick", "zone_update");
-
-  if (data.quickEtaMinutes !== null && data.quickEtaMinutes <= 0) {
-    throw new Error("Quick delivery must be a positive number of minutes");
-  }
-  if (data.standardEtaDaysMin <= 0 || data.standardEtaDaysMax < data.standardEtaDaysMin) {
-    throw new Error("Standard delivery needs a valid day range");
-  }
+  const id = guardInput(idSchema, zoneId);
+  const fields = guardInput(updateZoneDeliveryPromiseSchema, data ?? {});
 
   const zone = await prisma.serviceZone.update({
-    where: { id: zoneId },
-    data,
+    where: { id },
+    data: fields,
   });
 
-  revalidatePath("/admin/locations");
+  invalidateLocations();
   return zone;
 }
 
@@ -232,8 +251,14 @@ export async function regenerateZoneCoverage(
   zoneId: string
 ): Promise<{ ok: boolean; cells: number; error?: string }> {
   await requirePermission("quick", "zone_update");
+  const idParsed = guardInputResult(idSchema, zoneId);
+  if (!idParsed.success) {
+    return { ok: false, cells: 0, error: idParsed.error };
+  }
+  const id = idParsed.data;
+
   const zone = await prisma.serviceZone.findUnique({
-    where: { id: zoneId },
+    where: { id },
     include: { fulfilmentLocation: { select: { latitude: true, longitude: true } } },
   });
   if (!zone) return { ok: false, cells: 0, error: "Zone not found" };
@@ -265,11 +290,11 @@ export async function regenerateZoneCoverage(
   const cells = cellsCoveringDisk(lat, lng, zone.radius, DEFAULT_H3_RESOLUTION);
 
   await prisma.serviceZone.update({
-    where: { id: zoneId },
+    where: { id },
     data: { h3Cells: cells, h3Resolution: DEFAULT_H3_RESOLUTION, centerLat: lat, centerLng: lng },
   });
 
-  revalidatePath("/admin/locations");
+  invalidateLocations();
   return { ok: true, cells: cells.length };
 }
 
@@ -300,63 +325,38 @@ export async function createServiceZone(data: {
   radius?: number;
 }) {
   await requirePermission("quick", "zone_create");
-
-  const name = data.name.trim();
-  const city = data.city.trim();
-  if (!name) throw new Error("Give the zone a name");
-  if (!city) throw new Error("Give the zone a city");
-
-  const pincodes = Array.from(
-    new Set(data.pincodes.map((p) => p.trim()).filter(Boolean))
-  );
-
-  for (const value of [
-    data.deliveryFee,
-    data.freeDeliveryAbove,
-    data.minimumOrder,
-  ]) {
-    if (value !== undefined && (Number.isNaN(value) || value < 0)) {
-      throw new Error("Fees and thresholds cannot be negative");
-    }
-  }
-  if (
-    data.quickEnabled &&
-    data.quickEtaMinutes !== undefined &&
-    (!Number.isInteger(data.quickEtaMinutes) || data.quickEtaMinutes <= 0)
-  ) {
-    throw new Error("Quick promise must be a whole number of minutes");
-  }
-  if (data.radius !== undefined && data.radius <= 0) {
-    throw new Error("Radius must be a positive number of kilometres");
-  }
+  const fields = guardInput(createServiceZoneSchema, data ?? {});
+  const pincodes = fields.pincodes;
 
   const canGenerate =
-    data.centerLat != null && data.centerLng != null && data.radius != null;
+    fields.centerLat != null && fields.centerLng != null && fields.radius != null;
   const h3Cells = canGenerate
     ? cellsCoveringDisk(
-        data.centerLat!,
-        data.centerLng!,
-        data.radius!,
+        fields.centerLat!,
+        fields.centerLng!,
+        fields.radius!,
         DEFAULT_H3_RESOLUTION
       )
     : [];
 
   const zone = await prisma.serviceZone.create({
     data: {
-      name,
-      city,
-      region: data.region?.trim() || null,
+      name: fields.name,
+      city: fields.city,
+      region: fields.region ?? null,
       pincodes,
-      fulfilmentLocationId: data.fulfilmentLocationId || null,
-      deliveryFee: data.deliveryFee,
-      freeDeliveryAbove: data.freeDeliveryAbove,
-      minimumOrder: data.minimumOrder,
-      quickEnabled: data.quickEnabled ?? false,
+      fulfilmentLocationId: fields.fulfilmentLocationId || null,
+      deliveryFee: fields.deliveryFee,
+      freeDeliveryAbove: fields.freeDeliveryAbove,
+      minimumOrder: fields.minimumOrder,
+      quickEnabled: fields.quickEnabled ?? false,
       quickEtaMinutes:
-        data.quickEnabled && data.quickEtaMinutes ? data.quickEtaMinutes : null,
-      centerLat: data.centerLat ?? null,
-      centerLng: data.centerLng ?? null,
-      radius: data.radius ?? null,
+        fields.quickEnabled && fields.quickEtaMinutes
+          ? fields.quickEtaMinutes
+          : null,
+      centerLat: fields.centerLat ?? null,
+      centerLng: fields.centerLng ?? null,
+      radius: fields.radius ?? null,
       h3Cells,
       h3Resolution: DEFAULT_H3_RESOLUTION,
       coverageMode: "RADIUS",
@@ -370,7 +370,7 @@ export async function createServiceZone(data: {
     newData: { name: zone.name, city: zone.city, pincodes: zone.pincodes },
   });
 
-  revalidatePath("/admin/locations");
+  invalidateLocations();
   return { ok: true, zoneId: zone.id, cells: h3Cells.length };
 }
 
@@ -401,57 +401,23 @@ export async function updateServiceZone(
   }
 ) {
   await requirePermission("quick", "zone_update");
+  const id = guardInput(idSchema, zoneId);
+  const fields = guardInput(updateServiceZoneSchema, data ?? {});
 
-  const existing = await prisma.serviceZone.findUnique({ where: { id: zoneId } });
+  const existing = await prisma.serviceZone.findUnique({ where: { id } });
   if (!existing) throw new Error("Zone not found");
 
-  const name = data.name.trim();
-  const city = data.city.trim();
-  if (!name) throw new Error("Give the zone a name");
-  if (!city) throw new Error("Give the zone a city");
+  const pincodes = fields.pincodes;
 
-  const pincodes = Array.from(
-    new Set(data.pincodes.map((p) => p.trim()).filter(Boolean))
-  );
-
-  for (const value of [
-    data.deliveryFee,
-    data.freeDeliveryAbove,
-    data.minimumOrder,
-  ]) {
-    if (value !== undefined && value !== null && (Number.isNaN(value) || value < 0)) {
-      throw new Error("Fees and thresholds cannot be negative");
-    }
-  }
-
-  if (
-    data.quickEnabled &&
-    data.quickEtaMinutes != null &&
-    (!Number.isInteger(data.quickEtaMinutes) || data.quickEtaMinutes <= 0)
-  ) {
-    throw new Error("Quick promise must be a whole number of minutes");
-  }
-
-  if (
-    data.standardEtaDaysMin <= 0 ||
-    data.standardEtaDaysMax < data.standardEtaDaysMin
-  ) {
-    throw new Error("Standard delivery needs a valid day range");
-  }
-
-  if (data.radius != null && data.radius <= 0) {
-    throw new Error("Radius must be a positive number of kilometres");
-  }
-
-  const centerLat = data.centerLat ?? null;
-  const centerLng = data.centerLng ?? null;
-  const radius = data.radius ?? null;
+  const centerLat = fields.centerLat ?? null;
+  const centerLng = fields.centerLng ?? null;
+  const radius = fields.radius ?? null;
 
   let h3Cells = existing.h3Cells;
   let coverageMode = existing.coverageMode;
   let h3Resolution = existing.h3Resolution;
 
-  if (data.regenerateCoverage) {
+  if (fields.regenerateCoverage) {
     if (centerLat == null || centerLng == null || radius == null) {
       throw new Error(
         "Centre lat, lng and radius are required to regenerate coverage"
@@ -468,23 +434,23 @@ export async function updateServiceZone(
   }
 
   const zone = await prisma.serviceZone.update({
-    where: { id: zoneId },
+    where: { id },
     data: {
-      name,
-      city,
-      region: data.region?.trim() || null,
+      name: fields.name,
+      city: fields.city,
+      region: fields.region ?? null,
       pincodes,
-      fulfilmentLocationId: data.fulfilmentLocationId || null,
-      deliveryFee: data.deliveryFee ?? null,
-      freeDeliveryAbove: data.freeDeliveryAbove ?? null,
-      minimumOrder: data.minimumOrder ?? null,
-      quickEnabled: data.quickEnabled ?? false,
+      fulfilmentLocationId: fields.fulfilmentLocationId || null,
+      deliveryFee: fields.deliveryFee ?? null,
+      freeDeliveryAbove: fields.freeDeliveryAbove ?? null,
+      minimumOrder: fields.minimumOrder ?? null,
+      quickEnabled: fields.quickEnabled ?? false,
       quickEtaMinutes:
-        data.quickEnabled && data.quickEtaMinutes
-          ? data.quickEtaMinutes
+        fields.quickEnabled && fields.quickEtaMinutes
+          ? fields.quickEtaMinutes
           : null,
-      standardEtaDaysMin: data.standardEtaDaysMin,
-      standardEtaDaysMax: data.standardEtaDaysMax,
+      standardEtaDaysMin: fields.standardEtaDaysMin,
+      standardEtaDaysMax: fields.standardEtaDaysMax,
       centerLat,
       centerLng,
       radius,
@@ -502,12 +468,11 @@ export async function updateServiceZone(
     newData: { name: zone.name, city: zone.city, pincodes: zone.pincodes },
   });
 
-  revalidatePath("/admin/locations");
-  revalidatePath(`/admin/locations/${zoneId}`);
+  invalidateLocations();
   return {
     ok: true,
     zoneId: zone.id,
     cells: zone.h3Cells.length,
-    regenerated: Boolean(data.regenerateCoverage),
+    regenerated: Boolean(fields.regenerateCoverage),
   };
 }

@@ -3,10 +3,10 @@
  *
  * The authz tier proves the guards hold. This tier starts where they stop: a
  * legitimately signed-in customer, sending arguments no UI would ever produce.
- * Nothing in this codebase validates at runtime — zod is a dependency but is
- * imported in exactly one client component — so every action's argument types
- * evaporate at the network boundary and the database schema is the only thing
- * left enforcing anything.
+ * Several actions now validate with Zod at the boundary (cart, reviews, users,
+ * support, gift-cards, rules) — this tier still probes the rest, and confirms
+ * the validated ones reject nonsense with a readable message rather than a
+ * Prisma/TypeError crash.
  *
  * The bar is not "must reject". Plenty of these inputs are reasonable to accept
  * or ignore. The bar is:

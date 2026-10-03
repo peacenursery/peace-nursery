@@ -28,6 +28,7 @@ import {
 } from "@/lib/admin/rule-form-options"
 import { toast } from "sonner"
 import { Save, Rocket, X } from "lucide-react"
+import { ButtonSpinner } from "@/components/ui/loaders"
 import { QUICK_COMMERCE_ENABLED } from "@/lib/constants"
 
 const RULE_TYPES = [
@@ -665,20 +666,31 @@ export function RuleEditForm({
         )}
       </Tabs>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3" aria-busy={isPending}>
         <Button
           disabled={isPending || !form.name}
           onClick={() => handleSubmit(false)}
         >
-          <Save /> {mode === "edit" ? "Save Changes" : "Save Draft"}
+          <ButtonSpinner pending={isPending}>
+            <Save />
+          </ButtonSpinner>
+          {mode === "edit" ? "Save Changes" : "Save Draft"}
         </Button>
         <Button
           variant="secondary"
           disabled={isPending || !form.name}
           onClick={() => handleSubmit(true)}
         >
-          <Rocket /> {mode === "edit" ? "Save & Publish" : "Create & Publish"}
+          <ButtonSpinner pending={isPending}>
+            <Rocket />
+          </ButtonSpinner>
+          {mode === "edit" ? "Save & Publish" : "Create & Publish"}
         </Button>
+        {isPending && (
+          <span className="sr-only" role="status">
+            Saving rule
+          </span>
+        )}
       </div>
     </div>
   )

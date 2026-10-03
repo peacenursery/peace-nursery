@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { checkGiftCard } from "@/lib/actions/gift-cards";
+import { ButtonSpinner } from "@/components/ui/loaders";
 
 export interface AppliedGiftCard {
   code: string;
@@ -98,7 +99,9 @@ export function GiftCardInput({
           variant="outline"
           onClick={apply}
           disabled={pending || disabled || !code.trim()}
+          aria-busy={pending}
         >
+          <ButtonSpinner pending={pending} />
           {pending ? "Checking…" : "Apply"}
         </Button>
       </div>

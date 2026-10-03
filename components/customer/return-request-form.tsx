@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import { toast } from "sonner";
+import { ButtonSpinner } from "@/components/ui/loaders";
 
 const REQUEST_TYPES = [
   { value: "REPLACEMENT", label: "Replacement", hint: "We send a fresh one in its place" },
@@ -108,8 +109,10 @@ export function ReturnRequestForm({ orderId }: ReturnRequestFormProps) {
           <Button
             type="submit"
             disabled={isPending || !type || !reason}
+            aria-busy={isPending}
             className="w-full"
           >
+            <ButtonSpinner pending={isPending} />
             {isPending ? "Submitting…" : "Submit Request"}
           </Button>
         </form>

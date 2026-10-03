@@ -26,6 +26,7 @@ import {
 import { simulateCheckout } from "@/lib/actions/rules"
 import type { CheckoutResult } from "@/lib/commerce/types"
 import { FlaskConical, Plus, Trash2 } from "lucide-react"
+import { ButtonSpinner } from "@/components/ui/loaders"
 import { toast } from "sonner"
 import Link from "next/link"
 import { QUICK_COMMERCE_ENABLED } from "@/lib/constants"
@@ -218,8 +219,12 @@ export default function SimulatorPage() {
             className="w-full"
             disabled={isPending}
             onClick={handleSimulate}
+            aria-busy={isPending}
           >
-            <FlaskConical /> {isPending ? "Running..." : "Run Simulation"}
+            <ButtonSpinner pending={isPending}>
+              <FlaskConical />
+            </ButtonSpinner>
+            {isPending ? "Running…" : "Run Simulation"}
           </Button>
         </div>
 

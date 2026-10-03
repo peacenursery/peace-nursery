@@ -1,7 +1,23 @@
 "use server";
 
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import {
+  optionalTextSchema,
+  parseOrError,
+  stripNullBytes,
+} from "@/lib/validation";
+
+const pushTokenSchema = z
+  .string({ message: "A push token is required" })
+  .transform(stripNullBytes)
+  .pipe(
+    z
+      .string()
+      .min(20, "That push token is not valid")
+      .max(4096, "That push token is too long"),
+  );
 
 /**
  * Register this browser's FCM token against the signed-in user.
@@ -17,13 +33,26 @@ export async function registerPushToken(
 ): Promise<{ ok: boolean }> {
   const session = await auth();
   if (!session?.user?.id) return { ok: false };
-  if (!token || token.length < 20) return { ok: false };
+
+  const parsed = parseOrError(pushTokenSchema, token);
+  if (!parsed.success) return { ok: false };
+
+  const agentParsed = parseOrError(optionalTextSchema(500), userAgent);
+  const userAgentValue = agentParsed.success ? agentParsed.data : null;
 
   try {
     await prisma.pushSubscription.upsert({
-      where: { token },
-      update: { userId: session.user.id, lastSeen: new Date(), userAgent },
-      create: { token, userId: session.user.id, userAgent },
+      where: { token: parsed.data },
+      update: {
+        userId: session.user.id,
+        lastSeen: new Date(),
+        userAgent: userAgentValue,
+      },
+      create: {
+        token: parsed.data,
+        userId: session.user.id,
+        userAgent: userAgentValue,
+      },
     });
     return { ok: true };
   } catch (error) {
@@ -37,9 +66,12 @@ export async function unregisterPushToken(token: string): Promise<void> {
   const session = await auth();
   if (!session?.user?.id) return;
 
+  const parsed = parseOrError(pushTokenSchema, token);
+  if (!parsed.success) return;
+
   // Scoped by userId so one customer cannot unregister another's device.
   await prisma.pushSubscription
-    .deleteMany({ where: { token, userId: session.user.id } })
+    .deleteMany({ where: { token: parsed.data, userId: session.user.id } })
     .catch(() => {});
 }
 

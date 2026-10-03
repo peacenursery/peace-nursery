@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { initiatePayment, verifyPayment } from "@/lib/actions/payments";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
+import { ButtonSpinner, FullPageLoader } from "@/components/ui/loaders";
 
 declare global {
   interface Window {
@@ -58,6 +58,7 @@ export function CheckoutPayment({
 }: CheckoutPaymentProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [verifying, setVerifying] = useState(false);
 
   async function handlePay() {
     if (!addressId) {
@@ -102,6 +103,7 @@ export function CheckoutPayment({
           razorpay_order_id: string;
           razorpay_signature: string;
         }) => {
+          setVerifying(true);
           try {
             const verification = await verifyPayment({
               razorpayPaymentId: response.razorpay_payment_id,
@@ -114,16 +116,19 @@ export function CheckoutPayment({
             } else {
               toast.error(verification.error || "Payment verification failed");
               setLoading(false);
+              setVerifying(false);
             }
           } catch {
             toast.error("Payment verification failed");
             setLoading(false);
+            setVerifying(false);
           }
         },
         modal: {
           ondismiss: () => {
             toast.info("Payment cancelled");
             setLoading(false);
+            setVerifying(false);
           },
         },
       };
@@ -137,20 +142,26 @@ export function CheckoutPayment({
   }
 
   return (
-    <Button
-      className="w-full"
-      size="lg"
-      disabled={disabled || loading}
-      onClick={handlePay}
-    >
-      {loading ? (
-        <>
-          <Loader2 className="size-4 animate-spin" aria-hidden />
-          Opening payment…
-        </>
-      ) : (
-        `Pay ${formatter.format(total)}`
+    <>
+      {loading && (
+        <FullPageLoader
+          label={verifying ? "Confirming payment" : "Opening payment"}
+        />
       )}
-    </Button>
+      <Button
+        className="w-full"
+        size="lg"
+        disabled={disabled || loading}
+        aria-busy={loading}
+        onClick={handlePay}
+      >
+        <ButtonSpinner pending={loading} />
+        {loading
+          ? verifying
+            ? "Confirming payment…"
+            : "Opening payment…"
+          : `Pay ${formatter.format(total)}`}
+      </Button>
+    </>
   );
 }

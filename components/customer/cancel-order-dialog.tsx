@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
+import { ButtonSpinner } from "@/components/ui/loaders";
 
 const CANCEL_REASONS = [
   "Changed my mind",
@@ -104,7 +105,9 @@ export function CancelOrderDialog({
             variant="destructive"
             onClick={handleCancel}
             disabled={isPending || !reason}
+            aria-busy={isPending}
           >
+            <ButtonSpinner pending={isPending} />
             {isPending ? "Cancelling…" : "Cancel Order"}
           </Button>
         </DialogFooter>

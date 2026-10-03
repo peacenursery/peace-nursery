@@ -3,12 +3,17 @@
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { requirePermission } from "@/lib/auth-guard";
-import { revalidatePath } from "next/cache";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
 import { createNotification } from "@/lib/actions/in-app-notifications";
 import { createAuditLog } from "@/lib/actions/audit";
+import { invalidateReturns } from "@/lib/cache/invalidate";
+import { idSchema, parseOrThrow, safePageNumber, safeQueryString } from "@/lib/validation";
+import {
+  parseCreateReturn,
+  updateReturnStatusSchema,
+} from "@/lib/validation/checkout";
 
-export async function createReturnRequest(data: {
+export async function createReturnRequest(raw: {
   orderId: string;
   orderItemId?: string;
   type: string;
@@ -19,6 +24,12 @@ export async function createReturnRequest(data: {
   try {
     const session = await auth();
     if (!session?.user?.id) throw new Error("Not authenticated");
+
+    const parsed = parseCreateReturn(raw);
+    if (!parsed.success) {
+      return { success: false as const, error: parsed.error };
+    }
+    const data = parsed.data;
 
     const order = await prisma.order.findUnique({
       where: { id: data.orderId },
@@ -37,16 +48,15 @@ export async function createReturnRequest(data: {
         orderItemId: data.orderItemId,
         type: data.type,
         reason: data.reason,
-        description: data.description,
+        description: data.description ?? undefined,
         images: data.images ?? [],
       },
     });
 
-    revalidatePath("/account/orders");
-    revalidatePath("/admin/returns");
-    return { success: true, returnRequest };
+    invalidateReturns();
+    return { success: true as const, returnRequest };
   } catch (error) {
-    return { success: false, error: (error as Error).message };
+    return { success: false as const, error: (error as Error).message };
   }
 }
 
@@ -54,8 +64,12 @@ export async function getReturnRequests(
   params: { page?: number; status?: string; orderId?: string } = {}
 ) {
   await requirePermission("order", "read");
-  const { page = 1, status, orderId } = params;
+  const page = safePageNumber(params.page);
   const limit = ADMIN_ITEMS_PER_PAGE;
+  const status = safeQueryString(params.status, 40) || undefined;
+  const orderId = params.orderId
+    ? parseOrThrow(idSchema, params.orderId)
+    : undefined;
 
   const where: Record<string, unknown> = {};
   if (status) where.status = status;
@@ -110,16 +124,22 @@ export async function updateReturnRequestStatus(
 ) {
   try {
     await requirePermission("order", "refund");
-    const updateData: Record<string, unknown> = { status };
-    if (adminNotes !== undefined) updateData.adminNotes = adminNotes;
-    if (status === "APPROVED" || status === "REJECTED") {
+    const parsed = parseOrThrow(updateReturnStatusSchema, {
+      id,
+      status,
+      adminNotes,
+    });
+
+    const updateData: Record<string, unknown> = { status: parsed.status };
+    if (parsed.adminNotes !== undefined) updateData.adminNotes = parsed.adminNotes;
+    if (parsed.status === "APPROVED" || parsed.status === "REJECTED") {
       updateData.resolvedAt = new Date();
     }
 
     // ReturnRequest has no userId of its own — the customer is reached
     // through the order it belongs to.
     const returnRequest = await prisma.returnRequest.update({
-      where: { id },
+      where: { id: parsed.id },
       data: updateData,
       include: { order: { select: { userId: true } } },
     });
@@ -127,9 +147,9 @@ export async function updateReturnRequestStatus(
     await createNotification({
       userId: returnRequest.order.userId,
       type: "RETURN_UPDATE",
-      title: `Your return request was ${status.toLowerCase()}`,
+      title: `Your return request was ${parsed.status.toLowerCase()}`,
       message:
-        adminNotes?.trim() ||
+        parsed.adminNotes?.trim() ||
         "Open the request to see the details and what happens next.",
       link: `/account/orders/${returnRequest.orderId}`,
     });
@@ -141,16 +161,15 @@ export async function updateReturnRequestStatus(
       resource: "return",
       resourceId: returnRequest.id,
       newData: {
-        status,
+        status: parsed.status,
         orderId: returnRequest.orderId,
-        notes: adminNotes ?? null,
+        notes: parsed.adminNotes ?? null,
       },
     });
 
-    revalidatePath("/admin/returns");
-    revalidatePath("/account/orders");
-    return { success: true, returnRequest };
+    invalidateReturns();
+    return { success: true as const, returnRequest };
   } catch (error) {
-    return { success: false, error: (error as Error).message };
+    return { success: false as const, error: (error as Error).message };
   }
 }

@@ -5,7 +5,14 @@ import { auth } from "@/lib/auth";
 import { requirePermission } from "@/lib/auth-guard";
 import { revalidatePath } from "next/cache";
 import { ORDER_STATUSES } from "@/lib/constants";
-import { idSchema, optionalTextSchema, parseOrThrow, ratingSchema } from "@/lib/validation";
+import { z } from "zod";
+import {
+  idSchema,
+  optionalTextSchema,
+  parseOrError,
+  parseOrThrow,
+  ratingSchema,
+} from "@/lib/validation";
 
 export async function createReview(data: {
   productId: string;
@@ -175,9 +182,16 @@ export async function getUserReviews() {
 export async function moderateReview(reviewId: string, approved: boolean) {
   try {
     await requirePermission("product", "update");
+    const idParsed = parseOrError(idSchema, reviewId);
+    if (!idParsed.success) return { success: false, error: idParsed.error };
+    const approvedParsed = parseOrError(z.boolean(), approved);
+    if (!approvedParsed.success) {
+      return { success: false, error: approvedParsed.error };
+    }
+
     const review = await prisma.review.update({
-      where: { id: reviewId },
-      data: { isApproved: approved },
+      where: { id: idParsed.data },
+      data: { isApproved: approvedParsed.data },
     });
 
     revalidatePath("/admin/reviews");

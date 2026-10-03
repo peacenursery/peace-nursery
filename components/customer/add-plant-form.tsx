@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ButtonSpinner } from "@/components/ui/loaders";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
@@ -128,7 +129,8 @@ export function AddPlantForm({ purchased }: { purchased: AddablePlant[] }) {
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
             <div className="flex gap-2">
-              <Button onClick={addByHand} disabled={pending}>
+              <Button onClick={addByHand} disabled={pending} aria-busy={pending}>
+                <ButtonSpinner pending={pending} />
                 {pending ? "Adding…" : "Add plant"}
               </Button>
               <Button

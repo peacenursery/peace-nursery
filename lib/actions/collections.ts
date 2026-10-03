@@ -1,9 +1,15 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { revalidatePath, updateTag } from "next/cache";
 import { requirePermission } from "@/lib/auth-guard";
-import { CACHE_TAGS, getCachedCollections } from "@/lib/data/catalogue";
+import { invalidateCollections } from "@/lib/cache/invalidate";
+import { getCachedCollections } from "@/lib/data/catalogue";
+import { idSchema } from "@/lib/validation";
+import { guardInput } from "@/lib/validation/request-guard";
+import {
+  createCollectionSchema,
+  updateCollectionSchema,
+} from "@/lib/validation/catalog";
 
 export async function getCollections() {
   // Shared by every visitor; served from the data cache. Create/update below
@@ -40,9 +46,9 @@ export async function createCollection(data: {
   endDate?: Date;
 }) {
   await requirePermission("category", "create");
-  const collection = await prisma.collection.create({ data });
-  updateTag(CACHE_TAGS.collections);
-  revalidatePath("/admin/collections");
+  const fields = guardInput(createCollectionSchema, data ?? {});
+  const collection = await prisma.collection.create({ data: fields });
+  invalidateCollections();
   return collection;
 }
 
@@ -57,8 +63,12 @@ export async function updateCollection(
   }
 ) {
   await requirePermission("category", "update");
-  const collection = await prisma.collection.update({ where: { id }, data });
-  updateTag(CACHE_TAGS.collections);
-  revalidatePath("/admin/collections");
+  const collectionId = guardInput(idSchema, id);
+  const fields = guardInput(updateCollectionSchema, data ?? {});
+  const collection = await prisma.collection.update({
+    where: { id: collectionId },
+    data: fields,
+  });
+  invalidateCollections();
   return collection;
 }

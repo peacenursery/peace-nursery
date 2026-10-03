@@ -13,7 +13,8 @@ import {
 import { PriceDisplay } from "@/components/customer/price-display";
 import { ASSURANCES, AssuranceList } from "@/components/customer/assurance-list";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
-import { Truck, Loader2, Lock, PackageCheck } from "lucide-react";
+import { Truck, Lock, PackageCheck } from "lucide-react";
+import { InlineLoader } from "@/components/ui/loaders";
 import { calculateCartTotalForAddress } from "@/lib/actions/commerce";
 
 interface Address {
@@ -207,17 +208,7 @@ export function CheckoutClient({
         <aside className="pn-card p-6">
           <h2 className="flex items-center gap-2 text-lg">
             Order summary
-            {requoting && (
-              <>
-                <Loader2
-                  className="size-3.5 animate-spin text-muted-foreground"
-                  aria-hidden
-                />
-                <span className="sr-only" role="status">
-                  Recalculating your total
-                </span>
-              </>
-            )}
+            {requoting && <InlineLoader label="Recalculating" className="ml-auto" />}
           </h2>
 
           <div className="mt-5 space-y-3 text-sm">

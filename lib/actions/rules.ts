@@ -1,8 +1,12 @@
 "use server";
 
+import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
+import {
+  invalidateRules,
+  RULE_FORM_OPTIONS_TAG,
+} from "@/lib/cache/invalidate";
 import {
   ADMIN_ITEMS_PER_PAGE,
   RULE_APPROVAL_STATUSES,
@@ -15,6 +19,18 @@ import {
   decimalToPaise,
 } from "@/lib/commerce";
 import type { CommerceContext, CartItemContext, CheckoutResult } from "@/lib/commerce";
+import { idSchema, safePageNumber, safeQueryString } from "@/lib/validation";
+import {
+  createRuleSchema,
+  updateRuleSchema,
+  simulateCheckoutSchema,
+  decideRuleApprovalSchema,
+  requestRuleApprovalSchema,
+  RULE_COMMERCE_MODE_VALUES,
+  RULE_STATUS_VALUES,
+  RULE_TYPE_VALUES,
+} from "@/lib/validation/rules";
+import { guardInput } from "@/lib/validation/request-guard";
 
 // ─── CRUD ────────────────────────────────────
 
@@ -26,8 +42,34 @@ export async function getRules(
   } = {}
 ) {
   await requirePermission("coupon", "read");
-  const { page = 1, limit = ADMIN_ITEMS_PER_PAGE, search, type, status, commerceMode } =
-    params;
+
+  const page = safePageNumber(params.page);
+  const limit = Math.min(
+    Math.max(
+      1,
+      typeof params.limit === "number" && Number.isFinite(params.limit)
+        ? Math.trunc(params.limit)
+        : ADMIN_ITEMS_PER_PAGE
+    ),
+    100
+  );
+  const search = safeQueryString(params.search);
+  // Allowlist filters: unknown values are ignored rather than failing the list.
+  const type =
+    typeof params.type === "string" &&
+    (RULE_TYPE_VALUES as readonly string[]).includes(params.type)
+      ? params.type
+      : undefined;
+  const status =
+    typeof params.status === "string" &&
+    (RULE_STATUS_VALUES as readonly string[]).includes(params.status)
+      ? params.status
+      : undefined;
+  const commerceMode =
+    typeof params.commerceMode === "string" &&
+    (RULE_COMMERCE_MODE_VALUES as readonly string[]).includes(params.commerceMode)
+      ? params.commerceMode
+      : undefined;
 
   const where: Record<string, unknown> = {};
   if (type) where.type = type;
@@ -67,8 +109,9 @@ export async function getRules(
 
 export async function getRuleById(id: string) {
   await requirePermission("coupon", "read");
+  const ruleId = guardInput(idSchema, id);
   return prisma.commerceRule.findUnique({
-    where: { id },
+    where: { id: ruleId },
     include: {
       scopes: true,
       couponCode: true,
@@ -84,47 +127,32 @@ function slugify(text: string): string {
     .replace(/(^-|-$)/g, "");
 }
 
-export async function createRule(data: {
-  name: string;
-  type: string;
-  description?: string;
-  conditions?: unknown;
-  actions?: unknown;
-  priority?: number;
-  stackingStrategy?: string;
-  commerceMode?: string;
-  visibility?: string;
-  maximumDiscount?: number;
-  usageLimit?: number;
-  perUserLimit?: number;
-  startAt?: Date;
-  endAt?: Date;
-  daysOfWeek?: string[];
-  startTime?: string;
-  endTime?: string;
-  scopes?: Array<{ scopeType: string; scopeId: string; isExclusion?: boolean }>;
-  couponCode?: string;
-}) {
+export async function createRule(raw: unknown) {
   const session = await requirePermission("coupon", "create");
   const actorId = session.user!.id!;
+  const data = guardInput(createRuleSchema, raw);
 
-  const { scopes, couponCode, ...ruleData } = data;
+  const { scopes, couponCode, conditions, actions, ...ruleData } = data;
 
   const rule = await prisma.commerceRule.create({
     data: {
       ...ruleData,
       slug: slugify(data.name),
-      conditions: (data.conditions as object) ?? {},
-      actions: (data.actions as object) ?? {},
+      conditions: (conditions as object) ?? {},
+      actions: (actions as object) ?? {},
       daysOfWeek: data.daysOfWeek ?? [],
       createdBy: actorId,
       updatedBy: actorId,
       scopes: scopes
-        ? { create: scopes.map((s) => ({ scopeType: s.scopeType, scopeId: s.scopeId, isExclusion: s.isExclusion ?? false })) }
+        ? {
+            create: scopes.map((s) => ({
+              scopeType: s.scopeType,
+              scopeId: s.scopeId,
+              isExclusion: s.isExclusion ?? false,
+            })),
+          }
         : undefined,
-      couponCode: couponCode
-        ? { create: { code: couponCode.toUpperCase() } }
-        : undefined,
+      couponCode: couponCode ? { create: { code: couponCode } } : undefined,
     },
     include: { scopes: true, couponCode: true },
   });
@@ -138,52 +166,56 @@ export async function createRule(data: {
     },
   });
 
-  revalidatePath("/admin/rules");
+  invalidateRules(rule.id);
   return rule;
 }
 
-export async function updateRule(
-  id: string,
-  data: {
-    name?: string;
-    description?: string;
-    conditions?: unknown;
-    actions?: unknown;
-    priority?: number;
-    stackingStrategy?: string;
-    commerceMode?: string;
-    visibility?: string;
-    maximumDiscount?: number;
-    usageLimit?: number;
-    perUserLimit?: number;
-    startAt?: Date | null;
-    endAt?: Date | null;
-    daysOfWeek?: string[];
-    startTime?: string | null;
-    endTime?: string | null;
-  }
-) {
+export async function updateRule(id: string, raw: unknown) {
   const session = await requirePermission("coupon", "update");
   const actorId = session.user!.id!;
+  const ruleId = guardInput(idSchema, id);
+  const data = guardInput(updateRuleSchema, raw ?? {});
 
-  const oldRule = await prisma.commerceRule.findUnique({ where: { id } });
+  const oldRule = await prisma.commerceRule.findUnique({ where: { id: ruleId } });
+  if (!oldRule) throw new Error("Rule not found");
+
+  const { scopes, couponCode, conditions, actions, ...ruleData } = data;
 
   const rule = await prisma.commerceRule.update({
-    where: { id },
+    where: { id: ruleId },
     data: {
-      ...data,
-      conditions: data.conditions !== undefined ? (data.conditions as object) : undefined,
-      actions: data.actions !== undefined ? (data.actions as object) : undefined,
+      ...ruleData,
+      conditions: conditions !== undefined ? (conditions as object) : undefined,
+      actions: actions !== undefined ? (actions as object) : undefined,
       slug: data.name ? slugify(data.name) : undefined,
       updatedBy: actorId,
       version: { increment: 1 },
+      scopes:
+        scopes !== undefined
+          ? {
+              deleteMany: {},
+              create: scopes.map((s) => ({
+                scopeType: s.scopeType,
+                scopeId: s.scopeId,
+                isExclusion: s.isExclusion ?? false,
+              })),
+            }
+          : undefined,
+      couponCode: couponCode
+        ? {
+            upsert: {
+              create: { code: couponCode },
+              update: { code: couponCode },
+            },
+          }
+        : undefined,
     },
     include: { scopes: true, couponCode: true },
   });
 
   await prisma.ruleAuditLog.create({
     data: {
-      ruleId: id,
+      ruleId,
       action: "UPDATED",
       actor: actorId,
       oldData: oldRule as unknown as object,
@@ -191,20 +223,21 @@ export async function updateRule(
     },
   });
 
-  revalidatePath("/admin/rules");
+  invalidateRules(ruleId);
   return rule;
 }
 
 export async function publishRule(id: string) {
   const session = await requirePermission("coupon", "update");
   const actorId = session.user!.id!;
+  const ruleId = guardInput(idSchema, id);
 
   // A high-risk rule needs a second admin's approval, granted against the
   // exact action the rule now carries. Checked here, in the action that
   // actually makes a rule live — hiding the button would not stop a replayed
   // request, and this is the control that money depends on.
   const existing = await prisma.commerceRule.findUnique({
-    where: { id },
+    where: { id: ruleId },
     include: {
       scopes: true,
       approvals: {
@@ -241,57 +274,60 @@ export async function publishRule(id: string) {
   }
 
   const rule = await prisma.commerceRule.update({
-    where: { id },
+    where: { id: ruleId },
     data: { status: "ACTIVE", updatedBy: actorId },
   });
 
   await prisma.ruleAuditLog.create({
-    data: { ruleId: id, action: "PUBLISHED", actor: actorId },
+    data: { ruleId, action: "PUBLISHED", actor: actorId },
   });
 
-  revalidatePath("/admin/rules");
+  invalidateRules(ruleId);
   return rule;
 }
 
 export async function pauseRule(id: string) {
   const session = await requirePermission("coupon", "update");
   const actorId = session.user!.id!;
+  const ruleId = guardInput(idSchema, id);
 
   const rule = await prisma.commerceRule.update({
-    where: { id },
+    where: { id: ruleId },
     data: { status: "PAUSED", updatedBy: actorId },
   });
 
   await prisma.ruleAuditLog.create({
-    data: { ruleId: id, action: "PAUSED", actor: actorId },
+    data: { ruleId, action: "PAUSED", actor: actorId },
   });
 
-  revalidatePath("/admin/rules");
+  invalidateRules(ruleId);
   return rule;
 }
 
 export async function archiveRule(id: string) {
   const session = await requirePermission("coupon", "delete");
   const actorId = session.user!.id!;
+  const ruleId = guardInput(idSchema, id);
 
   await prisma.commerceRule.update({
-    where: { id },
+    where: { id: ruleId },
     data: { status: "ARCHIVED", updatedBy: actorId },
   });
 
   await prisma.ruleAuditLog.create({
-    data: { ruleId: id, action: "ARCHIVED", actor: actorId },
+    data: { ruleId, action: "ARCHIVED", actor: actorId },
   });
 
-  revalidatePath("/admin/rules");
+  invalidateRules(ruleId);
 }
 
 export async function duplicateRule(id: string) {
   const session = await requirePermission("coupon", "create");
   const actorId = session.user!.id!;
+  const ruleId = guardInput(idSchema, id);
 
   const original = await prisma.commerceRule.findUnique({
-    where: { id },
+    where: { id: ruleId },
     include: { scopes: true },
   });
   if (!original) throw new Error("Rule not found");
@@ -332,25 +368,24 @@ export async function duplicateRule(id: string) {
   });
 
   await prisma.ruleAuditLog.create({
-    data: { ruleId: copy.id, action: "CREATED", actor: actorId, newData: { duplicatedFrom: id } },
+    data: {
+      ruleId: copy.id,
+      action: "CREATED",
+      actor: actorId,
+      newData: { duplicatedFrom: ruleId },
+    },
   });
 
-  revalidatePath("/admin/rules");
+  invalidateRules(copy.id);
   return copy;
 }
 
 // ─── Simulation ──────────────────────────────
 
-export async function simulateCheckout(testContext: {
-  commerceMode: string;
-  pincode?: string;
-  city?: string;
-  serviceZoneId?: string;
-  couponCode?: string;
-  items: Array<{ variantId: string; quantity: number }>;
-  isNewUser?: boolean;
-}): Promise<CheckoutResult | null> {
+export async function simulateCheckout(raw: unknown): Promise<CheckoutResult | null> {
   await requirePermission("coupon", "read");
+  const testContext = guardInput(simulateCheckoutSchema, raw);
+
   const variants = await prisma.productVariant.findMany({
     where: { id: { in: testContext.items.map((i) => i.variantId) } },
     include: {
@@ -412,14 +447,14 @@ export async function simulateCheckout(testContext: {
       commerceMode: testContext.commerceMode,
     },
     location: {
-      city: testContext.city,
+      city: testContext.city ?? undefined,
       pincode: testContext.pincode,
       serviceZoneId: serviceZone?.id,
       fulfilmentLocationId: serviceZone?.fulfilmentLocationId ?? undefined,
     },
     commerceMode: testContext.commerceMode,
     dateTime: new Date(),
-    couponCode: testContext.couponCode,
+    couponCode: testContext.couponCode ?? undefined,
   };
 
   const result = await calculateCheckout(context);
@@ -448,9 +483,10 @@ export async function getRuleStats() {
  */
 export async function getRuleApprovalState(ruleId: string) {
   await requirePermission("coupon", "read");
+  const id = guardInput(idSchema, ruleId);
 
   const rule = await prisma.commerceRule.findUnique({
-    where: { id: ruleId },
+    where: { id },
     include: {
       scopes: true,
       approvals: { orderBy: { requestedAt: "desc" }, take: 10 },
@@ -491,26 +527,27 @@ export async function getRuleApprovalState(ruleId: string) {
 export async function requestRuleApproval(ruleId: string, note?: string) {
   const session = await requirePermission("coupon", "update");
   const actorId = session.user!.id!;
+  const parsed = guardInput(requestRuleApprovalSchema, { ruleId, note });
 
   const existing = await prisma.ruleApproval.findFirst({
-    where: { ruleId, status: RULE_APPROVAL_STATUSES.PENDING },
+    where: { ruleId: parsed.ruleId, status: RULE_APPROVAL_STATUSES.PENDING },
   });
   if (existing) return existing;
 
   const approval = await prisma.ruleApproval.create({
     data: {
-      ruleId,
+      ruleId: parsed.ruleId,
       requestedBy: actorId,
-      note: note?.trim() || null,
+      note: parsed.note,
       status: RULE_APPROVAL_STATUSES.PENDING,
     },
   });
 
   await prisma.ruleAuditLog.create({
-    data: { ruleId, action: "APPROVAL_REQUESTED", actor: actorId },
+    data: { ruleId: parsed.ruleId, action: "APPROVAL_REQUESTED", actor: actorId },
   });
 
-  revalidatePath(`/admin/rules/${ruleId}`);
+  invalidateRules(parsed.ruleId);
   return approval;
 }
 
@@ -527,9 +564,14 @@ export async function decideRuleApproval(
 ) {
   const session = await requirePermission("coupon", "update");
   const actorId = session.user!.id!;
+  const parsed = guardInput(decideRuleApprovalSchema, {
+    approvalId,
+    decision,
+    note,
+  });
 
   const approval = await prisma.ruleApproval.findUnique({
-    where: { id: approvalId },
+    where: { id: parsed.approvalId },
     include: { rule: true },
   });
   if (!approval) throw new Error("Approval request not found");
@@ -545,13 +587,13 @@ export async function decideRuleApproval(
   const updated = await prisma.ruleApproval.update({
     where: { id: approval.id },
     data: {
-      status: decision,
+      status: parsed.decision,
       decidedBy: actorId,
       decidedAt: new Date(),
-      note: note?.trim() || approval.note,
+      note: parsed.note ?? approval.note,
       // Pin the action approved, so a later edit invalidates this approval.
       approvedActions:
-        decision === RULE_APPROVAL_STATUSES.APPROVED
+        parsed.decision === RULE_APPROVAL_STATUSES.APPROVED
           ? approval.rule.actions ?? undefined
           : undefined,
     },
@@ -560,12 +602,13 @@ export async function decideRuleApproval(
   await prisma.ruleAuditLog.create({
     data: {
       ruleId: approval.ruleId,
-      action: decision === "APPROVED" ? "APPROVAL_GRANTED" : "APPROVAL_REJECTED",
+      action:
+        parsed.decision === "APPROVED" ? "APPROVAL_GRANTED" : "APPROVAL_REJECTED",
       actor: actorId,
     },
   });
 
-  revalidatePath(`/admin/rules/${approval.ruleId}`);
+  invalidateRules(approval.ruleId);
   return updated;
 }
 
@@ -573,87 +616,98 @@ export async function decideRuleApproval(
  * Prefetch catalogue / location rows for Scope and Condition value dropdowns.
  * Guarded by coupon:read so MARKETING_MANAGER can build rules without holding
  * inventory:read / category:read.
+ *
+ * Cached across requests and expired via RULE_FORM_OPTIONS_TAG whenever a
+ * product, category, collection, or service zone changes — so a newly added
+ * zone shows up on /admin/rules/new immediately.
  */
 export async function getRuleFormOptions() {
   await requirePermission("coupon", "read");
-
-  const [products, categories, collections, serviceZones, fulfilmentLocations] =
-    await Promise.all([
-      prisma.product.findMany({
-        where: { status: { not: "ARCHIVED" } },
-        select: {
-          id: true,
-          name: true,
-          variants: {
-            where: { isActive: true },
-            select: { id: true, name: true, sku: true },
-            orderBy: { sortOrder: "asc" },
-          },
-        },
-        orderBy: { name: "asc" },
-        take: 500,
-      }),
-      prisma.category.findMany({
-        select: { id: true, name: true, parent: { select: { name: true } } },
-        orderBy: { name: "asc" },
-      }),
-      prisma.collection.findMany({
-        select: { id: true, name: true },
-        orderBy: { name: "asc" },
-      }),
-      prisma.serviceZone.findMany({
-        where: { isActive: true },
-        select: {
-          id: true,
-          name: true,
-          city: true,
-          region: true,
-          pincodes: true,
-        },
-        orderBy: { name: "asc" },
-      }),
-      prisma.fulfilmentLocation.findMany({
-        where: { isActive: true },
-        select: { id: true, name: true, city: true },
-        orderBy: { name: "asc" },
-      }),
-    ]);
-
-  const citySet = new Set<string>();
-  const regionSet = new Set<string>();
-  const pincodeSet = new Set<string>();
-  for (const zone of serviceZones) {
-    if (zone.city) citySet.add(zone.city);
-    if (zone.region) regionSet.add(zone.region);
-    for (const pin of zone.pincodes) pincodeSet.add(pin);
-  }
-  for (const loc of fulfilmentLocations) {
-    if (loc.city) citySet.add(loc.city);
-  }
-
-  return {
-    products: products.map((p) => ({ value: p.id, label: p.name })),
-    variants: products.flatMap((p) =>
-      p.variants.map((v) => ({
-        value: v.id,
-        label: `${p.name} · ${v.name} (${v.sku})`,
-      }))
-    ),
-    categories: categories.map((c) => ({
-      value: c.id,
-      label: c.parent ? `${c.parent.name} / ${c.name}` : c.name,
-    })),
-    collections: collections.map((c) => ({ value: c.id, label: c.name })),
-    serviceZones: serviceZones.map((z) => ({
-      value: z.id,
-      label: z.city ? `${z.name} · ${z.city}` : z.name,
-    })),
-    fulfilmentLocations: fulfilmentLocations.map((l) => ({
-      value: l.id,
-      label: l.city ? `${l.name} · ${l.city}` : l.name,
-    })),
-    cities: [...citySet].sort().map((c) => ({ value: c, label: c })),
-    regions: [...regionSet].sort().map((r) => ({ value: r, label: r })),
-    pincodes: [...pincodeSet].sort().map((p) => ({ value: p, label: p })),
-  };
+  return loadRuleFormOptions();
 }
+
+const loadRuleFormOptions = unstable_cache(
+  async () => {
+    const [products, categories, collections, serviceZones, fulfilmentLocations] =
+      await Promise.all([
+        prisma.product.findMany({
+          where: { status: { not: "ARCHIVED" } },
+          select: {
+            id: true,
+            name: true,
+            variants: {
+              where: { isActive: true },
+              select: { id: true, name: true, sku: true },
+              orderBy: { sortOrder: "asc" },
+            },
+          },
+          orderBy: { name: "asc" },
+          take: 500,
+        }),
+        prisma.category.findMany({
+          select: { id: true, name: true, parent: { select: { name: true } } },
+          orderBy: { name: "asc" },
+        }),
+        prisma.collection.findMany({
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        }),
+        prisma.serviceZone.findMany({
+          where: { isActive: true },
+          select: {
+            id: true,
+            name: true,
+            city: true,
+            region: true,
+            pincodes: true,
+          },
+          orderBy: { name: "asc" },
+        }),
+        prisma.fulfilmentLocation.findMany({
+          where: { isActive: true },
+          select: { id: true, name: true, city: true },
+          orderBy: { name: "asc" },
+        }),
+      ]);
+
+    const citySet = new Set<string>();
+    const regionSet = new Set<string>();
+    const pincodeSet = new Set<string>();
+    for (const zone of serviceZones) {
+      if (zone.city) citySet.add(zone.city);
+      if (zone.region) regionSet.add(zone.region);
+      for (const pin of zone.pincodes) pincodeSet.add(pin);
+    }
+    for (const loc of fulfilmentLocations) {
+      if (loc.city) citySet.add(loc.city);
+    }
+
+    return {
+      products: products.map((p) => ({ value: p.id, label: p.name })),
+      variants: products.flatMap((p) =>
+        p.variants.map((v) => ({
+          value: v.id,
+          label: `${p.name} · ${v.name} (${v.sku})`,
+        }))
+      ),
+      categories: categories.map((c) => ({
+        value: c.id,
+        label: c.parent ? `${c.parent.name} / ${c.name}` : c.name,
+      })),
+      collections: collections.map((c) => ({ value: c.id, label: c.name })),
+      serviceZones: serviceZones.map((z) => ({
+        value: z.id,
+        label: z.city ? `${z.name} · ${z.city}` : z.name,
+      })),
+      fulfilmentLocations: fulfilmentLocations.map((l) => ({
+        value: l.id,
+        label: l.city ? `${l.name} · ${l.city}` : l.name,
+      })),
+      cities: [...citySet].sort().map((c) => ({ value: c, label: c })),
+      regions: [...regionSet].sort().map((r) => ({ value: r, label: r })),
+      pincodes: [...pincodeSet].sort().map((p) => ({ value: p, label: p })),
+    };
+  },
+  ["rule-form-options"],
+  { tags: [RULE_FORM_OPTIONS_TAG], revalidate: 60 }
+);

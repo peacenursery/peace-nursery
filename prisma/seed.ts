@@ -23,25 +23,50 @@ type SeedRuleFields = Omit<
  * half-updated state is worse than either fully reseeding or not touching
  * the row at all.
  *
- * Scopes stay create-only on purpose: they are a relation, and blindly
- * recreating them on every seed would drop scopes an operator added in the
- * admin UI.
+ * When `scopes` is passed, seed owns them: they are replaced on every run so
+ * SERVICE_ZONE delivery fees cannot silently lose their scope after the first
+ * create (relation create-only left that gap). Do not hang operator-only
+ * scopes on these seeded slugs — re-seed will wipe them.
  */
 async function upsertRule(
   slug: string,
   fields: SeedRuleFields,
-  scopes?: Array<{ scopeType: string; scopeId: string }>
+  scopes?: Array<{ scopeType: string; scopeId: string; isExclusion?: boolean }>
 ) {
-  return prisma.commerceRule.upsert({
+  const rule = await prisma.commerceRule.upsert({
     where: { slug },
     update: fields,
     create: {
       slug,
       createdBy: "seed",
       ...fields,
-      ...(scopes ? { scopes: { create: scopes } } : {}),
+      ...(scopes
+        ? {
+            scopes: {
+              create: scopes.map((s) => ({
+                scopeType: s.scopeType,
+                scopeId: s.scopeId,
+                isExclusion: s.isExclusion ?? false,
+              })),
+            },
+          }
+        : {}),
     },
   });
+
+  if (scopes) {
+    await prisma.ruleScope.deleteMany({ where: { ruleId: rule.id } });
+    await prisma.ruleScope.createMany({
+      data: scopes.map((s) => ({
+        ruleId: rule.id,
+        scopeType: s.scopeType,
+        scopeId: s.scopeId,
+        isExclusion: s.isExclusion ?? false,
+      })),
+    });
+  }
+
+  return rule;
 }
 
 async function main() {
@@ -320,39 +345,102 @@ async function main() {
   });
   console.log("  Seeded fulfilment location");
 
-  // ── Service Zone ──
-  // Defined once and spread into both upsert branches. Listing these twice
-  // let create and update drift apart — a real risk here, since the centre
-  // coordinates feed cellsCoveringDisk and a mismatch would generate
-  // coverage for a different place than the zone claims to serve.
-  const HZB_ZONE_CENTRE = { lat: 23.9925, lng: 85.3637, radiusKm: 10 };
+  // ── Service zones (fee ladder: HZB ₹20 → JH ₹30 → Bihar ₹35 → rest ₹50) ──
+  // Coverage disks must not overlap. Hazaribagh (~10 km) sits well outside
+  // Ranchi's (~40 km) and Patna's (~50 km) disks; exact HZB pincodes win
+  // before H3 so city orders never fall into the Jharkhand zone.
+  // Checkout fees come from DELIVERY_RULE scopes below — zone.deliveryFee is
+  // the admin label / default, not a second fee engine.
+  const HZB_ZONE = { lat: 23.9925, lng: 85.3637, radiusKm: 10 };
+  const RANCHI_ZONE = { lat: 23.3441, lng: 85.3096, radiusKm: 40 };
+  const PATNA_ZONE = { lat: 25.5941, lng: 85.1376, radiusKm: 50 };
+
   const hazaribaghZoneFields = {
-    name: "Hazaribagh Zone A",
+    name: "Hazaribagh",
     city: "Hazaribagh",
     region: "Jharkhand",
     pincodes: ["825301", "825302", "825303"],
-    radius: HZB_ZONE_CENTRE.radiusKm,
+    radius: HZB_ZONE.radiusKm,
     isActive: true,
     operatingHours: "9:00 AM - 7:00 PM",
     minimumOrder: 199,
-    deliveryFee: 29,
+    deliveryFee: 20,
     freeDeliveryAbove: 299,
+    // Quick UI is gated by QUICK_COMMERCE_ENABLED; keep the zone ready so
+    // flipping the flag does not require re-seeding coverage.
     quickEnabled: true,
     fulfilmentLocationId: location.id,
-    centerLat: HZB_ZONE_CENTRE.lat,
-    centerLng: HZB_ZONE_CENTRE.lng,
+    centerLat: HZB_ZONE.lat,
+    centerLng: HZB_ZONE.lng,
+    h3Resolution: DEFAULT_H3_RESOLUTION,
+    h3Cells: cellsCoveringDisk(HZB_ZONE.lat, HZB_ZONE.lng, HZB_ZONE.radiusKm),
+    coverageMode: "RADIUS",
+    standardEtaDaysMin: 1,
+    standardEtaDaysMax: 2,
+    quickEtaMinutes: 45,
+  };
+
+  const jharkhandZoneFields = {
+    name: "Jharkhand",
+    city: "Ranchi",
+    region: "Jharkhand",
+    // Major JH pins outside Hazaribagh. Exact pins win before H3.
+    pincodes: [
+      "834001",
+      "834002",
+      "831001",
+      "826001",
+      "827001",
+      "814112",
+      "829122",
+    ],
+    radius: RANCHI_ZONE.radiusKm,
+    isActive: true,
+    operatingHours: "9:00 AM - 7:00 PM",
+    minimumOrder: 199,
+    deliveryFee: 30,
+    freeDeliveryAbove: 499,
+    quickEnabled: false,
+    fulfilmentLocationId: location.id,
+    centerLat: RANCHI_ZONE.lat,
+    centerLng: RANCHI_ZONE.lng,
     h3Resolution: DEFAULT_H3_RESOLUTION,
     h3Cells: cellsCoveringDisk(
-      HZB_ZONE_CENTRE.lat,
-      HZB_ZONE_CENTRE.lng,
-      HZB_ZONE_CENTRE.radiusKm
+      RANCHI_ZONE.lat,
+      RANCHI_ZONE.lng,
+      RANCHI_ZONE.radiusKm
     ),
+    coverageMode: "RADIUS",
     standardEtaDaysMin: 2,
     standardEtaDaysMax: 4,
-    // Flat operator-set promise for this zone, not a computed figure.
-    // Hazaribagh is the local Quick zone, so 45 minutes; a zone left null
-    // falls back to QUICK_ETA_DEFAULT_MINUTES (24 hours).
-    quickEtaMinutes: 45,
+    quickEtaMinutes: null as number | null,
+  };
+
+  const biharZoneFields = {
+    name: "Bihar",
+    city: "Patna",
+    region: "Bihar",
+    pincodes: ["800001", "800002", "800003", "823001", "842001"],
+    radius: PATNA_ZONE.radiusKm,
+    isActive: true,
+    operatingHours: "9:00 AM - 7:00 PM",
+    minimumOrder: 199,
+    deliveryFee: 35,
+    freeDeliveryAbove: 499,
+    quickEnabled: false,
+    fulfilmentLocationId: location.id,
+    centerLat: PATNA_ZONE.lat,
+    centerLng: PATNA_ZONE.lng,
+    h3Resolution: DEFAULT_H3_RESOLUTION,
+    h3Cells: cellsCoveringDisk(
+      PATNA_ZONE.lat,
+      PATNA_ZONE.lng,
+      PATNA_ZONE.radiusKm
+    ),
+    coverageMode: "RADIUS",
+    standardEtaDaysMin: 2,
+    standardEtaDaysMax: 5,
+    quickEtaMinutes: null as number | null,
   };
 
   await prisma.serviceZone.upsert({
@@ -360,8 +448,17 @@ async function main() {
     update: hazaribaghZoneFields,
     create: { id: "hzb-zone-a", ...hazaribaghZoneFields },
   });
-  console.log("  Seeded service zone");
-
+  await prisma.serviceZone.upsert({
+    where: { id: "jharkhand-zone" },
+    update: jharkhandZoneFields,
+    create: { id: "jharkhand-zone", ...jharkhandZoneFields },
+  });
+  await prisma.serviceZone.upsert({
+    where: { id: "bihar-zone" },
+    update: biharZoneFields,
+    create: { id: "bihar-zone", ...biharZoneFields },
+  });
+  console.log("  Seeded service zones (Hazaribagh, Jharkhand, Bihar)");
   // ── Products ──
   const plantType = productTypes.find((pt) => pt.slug === "plant")!;
   const potType = productTypes.find((pt) => pt.slug === "pot")!;
@@ -859,41 +956,113 @@ async function main() {
     updatedBy: "seed",
   });
 
-  // DELIVERY_RULE: Hazaribagh Quick Free Delivery
+  // DELIVERY_RULE fee ladder (checkout reads these, not zone.deliveryFee alone):
+  //   Hazaribagh ₹20 → Jharkhand ₹30 → Bihar ₹35 → rest of India ₹50
+  await upsertRule("global-default-delivery-fee", {
+    name: "Rest of India delivery fee",
+    description:
+      "Base delivery fee (₹50) when no service zone matches the customer pincode",
+    type: "DELIVERY_RULE",
+    status: "ACTIVE",
+    conditions: {},
+    actions: { type: "SET_DELIVERY_FEE", value: 50 },
+    priority: 10,
+    stackingStrategy: "STACK",
+    visibility: "HIDDEN",
+    updatedBy: "seed",
+  });
+
   await upsertRule(
-    "hazaribagh-quick-free-delivery",
+    "hazaribagh-delivery-fee",
     {
-      name: "Hazaribagh Quick Free Delivery",
-      description: "Free delivery for Quick orders ≥ ₹299 in Hazaribagh Zone A",
+      name: "Hazaribagh delivery fee",
+      description: "₹20 delivery inside the Hazaribagh service zone",
+      type: "DELIVERY_RULE",
+      status: "ACTIVE",
+      conditions: {},
+      actions: { type: "SET_DELIVERY_FEE", value: 20 },
+      priority: 100,
+      stackingStrategy: "STACK",
+      visibility: "HIDDEN",
+      updatedBy: "seed",
+    },
+    [{ scopeType: "SERVICE_ZONE", scopeId: "hzb-zone-a" }]
+  );
+
+  await upsertRule(
+    "jharkhand-delivery-fee",
+    {
+      name: "Jharkhand delivery fee",
+      description: "₹30 delivery inside the Jharkhand service zone",
+      type: "DELIVERY_RULE",
+      status: "ACTIVE",
+      conditions: {},
+      actions: { type: "SET_DELIVERY_FEE", value: 30 },
+      priority: 80,
+      stackingStrategy: "STACK",
+      visibility: "HIDDEN",
+      updatedBy: "seed",
+    },
+    [{ scopeType: "SERVICE_ZONE", scopeId: "jharkhand-zone" }]
+  );
+
+  await upsertRule(
+    "bihar-delivery-fee",
+    {
+      name: "Bihar delivery fee",
+      description: "₹35 delivery inside the Bihar service zone",
+      type: "DELIVERY_RULE",
+      status: "ACTIVE",
+      conditions: {},
+      actions: { type: "SET_DELIVERY_FEE", value: 35 },
+      priority: 80,
+      stackingStrategy: "STACK",
+      visibility: "HIDDEN",
+      updatedBy: "seed",
+    },
+    [{ scopeType: "SERVICE_ZONE", scopeId: "bihar-zone" }]
+  );
+
+  // Free-delivery thresholds (OVERRIDE so they beat SET_DELIVERY_FEE when met)
+  await upsertRule(
+    "hazaribagh-free-delivery-299",
+    {
+      name: "Hazaribagh free delivery 299",
+      description: "Free delivery on Hazaribagh orders ≥ ₹299",
       type: "DELIVERY_RULE",
       status: "ACTIVE",
       conditions: {
         operator: "AND",
         rules: [
-          { field: "commerceMode", operator: "EQUALS", value: "QUICK" },
-          { field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: 29900 },
+          {
+            field: "cart.subtotal",
+            operator: "GREATER_THAN_OR_EQUAL",
+            value: 29900,
+          },
         ],
       },
       actions: { type: "FREE_DELIVERY", value: 0 },
-      priority: 80,
+      priority: 110,
       stackingStrategy: "OVERRIDE",
-      commerceMode: "QUICK",
       visibility: "AUTO_APPLIED",
       updatedBy: "seed",
     },
     [{ scopeType: "SERVICE_ZONE", scopeId: "hzb-zone-a" }]
   );
 
-  // DELIVERY_RULE: Standard Free Delivery 499
   await upsertRule("standard-free-delivery-499", {
-    name: "Standard Free Delivery 499",
-    description: "Free delivery on orders ≥ ₹499",
+    name: "Free delivery 499",
+    description: "Free delivery on orders ≥ ₹499 (any zone / rest of India)",
     type: "DELIVERY_RULE",
     status: "ACTIVE",
     conditions: {
       operator: "AND",
       rules: [
-        { field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: 49900 },
+        {
+          field: "cart.subtotal",
+          operator: "GREATER_THAN_OR_EQUAL",
+          value: 49900,
+        },
       ],
     },
     actions: { type: "FREE_DELIVERY", value: 0 },
@@ -903,28 +1072,34 @@ async function main() {
     updatedBy: "seed",
   });
 
-  // DELIVERY_RULE: Global Default Delivery Fee
-  // Unscoped, unconditional SET_DELIVERY_FEE — the configurable base fee
-  // resolveBaseDeliveryFee() looks up in lib/commerce/delivery.ts. Priority is
-  // deliberately lower than every other seeded DELIVERY_RULE (60, 80) so any
-  // more specific rule (a free-delivery threshold, a zone premium, etc.)
-  // always outranks it in loadCandidateRules' priority-desc ordering and, for
-  // an OVERRIDE rule that actually matches, stops the pipeline before this
-  // one is even evaluated.
-  await upsertRule("global-default-delivery-fee", {
-    name: "Global Default Delivery Fee",
-    description:
-      "Base delivery fee (₹49) applied when no more specific DELIVERY_RULE matches",
-    type: "DELIVERY_RULE",
-    status: "ACTIVE",
-    conditions: {},
-    actions: { type: "SET_DELIVERY_FEE", value: 49 },
-    priority: 10,
-    stackingStrategy: "STACK",
-    visibility: "HIDDEN",
-    updatedBy: "seed",
-  });
-
+  // Kept for when QUICK_COMMERCE_ENABLED flips on — scoped to Hazaribagh.
+  await upsertRule(
+    "hazaribagh-quick-free-delivery",
+    {
+      name: "Hazaribagh Quick Free Delivery",
+      description: "Free delivery for Quick orders ≥ ₹299 in Hazaribagh",
+      type: "DELIVERY_RULE",
+      status: "ACTIVE",
+      conditions: {
+        operator: "AND",
+        rules: [
+          { field: "commerceMode", operator: "EQUALS", value: "QUICK" },
+          {
+            field: "cart.subtotal",
+            operator: "GREATER_THAN_OR_EQUAL",
+            value: 29900,
+          },
+        ],
+      },
+      actions: { type: "FREE_DELIVERY", value: 0 },
+      priority: 120,
+      stackingStrategy: "OVERRIDE",
+      commerceMode: "QUICK",
+      visibility: "AUTO_APPLIED",
+      updatedBy: "seed",
+    },
+    [{ scopeType: "SERVICE_ZONE", scopeId: "hzb-zone-a" }]
+  );
   // PROMOTION_RULE: Plant Care 15% Off Quick
   await upsertRule(
     "plant-care-15-off-quick",

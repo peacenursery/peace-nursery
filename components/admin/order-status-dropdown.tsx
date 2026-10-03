@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { InlineLoader } from "@/components/ui/loaders"
 import { ORDER_STATUSES, orderStatusLabel } from "@/lib/constants"
 
 /**
@@ -53,25 +54,29 @@ export function OrderStatusDropdown({
   }
 
   return (
-    <Select
-      value={currentStatus}
-      onValueChange={handleChange}
-      disabled={pending}
-    >
-      <SelectTrigger
-        size="sm"
-        className="w-[150px]"
-        aria-label="Change order status"
+    <div className="flex items-center gap-2">
+      <Select
+        value={currentStatus}
+        onValueChange={handleChange}
+        disabled={pending}
       >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {Object.values(ORDER_STATUSES).map((status) => (
-          <SelectItem key={status} value={status}>
-            {orderStatusLabel(status, commerceMode)}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+        <SelectTrigger
+          size="sm"
+          className="w-[150px]"
+          aria-label="Change order status"
+          aria-busy={pending}
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {Object.values(ORDER_STATUSES).map((status) => (
+            <SelectItem key={status} value={status}>
+              {orderStatusLabel(status, commerceMode)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {pending && <InlineLoader label="Updating" className="text-xs" />}
+    </div>
   )
 }

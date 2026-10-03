@@ -1,8 +1,21 @@
 "use server";
 
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
+import { parseOrThrow } from "@/lib/validation";
+
+const notificationPreferencesSchema = z
+  .object({
+    email: z.boolean().optional(),
+    sms: z.boolean().optional(),
+    push: z.boolean().optional(),
+    marketing: z.boolean().optional(),
+    offers: z.boolean().optional(),
+    plantCare: z.boolean().optional(),
+  })
+  .strip();
 
 export async function getNotificationPreferences() {
   const session = await auth();
@@ -24,12 +37,14 @@ export async function updateNotificationPreferences(data: {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
 
+  const fields = parseOrThrow(notificationPreferencesSchema, data ?? {});
+
   const prefs = await prisma.notificationPreference.upsert({
     where: { userId: session.user.id },
-    update: data,
+    update: fields,
     create: {
       userId: session.user.id,
-      ...data,
+      ...fields,
     },
   });
 

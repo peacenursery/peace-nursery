@@ -5,7 +5,8 @@ import { applyCoupon, removeCoupon } from "@/lib/actions/commerce";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Loader2, Tag, X } from "lucide-react";
+import { Tag, X } from "lucide-react";
+import { ButtonSpinner } from "@/components/ui/loaders";
 
 export function CouponInput({
   appliedCoupon,
@@ -52,13 +53,12 @@ export function CouponInput({
           size="icon-lg"
           onClick={handleRemove}
           disabled={isPending}
+          aria-busy={isPending}
           aria-label={`Remove coupon ${appliedCoupon}`}
         >
-          {isPending ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-          ) : (
+          <ButtonSpinner pending={isPending}>
             <X className="size-4" aria-hidden />
-          )}
+          </ButtonSpinner>
         </Button>
       </div>
     );
@@ -80,8 +80,10 @@ export function CouponInput({
         size="lg"
         onClick={handleApply}
         disabled={isPending || !code.trim()}
+        aria-busy={isPending}
       >
-        {isPending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : "Apply"}
+        <ButtonSpinner pending={isPending} />
+        {isPending ? "Applying…" : "Apply"}
       </Button>
     </div>
   );

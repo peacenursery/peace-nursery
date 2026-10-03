@@ -4,13 +4,17 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import {
   LOCATION_COOKIE,
-  isValidPincode,
   getPincodeGeo,
   resolveServiceZone,
 } from "@/lib/location";
 import { checkDeliveryAvailability } from "@/lib/delivery-availability";
 import type { DeliveryAvailability } from "@/lib/delivery-availability";
 import { rateLimit, clientKey } from "@/lib/rate-limit";
+import {
+  idSchema,
+  parseOrError,
+  pincodeSchema,
+} from "@/lib/validation";
 
 const NINETY_DAYS = 60 * 60 * 24 * 90;
 
@@ -52,10 +56,11 @@ export type SetLocationResult =
  * prefills from it without a server roundtrip.
  */
 export async function setLocation(pincode: string): Promise<SetLocationResult> {
-  const trimmed = pincode.trim();
-  if (!isValidPincode(trimmed)) {
-    return { ok: false, error: "Enter a valid 6-digit pincode" };
+  const parsed = parseOrError(pincodeSchema, pincode);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error };
   }
+  const trimmed = parsed.data;
 
   const key = `setLocation:${await clientKey()}`;
   if (!rateLimit(key, SET_LOCATION_LIMIT, RATE_LIMIT_WINDOW_MS)) {
@@ -112,5 +117,24 @@ export async function checkDeliveryAvailabilityAction(
     };
   }
 
-  return checkDeliveryAvailability(productId, pincode);
+  const productParsed = parseOrError(idSchema, productId);
+  if (!productParsed.success) {
+    const reason = productParsed.error;
+    return {
+      zone: null,
+      standard: { available: false, reason },
+      quick: { available: false, reason },
+    };
+  }
+  const pincodeParsed = parseOrError(pincodeSchema, pincode);
+  if (!pincodeParsed.success) {
+    const reason = pincodeParsed.error;
+    return {
+      zone: null,
+      standard: { available: false, reason },
+      quick: { available: false, reason },
+    };
+  }
+
+  return checkDeliveryAvailability(productParsed.data, pincodeParsed.data);
 }

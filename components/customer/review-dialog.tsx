@@ -11,6 +11,7 @@ import {
   IllustrationParcel,
 } from "@/components/shared/illustrations";
 import { Button } from "@/components/ui/button";
+import { ButtonSpinner } from "@/components/ui/loaders";
 import {
   Dialog,
   DialogContent,
@@ -438,7 +439,8 @@ function WriteStep({
           Back
         </Button>
 
-        <Button type="submit" size="lg" disabled={isPending}>
+        <Button type="submit" size="lg" disabled={isPending} aria-busy={isPending}>
+          <ButtonSpinner pending={isPending} />
           {isPending ? "Sending…" : "Post review"}
         </Button>
       </div>

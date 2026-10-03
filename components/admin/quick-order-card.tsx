@@ -6,6 +6,7 @@ import { ChevronRight, Clock } from "lucide-react"
 import { toast } from "sonner"
 import { updateOrderStatus } from "@/lib/actions/orders"
 import { Button } from "@/components/ui/button"
+import { ButtonSpinner } from "@/components/ui/loaders"
 import { ORDER_STATUSES, ORDER_STEP_LABELS } from "@/lib/constants"
 import { cn } from "@/lib/utils"
 
@@ -99,10 +100,13 @@ export function QuickOrderCard({
           size="lg"
           className="mt-4 w-full"
           disabled={pending}
+          aria-busy={pending}
           onClick={advanceStatus}
         >
           {pending ? "Updating…" : `Move to ${nextLabel}`}
-          {!pending && <ChevronRight data-icon="inline-end" />}
+          <ButtonSpinner pending={pending}>
+            <ChevronRight data-icon="inline-end" />
+          </ButtonSpinner>
         </Button>
       )}
     </article>

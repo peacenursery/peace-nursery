@@ -12,6 +12,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { ButtonSpinner } from "@/components/ui/loaders";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { adjustInventory } from "@/lib/actions/inventory";
@@ -99,7 +100,8 @@ export function AdjustStockDialog({
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={submit} disabled={pending}>
+            <Button onClick={submit} disabled={pending} aria-busy={pending}>
+              <ButtonSpinner pending={pending} />
               {pending ? "Saving…" : "Apply"}
             </Button>
           </div>

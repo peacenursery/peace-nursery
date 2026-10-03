@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ButtonSpinner } from "@/components/ui/loaders";
 import { createServiceZone } from "@/lib/actions/inventory";
 import { QUICK_COMMERCE_ENABLED } from "@/lib/constants";
 
@@ -285,7 +286,8 @@ export function AddServiceZoneDialog({
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" disabled={pending} aria-busy={pending}>
+              <ButtonSpinner pending={pending} />
               {pending ? "Creating…" : "Create zone"}
             </Button>
           </div>

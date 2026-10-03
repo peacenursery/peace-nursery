@@ -13,12 +13,12 @@ import {
   Droplet,
   HelpCircle,
   Leaf,
-  Loader2,
   Scissors,
   Sun,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ButtonSpinner } from "@/components/ui/loaders";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ImageUpload } from "@/components/customer/image-upload";
@@ -340,9 +340,9 @@ export function DiagnosisForm({
                   <ArrowLeft data-icon="inline-start" />
                   Back
                 </Button>
-                <Button size="lg" onClick={submit} disabled={pending}>
-                  {pending && <Loader2 className="size-4 animate-spin" />}
-                  Send to our growers
+                <Button size="lg" onClick={submit} disabled={pending} aria-busy={pending}>
+                  <ButtonSpinner pending={pending} />
+                  {pending ? "Sending…" : "Send to our growers"}
                 </Button>
               </div>
             ) : (

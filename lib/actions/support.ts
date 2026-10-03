@@ -1,13 +1,31 @@
 "use server";
 
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { requireAdmin, requirePermission } from "@/lib/auth-guard";
+import { requirePermission } from "@/lib/auth-guard";
 import { createNotification } from "@/lib/actions/in-app-notifications";
 import { rateLimit, userKey } from "@/lib/rate-limit";
 import { TICKET_STATUSES } from "@/lib/constants";
-import { revalidatePath } from "next/cache";
+import { invalidateSupport } from "@/lib/cache/invalidate";
 import { idSchema, parseOrThrow, textSchema } from "@/lib/validation";
+
+const ticketStatusSchema = z.enum(TICKET_STATUSES, {
+  message: "Unknown status",
+});
+
+const ticketImagesSchema = z
+  .array(textSchema(512, "Image"))
+  .max(10, "Too many images");
+
+const createTicketSchema = z
+  .object({
+    subject: textSchema(200, "Subject"),
+    message: textSchema(4000, "Message"),
+    orderId: idSchema.optional(),
+    images: ticketImagesSchema.optional(),
+  })
+  .strip();
 
 /**
  * Support tickets and messages.
@@ -40,18 +58,13 @@ export async function createTicket(input: {
     throw new Error("Subject and message are required");
   }
 
-  // `input.subject.trim()` assumed a string. Over the wire the argument is
-  // whatever JSON was posted, so a number or null threw
-  // "input.subject.trim is not a function" — an internal error, shown to the
-  // customer, rather than "Subject is required".
-  const subject = parseOrThrow(textSchema(200, "Subject"), input.subject);
-  const body = parseOrThrow(textSchema(MAX_BODY_LENGTH, "Message"), input.message);
+  const fields = parseOrThrow(createTicketSchema, input);
 
   // An order can only be attached if it belongs to this customer — otherwise
   // a ticket becomes a way to probe whether an order id exists.
-  if (input.orderId) {
+  if (fields.orderId) {
     const owned = await prisma.order.findFirst({
-      where: { id: input.orderId, userId },
+      where: { id: fields.orderId, userId },
       select: { id: true },
     });
     if (!owned) throw new Error("Order not found");
@@ -60,16 +73,16 @@ export async function createTicket(input: {
   const ticket = await prisma.supportTicket.create({
     data: {
       userId,
-      orderId: input.orderId,
-      subject,
+      orderId: fields.orderId,
+      subject: fields.subject,
       status: "OPEN",
       channelId: crypto.randomUUID(),
       messages: {
         create: {
           senderId: userId,
           isStaff: false,
-          body,
-          images: input.images ?? [],
+          body: fields.message,
+          images: fields.images ?? [],
           readByUser: true,
         },
       },
@@ -77,8 +90,7 @@ export async function createTicket(input: {
     include: { messages: true },
   });
 
-  revalidatePath("/account/support");
-  revalidatePath("/admin/support");
+  invalidateSupport(ticket.id);
   return ticket;
 }
 
@@ -207,8 +219,7 @@ export async function sendTicketMessage(input: {
     });
   }
 
-  revalidatePath(`/account/support/${ticket.id}`);
-  revalidatePath("/admin/support");
+  invalidateSupport(ticket.id);
   return message;
 }
 
@@ -248,28 +259,26 @@ export async function getSupportQueue(status?: string) {
 
 export async function updateTicketStatus(ticketId: string, status: string) {
   await requirePermission("support", "reply");
-  if (!TICKET_STATUSES.includes(status as (typeof TICKET_STATUSES)[number])) {
-    throw new Error("Unknown status");
-  }
+  const id = parseOrThrow(idSchema, ticketId);
+  const nextStatus = parseOrThrow(ticketStatusSchema, status);
 
   const ticket = await prisma.supportTicket.update({
-    where: { id: ticketId },
+    where: { id },
     data: {
-      status,
-      closedAt: status === "CLOSED" ? new Date() : null,
+      status: nextStatus,
+      closedAt: nextStatus === "CLOSED" ? new Date() : null,
     },
   });
 
   await createNotification({
     userId: ticket.userId,
     type: "SYSTEM",
-    title: `Your support request is ${status.replace(/_/g, " ").toLowerCase()}`,
+    title: `Your support request is ${nextStatus.replace(/_/g, " ").toLowerCase()}`,
     message: ticket.subject,
     link: `/account/support/${ticket.id}`,
   });
 
-  revalidatePath("/admin/support");
-  revalidatePath(`/account/support/${ticketId}`);
+  invalidateSupport(id);
   return ticket;
 }
 
@@ -301,15 +310,20 @@ export async function getAssignableStaff() {
 
 export async function assignTicket(ticketId: string, adminUserId: string | null) {
   await requirePermission("support", "reply");
+  const id = parseOrThrow(idSchema, ticketId);
+  const assignee =
+    adminUserId === null || adminUserId === undefined
+      ? null
+      : parseOrThrow(idSchema, adminUserId);
 
   const ticket = await prisma.supportTicket.update({
-    where: { id: ticketId },
+    where: { id },
     data: {
-      assignedTo: adminUserId,
-      status: adminUserId ? "ASSIGNED" : "OPEN",
+      assignedTo: assignee,
+      status: assignee ? "ASSIGNED" : "OPEN",
     },
   });
 
-  revalidatePath("/admin/support");
+  invalidateSupport(id);
   return ticket;
 }

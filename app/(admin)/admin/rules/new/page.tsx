@@ -1,3 +1,5 @@
+export const dynamic = "force-dynamic"
+
 import { RuleEditForm } from "@/components/admin/rules/rule-edit-form"
 import { PageHeader } from "@/components/admin/page-header"
 import { getRuleFormOptions } from "@/lib/actions/rules"
