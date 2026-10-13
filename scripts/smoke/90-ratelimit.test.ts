@@ -121,7 +121,7 @@ describe("POST /api/upload rate limit (30/min, user-keyed)", () => {
 
   // "reviews" is a CUSTOMER_MEDIA_FOLDERS entry (lib/constants.ts) — any
   // signed-in user, no admin needed. Whether the presigned URL itself
-  // succeeds depends on R2 being configured in this dev env (see
+  // succeeds depends on storage being configured in this dev env (see
   // 50-api-contracts.test.ts's note on the same endpoint); that is not what
   // this tier is testing, so every assertion below only cares whether the
   // response IS or IS NOT the rate limiter's 429, never the 200-vs-500 split.

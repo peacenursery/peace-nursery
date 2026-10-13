@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { SITE_URL, safeNext } from "@/lib/constants";
@@ -62,8 +63,15 @@ const nameSchema = z
   .transform((s) => s.trim())
   .pipe(z.string().min(2, "Please enter your name").max(100, "Please enter your name"));
 
-function callbackUrl(next: string) {
-  return `${SITE_URL}/auth/callback?next=${encodeURIComponent(safeNext(next))}`;
+/**
+ * Where Supabase returns the browser after Google or an email link. Built from
+ * the request's own origin, not SITE_URL: dev, preview and production each
+ * need to come back to themselves. Next has already checked a server action's
+ * Origin against its Host, and Supabase only redirects to allow-listed URLs.
+ */
+async function callbackUrl(next: string) {
+  const origin = (await headers()).get("origin") ?? SITE_URL;
+  return `${origin}/auth/callback?next=${encodeURIComponent(safeNext(next))}`;
 }
 
 /** Supabase errors are user-safe, but a few deserve plainer words. */
@@ -82,7 +90,7 @@ export async function sendCode(identifier: string): Promise<AuthResult> {
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.signInWithOtp(
     "email" in parsed.data
-      ? { email: parsed.data.email, options: { emailRedirectTo: callbackUrl("/") } }
+      ? { email: parsed.data.email, options: { emailRedirectTo: await callbackUrl("/") } }
       : { phone: parsed.data.phone }
   );
   return error ? { ok: false, error: friendly(error.message) } : { ok: true };
@@ -148,7 +156,7 @@ export async function signUp(input: {
       ? {
           email: id.data.email,
           password: password.data,
-          options: { ...options, emailRedirectTo: callbackUrl("/") },
+          options: { ...options, emailRedirectTo: await callbackUrl("/") },
         }
       : { phone: id.data.phone, password: password.data, options }
   );
@@ -159,7 +167,7 @@ export async function signInWithGoogle(next: string): Promise<AuthResult> {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo: callbackUrl(next) },
+    options: { redirectTo: await callbackUrl(next) },
   });
   if (error || !data.url) {
     return { ok: false, error: friendly(error?.message ?? "Google sign-in is unavailable") };

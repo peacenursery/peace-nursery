@@ -1,24 +1,20 @@
 import type { NextConfig } from "next";
 
 /**
- * Catalogue images live on Cloudflare R2 and are served from
- * `CLOUDFLARE_R2_PUBLIC_URL`, which `lib/storage.ts` stamps onto every
- * ProductMedia row. `next/image` refuses to optimise an external host that is
- * not listed here and answers 400 at request time.
+ * Catalogue images are served from the public `catalogue` bucket in Supabase
+ * Storage (lib/storage.ts stamps that URL onto every ProductMedia row).
+ * `next/image` refuses to optimise an external host that is not listed here
+ * and answers 400 at request time — which would break every product image on
+ * the storefront at once.
  *
- * Nothing had ever been listed. The storefront renders every product image
- * through `next/image` — cards, the PDP gallery, cart, checkout, wishlist and
- * order pages — so the first uploaded photograph would have broken all of
- * them at once. It stayed invisible only because there were zero ProductMedia
- * rows and no way to create one.
- *
- * The host is environment-specific, so it is read from the same variable the
- * uploader writes with rather than hard-coded. A malformed or absent value
- * yields no pattern rather than throwing the whole config at boot: local work
- * without R2 configured should still start.
+ * The host is per-environment, so it is read from the same variable the app
+ * uses to reach Supabase. Scoped to the public catalogue bucket: private
+ * customer media is never served through the optimiser (its signed URLs
+ * expire, and an optimised copy would outlive the signature). A malformed or
+ * absent value yields no pattern rather than throwing the config at boot.
  */
-function r2RemotePattern() {
-  const raw = process.env.CLOUDFLARE_R2_PUBLIC_URL;
+function catalogueRemotePattern() {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (!raw) return [];
 
   try {
@@ -28,15 +24,13 @@ function r2RemotePattern() {
         protocol: url.protocol.replace(":", "") as "http" | "https",
         hostname: url.hostname,
         port: url.port,
-        // Scoped to the folders lib/constants.ts allows uploads into, so a
-        // stray URL on the same bucket cannot be pushed through the optimiser.
-        pathname: "/**",
+        pathname: "/storage/v1/object/public/catalogue/**",
         search: "",
       },
     ];
   } catch {
     console.warn(
-      "[next.config] CLOUDFLARE_R2_PUBLIC_URL is not a valid URL; product images will not be optimised"
+      "[next.config] NEXT_PUBLIC_SUPABASE_URL is not a valid URL; product images will not be optimised"
     );
     return [];
   }
@@ -44,7 +38,7 @@ function r2RemotePattern() {
 
 const nextConfig: NextConfig = {
   images: {
-    remotePatterns: r2RemotePattern(),
+    remotePatterns: catalogueRemotePattern(),
   },
 };
 

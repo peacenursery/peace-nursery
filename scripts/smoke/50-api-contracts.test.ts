@@ -12,7 +12,7 @@
  * Endpoints intentionally NOT exercised on their success path:
  *  - /api/cron/* — would mutate real data and requires CRON_SECRET we don't have.
  *  - /api/razorpay/webhook — forging a valid HMAC signature is not attempted.
- *  - /api/upload — R2 may be unconfigured in this dev env; the "valid request"
+ *  - /api/upload — storage may be unconfigured in this dev env; the "valid request"
  *    cases assert only that the handler doesn't blow up, and report what
  *    actually came back.
  */
@@ -478,17 +478,17 @@ describe("POST /api/upload", () => {
     expect(res.status, msg("POST", url, res, body)).toBe(403);
   });
 
-  test("customer, valid customer folder + valid fields -> succeeds or fails cleanly (R2-dependent)", async () => {
+  test("customer, valid customer folder + valid fields -> succeeds or fails cleanly (storage-dependent)", async () => {
     const res = await pnPostJson(url, validCustomerBody, { ip: IP, cookie: customer.cookie });
     const body = await bodyOf(res);
-    // Not asserting a pass: R2 env may be unset in this dev stack, in which
+    // Not asserting a pass: storage env may be unset in this dev stack, in which
     // case getUploadUrl() throws and the route has no try/catch around it.
     // Either a clean 200 (presigned URL issued) or a clean-ish 500
-    // (R2 misconfigured) is informative; report which one actually happened.
+    // (storage misconfigured) is informative; report which one actually happened.
     expect([200, 500], msg("POST", url, res, body)).toContain(res.status);
   });
 
-  test("admin, staff folder ('products') + valid fields -> not 403, not 500-by-auth (R2-dependent)", async () => {
+  test("admin, staff folder ('products') + valid fields -> not 403, not 500-by-auth (storage-dependent)", async () => {
     const res = await pnPostJson(
       url,
       { ...validCustomerBody, folder: "products" },

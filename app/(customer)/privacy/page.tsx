@@ -112,8 +112,11 @@ export default function PrivacyPage() {
             messages).
           </li>
           <li>
-            <strong>Cloudflare R2</strong> — storage for product images and
-            files you upload.
+            <strong>Supabase</strong> — account sign-in, our database, and
+            storage for product images and files you upload.
+          </li>
+          <li>
+            <strong>Twilio</strong> — text messages carrying sign-in codes.
           </li>
           <li>
             <strong>Firebase (Google)</strong> — optional web push notifications

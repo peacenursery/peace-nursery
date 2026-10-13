@@ -11,7 +11,7 @@ import { MAX_UPLOAD_BYTES } from "@/lib/constants";
 /**
  * Customer-side image picker used by reviews, return requests and chat.
  *
- * Uploads straight to R2 with a presigned PUT, then hands the caller the
+ * Uploads straight to Supabase Storage with a signed PUT, then hands the caller the
  * storage KEYS — not URLs. Customer media is private, so a URL would expire;
  * the key is what gets stored and signed on read.
  *

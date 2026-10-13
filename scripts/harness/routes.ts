@@ -29,7 +29,11 @@ export type Route = {
  * it "public" made the public tier assert it renders anonymously, which it
  * rightly does not.
  */
-const AUTH_REQUIRED_OUTSIDE_PREFIXES = new Set(["/checkout"]);
+const AUTH_REQUIRED_OUTSIDE_PREFIXES = new Set([
+  "/checkout",
+  // Set-a-new-password: reached only after signing in with a code.
+  "/auth/reset",
+]);
 
 function areaOf(url: string): Area {
   if (url.startsWith("/admin")) return "admin";

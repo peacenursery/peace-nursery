@@ -17,7 +17,7 @@ const UPLOAD_LIMIT = 30;
 const UPLOAD_WINDOW_MS = 60_000;
 
 /**
- * Issue a presigned R2 upload URL.
+ * Issue a signed Supabase Storage upload URL.
  *
  * Two classes of destination:
  *  - staff folders (catalogue media) require an admin, and return a PUBLIC
@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
 
   if (!ALLOWED_CONTENT_TYPES.has(contentType)) {
     // Never fall through to a signed URL for a disallowed type — text/html
-    // served from the public R2 domain is stored XSS.
+    // on the public bucket is stored XSS. (The buckets refuse it too.)
     return NextResponse.json({ error: "Invalid content type" }, { status: 400 });
   }
 
@@ -97,7 +97,7 @@ export async function POST(request: NextRequest) {
   }
 
   const key = generateStorageKey(folder, filename);
-  const uploadUrl = await getUploadUrl(key, contentType);
+  const uploadUrl = await getUploadUrl(key);
 
   return NextResponse.json({
     uploadUrl,

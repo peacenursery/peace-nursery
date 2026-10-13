@@ -12,8 +12,6 @@
     "test:bail": "bun test scripts/smoke --bail=5"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1124.0",
-    "@aws-sdk/s3-request-presigner": "^3.1124.0",
     "@base-ui/react": "^1.7.0",
     "@googlemaps/js-api-loader": "^2.1.1",
     "@hookform/resolvers": "^5.9.1",

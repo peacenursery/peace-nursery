@@ -132,7 +132,7 @@ function Band({ block }: { block: Block }) {
         <div className="pn-arch relative aspect-4/3 bg-pn-sage-200">
           {block.image ? (
             /* Deliberately a plain <img>: this URL is typed in by an admin
-               and need not be on the R2 host, and `next/image` answers 400
+               and need not be on the storage host, and `next/image` answers 400
                for any host absent from `images.remotePatterns`. A CMS field
                must not be able to break the page it sits on. */
             // eslint-disable-next-line @next/next/no-img-element
