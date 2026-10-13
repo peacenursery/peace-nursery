@@ -1,96 +1,41 @@
+import "server-only";
+import webpush from "web-push";
 import { prisma } from "@/lib/prisma";
 
 /**
- * Web push via Firebase Cloud Messaging.
+ * Web push via the standard Push API, signed with our own VAPID key pair.
  *
- * Sending through FCM's HTTP v1 API requires an OAuth token minted from a
- * service account private key — the browser config alone cannot send. Until
- * FIREBASE_SERVICE_ACCOUNT is set this logs what it would have sent, the same
- * driver pattern lib/email.ts uses, so the whole path (permission prompt,
- * token storage, trigger wiring) is exercised and adding the credential later
- * is the only remaining step.
+ * No push vendor: the browser's push service (Google, Mozilla, Apple —
+ * whichever the customer's browser uses) is addressed directly through the
+ * subscription endpoint, and `web-push` encrypts each payload with the
+ * subscription's keys. Until the VAPID keys are set this logs what it would
+ * have sent, the same driver pattern lib/email.ts uses, so the whole path
+ * (permission prompt, subscription storage, trigger wiring) is exercised.
+ *
+ * Generate keys once with `bunx web-push generate-vapid-keys`. Rotating them
+ * invalidates every existing subscription.
  *
  * Never throws. A push is the least important thing happening in any request
  * that triggers one.
  */
 
-type ServiceAccount = {
-  client_email: string;
-  private_key: string;
-  project_id: string;
-};
+let configured: boolean | null = null;
 
-function serviceAccount(): ServiceAccount | null {
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
-  if (!raw) return null;
+function vapidReady(): boolean {
+  if (configured !== null) return configured;
+  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  const privateKey = process.env.VAPID_PRIVATE_KEY;
+  if (!publicKey || !privateKey) return (configured = false);
   try {
-    const parsed = JSON.parse(raw) as ServiceAccount;
-    if (!parsed.client_email || !parsed.private_key || !parsed.project_id) return null;
-    return parsed;
-  } catch {
-    console.warn("[push] FIREBASE_SERVICE_ACCOUNT is not valid JSON");
-    return null;
-  }
-}
-
-/** Google OAuth token for the FCM scope, cached until shortly before expiry. */
-let cachedToken: { value: string; expiresAt: number } | null = null;
-
-async function accessToken(account: ServiceAccount): Promise<string | null> {
-  if (cachedToken && Date.now() < cachedToken.expiresAt) return cachedToken.value;
-
-  try {
-    const now = Math.floor(Date.now() / 1000);
-    const header = { alg: "RS256", typ: "JWT" };
-    const claim = {
-      iss: account.client_email,
-      scope: "https://www.googleapis.com/auth/firebase.messaging",
-      aud: "https://oauth2.googleapis.com/token",
-      exp: now + 3600,
-      iat: now,
-    };
-
-    const b64 = (obj: unknown) =>
-      Buffer.from(JSON.stringify(obj))
-        .toString("base64")
-        .replace(/=/g, "")
-        .replace(/\+/g, "-")
-        .replace(/\//g, "_");
-
-    const unsigned = `${b64(header)}.${b64(claim)}`;
-
-    const { createSign } = await import("crypto");
-    const signature = createSign("RSA-SHA256")
-      .update(unsigned)
-      .sign(account.private_key.replace(/\\n/g, "\n"), "base64")
-      .replace(/=/g, "")
-      .replace(/\+/g, "-")
-      .replace(/\//g, "_");
-
-    const res = await fetch("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-        assertion: `${unsigned}.${signature}`,
-      }),
-    });
-
-    if (!res.ok) {
-      console.warn("[push] token exchange failed", res.status);
-      return null;
-    }
-
-    const data = (await res.json()) as { access_token: string; expires_in: number };
-    cachedToken = {
-      value: data.access_token,
-      // Refresh a minute early rather than racing the expiry.
-      expiresAt: Date.now() + (data.expires_in - 60) * 1000,
-    };
-    return cachedToken.value;
+    webpush.setVapidDetails(
+      process.env.VAPID_SUBJECT ?? "mailto:support@peacenursery.in",
+      publicKey,
+      privateKey
+    );
+    return (configured = true);
   } catch (error) {
-    console.warn("[push] could not mint access token", error);
-    return null;
+    console.warn("[push] invalid VAPID configuration", error);
+    return (configured = false);
   }
 }
 
@@ -102,45 +47,33 @@ export async function sendPushToUser(
     const subs = await prisma.pushSubscription.findMany({ where: { userId } });
     if (subs.length === 0) return;
 
-    const account = serviceAccount();
-    if (!account) {
+    if (!vapidReady()) {
       console.log(
         `[PUSH:dry-run] ${payload.title} -> ${subs.length} device(s) for ${userId}`
       );
       return;
     }
 
-    const token = await accessToken(account);
-    if (!token) return;
-
+    const body = JSON.stringify(payload);
     await Promise.all(
       subs.map(async (sub) => {
-        const res = await fetch(
-          `https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              message: {
-                token: sub.token,
-                notification: { title: payload.title, body: payload.body },
-                webpush: payload.link
-                  ? { fcmOptions: { link: payload.link } }
-                  : undefined,
-              },
-            }),
+        try {
+          await webpush.sendNotification(
+            { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+            body,
+            { TTL: 60 * 60 * 24 }
+          );
+        } catch (error) {
+          const status = (error as { statusCode?: number }).statusCode;
+          if (status === 404 || status === 410) {
+            // The push service's way of saying this subscription is dead.
+            // Keeping it would mean retrying an endpoint that never delivers.
+            await prisma.pushSubscription
+              .delete({ where: { id: sub.id } })
+              .catch(() => {});
+          } else {
+            console.warn("[push] send failed", status, error);
           }
-        );
-
-        if (res.status === 404 || res.status === 403) {
-          // FCM reports a dead registration this way. Keeping it would mean
-          // retrying a token that can never deliver again.
-          await prisma.pushSubscription
-            .delete({ where: { id: sub.id } })
-            .catch(() => {});
         }
       })
     );

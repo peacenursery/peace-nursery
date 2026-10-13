@@ -216,8 +216,12 @@ const SESSION_REQUIRED: Array<[string, string, unknown[]]> = [
   ["lib/actions/in-app-notifications.ts", "markNotificationRead", ID],
   ["lib/actions/in-app-notifications.ts", "markAllNotificationsRead", NONE],
 
-  ["lib/actions/push.ts", "registerPushToken", ["probe-token"]],
-  ["lib/actions/push.ts", "unregisterPushToken", ["probe-token"]],
+  [
+    "lib/actions/push.ts",
+    "registerPushSubscription",
+    [{ endpoint: "https://push.example/probe", keys: { p256dh: "x".repeat(40), auth: "x".repeat(16) } }],
+  ],
+  ["lib/actions/push.ts", "unregisterPushSubscription", ["https://push.example/probe"]],
   ["lib/actions/push.ts", "hasPushSubscription", NONE],
 
   ["lib/actions/media.ts", "getSignedMediaUrls", [[BOGUS_ID]]],

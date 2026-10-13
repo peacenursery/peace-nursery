@@ -1143,16 +1143,20 @@ model SupportMessage {
   @@index([ticketId, createdAt])
 }
 
-/// A browser's FCM registration token, for web push.
+/// A browser's Web Push subscription (standard Push API + VAPID, lib/push.ts).
 ///
 /// One row per device/browser, not per user — the same customer on a phone
-/// and a laptop is two tokens. Tokens are rotated by FCM and go stale when
-/// permission is revoked or the browser clears storage, so a send that comes
-/// back UNREGISTERED deletes the row rather than retrying forever.
+/// and a laptop is two subscriptions. The browser's push service invalidates
+/// an endpoint when permission is revoked or storage is cleared, so a send
+/// answered 404/410 deletes the row rather than retrying forever.
 model PushSubscription {
   id        String   @id @default(cuid())
   userId    String
-  token     String   @unique
+  /// Push-service URL; unique per browser subscription.
+  endpoint  String   @unique
+  /// Client public key and auth secret, used to encrypt each payload.
+  p256dh    String
+  auth      String
   userAgent String?
   createdAt DateTime @default(now())
   lastSeen  DateTime @default(now())

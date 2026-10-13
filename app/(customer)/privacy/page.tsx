@@ -67,8 +67,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Notifications</strong> — email and in-app preference
-            settings, and (only if you opt in) a browser push subscription for
-            Firebase Cloud Messaging.
+            settings, and (only if you opt in) your browser&apos;s push
+            subscription.
           </li>
           <li>
             <strong>Technical logs</strong> — basic request and error data needed
@@ -119,8 +119,10 @@ export default function PrivacyPage() {
             <strong>Twilio</strong> — text messages carrying sign-in codes.
           </li>
           <li>
-            <strong>Firebase (Google)</strong> — optional web push notifications
-            and support-chat infrastructure.
+            <strong>Your browser&apos;s push service</strong> (Google, Mozilla
+            or Apple, depending on your browser) — delivers push notifications,
+            only if you turn them on. The message content is encrypted so the
+            push service cannot read it.
           </li>
           <li>
             <strong>Google Maps / Places</strong> — address autocomplete and map

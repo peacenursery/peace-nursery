@@ -4,8 +4,10 @@ import { useState, useSyncExternalStore, useTransition } from "react";
 import { Bell, BellOff } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { registerPushToken, unregisterPushToken } from "@/lib/actions/push";
-import { isFirebaseConfigured } from "@/lib/firebase";
+import {
+  registerPushSubscription,
+  unregisterPushSubscription,
+} from "@/lib/actions/push";
 
 /**
  * Opt in to push notifications for order updates.
@@ -14,10 +16,13 @@ import { isFirebaseConfigured } from "@/lib/firebase";
  * penalise sites that ask for notification permission unprompted, and a
  * customer who has not yet ordered anything has no reason to say yes.
  *
- * Requires a VAPID key (Firebase Console → Cloud Messaging → Web Push
- * certificates). Without it the control hides itself rather than showing a
- * button that cannot work.
+ * Standard Push API, no SDK: the service worker at /sw.js shows what arrives,
+ * and the subscription is stored server-side (lib/push.ts sends). Without a
+ * VAPID public key the control hides itself rather than showing a button that
+ * cannot work.
  */
+const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+
 /** Capability is fixed for the lifetime of the page, so there is nothing to
  *  subscribe to — the store never changes. */
 function subscribeToNothing() {
@@ -28,9 +33,17 @@ function getSupportSnapshot(): boolean {
   return (
     "Notification" in window &&
     "serviceWorker" in navigator &&
-    isFirebaseConfigured() &&
-    Boolean(process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY)
+    "PushManager" in window &&
+    Boolean(VAPID_PUBLIC_KEY)
   );
+}
+
+/** VAPID keys are base64url; PushManager wants the raw bytes. */
+function vapidKeyBytes(key: string): Uint8Array<ArrayBuffer> {
+  const base64 = (key + "=".repeat((4 - (key.length % 4)) % 4))
+    .replace(/-/g, "+")
+    .replace(/_/g, "/");
+  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 }
 
 export function PushOptIn({ initiallySubscribed }: { initiallySubscribed: boolean }) {
@@ -57,30 +70,20 @@ export function PushOptIn({ initiallySubscribed }: { initiallySubscribed: boolea
         return;
       }
 
-      const registration = await navigator.serviceWorker.register(
-        "/firebase-messaging-sw.js"
-      );
-
-      const { getMessaging, getToken } = await import("firebase/messaging");
-      const { getFirebaseApp } = await import("@/lib/firebase");
-      const app = getFirebaseApp();
-      if (!app) {
-        toast.error("Notifications are not configured");
-        return;
-      }
-
-      const token = await getToken(getMessaging(app), {
-        vapidKey: process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY,
-        serviceWorkerRegistration: registration,
-      });
-
-      if (!token) {
-        toast.error("Could not enable notifications");
-        return;
-      }
+      const registration = await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+      const subscription =
+        (await registration.pushManager.getSubscription()) ??
+        (await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: vapidKeyBytes(VAPID_PUBLIC_KEY!),
+        }));
 
       startTransition(async () => {
-        const result = await registerPushToken(token, navigator.userAgent);
+        const result = await registerPushSubscription(
+          subscription.toJSON(),
+          navigator.userAgent
+        );
         if (result.ok) {
           setSubscribed(true);
           toast.success("You'll get order updates here");
@@ -96,20 +99,13 @@ export function PushOptIn({ initiallySubscribed }: { initiallySubscribed: boolea
 
   async function disable() {
     try {
-      const { getMessaging, getToken, deleteToken } = await import("firebase/messaging");
-      const { getFirebaseApp } = await import("@/lib/firebase");
-      const app = getFirebaseApp();
-      if (!app) return;
-
-      const messaging = getMessaging(app);
-      const token = await getToken(messaging, {
-        vapidKey: process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY,
-      }).catch(() => null);
+      const registration = await navigator.serviceWorker.getRegistration("/sw.js");
+      const subscription = await registration?.pushManager.getSubscription();
 
       startTransition(async () => {
-        if (token) {
-          await unregisterPushToken(token);
-          await deleteToken(messaging).catch(() => {});
+        if (subscription) {
+          await unregisterPushSubscription(subscription.endpoint);
+          await subscription.unsubscribe().catch(() => {});
         }
         setSubscribed(false);
         toast.success("Push notifications turned off");
