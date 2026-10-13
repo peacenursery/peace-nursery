@@ -1,77 +1,124 @@
+import "server-only";
 import { cache } from "react";
-import NextAuth from "next-auth";
-import Google from "next-auth/providers/google";
-import { PrismaAdapter } from "@auth/prisma-adapter";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-
-const nextAuth = NextAuth({
-  adapter: PrismaAdapter(prisma),
-  providers: [
-    Google({
-      clientId: process.env.AUTH_GOOGLE_ID,
-      clientSecret: process.env.AUTH_GOOGLE_SECRET,
-    }),
-  ],
-  pages: {
-    signIn: "/auth/login",
-  },
-  callbacks: {
-    async session({ session, user }) {
-      if (session.user) {
-        session.user.id = user.id;
-      }
-      return session;
-    },
-    // Runs as the proxy (middleware) authorization check for every request
-    // matched by proxy.ts's matcher. Without this callback next-auth v5
-    // defaults `authorized` to `true` for every request, so the middleware
-    // only *annotates* requests instead of blocking them.
-    //
-    // This check is intentionally optimistic: it only confirms a session
-    // exists (from the already-resolved `auth` object), it does not query
-    // the database for the user's role. Proxy/middleware runs on every
-    // matched request, including prefetches, so per-request DB role lookups
-    // here would be wasteful and, per Next.js's own guidance, proxy should
-    // not be the sole line of defense anyway. The real role check for
-    // /admin/* lives in app/(admin)/admin/layout.tsx via requireAdminOrRedirect(),
-    // which genuinely blocks non-admins server-side, and every admin write
-    // action additionally calls requireAdmin() itself (defence in depth,
-    // since Server Actions are reachable independently of any page/matcher).
-    authorized({ auth: session, request }) {
-      const isLoggedIn = !!session?.user;
-      const { pathname } = request.nextUrl;
-
-      if (pathname.startsWith("/admin")) {
-        return isLoggedIn; // role check happens in the admin layout
-      }
-      if (pathname.startsWith("/account")) {
-        return isLoggedIn;
-      }
-      return true;
-    },
-  },
-});
-
-export const { handlers, signIn, signOut } = nextAuth;
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
- * One session lookup per request.
+ * Supabase Auth, adapted to the session shape the app was built around.
  *
- * With database sessions, every `auth()` is two queries (Session, then User).
- * A single page render calls it from the layout, the page, the header's cart
- * count, the notification bell, the support badge, the wishlist check and more
- * — each one an independent round trip to the same two rows. Memoising per
- * request turns a dozen identical lookups into one.
+ * ~40 call sites read `(await auth())?.user.id`; keeping that shape means the
+ * auth provider is swappable here without touching any of them. Identity comes
+ * from the Supabase JWT, verified locally against the project's JWKS by
+ * getClaims() — no network call. Everything else about the user (roles,
+ * addresses, orders) lives in Postgres under the same id: `User.id` IS the
+ * Supabase `auth.users.id`.
  *
- * Only the bare `auth()` call is memoised. The same export is also the
- * proxy/middleware entry point (`export { auth as proxy }`) and has a
- * wrapper form, `auth(handler)`; both pass arguments and go straight through.
- * Outside a React render (route handlers, the proxy) `cache` is a pass-through,
- * so nothing there changes.
+ * Route protection: proxy.ts redirects signed-out visitors away from /account
+ * and /admin optimistically; the real checks are auth() here and the role
+ * guards in lib/auth-guard.ts.
  */
-const sessionForRequest = cache(() => nextAuth.auth());
 
-export const auth = ((...args: unknown[]) =>
-  args.length === 0
-    ? sessionForRequest()
-    : (nextAuth.auth as (...a: unknown[]) => unknown)(...args)) as typeof nextAuth.auth;
+export type Session = {
+  user: {
+    id: string;
+    email: string | null;
+    name: string | null;
+    image: string | null;
+  };
+};
+
+const CUSTOMER_ROLE_SLUG = "CUSTOMER";
+
+type Claims = {
+  sub: string;
+  email?: string;
+  phone?: string;
+  user_metadata?: Record<string, unknown>;
+};
+
+function metaString(meta: Record<string, unknown> | undefined, ...keys: string[]) {
+  for (const key of keys) {
+    const value = meta?.[key];
+    if (typeof value === "string" && value) return value;
+  }
+  return null;
+}
+
+/**
+ * The Postgres row for a Supabase identity, created on first sight.
+ *
+ * Provisioning lives here rather than in a trigger on auth.users because the
+ * auth schema doesn't exist in Prisma's shadow database, so a migration that
+ * references it can't be developed with `migrate dev`. Every request that
+ * needs a user already comes through here, so nothing is ever missed.
+ *
+ * New accounts get the CUSTOMER role. Staff roles are only ever granted
+ * explicitly (scripts/grant-admin.ts, the admin users screen).
+ */
+async function userForClaims(claims: Claims) {
+  const email = claims.email || null;
+
+  const existing = await prisma.user.findUnique({ where: { id: claims.sub } });
+  if (existing) {
+    // An email added or changed after signup arrives in the next token.
+    if (existing.email !== email) {
+      return prisma.user.update({ where: { id: claims.sub }, data: { email } });
+    }
+    return existing;
+  }
+
+  const customer = await prisma.role.findUnique({
+    where: { slug: CUSTOMER_ROLE_SLUG },
+    select: { id: true },
+  });
+
+  try {
+    return await prisma.user.create({
+      data: {
+        id: claims.sub,
+        email,
+        // User.phone is the editable contact number (profile form, 10 digits),
+        // not an identity — so it is only pre-filled here, never synced.
+        // Supabase sends "919876543210"; keep the national part for +91.
+        phone: claims.phone?.replace(/^91(?=\d{10}$)/, "") || null,
+        emailVerified: email ? new Date() : null,
+        name: metaString(claims.user_metadata, "full_name", "name"),
+        image: metaString(claims.user_metadata, "avatar_url", "picture"),
+        userRoles: customer ? { create: { roleId: customer.id } } : undefined,
+      },
+    });
+  } catch (error) {
+    // A page fires several parallel requests on first load, and they race to
+    // insert the same row. The loser reads the winner's. (Prisma's upsert
+    // isn't atomic once it carries a nested create, so it can't do this.)
+    if ((error as { code?: string }).code === "P2002") {
+      return prisma.user.findUniqueOrThrow({ where: { id: claims.sub } });
+    }
+    throw error;
+  }
+}
+
+/** One verification + one user lookup per request, however many callers. */
+export const auth = cache(async (): Promise<Session | null> => {
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims as Claims | undefined;
+  if (!claims?.sub) return null;
+
+  const user = await userForClaims(claims);
+  return {
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      image: user.image,
+    },
+  };
+});
+
+export async function signOut({ redirectTo = "/" }: { redirectTo?: string } = {}) {
+  const supabase = await createSupabaseServerClient();
+  await supabase.auth.signOut();
+  redirect(redirectTo);
+}

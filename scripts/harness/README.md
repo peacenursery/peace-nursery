@@ -40,7 +40,7 @@ address across files makes the suite 429 itself. `/api/upload` is the exception
 ## session.ts
 
 ```ts
-makeActor(label, roleSlug?)  // -> { userId, email, token, cookie, roleSlug }
+makeActor(label, roleSlug?)  // -> { userId, email, cookie, roleSlug } — a real Supabase session
 destroyActor(actor)
 sweepNamespace()
 countNamespaceRows()

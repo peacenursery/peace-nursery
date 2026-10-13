@@ -40,11 +40,11 @@ test("database is seeded with roles", async () => {
   expect(superAdmin).not.toBeNull();
 });
 
-test("forged session authenticates against the real auth stack", async () => {
-  const res = await pnFetch("/api/auth/session", { cookie: admin.cookie, ip: IP });
+test("harness session authenticates against the real auth stack", async () => {
+  // /account is proxy-gated: a signed-out request is a 307 to /auth/login.
+  const res = await pnFetch("/account", { cookie: admin.cookie, ip: IP });
+  await res.text();
   expect(res.status).toBe(200);
-  const session = (await res.json()) as { user?: { id?: string } };
-  expect(session.user?.id).toBe(admin.userId);
 });
 
 test(

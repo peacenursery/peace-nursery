@@ -16,8 +16,8 @@ import { Label } from "@/components/ui/label";
  * display a phone number it gave you no way to enter — and the only phone the
  * business held was whatever you typed into a delivery address.
  *
- * Email is deliberately read-only: it comes from Google and is the account's
- * identity, so editing it here would be a lie about what happens next.
+ * Email is deliberately read-only: it is the sign-in identity, owned by
+ * Supabase Auth, so editing it here would be a lie about what happens next.
  */
 export function ProfileForm({
   name,
@@ -104,7 +104,7 @@ export function ProfileForm({
           aria-describedby="pn-profile-email-hint"
         />
         <p id="pn-profile-email-hint" className="text-xs text-muted-foreground">
-          This comes from your Google account and cannot be changed here.
+          This is the email you sign in with.
         </p>
       </div>
 

@@ -1,67 +1,103 @@
 /**
- * Test actors: real User + Session rows, driven through the real auth stack.
+ * Test actors: real Supabase users with real sessions, driven through the real
+ * auth stack.
  *
- * next-auth is configured with PrismaAdapter and therefore database sessions
- * (lib/auth.ts), so a session is nothing more than a `Session` row whose
- * `sessionToken` the browser echoes back in a cookie. @auth/core looks that
- * token up verbatim — it is not hashed (@auth/core/lib/actions/session.js:68) —
- * so inserting the row and sending the cookie is indistinguishable from having
- * logged in through Google. No dev-only provider, no change to auth config, and
- * the tests exercise proxy.ts -> auth() -> requireAdmin() for real.
+ * Each actor is created with the admin API (pre-confirmed, random password),
+ * then signed in through @supabase/ssr with an in-memory cookie jar. The jar
+ * ends up holding exactly the cookies a browser would after logging in —
+ * name, base64 encoding and chunking all decided by the library rather than
+ * re-implemented here — so the tests exercise proxy.ts -> auth() ->
+ * requireAdmin() for real.
+ *
+ * Sign-ins count against the project's auth rate limit. A full run makes a few
+ * dozen, so the dev project's "sign-ups and sign-ins" limit (Auth → Rate
+ * Limits) must allow that; makeActor backs off and retries on a 429 anyway.
  */
 
 import { randomUUID } from "node:crypto";
+import { createServerClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import { prisma } from "@/lib/prisma";
 import { NS, testEmail } from "./env";
 
-/**
- * No `__Secure-` prefix: @auth/core adds it only when the URL is https
- * (@auth/core/lib/utils/cookie.js:44-56), and AUTH_URL here is http://localhost.
- */
-export const SESSION_COOKIE = "authjs.session-token";
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+
+const admin = createClient(SUPABASE_URL, process.env.SUPABASE_SECRET_KEY!, {
+  auth: { autoRefreshToken: false, persistSession: false },
+});
 
 export type Actor = {
   userId: string;
   email: string;
-  token: string;
   /** Ready to pass as a `cookie` header. */
   cookie: string;
   roleSlug?: string;
 };
 
+/** Signs in and returns the auth cookies @supabase/ssr would set, as a header. */
+async function sessionCookie(email: string, password: string): Promise<string> {
+  let jar: { name: string; value: string }[] = [];
+  const client = createServerClient(
+    SUPABASE_URL,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      cookies: {
+        getAll: () => jar,
+        setAll: (toSet) => {
+          const names = new Set(toSet.map((c) => c.name));
+          jar = [...jar.filter((c) => !names.has(c.name)), ...toSet.filter((c) => c.value)];
+        },
+      },
+    },
+  );
+
+  for (let attempt = 0; ; attempt++) {
+    const { error } = await client.auth.signInWithPassword({ email, password });
+    if (!error) break;
+    if (error.status !== 429 || attempt >= 4) {
+      throw new Error(`[harness] sign-in failed for ${email}: ${error.message}`);
+    }
+    await new Promise((r) => setTimeout(r, 2000 * 2 ** attempt));
+  }
+
+  return jar.map((c) => `${c.name}=${c.value}`).join("; ");
+}
+
 /**
  * `roleSlug` is a Role.slug from prisma/seed.ts ("SUPER_ADMIN", "CUSTOMER", …).
- * Omit it for a plain signed-in customer — note that omitting it means *no*
- * UserRole row at all, which is what every real account in this database
- * currently looks like, and is exactly the state the admin tier needs to prove
- * is rejected.
+ * Omit it for a signed-in user with *no* UserRole row at all. Real accounts
+ * get CUSTOMER on first sign-in (lib/auth.ts), but the row is created here
+ * first, so that provisioning never runs — which keeps the "no role at all"
+ * state the admin tier needs to prove is rejected.
  */
 export async function makeActor(label: string, roleSlug?: string): Promise<Actor> {
   const email = testEmail(label);
+  const password = `${randomUUID()}Aa1!`;
+
+  const { data, error } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+  });
+  if (error || !data.user) {
+    throw new Error(`[harness] could not create auth user ${email}: ${error?.message}`);
+  }
 
   const user = await prisma.user.create({
-    data: { email, name: `${NS}${label}`, emailVerified: new Date() },
+    data: { id: data.user.id, email, name: `${NS}${label}`, emailVerified: new Date() },
   });
 
   if (roleSlug) {
     const role = await prisma.role.findUnique({ where: { slug: roleSlug } });
     if (!role) {
-      await prisma.user.delete({ where: { id: user.id } });
+      await destroyActor({ userId: user.id });
       throw new Error(`Role "${roleSlug}" not found — run \`bun prisma db seed\` first.`);
     }
     await prisma.userRole.create({ data: { userId: user.id, roleId: role.id } });
   }
 
-  const token = randomUUID();
-  await prisma.session.create({
-    data: {
-      sessionToken: token,
-      userId: user.id,
-      expires: new Date(Date.now() + 60 * 60 * 1000),
-    },
-  });
-
-  return { userId: user.id, email, token, cookie: `${SESSION_COOKIE}=${token}`, roleSlug };
+  const cookie = await sessionCookie(email, password);
+  return { userId: user.id, email, cookie, roleSlug };
 }
 
 /**
@@ -85,7 +121,10 @@ export async function destroyActor(actor: Pick<Actor, "userId">): Promise<void> 
     await prisma.order.deleteMany({ where: { id: { in: orderIds } } });
   }
 
-  await prisma.user.delete({ where: { id: actor.userId } });
+  await prisma.user.deleteMany({ where: { id: actor.userId } });
+  // Not found is fine: sweepNamespace may be cleaning up after a run that
+  // never got as far as creating the auth user.
+  await admin.auth.admin.deleteUser(actor.userId).catch(() => {});
 }
 
 /**
@@ -110,6 +149,13 @@ export async function sweepNamespace(): Promise<{
     } catch (err) {
       console.warn(`[harness] could not delete ${u.id}: ${(err as Error).message}`);
     }
+  }
+
+  // Auth users whose Postgres row was never created (a run that died between
+  // the two inserts) are invisible to the loop above.
+  const { data: authUsers } = await admin.auth.admin.listUsers({ perPage: 1000 });
+  for (const u of authUsers?.users ?? []) {
+    if (u.email?.startsWith(NS)) await admin.auth.admin.deleteUser(u.id);
   }
 
   const coupons = await prisma.couponCode.deleteMany({

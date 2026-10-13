@@ -8,6 +8,15 @@ export const APP_NAME = "Peace Nursery";
  */
 export const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
+/**
+ * A post-login destination taken from the URL, reduced to a same-site path.
+ * "//evil.com" and "/\evil.com" are protocol-relative to a browser, so only a
+ * single leading slash followed by something else is accepted.
+ */
+export function safeNext(next: string | null | undefined): string {
+  return next && /^\/(?![/\\])/.test(next) ? next : "/";
+}
+
 export const APP_DESCRIPTION =
   "Plants, pots and little things that make home feel more like yours.";
 

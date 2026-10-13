@@ -7,7 +7,7 @@ import { DeliveryPromise } from "@/components/customer/delivery-promise";
 import { NotificationBell } from "@/components/customer/notification-bell";
 import { SearchCommand } from "@/components/customer/search-command";
 import { PromoMarquee } from "@/components/customer/promo-marquee";
-import type { Session } from "next-auth";
+import type { Session } from "@/lib/auth";
 
 type Notifications = React.ComponentProps<typeof NotificationBell>;
 

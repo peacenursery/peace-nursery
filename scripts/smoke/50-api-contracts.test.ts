@@ -615,51 +615,52 @@ describe("POST /api/upload", () => {
 });
 
 // ---------------------------------------------------------------------------
-// /api/auth/[...nextauth]
+// Supabase session: proxy.ts gate + /auth/callback
 // ---------------------------------------------------------------------------
 
-describe("/api/auth/[...nextauth]", () => {
-  test("GET /api/auth/session anonymous -> 200, empty/null session", async () => {
-    const url = "/api/auth/session";
+describe("auth session", () => {
+  test("GET /account anonymous -> 307 to /auth/login with next", async () => {
+    const url = "/account";
     const res = await pnFetch(url, { ip: IP });
     const body = await bodyOf(res);
-    expect(res.status, msg("GET", url, res, body)).toBe(200);
-    const session = body as { user?: unknown } | null;
-    expect(!session || !session.user, msg("GET", url, res, body)).toBe(true);
+    expect(res.status, msg("GET", url, res, body)).toBe(307);
+    expect(res.headers.get("location") ?? "", msg("GET", url, res, body)).toContain(
+      "/auth/login?next=%2Faccount",
+    );
   });
 
-  test("GET /api/auth/session with customer cookie -> 200, user.id matches", async () => {
-    const url = "/api/auth/session";
+  test("GET /account with customer cookie -> 200", async () => {
+    const url = "/account";
     const res = await pnFetch(url, { ip: IP, cookie: customer.cookie });
     const body = await bodyOf(res);
     expect(res.status, msg("GET", url, res, body)).toBe(200);
-    const session = body as { user?: { id?: string } };
-    expect(session.user?.id, msg("GET", url, res, body)).toBe(customer.userId);
   });
 
-  test("GET /api/auth/providers -> 200", async () => {
-    const url = "/api/auth/providers";
+  test("GET /auth/callback without a code -> back to login, not a 500", async () => {
+    const url = "/auth/callback";
     const res = await pnFetch(url, { ip: IP });
     const body = await bodyOf(res);
-    expect(res.status, msg("GET", url, res, body)).toBe(200);
+    expect(res.status, msg("GET", url, res, body)).toBe(307);
+    expect(res.headers.get("location") ?? "", msg("GET", url, res, body)).toContain("/auth/login?error=callback");
   });
 
-  test("GET /api/auth/csrf -> 200", async () => {
-    const url = "/api/auth/csrf";
+  test("GET /auth/callback with a bogus code and an off-site next -> login, never off-site", async () => {
+    const url = "/auth/callback?code=pntest-bogus&next=//evil.example";
     const res = await pnFetch(url, { ip: IP });
     const body = await bodyOf(res);
-    expect(res.status, msg("GET", url, res, body)).toBe(200);
+    expect(res.status, msg("GET", url, res, body)).toBe(307);
+    expect(res.headers.get("location") ?? "", msg("GET", url, res, body)).not.toContain("evil.example");
   });
 
-  test("GET /api/auth/session with a made-up session token cookie -> must NOT authenticate", async () => {
-    const url = "/api/auth/session";
-    const res = await pnFetch(url, {
-      ip: IP,
-      cookie: "authjs.session-token=pntest-forged-token-does-not-exist",
-    });
+  test("a made-up Supabase session cookie must NOT authenticate", async () => {
+    const url = "/account";
+    const forged = Buffer.from(
+      JSON.stringify({ access_token: "pntest.forged.jwt", refresh_token: "pntest", user: {} }),
+    ).toString("base64url");
+    const ref = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split(".")[0];
+    const res = await pnFetch(url, { ip: IP, cookie: `sb-${ref}-auth-token=base64-${forged}` });
     const body = await bodyOf(res);
-    expect(res.status, msg("GET", url, res, body)).toBe(200);
-    const session = body as { user?: unknown } | null;
-    expect(!session || !session.user, msg("GET", url, res, body)).toBe(true);
+    expect(res.status, msg("GET", url, res, body)).toBe(307);
+    expect(res.headers.get("location") ?? "", msg("GET", url, res, body)).toContain("/auth/login");
   });
 });
