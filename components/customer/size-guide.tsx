@@ -4,40 +4,16 @@ import { useState } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import { IconPottedPlant } from "@/components/shared/icons";
 import { NatureAccent } from "@/components/shared/nature-accent";
+import type { HomeContent } from "@/lib/home-content";
 
-/**
- * Pot sizing, explained rather than filtered.
- */
-const SIZES = [
-  {
-    id: "small",
-    name: "Small",
-    range: '4"–6"',
-    summary: "Succulents, trailing vines and young plants.",
-    detail:
-      "Holds roughly half a litre of mix. Dries out fast, which suits anything that hates wet feet — and makes it the wrong home for a thirsty fern.",
-  },
-  {
-    id: "medium",
-    name: "Medium",
-    range: '6"–10"',
-    summary: "Monstera, calathea, ferns and most shelf plants.",
-    detail:
-      "The size most indoor plants ship in and stay in for a year or two. Repot one step up, never three: a plant swimming in soil sits in water it cannot drink.",
-  },
-  {
-    id: "large",
-    name: "Large",
-    range: '10" and up',
-    summary: "Floor plants, statement palms and mature specimens.",
-    detail:
-      "Heavy once wet — put it where it will live before you fill it. Needs drainage and a saucer, and appreciates a stand so the floor stays dry.",
-  },
-] as const;
-
-export function SizeGuide() {
-  const [selected, setSelected] = useState<string>("medium");
-  const active = SIZES.find((s) => s.id === selected) ?? SIZES[1];
+/** Pot sizing, explained rather than filtered. Copy comes from home content. */
+export function SizeGuide({ content }: { content: HomeContent["sizes"] }) {
+  const sizes = content.items
+    .filter((s) => s.name)
+    .map((s, i) => ({ ...s, id: String(i) }));
+  const [selected, setSelected] = useState<string>(String(Math.min(1, sizes.length - 1)));
+  const active = sizes.find((s) => s.id === selected) ?? sizes[0];
+  if (!active) return null;
 
   return (
     <section className="pn-band-pine pn-section relative isolate overflow-x-clip">
@@ -49,14 +25,11 @@ export function SizeGuide() {
       <div className="pn-container grid items-center gap-10 md:grid-cols-2 md:gap-14">
         <div>
           <span className="pn-accent-rule" aria-hidden />
-          <h2 className="mt-5">Size matters (for pots)</h2>
-          <p className="pn-lede pn-title-gap">
-            The right pot is the cheapest thing you can do for a plant&rsquo;s
-            health. Pick a size to see what it suits.
-          </p>
+          <h2 className="mt-5">{content.title}</h2>
+          <p className="pn-lede pn-title-gap">{content.lede}</p>
 
           <ul className="mt-8 space-y-3">
-            {SIZES.map((size) => {
+            {sizes.map((size) => {
               const isActive = size.id === selected;
               return (
                 <li key={size.id}>

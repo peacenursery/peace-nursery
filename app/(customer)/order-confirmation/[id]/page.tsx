@@ -135,7 +135,9 @@ export default async function OrderConfirmationPage({
                 {paymentStatus === "CAPTURED" && (
                   <Check className="size-4" aria-hidden />
                 )}
-                {PAYMENT_LABELS[paymentStatus] ?? paymentStatus}
+                {latestPayment?.method === "COD" && paymentStatus === "PENDING"
+                  ? "Cash on delivery"
+                  : PAYMENT_LABELS[paymentStatus] ?? paymentStatus}
               </span>
             )
           }

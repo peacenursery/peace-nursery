@@ -3,16 +3,8 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 /**
- * The supplied logo is a 2288×2288 PNG whose artwork occupies roughly the
- * middle band — x 5.5–91.5%, y 21–62.5%. Rendered whole at header height the
- * wordmark came out around 13px tall inside a box of empty pixels, and it
- * shipped 1.5MB to do it.
- *
- * So the box is set to the artwork's own 2.07:1 aspect and the image is
- * cropped to it with object-fit. That is a uniform scale plus a crop of
- * transparent padding: no stretch, no recolour, no substitution (Guide §28).
- * `sizes` keeps the served variant small — the optimiser has no idea we only
- * display a slice.
+ * The logo PNG (2288×1055) is already trimmed to its artwork, so it renders
+ * whole with `object-contain` at header height.
  *
  * There is no transparent white-ink logo in `public/assets` — `full_logo_white`
  * and `textual_logo_white_logo` are the green mark on a *white background*, and
@@ -42,11 +34,11 @@ export function Logo({
         src="/assets/full_logo_transparent.png"
         alt="Peace Nursery"
         width={2288}
-        height={2288}
+        height={1055}
         priority={priority}
         sizes="240px"
         className={cn(
-          "h-8 w-[4.14rem] object-cover object-[50%_38%] md:h-9 md:w-[4.66rem]",
+          "h-10 w-auto object-contain md:h-12",
           imageClassName
         )}
       />

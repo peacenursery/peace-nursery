@@ -543,6 +543,11 @@ export async function updateOrderStatus(id: string, status: string) {
   // DELIVERED cannot credit it twice.
   if (nextStatus === ORDER_STATUSES.DELIVERED) {
     await awardPointsForOrder(order.id);
+    // Cash on delivery: the rider collected it at the door.
+    await prisma.payment.updateMany({
+      where: { orderId: order.id, method: "COD", status: "PENDING" },
+      data: { status: "CAPTURED" },
+    });
   }
   // A refund takes back what the order earned and returns what it spent.
   if (nextStatus === ORDER_STATUSES.REFUNDED) {

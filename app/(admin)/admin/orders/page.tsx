@@ -111,6 +111,14 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                       </TableCell>
                       <TableCell className="text-right tabular-nums whitespace-nowrap">
                         {formatCurrency(Number(order.total))}
+                        {order.payments.some((p) => p.method === "COD") && (
+                          <p className="text-xs text-muted-foreground">
+                            COD
+                            {order.payments.some(
+                              (p) => p.method === "COD" && p.status === "PENDING"
+                            ) && " · to collect"}
+                          </p>
+                        )}
                       </TableCell>
                       <TableCell>
                         <StatusPill

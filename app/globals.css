@@ -237,10 +237,10 @@
      of them, and it interpolates instead of stepping at `md`.
      --------------------------------------------------------- */
 
-  --pn-section-y: clamp(4rem, 7.5vw, 7.5rem);
-  --pn-section-y-tight: clamp(2.75rem, 5vw, 4.5rem);
+  --pn-section-y: clamp(3rem, 7.5vw, 7.5rem);
+  --pn-section-y-tight: clamp(2rem, 5vw, 4.5rem);
   /* Gap between a section's heading block and its content. */
-  --pn-heading-gap: clamp(2.25rem, 3.8vw, 3rem);
+  --pn-heading-gap: clamp(1.75rem, 3.8vw, 3rem);
 
   /* ---------------------------------------------------------
      SHAPE SCALE
@@ -912,25 +912,22 @@
   }
 }
 
-/* The header runs much wider than the sections below it — a thin fixed gutter
-   rather than the section track — so the nav reads as the frame around the
-   page. Capped well past the wide container so an ultrawide screen does not
-   stretch the links apart. */
+/* The header shares the page's content track, so the logo lines up with
+   the left edge of every section below it and the icons with the right. */
 .pn-container-header {
-  width: calc(100% - 1.5rem);
-  max-width: 1560px;
+  width: min(calc(100% - 2rem), var(--pn-container));
   margin-inline: auto;
 }
 
 @media (min-width: 768px) {
   .pn-container-header {
-    width: calc(100% - 2.5rem);
+    width: min(calc(100% - 3rem), var(--pn-container));
   }
 }
 
 @media (min-width: 1280px) {
   .pn-container-header {
-    width: calc(100% - 3rem);
+    width: min(calc(100% - 4rem), var(--pn-container-wide));
   }
 }
 

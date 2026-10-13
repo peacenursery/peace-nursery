@@ -66,9 +66,13 @@ export const checkoutInputSchema = z
   .object({
     addressId: idSchema,
     commerceMode: customerCommerceModeSchema.optional(),
-    couponCode: optionalCheckoutCouponSchema,
+    // Zod 4: a schema that *accepts* undefined is not the same as an optional
+    // object key. Server Actions omit `$undefined` fields, so these must be
+    // `.optional()` or checkout fails with "expected nonoptional".
+    couponCode: optionalCheckoutCouponSchema.optional(),
     redeemPoints: redeemPointsSchema.optional(),
-    giftCardCode: optionalGiftCardCodeSchema,
+    giftCardCode: optionalGiftCardCodeSchema.optional(),
+    paymentMethod: z.enum(["ONLINE", "COD"]).optional(),
   })
   .strip();
 
@@ -147,7 +151,7 @@ export const adjustInventorySchema = z
 
 export const cartTotalQuerySchema = z
   .object({
-    couponCode: optionalCheckoutCouponSchema,
+    couponCode: optionalCheckoutCouponSchema.optional(),
     redeemPoints: redeemPointsSchema.optional(),
   })
   .strip();
@@ -155,7 +159,7 @@ export const cartTotalQuerySchema = z
 export const cartTotalForAddressSchema = z
   .object({
     addressId: idSchema,
-    couponCode: optionalCheckoutCouponSchema,
+    couponCode: optionalCheckoutCouponSchema.optional(),
     redeemPoints: redeemPointsSchema.optional(),
   })
   .strip();

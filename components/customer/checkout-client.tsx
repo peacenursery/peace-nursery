@@ -6,6 +6,8 @@ import Image from "next/image";
 import { AddressSelector } from "@/components/customer/address-selector";
 import { CheckoutPayment } from "@/components/customer/checkout-payment";
 import { PointsRedeem } from "@/components/customer/points-redeem";
+import { ChoiceGroup } from "@/components/customer/choice-group";
+import { COD_ENABLED } from "@/lib/constants";
 import {
   GiftCardInput,
   type AppliedGiftCard,
@@ -98,6 +100,7 @@ export function CheckoutClient({
   // server re-resolves it against the live ledger on every quote, so this
   // number can never grant more than they hold.
   const [redeemPoints, setRedeemPoints] = useState(0);
+  const [paymentMethod, setPaymentMethod] = useState<"ONLINE" | "COD">("ONLINE");
 
   // A gift card pays part of the bill rather than changing it, so it never
   // triggers a re-quote — the total is the same either way. It only changes
@@ -304,6 +307,18 @@ export function CheckoutClient({
           />
 
           <div className="mt-5">
+            {COD_ENABLED && (
+              <ChoiceGroup
+                className="mb-4"
+                label="Pay with"
+                value={paymentMethod}
+                onChange={(v) => setPaymentMethod(v as "ONLINE" | "COD")}
+                options={[
+                  { value: "ONLINE", label: "UPI / Card / Netbanking" },
+                  { value: "COD", label: "Cash on delivery" },
+                ]}
+              />
+            )}
             <CheckoutPayment
               addressId={selectedAddressId}
               couponCode={couponCode}
@@ -311,8 +326,15 @@ export function CheckoutClient({
               giftCardCode={giftCard?.code}
               total={quote.grandTotal}
               disabled={requoting}
+              paymentMethod={paymentMethod}
             />
 
+            {paymentMethod === "COD" ? (
+              <p className="mt-3 text-center text-xs text-muted-foreground">
+                Pay in cash or UPI to the delivery partner when it arrives.
+              </p>
+            ) : (
+            <>
             {/* Card details are entered inside Razorpay's own checkout, never
                 in this page's DOM — so this line is a statement of fact about
                 where the number goes, not decoration. */}
@@ -320,6 +342,8 @@ export function CheckoutClient({
               <Lock className="size-3" aria-hidden />
               Card details go straight to Razorpay, never to us.
             </p>
+            </>
+            )}
           </div>
         </aside>
       </div>

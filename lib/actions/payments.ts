@@ -10,9 +10,11 @@ import { captureOrderInventory, releaseOrderInventory } from "@/lib/inventory-re
 import { createNotification } from "@/lib/actions/in-app-notifications";
 import { invalidateOrders } from "@/lib/cache/invalidate";
 import { parseCheckoutInput, parseVerifyPayment } from "@/lib/validation/checkout";
+import { COD_ENABLED } from "@/lib/constants";
 
 export interface PaymentInitResult {
-  /** True when a gift card covered the whole bill and no charge was needed. */
+  /** True when no Razorpay charge is needed now: a gift card covered the
+   *  whole bill, or the customer chose cash on delivery. */
   fullySettled?: boolean;
   orderId: string;
   paymentId: string;
@@ -32,17 +34,20 @@ export async function initiatePayment(raw: {
   commerceMode?: string;
   redeemPoints?: number;
   giftCardCode?: string;
+  paymentMethod?: "ONLINE" | "COD";
 }): Promise<PaymentInitResult> {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
   const data = parseCheckoutInput(raw);
+  const cod = data.paymentMethod === "COD";
+  if (cod && !COD_ENABLED) throw new Error("Cash on delivery is not available");
 
   const order = await createOrder({
     addressId: data.addressId,
-    couponCode: data.couponCode,
-    commerceMode: data.commerceMode,
-    redeemPoints: data.redeemPoints,
-    giftCardCode: data.giftCardCode,
+    ...(data.couponCode ? { couponCode: data.couponCode } : {}),
+    ...(data.commerceMode ? { commerceMode: data.commerceMode } : {}),
+    ...(data.redeemPoints ? { redeemPoints: data.redeemPoints } : {}),
+    ...(data.giftCardCode ? { giftCardCode: data.giftCardCode } : {}),
   });
 
   // What Razorpay is actually asked for: the total, less anything already
@@ -53,17 +58,19 @@ export async function initiatePayment(raw: {
     toPaise(Number(order.total)) - toPaise(Number(order.giftCardAmount))
   );
 
-  if (amountPaise === 0) {
-    // A gift card covered the lot, so there is nothing to charge and no
-    // Razorpay order to create. Confirm and capture inventory here, on the
-    // same path verifyPayment would have taken.
+  if (amountPaise === 0 || cod) {
+    // Nothing to charge online: either a gift card covered the lot, or the
+    // rider collects cash at the door. Confirm and capture inventory here, on
+    // the same path verifyPayment would have taken. A COD payment stays
+    // PENDING until the order is marked DELIVERED (see updateOrderStatus).
+    const codDue = cod && amountPaise > 0;
     const payment = await prisma.payment.create({
       data: {
         orderId: order.id,
-        amount: 0,
+        amount: amountPaise / 100,
         currency: "INR",
-        status: "CAPTURED",
-        method: "GIFT_CARD",
+        status: codDue ? "PENDING" : "CAPTURED",
+        method: codDue ? "COD" : "GIFT_CARD",
       },
     });
 
@@ -77,7 +84,9 @@ export async function initiatePayment(raw: {
       userId: session.user.id,
       type: "PAYMENT",
       title: `Order ${order.orderNumber} confirmed`,
-      message: "Paid in full with your gift card. We're preparing your order.",
+      message: codDue
+        ? `Pay ₹${(amountPaise / 100).toLocaleString("en-IN")} in cash when it arrives. We're preparing your order.`
+        : "Paid in full with your gift card. We're preparing your order.",
       link: `/account/orders/${order.id}`,
     });
 

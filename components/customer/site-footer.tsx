@@ -78,12 +78,12 @@ function FooterFoliage() {
 
 export function SiteFooter() {
   return (
-    <footer className="pn-band-pine relative isolate mt-16 overflow-x-clip">
+    <footer className="pn-band-pine relative isolate mt-10 overflow-x-clip md:mt-16">
       <FooterFoliage />
       <div className="pn-container pn-section relative z-10">
         <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_auto] md:gap-16">
           <div className="max-w-sm">
-            <span className="pn-arch inline-flex bg-pn-cream px-6 pt-6 pb-4">
+            <span className="pn-arch inline-flex bg-pn-cream px-5 pt-5 pb-3 md:px-6 md:pt-6 md:pb-4">
               <Logo />
             </span>
             <p className="pn-editorial mt-7 text-[length:var(--pn-text-h3)] leading-tight text-pn-cream">
@@ -95,7 +95,7 @@ export function SiteFooter() {
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-10 sm:grid-cols-3 sm:gap-16">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 sm:gap-16">
             {COLUMNS.map((column) => (
               <nav key={column.heading} aria-label={column.heading}>
                 <h2 className="pn-eyebrow text-pn-sage-300">

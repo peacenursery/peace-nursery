@@ -6,6 +6,7 @@ import {
   IconWateringCan,
 } from "@/components/shared/icons";
 import { SectionHeading } from "@/components/customer/section-heading";
+import type { HomeContent } from "@/lib/home-content";
 
 /**
  * The three things that kill a houseplant, in the order they kill it.
@@ -20,38 +21,33 @@ import { SectionHeading } from "@/components/customer/section-heading";
  * brand's own set rather than Lucide's droplet/sun/wind — those three are the
  * most generic marks in the entire library and made the section look bought.
  */
-const PILLARS = [
-  {
-    icon: IconWateringCan,
-    title: "Water",
-    body: "More plants die of kindness than neglect. Wait until the top inch of soil is dry, then water until it runs out of the bottom.",
-    chip: "green",
-  },
-  {
-    icon: IconSunLeaf,
-    title: "Light",
-    body: "Bright but indirect suits nearly everything indoors. A north window in Hazaribagh still beats the middle of a room.",
-    chip: "gold",
-  },
-  {
-    icon: IconBreeze,
-    title: "Air",
-    body: "Still, dry air is what browns the leaf tips. Keep pots off the path of a cooler or a fan, and group them so they hold their own humidity.",
-    chip: "green",
-  },
+// Icons stay with position; the words come from the home content.
+const PILLAR_ART = [
+  { icon: IconWateringCan, chip: "green" },
+  { icon: IconSunLeaf, chip: "gold" },
+  { icon: IconBreeze, chip: "green" },
 ] as const;
 
 export function CareGuideCards({
-  action,
+  content,
+  showAction = true,
 }: {
-  action?: { href: string; label: string };
+  content: HomeContent["care"];
+  showAction?: boolean;
 }) {
+  const pillars = content.pillars
+    .map((p, i) => ({ ...p, ...PILLAR_ART[i % PILLAR_ART.length] }))
+    .filter((p) => p.title);
+  const action =
+    showAction && content.actionLabel && content.actionHref
+      ? { href: content.actionHref, label: content.actionLabel }
+      : null;
   return (
     <section className="pn-section pn-container">
       <SectionHeading
-        eyebrow="Plant care"
-        title="Keeping it alive: a guide"
-        description="Three things to get right. Everything else is detail."
+        eyebrow={content.eyebrow || undefined}
+        title={content.title}
+        description={content.description || undefined}
       />
 
       {/* One ground for all three, not sage / gold / green.
@@ -60,18 +56,20 @@ export function CareGuideCards({
           card was not Ivory. Colour belongs in the icon chip, which is small
           enough that three of them are an accent rather than three fields. */}
       <ul className="pn-heading-gap grid gap-4 md:grid-cols-3 md:gap-5">
-        {PILLARS.map(({ icon: Icon, title, body, chip }) => (
-          <li key={title} className="pn-card pn-lift group p-6 md:p-7">
+        {pillars.map(({ icon: Icon, title, body, chip }) => (
+          <li key={title} className="pn-card pn-lift group flex gap-4 p-5 md:block md:p-7">
             <IconChip
               tone={chip}
-              className="transition-transform duration-300 group-hover:-translate-y-1 group-hover:rotate-3"
+              className="shrink-0 transition-transform duration-300 group-hover:-translate-y-1 group-hover:rotate-3"
             >
               <Icon className="size-7" />
             </IconChip>
-            <h3 className="pn-card-title mt-5">{title}</h3>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              {body}
-            </p>
+            <div className="min-w-0">
+              <h3 className="pn-card-title md:mt-5">{title}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground md:mt-2">
+                {body}
+              </p>
+            </div>
           </li>
         ))}
       </ul>

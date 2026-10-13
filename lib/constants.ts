@@ -37,6 +37,9 @@ export const QUICK_COMMERCE_ENABLED = false;
  */
 export const SUPPORT_CHAT_ENABLED = false;
 
+/** Cash on delivery at checkout. Collected by the rider; marked paid on DELIVERED. */
+export const COD_ENABLED = true;
+
 /**
  * Public support contact. NEXT_PUBLIC_ so client UI (footer, contact form) can
  * read them. EMAIL_REPLY_TO overrides the inbox used for Resend Reply-To /

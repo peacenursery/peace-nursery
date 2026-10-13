@@ -352,14 +352,20 @@ export default async function OrderDetailPage(props: {
               {order.payments.map((payment) => (
                 <li key={payment.id} className="flex justify-between gap-4">
                   <span className="text-muted-foreground">
-                    {payment.method ?? "Online"}
+                    {payment.method === "COD"
+                      ? "Cash on delivery"
+                      : payment.method === "GIFT_CARD"
+                        ? "Gift card"
+                        : payment.method ?? "Online"}
                   </span>
                   <span
                     className={
                       payment.status === "FAILED" ? "text-destructive" : ""
                     }
                   >
-                    {PAYMENT_LABELS[payment.status] ?? payment.status}
+                    {payment.method === "COD" && payment.status === "PENDING"
+                      ? "Pay on delivery"
+                      : PAYMENT_LABELS[payment.status] ?? payment.status}
                   </span>
                 </li>
               ))}

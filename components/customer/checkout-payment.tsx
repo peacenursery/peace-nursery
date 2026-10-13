@@ -25,6 +25,7 @@ interface CheckoutPaymentProps {
   giftCardCode?: string;
   disabled?: boolean;
   total: number;
+  paymentMethod?: "ONLINE" | "COD";
 }
 
 function loadRazorpayScript(): Promise<void> {
@@ -55,7 +56,9 @@ export function CheckoutPayment({
   giftCardCode,
   disabled,
   total,
+  paymentMethod = "ONLINE",
 }: CheckoutPaymentProps) {
+  const cod = paymentMethod === "COD";
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -69,15 +72,18 @@ export function CheckoutPayment({
     setLoading(true);
 
     try {
+      // Only send fields that are set — passing `undefined` serialises as
+      // `$undefined` and Zod 4 rejects omitted optional keys as nonoptional.
       const result = await initiatePayment({
         addressId,
-        couponCode,
-        redeemPoints,
-        giftCardCode,
+        ...(couponCode ? { couponCode } : {}),
+        ...(redeemPoints ? { redeemPoints } : {}),
+        ...(giftCardCode ? { giftCardCode } : {}),
+        ...(cod ? { paymentMethod } : {}),
       });
 
-      // A gift card covered the whole bill, so there is nothing to charge and
-      // no Razorpay dialog to open — the server already confirmed the order.
+      // A gift card covered the whole bill, or it's cash on delivery: nothing
+      // to charge now — the server already confirmed the order.
       if (result.fullySettled) {
         router.push(`/order-confirmation/${result.orderId}`);
         return;
@@ -145,7 +151,7 @@ export function CheckoutPayment({
     <>
       {loading && (
         <FullPageLoader
-          label={verifying ? "Confirming payment" : "Opening payment"}
+          label={verifying ? "Confirming payment" : cod ? "Placing order" : "Opening payment"}
         />
       )}
       <Button
@@ -159,8 +165,12 @@ export function CheckoutPayment({
         {loading
           ? verifying
             ? "Confirming payment…"
-            : "Opening payment…"
-          : `Pay ${formatter.format(total)}`}
+            : cod
+              ? "Placing order…"
+              : "Opening payment…"
+          : cod
+            ? `Place order · ${formatter.format(total)} on delivery`
+            : `Pay ${formatter.format(total)}`}
       </Button>
     </>
   );

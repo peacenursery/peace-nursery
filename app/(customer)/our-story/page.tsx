@@ -7,6 +7,7 @@ import { Reveal, Stagger, StaggerItem } from "@/components/customer/reveal";
 import { LeafRule } from "@/components/shared/leaf-mark";
 import { NatureAccent } from "@/components/shared/nature-accent";
 import { STORY_PRINCIPLES } from "@/lib/brand-story";
+import { getHomeContent } from "@/lib/actions/home-content";
 
 export const metadata: Metadata = {
   title: "Our story",
@@ -15,7 +16,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/our-story" },
 };
 
-export default function OurStoryPage() {
+export default async function OurStoryPage() {
+  const content = await getHomeContent();
   return (
     <>
       <Reveal>
@@ -45,7 +47,7 @@ export default function OurStoryPage() {
       </Reveal>
 
       <Reveal>
-        <FounderNote />
+        <FounderNote content={content.story} />
       </Reveal>
 
       <div className="pn-container">
@@ -78,7 +80,7 @@ export default function OurStoryPage() {
       </Reveal>
 
       <Reveal>
-        <CareGuideCards />
+        <CareGuideCards content={content.care} showAction={false} />
       </Reveal>
 
       <Reveal>

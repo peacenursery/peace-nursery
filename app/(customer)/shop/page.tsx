@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ContentBlocks } from "@/components/customer/content-blocks";
 import { ShopFilters } from "@/components/customer/shop-filters";
 import { QuizBand } from "@/components/customer/quiz-band";
+import { getHomeContent } from "@/lib/actions/home-content";
 import { Reveal, Stagger, StaggerItem } from "@/components/customer/reveal";
 import {
   asAttribute,
@@ -314,7 +315,7 @@ export default async function ShopPage(props: {
       </Reveal>
 
       <Reveal>
-        <QuizBand />
+        <QuizBand content={(await getHomeContent()).quiz} />
       </Reveal>
     </>
   );

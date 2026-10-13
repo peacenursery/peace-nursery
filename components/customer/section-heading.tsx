@@ -102,7 +102,9 @@ export function SectionHeading({
           </Heading>
         </div>
 
-        {!centered && link}
+        {/* Desktop: on the title's row. Phones: after the description, so
+            the link never splits a heading from its standfirst. */}
+        {!centered && link && <div className="hidden md:block">{link}</div>}
       </div>
 
       {description && (
@@ -111,6 +113,7 @@ export function SectionHeading({
         </p>
       )}
 
+      {!centered && link && <div className="mt-3 md:hidden">{link}</div>}
       {centered && link && <div className="mt-6">{link}</div>}
     </div>
   );

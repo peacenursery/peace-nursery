@@ -37,7 +37,7 @@ export function CuratedCollections({
 
   return (
     <section className="pn-container pn-section">
-      <div className="mb-10 flex items-end justify-between gap-6 max-md:flex-col max-md:items-start max-md:gap-4">
+      <div className="mb-7 flex items-end justify-between gap-6 md:mb-10 max-md:flex-col max-md:items-start max-md:gap-2">
         <div>
           <span className="pn-accent-rule" aria-hidden />
           <h2 className="mt-5 text-pn-green-800">{title}</h2>
@@ -55,7 +55,7 @@ export function CuratedCollections({
 
       {/* The stagger leaves the last row uneven by design, so the grid keeps
           bottom room for the dropped tiles instead of clipping them. */}
-      <ul className={cn("grid grid-cols-1 gap-4 md:grid-cols-2 md:pb-8", tiles.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4")}>
+      <ul className={cn("grid grid-cols-2 gap-3 md:gap-4 md:pb-8", tiles.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4")}>
         {tiles.map((tile, i) => (
           <li key={tile.href} className={cn(i % 2 === 1 && "md:translate-y-8")}>
             <Link
@@ -78,7 +78,8 @@ export function CuratedCollections({
                 <ImagePlaceholder
                   label={`${tile.name} photo`}
                   hint="4:5, the collection together in one room"
-                  className="pb-28"
+                  className="pb-20 md:pb-28"
+                  compact
                 />
               )}
 
@@ -92,8 +93,8 @@ export function CuratedCollections({
                 )}
               />
 
-              <span className="absolute inset-x-0 bottom-0 p-6">
-                <span className="pn-editorial block text-xl leading-tight font-semibold text-pn-cream md:text-2xl">
+              <span className="absolute inset-x-0 bottom-0 p-4 md:p-6">
+                <span className="pn-editorial block text-base leading-tight font-semibold text-pn-cream sm:text-xl md:text-2xl">
                   {tile.name}
                 </span>
 

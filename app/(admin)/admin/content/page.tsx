@@ -11,6 +11,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { ContentForm } from "@/components/admin/content-form";
 import { ContentActions } from "./content-actions";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
@@ -34,15 +36,24 @@ export default async function ContentPage() {
     getAllContentBlocks(),
     getSearchDiscoveryConfig(),
   ]);
-  // SEARCH_DISCOVERY is managed by its own panel below, not the generic form.
-  const blocks = allBlocks.filter((b) => b.type !== "SEARCH_DISCOVERY");
+  // SEARCH_DISCOVERY and HOME_PAGE have their own editors, not the generic form.
+  const blocks = allBlocks.filter(
+    (b) => b.type !== "SEARCH_DISCOVERY" && b.type !== "HOME_PAGE"
+  );
 
   return (
     <>
       <PageHeader
         title="Content blocks"
         description="Editable copy and banners. Nothing here creates a page of its own."
-        actions={<ContentForm />}
+        actions={
+          <>
+            <Button variant="outline" asChild>
+              <Link href="/admin/content/home">Edit home page</Link>
+            </Button>
+            <ContentForm />
+          </>
+        }
       />
 
       <Panel bodyClassName="p-0">

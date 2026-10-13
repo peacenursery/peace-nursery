@@ -229,3 +229,16 @@ export const loadProductBySlug = cache(async (slug: string) =>
     },
   })
 );
+
+/** The home page's editable copy (see lib/home-content.ts). Raw JSON; merged by the caller. */
+export const getCachedHomeContent = unstable_cache(
+  async () => {
+    const block = await prisma.contentBlock.findFirst({
+      where: { type: "HOME_PAGE", page: "home-settings" },
+      select: { content: true },
+    });
+    return block?.content ?? null;
+  },
+  ["storefront-home-content"],
+  { tags: [CACHE_TAGS.content], revalidate: MEDIUM }
+);
