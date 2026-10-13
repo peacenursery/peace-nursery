@@ -1104,8 +1104,8 @@ model AuditLog {
 /// docs/Features_V2.md §64 separates the realtime conversation from the
 /// ticket: the ticket is the issue's lifecycle, the messages are the talking.
 /// Both live in Postgres here because that is where the app's authorisation
-/// actually works — Firestore mirrors messages for realtime delivery, but it
-/// is never the source of truth (Features_V2 §2).
+/// actually works. Supabase Realtime only nudges the customer's open chat to
+/// refetch (lib/realtime.ts); it never carries or stores messages.
 model SupportTicket {
   id         String    @id @default(cuid())
   userId     String
@@ -1113,8 +1113,6 @@ model SupportTicket {
   subject    String
   status     String    @default("OPEN") // OPEN, ASSIGNED, IN_PROGRESS, WAITING_CUSTOMER, RESOLVED, CLOSED
   assignedTo String? // admin user id
-  /// Firestore document id for the realtime mirror, when one exists.
-  channelId  String?   @unique
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
   closedAt   DateTime?

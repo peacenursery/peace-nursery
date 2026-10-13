@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ImageUpload } from "@/components/customer/image-upload";
 import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
-import { MEDIA_FOLDERS } from "@/lib/constants";
+import { MEDIA_FOLDERS, supportTopic } from "@/lib/constants";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   createTicket,
   getMyTickets,
@@ -33,15 +34,19 @@ type Ticket = {
  * Floating support chat.
  *
  * Every read and write goes through server actions, which are the only place
- * authorisation exists — Firestore cannot identify our NextAuth users without
- * a service account, so it is not trusted for access control (see
- * lib/firebase.ts). Live updates come from a poll while the panel is open,
- * which at this volume is cheaper to reason about than a realtime mirror we
- * cannot yet secure per user.
+ * authorisation exists. Live updates come from the customer's private
+ * Supabase Realtime channel: when staff reply or change the ticket's status
+ * the server rings it (lib/realtime.ts) and the widget refetches. The ring
+ * carries no message data, so the channel is a doorbell, not a data path.
  */
-const POLL_MS = 8000;
 
-export function ChatWidget({ unreadCount }: { unreadCount: number }) {
+export function ChatWidget({
+  userId,
+  unreadCount,
+}: {
+  userId: string;
+  unreadCount: number;
+}) {
   const [open, setOpen] = useState(false);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -64,18 +69,26 @@ export function ChatWidget({ unreadCount }: { unreadCount: number }) {
     if (!activeId && mine.length > 0) setActiveId(mine[0].id);
   }
 
-  // The effect only sets up the poll — the first load happens in the open
-  // handler below, because that is a user action rather than a render effect.
-  // Fetching here too would call setState from the effect body and force a
-  // second render on every open.
+  // Subscribe while the panel is open. The first load happens in the open
+  // handler below (a user action, not a render effect); SUBSCRIBED refetches
+  // again to cover anything that landed while the socket was connecting or
+  // reconnecting, since a broadcast sent then is gone, not queued.
   useEffect(() => {
     if (!open) return;
-    const timer = setInterval(() => void refresh(), POLL_MS);
-    return () => clearInterval(timer);
-    // refresh reads activeId only to pick a default; listing it would restart
-    // the poll on every message.
+    const supabase = createSupabaseBrowserClient();
+    const channel = supabase
+      .channel(supportTopic(userId), { config: { private: true } })
+      .on("broadcast", { event: "changed" }, () => void refresh())
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") void refresh();
+      });
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+    // refresh reads activeId only to pick a default; listing it would
+    // resubscribe on every message.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, userId]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });

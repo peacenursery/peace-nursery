@@ -70,7 +70,7 @@ export default async function CustomerLayout({
           anonymous callers anyway. Deferred past first launch — flip
           SUPPORT_CHAT_ENABLED when ready (docs/FUTURE_FEATURES.md). */}
       {SUPPORT_CHAT_ENABLED && session?.user && (
-        <ChatWidget unreadCount={unreadSupport} />
+        <ChatWidget userId={session.user.id} unreadCount={unreadSupport} />
       )}
     </>
   );

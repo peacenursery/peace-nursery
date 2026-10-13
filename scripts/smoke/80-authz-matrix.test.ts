@@ -442,7 +442,6 @@ describe("cross-user access (IDOR)", () => {
         userId: victim.userId,
         subject: testId("idortkt"),
         status: "OPEN",
-        channelId: crypto.randomUUID(),
         messages: {
           create: {
             senderId: victim.userId,

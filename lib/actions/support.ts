@@ -8,6 +8,7 @@ import { createNotification } from "@/lib/actions/in-app-notifications";
 import { rateLimit, userKey } from "@/lib/rate-limit";
 import { TICKET_STATUSES } from "@/lib/constants";
 import { invalidateSupport } from "@/lib/cache/invalidate";
+import { nudgeSupport } from "@/lib/realtime";
 import { idSchema, parseOrThrow, textSchema } from "@/lib/validation";
 
 const ticketStatusSchema = z.enum(TICKET_STATUSES, {
@@ -30,10 +31,10 @@ const createTicketSchema = z
 /**
  * Support tickets and messages.
  *
- * ALL authorisation happens here. Firestore only mirrors a change counter for
- * realtime nudges and cannot identify our NextAuth users, so it is not a
- * security boundary — every read and write a customer or agent performs goes
- * through these actions, scoped by session.
+ * ALL authorisation happens here. Realtime (lib/realtime.ts) only rings a
+ * doorbell on the customer's private channel when staff act; it carries no
+ * message data, so every read and write a customer or agent performs still
+ * goes through these actions, scoped by session.
  */
 
 const MESSAGE_LIMIT = 20;
@@ -76,7 +77,6 @@ export async function createTicket(input: {
       orderId: fields.orderId,
       subject: fields.subject,
       status: "OPEN",
-      channelId: crypto.randomUUID(),
       messages: {
         create: {
           senderId: userId,
@@ -217,6 +217,7 @@ export async function sendTicketMessage(input: {
       message: body.slice(0, 120),
       link: `/account/support/${ticket.id}`,
     });
+    await nudgeSupport(ticket.userId);
   }
 
   invalidateSupport(ticket.id);
@@ -277,6 +278,7 @@ export async function updateTicketStatus(ticketId: string, status: string) {
     message: ticket.subject,
     link: `/account/support/${ticket.id}`,
   });
+  await nudgeSupport(ticket.userId);
 
   invalidateSupport(id);
   return ticket;
