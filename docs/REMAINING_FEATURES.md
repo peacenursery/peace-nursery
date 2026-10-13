@@ -16,7 +16,7 @@ Ideas deliberately **not** on the plan live in `docs/FUTURE_FEATURES.md`. Check 
 
 Decided 5 September 2026, so nobody re-proposes them:
 
-- **Auth is Google-only.** Mobile OTP and email sign-in are out of scope, not deferred.
+- **Auth is Supabase.** Reversed 13 October 2026 (was "Google-only"): email or mobile with a one-time code, email or mobile with a password, and Google. One `auth()` in `lib/auth.ts`; see `docs/PROJECT_CONTEXT.md`.
 - **One coupon system.** The legacy `Coupon` model is gone. Coupons are a `COUPON_RULE` plus a `CouponCode`, managed at `/admin/rules`.
 - **No rider flow.** Status plus delivery-person name and phone is the whole delivery experience.
 - **Payment-method promotions, AI personalisation, community/UGC and the services marketplace are dropped.** Not deferred — dropped. Reasons and revisit conditions in `docs/FUTURE_FEATURES.md`.

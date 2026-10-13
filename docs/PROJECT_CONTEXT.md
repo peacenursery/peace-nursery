@@ -1,6 +1,6 @@
 # PEACE NURSERY — Project Context & Handoff
 
-**Last updated:** 7 September 2026
+**Last updated:** 13 October 2026 (Supabase migration)
 **Branch:** `main`, 40 commits ahead of `origin/main` (nothing pushed yet)
 **Health:** `tsc --noEmit` clean · `bun run lint` **0 errors**, 10 warnings ·
 `bun run build` compiles
@@ -25,15 +25,16 @@ One account, one cart architecture, one commerce engine; two fulfilment experien
 | Framework | Next.js 16.3.4 (App Router) | **Differs from training data** — read `node_modules/next/dist/docs/` |
 | Language | TypeScript 5 · React 19.2.8 | |
 | UI | shadcn/ui (base-nova) + Tailwind v4 | |
-| DB | PostgreSQL + Prisma 7.10 | client at `generated/prisma`, adapter-pg |
-| Auth | NextAuth v5 (Google only) | |
+| DB | Supabase Postgres + Prisma 7.10 | client at `generated/prisma`, adapter-pg; transaction pooler at runtime, session pooler (`DIRECT_URL`) for migrations |
+| Auth | Supabase Auth | email/phone OTP, email/phone + password, Google. `lib/auth.ts` |
 | Payments | Razorpay | |
-| Storage | Cloudflare R2 (S3 API) | public catalogue + private customer media |
+| Storage | Supabase Storage | bucket `catalogue` (public) + `customer-media` (private) |
 | Email | Resend + React Email | |
 | Maps | Google Geocoding + Places | Distance Matrix **removed** |
 | Geo | Uber H3 (`h3-js`), res 8 | zone coverage |
 | Admin map | Leaflet + OpenStreetMap | no API key needed |
-| Realtime | Firebase (config only) | see §7 |
+| Realtime | Supabase Realtime (Broadcast) | support-chat nudges only, `lib/realtime.ts` |
+| Push | Standard Web Push (VAPID, `web-push`) | no vendor; `lib/push.ts`, `public/sw.js` |
 | Runtime | Bun 1.3.13 | `bun --bun run prisma <cmd>` |
 
 **Scale today:** 40 pages · 27 server-action modules · 99 components · 9 API routes · 53 Prisma models · 7 migrations (`init` on 4 September 2026, then six additive ones).
@@ -63,7 +64,11 @@ These have each caused a real bug. Treat them as rules.
 - **`setState` in an effect body** trips the React Compiler lint. Use `useSyncExternalStore` for capability checks, or move the call into an event handler.
 - Every admin action calls **`requirePermission(resource, action)`** naming the permission it needs (`lib/auth-guard.ts`), not the coarse `requireAdmin()`. Two deliberate exceptions, both commented in place: `createAuditLog` and the staff probe inside `getTicket`. Pages that must degrade rather than throw use the non-throwing `can()`. Every customer action scopes by session user id **in the WHERE clause**, not fetch-then-compare.
 - **Role → permission mappings live in `prisma/seed.ts`.** A staff member with no matching mapping is refused, by design — if someone cannot do their job the fix is a `RolePermission` row, not a weaker guard.
-- **Catalogue images must be public URLs.** `next.config.ts` derives `images.remotePatterns` from `CLOUDFLARE_R2_PUBLIC_URL`; without a matching entry every `next/image` on the storefront answers 400. Admin-entered CMS image URLs use a plain `<img>` for that reason.
+- **`User.id` is the Supabase `auth.users.id`.** `auth()` creates the Postgres row (with the CUSTOMER role) on first sign-in. Never create a `User` without a matching Supabase user — outside the test harness, nothing should.
+- **Data never goes through supabase-js / PostgREST.** Supabase is used for auth, storage and realtime; every query is Prisma. The Data API grants nothing on our tables — keep it that way (or turn it off).
+- **After any `prisma generate`, restart `next dev`.** `lib/prisma.ts` caches the client on `globalThis` across hot reloads, so a running server keeps the old generated client and fails on new or dropped columns until restarted.
+- **Migrations touching Supabase-only schemas (`auth`, `realtime`, `storage`) must be guarded** with `to_regclass(...) IS NOT NULL`: Prisma's shadow database is plain Postgres and `migrate dev` replays every migration there. See `*_support_realtime`.
+- **Catalogue images must be public URLs.** `next.config.ts` derives `images.remotePatterns` from `NEXT_PUBLIC_SUPABASE_URL` (public `catalogue` bucket only); without a matching entry every `next/image` on the storefront answers 400. Admin-entered CMS image URLs use a plain `<img>` for that reason.
 
 ---
 
@@ -100,6 +105,18 @@ Reserve at order creation (inside the same transaction as the order and the coup
 ### Media
 - **Catalogue** (`products/`, `categories/`, `collections/`, `banners/`) — admin-only upload, **public** URLs. Public on purpose: signed URLs can't be CDN-cached and are useless to crawlers and the Product JSON-LD.
 - **Customer** (`reviews/`, `returns/`, `support/`, `avatars/`) — any signed-in user, **private**. Stored as **storage keys, not URLs**; signed on read with a 15-minute TTL via `lib/actions/media.ts`.
+- The bucket follows from the key's first folder (`lib/storage.ts`). Both buckets enforce the upload MIME allowlist and 10 MB cap themselves, mirroring `ALLOWED_UPLOAD_CONTENT_TYPES` / `MAX_UPLOAD_BYTES` — change both together.
+
+### Auth (`lib/auth.ts`, `proxy.ts`, `lib/actions/auth.ts`)
+```
+proxy.ts — refresh Supabase cookies on every request; bounce signed-out /account, /admin -> /auth/login?next=
+auth()   — getClaims() (JWT verified locally via JWKS) -> Prisma User (provisioned on first sight) -> { user }
+guards   — lib/auth-guard.ts, unchanged: roles and permissions live in Postgres
+```
+Verification is always a typed 6-digit code; links work as a fallback via `/auth/callback`. Forgotten password = sign in with a code, then `/auth/reset` — one path for email and phone. `User.phone` is the editable contact number (profile form), **not** the sign-in phone; it is only pre-filled at phone signup.
+
+### Support chat realtime
+Each customer has one private Broadcast channel, `support:<auth uid>`; an RLS policy on `realtime.messages` admits only its owner. Staff replies and status changes ring it with a data-free `changed` event and the widget refetches through the server actions. Realtime never carries message content.
 
 ---
 
@@ -112,11 +129,12 @@ Reserve at order creation (inside the same transaction as the order and the coup
 | **Leaflet + OSM for the admin map** | No key, no billing, no quota; admin-only so no branding cost. Works today, which Google Maps doesn't. |
 | **H3 res 8** (~460 m/hex) | Res 7 too coarse for a delivery boundary; res 9 stores ~3,000 cells for precision nobody can act on. |
 | **Zone coverage: RADIUS or MANUAL** | Hand-drawn coverage refuses radius regeneration rather than being silently overwritten. |
-| **Postgres is the source of truth for support chat** | Firebase can't identify NextAuth users without a service account, so Firestore rules could only be fully open or fully closed. Chat polls at 8s instead. |
+| **Supabase for auth, hosting, storage and realtime; Prisma stays** (13 Oct 2026) | One vendor for the platform pieces, auth that covers email, phone and Google, and RLS-scoped realtime that Firebase could not give us (it couldn't identify NextAuth users). Prisma remains the only query and migration layer. |
+| **Postgres is the source of truth for support chat** | Realtime is a doorbell (`changed`), not a data path: authorisation stays in the server actions. |
+| **Web Push without a vendor** | The standard Push API + our own VAPID keys does everything FCM did here, with no SDK, no service account and no third-party project. |
 | **Coupon rate limiting keyed by user id, not IP** | The path requires a session, and a user id can't be rotated like an IP — an attacker needs a fresh account per bucket. |
 | **Cheapest-unit-free for BUY_X_GET_Y** | What shoppers expect, and it can't be gamed by cart ordering. |
 | **`.env.example` is tracked** | Placeholders only; `cp .env.example .env` is the documented onboarding path. |
-| **Firebase project is `mern-netflix-clone-ba7de`** | Owner's explicit decision, reusing an existing project. Wired via env vars so swapping is one edit. No customer messages are stored there. |
 
 ---
 
@@ -125,18 +143,21 @@ Reserve at order creation (inside the same transaction as the order and the coup
 | Action | Consequence until done |
 |---|---|
 | `bunx tsx scripts/grant-admin.ts <email> SUPER_ADMIN` (after signing in once) | **Nobody can open `/admin`** — zero role assignments exist |
+| Supabase dashboard: Auth → URL Configuration (site URL + `/**` redirect for each origin), Phone provider (Twilio + India DLT), Google provider, `{{ .Token }}` in email templates, custom SMTP = Resend, raise "sign-ups and sign-ins" rate limit on dev (smoke suite) | Google/phone sign-in fail; emails carry no code; Supabase's built-in mailer sends only a few emails an hour |
+| Disable Realtime "Allow public access" and the Data API (or keep `public` unexposed) | Defence in depth — neither is relied on today |
+| Create the prod Supabase project in **ap-south-1 (Mumbai)**; rotate the dev DB password and secret key (they were shared in a chat) | Dev project is in Singapore |
 | Verify peacenursery.in at resend.com/domains; set `EMAIL_FROM` (noreply@) and `EMAIL_REPLY_TO` (support@); ensure Spaceship delivers support@ | Order emails bounce or reply into an empty noreply inbox |
 | Two Maps keys — server IP-restricted (Geocoding), browser referrer-restricted (Places) | Current key is **rejected as invalid**. H3 fallback matching and Places autocomplete stay dormant |
 | Schedule the reservation cron (`CRON_SECRET`-gated) | Abandoned checkouts hold stock indefinitely |
-| Firebase VAPID key + `FIREBASE_SERVICE_ACCOUNT` | Push logs `[PUSH:dry-run]` instead of sending |
+| VAPID keys in each environment (`bunx web-push generate-vapid-keys`) | Push logs `[PUSH:dry-run]` and the opt-in button hides |
 
 ---
 
 ## 7. Known limitations, stated plainly
 
-- **Firebase carries no data.** Wired and initialised, but support messages live in Postgres. Adding a service account activates realtime without touching the data model.
 - **Rate limiting is in-process.** Resets on deploy, doesn't coordinate across instances. Proportionate now; not a security boundary.
-- **Auth is Google-only.** No email, no mobile OTP, no guest checkout. This is a settled decision, not a gap.
+- **No guest checkout.** Every order needs an account (any sign-in method).
+- **Phone-only accounts get no order emails.** `User.email` is optional; order emails are skipped when it is null. There is no SMS order notification.
 - **No fulfilment/shipment model.** `Order.status` plus a free-text delivery assignee. No tracking numbers, no split shipments.
 - **The admin zone map has never been run by a human** — built and compiling, but it needs a session nobody has yet.
 - **No admin screen has ever been rendered by a human.** Same cause: zero role assignments, so `/admin` cannot be opened. The whole admin redesign and the permission model are covered by the type checker, the linter and the production build only. Granting the first admin is the highest-value thing anyone can do here.
@@ -151,8 +172,8 @@ Reserve at order creation (inside the same transaction as the order and the coup
 
 ```bash
 bun install
-cp .env.example .env          # fill in values
-bun --bun run prisma migrate dev
+cp .env.example .env          # fill in values (Supabase project + buckets first)
+bun --bun run prisma migrate deploy
 bun --bun run prisma db seed
 bun dev                        # http://localhost:3000
 ```
