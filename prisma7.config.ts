@@ -9,6 +9,7 @@ export default defineConfig({
     seed: "bun prisma/seed.ts",
   },
   datasource: {
-    url: env("DATABASE_URL"),
+    // Session pooler: migrations need a non-transaction-pooled connection.
+    url: env("DIRECT_URL"),
   },
 });
