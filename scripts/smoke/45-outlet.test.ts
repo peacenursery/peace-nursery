@@ -177,7 +177,7 @@ describe("outlet actions are scoped to the caller's own outlet", () => {
   }, 30_000);
 
   test("staff is refused what their role does not grant", async () => {
-    const r = await callAction(FILE, "addTeamMember", [A.slug, customer.email, "OUTLET_MANAGER"], {
+    const r = await callAction(FILE, "inviteTeamMember", [A.slug, customer.email, "OUTLET_MANAGER"], {
       cookie: staffA.cookie,
       ip: IP,
     });
@@ -209,6 +209,38 @@ describe("outlet actions are scoped to the caller's own outlet", () => {
       { cookie: ownerA.cookie, ip: IP }
     );
     expect(r.error?.message ?? "").toContain("Upload photos");
+  }, 30_000);
+});
+
+describe("team invites need the invitee's consent", () => {
+  test("inviting answers the same whether or not the email has an account", async () => {
+    const known = await callAction(FILE, "inviteTeamMember", [A.slug, customer.email, "OUTLET_STAFF"], {
+      cookie: ownerA.cookie,
+      ip: IP,
+    });
+    const unknown = await callAction(
+      FILE,
+      "inviteTeamMember",
+      [A.slug, `${testId("nobody")}@pntest.invalid`, "OUTLET_STAFF"],
+      { cookie: ownerA.cookie, ip: IP }
+    );
+    expect(known.error, known.error?.message).toBeNull();
+    expect(unknown.error, unknown.error?.message).toBeNull();
+    expect(known.value).toEqual(unknown.value);
+    // Nothing granted yet.
+    expect(await prisma.membership.count({ where: { userId: customer.userId, outletId: A.id } })).toBe(0);
+  }, 30_000);
+
+  test("only the invited email can accept, and accepting grants the role", async () => {
+    const invite = await prisma.outletInvite.findFirstOrThrow({
+      where: { outletId: A.id, email: customer.email.toLowerCase() },
+    });
+    const stolen = await callAction(FILE, "acceptOutletInvite", [invite.id], { cookie: ownerB.cookie, ip: IP });
+    expect(stolen.error?.message ?? "").toContain("not found");
+
+    const accepted = await callAction(FILE, "acceptOutletInvite", [invite.id], { cookie: customer.cookie, ip: IP });
+    expect(accepted.error, accepted.error?.message).toBeNull();
+    expect(await prisma.membership.count({ where: { userId: customer.userId, outletId: A.id } })).toBe(1);
   }, 30_000);
 });
 

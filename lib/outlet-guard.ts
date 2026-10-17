@@ -105,13 +105,17 @@ export function outletCan(access: OutletAccess, resource: string, action: string
 /**
  * May this user upload catalogue media for an outlet — product photos or
  * store branding? True when any of their outlet roles can create products or
- * edit the store profile.
+ * edit the store profile AT AN ACTIVE OUTLET.
+ *
+ * Active, not merely applied: applying is self-service, so "owns an APPLIED
+ * outlet" is something any signed-in user can give themselves, and it must
+ * not be a key to the public bucket.
  */
 export async function canUploadOutletMedia(userId: string): Promise<boolean> {
   const count = await prisma.membership.count({
     where: {
       userId,
-      outletId: { not: null },
+      outlet: { status: "ACTIVE" },
       role: {
         scope: "OUTLET",
         rolePermissions: {

@@ -688,35 +688,101 @@ export async function setDeliveryFees(slug: string, input: z.input<typeof feeSch
 
 // ─── Team ───────────────────────────────────────
 
+const INVITE_DAYS = 14;
+
 /**
- * Add someone who already has a Peace Nursery account to this outlet's team.
- * Only roles below owner can be handed out here.
+ * Invite someone to the team by email. Nothing is granted here: the person
+ * accepts from /outlet once signed in with that address. The answer is the
+ * same whether or not the email has an account, so an owner learns nothing
+ * about who uses Peace Nursery. Only roles below owner can be offered.
  */
-export async function addTeamMember(slug: string, email: string, roleSlug: string) {
+export async function inviteTeamMember(slug: string, email: string, roleSlug: string) {
   const access = await requireOutlet(slug, "outlet_team", "manage");
   const address = guardInput(emailSchema, email);
   const role = guardInput(z.enum(ASSIGNABLE_OUTLET_ROLES), roleSlug);
+  const roleRow = await prisma.role.findUniqueOrThrow({ where: { slug: role } });
 
-  const [user, roleRow] = await Promise.all([
-    prisma.user.findUnique({ where: { email: address }, select: { id: true } }),
-    prisma.role.findUniqueOrThrow({ where: { slug: role } }),
-  ]);
-  // Same answer whether or not the account exists elsewhere on the platform,
-  // only about what the owner can act on.
-  if (!user) throw new Error("No account uses that email yet. Ask them to sign up first.");
-
-  await prisma.membership.upsert({
-    where: { userId_roleId_outletId: { userId: user.id, roleId: roleRow.id, outletId: access.outlet.id } },
-    update: {},
-    create: { userId: user.id, roleId: roleRow.id, outletId: access.outlet.id },
+  // Re-inviting refreshes the offer (and its role) rather than stacking two.
+  const expiresAt = new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000);
+  await prisma.outletInvite.upsert({
+    where: { outletId_email: { outletId: access.outlet.id, email: address } },
+    update: { roleId: roleRow.id, invitedBy: access.userId, expiresAt, acceptedAt: null },
+    create: {
+      outletId: access.outlet.id,
+      email: address,
+      roleId: roleRow.id,
+      invitedBy: access.userId,
+      expiresAt,
+    },
   });
   await recordAudit({
     action: "CREATED",
-    resource: "membership",
+    resource: "outlet_invite",
     resourceId: access.outlet.id,
     newData: { email: address, role },
   });
   refresh(slug);
+  return { ok: true };
+}
+
+/** Withdraw an invite that has not been accepted. */
+export async function revokeInvite(slug: string, inviteId: string) {
+  const access = await requireOutlet(slug, "outlet_team", "manage");
+  const id = guardInput(idSchema, inviteId);
+  const { count } = await prisma.outletInvite.deleteMany({
+    where: { id, outletId: access.outlet.id, acceptedAt: null },
+  });
+  if (count === 0) throw new Error("Invite not found");
+  refresh(slug);
+  return { ok: true };
+}
+
+/**
+ * Accept an invite addressed to the signed-in user's own email. The email is
+ * the session's, never the request's, so an invite can only be taken up by
+ * the person it was sent to.
+ */
+export async function acceptOutletInvite(inviteId: string) {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error("Unauthorized: sign-in required");
+  const email = session.user.email?.toLowerCase();
+  if (!email) throw new Error("Invite not found");
+  const id = guardInput(idSchema, inviteId);
+
+  const invite = await prisma.outletInvite.findFirst({
+    where: { id, email, acceptedAt: null, expiresAt: { gt: new Date() } },
+    select: { id: true, outletId: true, roleId: true, outlet: { select: { slug: true } } },
+  });
+  if (!invite) throw new Error("Invite not found");
+
+  await prisma.$transaction([
+    prisma.membership.upsert({
+      where: {
+        userId_roleId_outletId: { userId: session.user.id, roleId: invite.roleId, outletId: invite.outletId },
+      },
+      update: {},
+      create: { userId: session.user.id, roleId: invite.roleId, outletId: invite.outletId },
+    }),
+    prisma.outletInvite.update({ where: { id: invite.id }, data: { acceptedAt: new Date() } }),
+  ]);
+  await recordAudit({
+    action: "CREATED",
+    resource: "membership",
+    resourceId: invite.outletId,
+    newData: { via: "invite", inviteId: invite.id },
+  });
+  revalidatePath("/outlet");
+  return { slug: invite.outlet.slug };
+}
+
+/** Turn down an invite addressed to the signed-in user. */
+export async function declineOutletInvite(inviteId: string) {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error("Unauthorized: sign-in required");
+  const email = session.user.email?.toLowerCase();
+  const id = guardInput(idSchema, inviteId);
+  if (email) await prisma.outletInvite.deleteMany({ where: { id, email, acceptedAt: null } });
+  revalidatePath("/outlet");
   return { ok: true };
 }
 

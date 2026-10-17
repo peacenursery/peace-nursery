@@ -96,6 +96,7 @@ model Role {
 
   memberships     Membership[]
   rolePermissions RolePermission[]
+  outletInvites   OutletInvite[]
 }
 
 model Permission {
@@ -560,6 +561,7 @@ model Outlet {
   memberships    Membership[]
   stockMovements OrderStockMovement[]
   changeRequests ChangeRequest[]
+  invites        OutletInvite[]
 
   @@index([status, type])
 }
@@ -701,6 +703,26 @@ model ChangeRequest {
 
   @@index([status, createdAt])
   @@index([outletId, status])
+}
+
+/// An outlet owner asking someone to join the team. Nothing is granted until
+/// the person signed in with that email accepts it — an owner can neither
+/// add someone without consent nor learn whether an email has an account.
+model OutletInvite {
+  id         String    @id @default(cuid())
+  outletId   String
+  email      String
+  roleId     String
+  invitedBy  String
+  expiresAt  DateTime
+  acceptedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  outlet Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([outletId, email])
+  @@index([email])
 }
 
 /// Someone at a pincode nobody serves yet — where to recruit outlets next.

@@ -675,7 +675,9 @@ Phase 2 as built: outlet permissions are `outlet_*` resources checked only
 against a membership at that outlet (`lib/outlet-guard.ts`); `ChangeRequest`
 holds area changes and edits to live outlet products; delivery fees are the
 outlet's own OUTLET-scoped rules, set without approval; team members are
-added by the email of an existing account (invite links later); stale stock
+invited by email and join only when they accept, signed in with that address
+(an owner can't add anyone without consent or learn who has an account);
+only members of an ACTIVE outlet may upload catalogue photos; stale stock
 is flagged but not yet excluded from routing (Phase 3).
 
 Phase 1 shortcuts, each with its owner phase: orders reserve each line at

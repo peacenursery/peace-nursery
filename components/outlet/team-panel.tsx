@@ -13,14 +13,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { addTeamMember, removeTeamMember } from "@/lib/actions/outlet";
+import { inviteTeamMember, removeTeamMember, revokeInvite } from "@/lib/actions/outlet";
 
 const ROLES = { OUTLET_MANAGER: "Manager", OUTLET_STAFF: "Staff", RIDER: "Rider" } as const;
 
 type Member = { id: string; name: string; email: string | null; role: string; isOwner: boolean; isSelf: boolean };
+type Invite = { id: string; email: string; role: string; expired: boolean };
 
 /** Who works at the outlet. Only an owner sees this. */
-export function TeamPanel({ slug, members }: { slug: string; members: Member[] }) {
+export function TeamPanel({ slug, members, invites }: { slug: string; members: Member[]; invites: Invite[] }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<keyof typeof ROLES>("OUTLET_STAFF");
   const [busy, setBusy] = useState<string | null>(null);
@@ -72,18 +73,47 @@ export function TeamPanel({ slug, members }: { slug: string; members: Member[] }
         ))}
       </ul>
 
+      {invites.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-sm font-medium">Invited</p>
+          <ul className="divide-y rounded-lg border">
+            {invites.map((i) => (
+              <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                <span>
+                  {i.email} · {i.role}
+                  {i.expired && <span className="text-muted-foreground"> · expired</span>}
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy !== null}
+                  onClick={() => run(i.id, () => revokeInvite(slug, i.id), "Invite withdrawn")}
+                >
+                  <ButtonSpinner pending={busy === i.id} />
+                  Withdraw
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          run("add", () => addTeamMember(slug, email, role), "Added to your team");
+          run(
+            "add",
+            () => inviteTeamMember(slug, email, role),
+            "Invited. Ask them to sign in with that email and open peacenursery.in/outlet to accept."
+          );
           setEmail("");
         }}
       >
         <Input
           aria-label="Their email"
           type="email"
-          placeholder="Their Peace Nursery account email"
+          placeholder="Their email"
           className="w-72"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -103,7 +133,7 @@ export function TeamPanel({ slug, members }: { slug: string; members: Member[] }
         </Select>
         <Button type="submit" disabled={busy !== null}>
           <ButtonSpinner pending={busy === "add"} />
-          Add
+          Invite
         </Button>
       </form>
     </div>

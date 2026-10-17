@@ -172,7 +172,10 @@ const SESSION_REQUIRED: Array<[string, string, unknown[]]> = [
   ["lib/actions/outlet.ts", "confirmAllStock", ["pntest-nope"]],
   ["lib/actions/outlet.ts", "requestAreaChange", ["pntest-nope", null, {}]],
   ["lib/actions/outlet.ts", "setDeliveryFees", ["pntest-nope", {}]],
-  ["lib/actions/outlet.ts", "addTeamMember", ["pntest-nope", "x@pntest.invalid", "OUTLET_STAFF"]],
+  ["lib/actions/outlet.ts", "inviteTeamMember", ["pntest-nope", "x@pntest.invalid", "OUTLET_STAFF"]],
+  ["lib/actions/outlet.ts", "revokeInvite", ["pntest-nope", BOGUS_ID]],
+  ["lib/actions/outlet.ts", "acceptOutletInvite", ID],
+  ["lib/actions/outlet.ts", "declineOutletInvite", ID],
   ["lib/actions/outlet.ts", "removeTeamMember", ["pntest-nope", BOGUS_ID]],
 
   ["lib/actions/cart.ts", "getCart", NONE],

@@ -6,6 +6,11 @@ import { idSchema, optionalTextSchema, textSchema } from "@/lib/validation";
 /** Stock not counted for this long stops counting as reliable (PRD §5.1 rule 10). */
 const STALE_STOCK_HOURS = 72;
 
+/** Has this moment passed? (Kept out of components: render must stay pure.) */
+export function isPast(date: Date): boolean {
+  return date.getTime() < Date.now();
+}
+
 /** The moment before which an unconfirmed count is stale. */
 export function staleStockCutoff(): Date {
   return new Date(Date.now() - STALE_STOCK_HOURS * 60 * 60 * 1000);

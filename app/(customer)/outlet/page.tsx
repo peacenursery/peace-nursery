@@ -7,6 +7,8 @@ import { auth } from "@/lib/auth";
 import { outletMembershipsFor } from "@/lib/outlet-guard";
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/admin/status-pill";
+import { InviteActions } from "@/components/outlet/invite-actions";
+import { prisma } from "@/lib/prisma";
 
 export const metadata = { title: "Your nurseries" };
 
@@ -18,13 +20,37 @@ export default async function OutletIndexPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/auth/login?next=%2Foutlet");
 
-  const memberships = await outletMembershipsFor(session.user.id);
+  const email = session.user.email?.toLowerCase();
+  const [memberships, invites] = await Promise.all([
+    outletMembershipsFor(session.user.id),
+    email
+      ? prisma.outletInvite.findMany({
+          where: { email, acceptedAt: null, expiresAt: { gt: new Date() } },
+          select: { id: true, outlet: { select: { name: true } }, role: { select: { name: true } } },
+        })
+      : [],
+  ]);
   const outlets = [...new Map(memberships.map((m) => [m.outlet!.id, m])).values()];
-  if (outlets.length === 1) redirect(`/outlet/${outlets[0].outlet!.slug}`);
+  if (outlets.length === 1 && invites.length === 0) redirect(`/outlet/${outlets[0].outlet!.slug}`);
 
   return (
     <div className="pn-container pn-section-tight max-w-2xl">
       <h1>Your nurseries</h1>
+      {invites.length > 0 && (
+        <ul className="mt-6 space-y-3">
+          {invites.map((i) => (
+            <li key={i.id} className="pn-card flex flex-wrap items-center justify-between gap-4 p-5">
+              <span>
+                <span className="block font-semibold">{i.outlet.name}</span>
+                <span className="text-sm text-muted-foreground">
+                  invited you to join as {i.role.name}
+                </span>
+              </span>
+              <InviteActions inviteId={i.id} />
+            </li>
+          ))}
+        </ul>
+      )}
       {outlets.length === 0 ? (
         <div className="pn-card mt-6 space-y-4 p-6">
           <Store className="size-7 text-pn-green-700" aria-hidden />
