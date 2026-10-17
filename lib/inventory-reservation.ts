@@ -93,7 +93,7 @@ async function expandToStockLines(
 
 /**
  * Reserve stock for every line item of an order, INSIDE the caller's
- * transaction (docs/REMAINING_FEATURES.md §2.5). Each `updateMany` is a
+ * transaction. Each `updateMany` is a
  * single conditional UPDATE ("... WHERE available >= quantity"), so the
  * check-then-decrement is atomic under concurrent transactions — no
  * separate read-then-write race window.

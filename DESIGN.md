@@ -41,12 +41,24 @@ Colour budget: ~60–70% cream/ivory, 15–25% green/pine, 5–10% sage, 3–5% 
 
 ## First viewport (home)
 
-Peace Nursery wordmark as hero signal → one calm headline → one support line → Browse (+ Quick if ETA real) → delivery promise. Greenery canopy overhead. No card grid in the first viewport.
+Peace Nursery wordmark as hero signal → one calm headline → one support line → Browse → delivery promise for the chosen pincode ("Arrives Thu 22 Oct to 825301"). Greenery canopy overhead. No card grid in the first viewport.
 
 ## Surfaces
 
 - **Persuade:** home, our-story, marketing bands.
 - **Operate:** shop, PDP, cart, checkout, account — same world, quieter chrome, task clarity first.
+- **Work:** `/admin`, `/outlet`, `/rider` — staff tools. Shared shell (sidebar on desktop, bottom tabs on mobile), sans only, cream canvas, no nature accents or motion beyond state feedback. Density over decoration.
+
+## Location and delivery promise
+
+- "Delivering to **825301** ▾" pill in the storefront header, every page. First visit: a bottom sheet asks for the pincode; "Use my location" is a secondary button, never the only path.
+- Promises are **dates**, never minutes: "Arrives Thu 22 Oct". A split cart shows "Delivery 1 of 2" groups, each with its date and fee.
+- **Two kinds of product.** Platform products are Peace Nursery's: never name, badge or rate the outlet that fulfils them. Outlet products carry a quiet "Sold by Green Leaf Nursery · ★4.6" line linking to the outlet's store page — sans, Charcoal, no outlet colours or logos inside product cards. Outlet logos and banners live only on `/store/[slug]`, framed by the Peace Nursery shell.
+- Not serviceable is a calm state, not an error: plain sentence + waitlist field.
+
+## Rider app
+
+Field register: used outdoors, one hand, on a moving phone. 56px primary actions, one primary action per screen, high-contrast ink on ivory (no sage text), large OTP and COD amount, works on a slow connection (optimistic step changes, retry on reconnect).
 
 ## Anti-references
 

@@ -40,7 +40,8 @@ export const COMMERCE_MODES = {
  * surface that offers Quick is hidden, and `commerceMode=QUICK` is ignored so
  * deep links cannot open a Quick-only catalogue.
  *
- * Deferred past first launch — see docs/FUTURE_FEATURES.md.
+ * Quick commerce is dropped; this flag and its code go in Phase 1 of
+ * docs/MARKETPLACE_PLAN.md.
  */
 export const QUICK_COMMERCE_ENABLED = false;
 
@@ -49,7 +50,7 @@ export const QUICK_COMMERCE_ENABLED = false;
  * the floating chat widget and /admin/support are hidden; contact is email via
  * /contact → NEXT_PUBLIC_SUPPORT_EMAIL.
  *
- * Deferred past first launch — see docs/FUTURE_FEATURES.md.
+ * Deferred past first launch; switched on in Phase 6 of docs/MARKETPLACE_PLAN.md.
  */
 export const SUPPORT_CHAT_ENABLED = false;
 
@@ -373,7 +374,7 @@ export const DELIVERY_TIMEZONE = "Asia/Kolkata";
 
 /** PENDING orders older than this hold their inventory reservation forever
  * unless released — see app/api/cron/release-reservations/route.ts and the
- * lazy sweep in lib/actions/orders.ts (docs/REMAINING_FEATURES.md §2.5). */
+ * lazy sweep in lib/actions/orders.ts. */
 export const RESERVATION_TIMEOUT_MINUTES = 15;
 
 /**
@@ -383,7 +384,7 @@ export const RESERVATION_TIMEOUT_MINUTES = 15;
  * a targeted rule from ever matching.
  */
 /**
- * Support ticket lifecycle (docs/Features_V2.md §64).
+ * Support ticket lifecycle.
  *
  * Lives here rather than in lib/actions/support.ts because a "use server"
  * file may only export async functions — exporting this const from there

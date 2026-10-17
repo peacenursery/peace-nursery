@@ -6,7 +6,7 @@
 **Framework target:** Next.js + shadcn/ui + Tailwind CSS v4  
 **Primary mode:** Light  
 **Dark mode:** Supported, but secondary  
-**Display font:** Fraunces  
+**Display font:** Bricolage Grotesque  
 **UI/body font:** Plus Jakarta Sans
 
 This document is the source of truth for AI coding agents and developers implementing Peace Nursery.
@@ -20,8 +20,8 @@ Peace Nursery is a real nursery from Hazaribagh, Jharkhand evolving into a moder
 The platform will eventually combine:
 
 - Ecommerce
-- Quick commerce
-- Standard/multi-day delivery
+- A network of partner nurseries under one brand
+- Local and courier delivery
 - Plants
 - Pots and planters
 - Gardening products
@@ -41,7 +41,7 @@ The brand must therefore work equally well for:
 - A gift box
 - A plant-care service
 - A landscaping service
-- A quick-commerce order
+- A locally delivered order
 - A mobile app
 - A delivery bag
 - A physical nursery
@@ -86,9 +86,9 @@ It must NOT feel like:
 
 Peace Nursery has two typography jobs.
 
-## Fraunces = personality
+## Bricolage Grotesque = personality
 
-Use Fraunces for:
+Use Bricolage Grotesque for:
 
 - H1
 - H2
@@ -100,7 +100,7 @@ Use Fraunces for:
 - Marketing posters
 - Emotional storytelling
 
-Do NOT use Fraunces for:
+Do NOT use Bricolage Grotesque for:
 
 - Body copy
 - Dense product descriptions
@@ -131,7 +131,7 @@ Use Plus Jakarta Sans for:
 
 ### Core principle
 
-> Fraunces gives Peace Nursery personality. Plus Jakarta Sans makes Peace Nursery usable.
+> Bricolage Grotesque gives Peace Nursery personality. Plus Jakarta Sans makes Peace Nursery usable.
 
 ---
 
@@ -495,7 +495,7 @@ Possible hierarchy:
 2. Hero
 3. Shop by vibe
 4. Shop by space
-5. Quick commerce
+5. Near you (what arrives soonest to the chosen pincode)
 6. Trending plants
 7. Beginner-friendly plants
 8. Aesthetic collections
@@ -517,7 +517,7 @@ Do not implement every section automatically. Validate actual business requireme
 Use:
 
 - Cream/Ivory background
-- Large Fraunces headline
+- Large Bricolage Grotesque headline
 - Plus Jakarta Sans supporting text
 - Botanical Green primary CTA
 - Small Marigold accent
@@ -525,7 +525,7 @@ Use:
 
 Example:
 
-### Fraunces
+### Bricolage Grotesque
 
 > Make your space feel alive.
 
@@ -535,32 +535,28 @@ Example:
 
 ---
 
-# 13. Quick commerce
+# 13. Location and serviceability
 
-Quick commerce must still look like Peace Nursery.
+Quick commerce was removed on 15 October 2026. Peace Nursery is one brand
+backed by its own nursery and partner nurseries (`docs/MARKETPLACE_PLAN.md`).
+Location decides what a customer sees, so it is always visible.
 
-Do not copy Blinkit or Zepto.
+- **Header pill:** "Delivering to **825301** ▾" on every storefront page,
+  Ivory chip, Charcoal text, a pin icon. Tapping opens the pincode sheet.
+- **Pincode sheet (first visit):** bottom sheet on mobile, dialog on desktop.
+  One pincode field, a "Use my location" secondary button, and saved
+  addresses for signed-in customers. The address chosen at checkout always
+  overrides the pill.
+- **Three outcomes, three distinct messages:**
+  - Served locally → normal catalogue, dates like "Arrives Thu 22 Oct".
+  - Courier only → catalogue narrows to courier-safe items, with one plain line:
+    "Shipping to you by courier · 4–6 days".
+  - Not served → calm empty state, never an error colour: "We don't deliver
+    to 825xxx yet." plus a waitlist field.
+- **Who is named:** platform products never name the outlet that fulfils them. Outlet products show "Sold by <outlet> · ★rating" in sans Charcoal, linking to `/store/[slug]`; outlet branding stays on that page.
 
-The experience should communicate:
-
-> Need something for your plants right now?
-
-Possible visual language:
-
-- Botanical Green
-- Marigold
-- Cream/Ivory
-- Fast hierarchy
-- Clear ETA
-- Local availability
-
-Playful copy is allowed:
-
-> Forgot fertilizer? Relax.
-
-But delivery information must remain factual.
-
-Never display an unrealistic ETA.
+Playful copy is allowed around the sheet ("Where's your plant moving in?"),
+but the outcome lines are factual. Never show a minute ETA.
 
 ---
 
@@ -575,10 +571,13 @@ Standard delivery should feel:
 
 Clearly show:
 
-- Estimated delivery
-- Delivery option
-- Shipment grouping
-- Availability
+- Estimated delivery as a date
+- Delivery grouping when a cart splits: "Delivery 1 of 2 · Arrives Thu · ₹40",
+  each group its own Ivory card, with one line explaining why ("Your items come
+  from two nurseries, so they arrive separately"); name the outlet only on
+  groups holding its own products ("Sold by Green Leaf Nursery")
+- Availability for the chosen pincode
+- The size band and the natural-variation note on plants
 - Replacement information
 
 Use Green/Pine for trust.
@@ -621,6 +620,12 @@ Arriving soon
 Delivered
 ```
 
+One timeline per delivery when an order splits.
+
+On the delivery day, show the rider's first name and a call button, and the
+4-digit delivery OTP large (display size, tabular figures) with the line
+"Share this only when your plant is in your hands."
+
 Completed states can use Botanical Green.
 
 Future states should use neutral styling.
@@ -661,11 +666,11 @@ Suggested consumer hierarchy:
 
 | Level      | Typeface |    Size |
 | ---------- | -------- | ------: |
-| Display    | Fraunces | 60–72px |
-| H1         | Fraunces | 40–56px |
-| H2         | Fraunces | 32–40px |
-| H3         | Fraunces | 24–36px |
-| H4         | Fraunces | 20–24px |
+| Display    | Bricolage Grotesque | 60–72px |
+| H1         | Bricolage Grotesque | 40–56px |
+| H2         | Bricolage Grotesque | 32–40px |
+| H3         | Bricolage Grotesque | 24–36px |
+| H4         | Bricolage Grotesque | 20–24px |
 | Body large | Jakarta  |    18px |
 | Body       | Jakarta  |    16px |
 | Body small | Jakarta  |    14px |
@@ -931,7 +936,7 @@ Desktop:
 - Botanical Green active/important states
 - Clear search
 - Cart/account actions
-- Location/delivery information where useful
+- Location pill ("Delivering to 825301 ▾") — always present, see §13
 
 Mobile:
 
@@ -940,6 +945,14 @@ Mobile:
 - Cart access
 - Orders/account access
 - Bottom navigation if the product architecture requires it
+
+Staff tools (`/admin`, `/outlet`, `/rider`):
+
+- One shared shell: sidebar on desktop, bottom tabs on mobile
+- Sans only, cream canvas, no nature accents, motion only for state feedback
+- Outlet panel is phone-first: today's orders with an accept countdown at the top
+- Rider app is a field tool: 56px primary actions, one primary action per
+  screen, Charcoal on Ivory (never sage text), large OTP and COD amount
 
 ---
 
@@ -1010,7 +1023,7 @@ Preferred backgrounds:
 
 Maintain clear space.
 
-The logo may have a more distinctive/custom serif treatment than the normal Fraunces typeface. That is acceptable.
+The logo may have a more distinctive/custom serif treatment than the Bricolage Grotesque display face. That is acceptable.
 
 The rule is:
 
@@ -1024,7 +1037,7 @@ Marketing can be more expressive than the transactional UI.
 
 Use:
 
-- Fraunces
+- Bricolage Grotesque
 - Cream
 - Botanical Green
 - Marigold
@@ -1055,10 +1068,9 @@ Is it:
 - Discovery
 - Editorial
 - Promotional
-- Quick-commerce
-- Standard delivery
+- Delivery
 - Service
-- Admin
+- Admin / partner / rider
 
 ## Step 2 — Choose the visual intensity
 
@@ -1072,7 +1084,7 @@ More visual.
 
 ### Editorial
 
-Use Fraunces strongly.
+Use Bricolage Grotesque strongly.
 
 ### Admin
 
@@ -1150,7 +1162,7 @@ If it could belong to any generic ecommerce website, introduce the botanical/edi
 - Make everything green
 - Make everything rounded
 - Make every CTA yellow
-- Use Fraunces for dense UI
+- Use Bricolage Grotesque for dense UI
 - Use random gradients
 - Copy competitor visual identities
 - Create unnecessary custom UI when shadcn already provides it
@@ -1160,7 +1172,7 @@ If it could belong to any generic ecommerce website, introduce the botanical/edi
 - Use the theme tokens
 - Use shadcn components
 - Use Tailwind utilities
-- Use Fraunces for display
+- Use Bricolage Grotesque for display
 - Use Plus Jakarta Sans for UI/body
 - Use Cream/Ivory as the visual canvas
 - Use Botanical Green as the primary action
@@ -1264,7 +1276,7 @@ Use:
 <h1 className="font-display">
 ```
 
-for Fraunces.
+for Bricolage Grotesque.
 
 Use:
 
@@ -1362,7 +1374,7 @@ Before shipping a screen, ask:
 6. Does it feel like Peace Nursery?
 7. Is the green being overused?
 8. Is Marigold being overused?
-9. Is Fraunces being used only where it adds personality?
+9. Is Bricolage Grotesque being used only where it adds personality?
 10. Is Plus Jakarta Sans handling functional UI?
 11. Could this screen be mistaken for Blinkit/Zepto/Amazon/Flipkart?
 12. Does the design support the long-term Peace Nursery ecosystem?
@@ -1394,8 +1406,8 @@ The ultimate visual goal:
 # 40. Voice and copy
 
 **Owner decision, 7 September 2026.** This section replaces the copy half of
-§37 and overrides `docs/REDESIGN_BRIEF.md` §2's line "do not reach for: Meme
-voice, ironic copy, or excessive emoji." The brief's *visual* prohibitions —
+§37 and overrides the September 2026 redesign brief's line "do not reach for:
+Meme voice, ironic copy, or excessive emoji." That brief's *visual* prohibitions —
 neon, glassmorphism, brutalism, dark-mode-first, AI gradients, Blinkit/Zepto
 clones — are untouched and still binding.
 

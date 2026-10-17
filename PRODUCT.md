@@ -10,31 +10,34 @@ web
 
 Primary: Gen Z and aesthetically-led urban Indian shoppers buying plants the way they buy a lamp or poster — for how a corner of a room will feel. They decide in seconds, usually on a phone.
 
-Secondary: Nursery operators and staff in Hazaribagh running catalogue, zones, orders, and fulfilment through the admin panel.
+Secondary (staff tools):
+- Peace Nursery admin staff running catalogue, prices per market, outlets, routing overrides, finance and support in `/admin`.
+- Outlet owners and staff managing their own products and prices, platform listings, stock, capacity and assigned orders in `/outlet` — often on a phone, often not tech-first.
+- Riders (each belongs to an outlet) completing deliveries, OTP and COD in `/rider`.
 
 ## Product Purpose
 
-Peace Nursery is a dual-mode plant commerce platform from a real nursery in Hazaribagh, Jharkhand: Standard multi-day delivery nationwide, and Quick local fast delivery with per-zone assortment and promise. One account, one cart architecture, one commerce engine; two fulfilment experiences.
+Peace Nursery is a plant storefront over a network of outlets: platform-owned outlets and verified partner nurseries. Two kinds of product: **platform products** (owner's catalogue and per-city price, sold by Peace Nursery, fulfilled by whichever outlet the router picks; nationwide courier only from platform-owned outlets with courier on) and **outlet products** (created, categorised and priced by one outlet, sold by it under a visible "Sold by" line, local delivery only). Requirements: `docs/PRD.md`; architecture and decisions: `docs/MARKETPLACE_PLAN.md`. Quick commerce was deleted on 15 October 2026.
 
 Success: a first-time visitor can tell it is Peace Nursery with the logo removed, find something for their space, trust delivery and replacement, and complete checkout without confusion.
 
 ## Positioning
 
-A working nursery selling a modern green lifestyle, not a generic plant marketplace and not a Blinkit/Zepto clone. Speed and locality are real operational promises (zone-backed Quick ETA), not marketing theatre.
+A working nursery selling a modern green lifestyle, not a generic plant marketplace and not a Blinkit/Zepto clone. Locality is a real operational promise — a nearby nursery and a delivery date that holds — not marketing theatre. No minute ETAs.
 
 ## Operating Context
 
-Customer journey: discover (home / shop / search) → product → cart (one commerce mode at a time) → checkout (Razorpay) → order tracking → account (orders, wishlist, My Plants watering reminders, points).
+Customer journey: pincode → discover (home / shop / search, only what reaches that pincode) → product → cart (split into deliveries only when one nursery can't fill it) → checkout (Razorpay; COD per market) → per-delivery tracking with OTP → account (orders, wishlist, My Plants watering reminders, points).
 
-Admin: catalogue, collections, zones, inventory, orders, support, CMS blocks. Leaflet + OSM for zone maps.
+Admin: outlets, catalogue and size standards, price book per market, offers review, stock, orders and routing, finance and settlements, support, CMS. Outlet panel: own products and categories, platform listings, stock, coupons, orders, service area and fees, earnings. Rider PWA: deliveries, OTP, COD. Leaflet + OSM for service-area maps.
 
 ## Capabilities and Constraints
 
-- Dual commerce modes: Standard and Quick; cart has a single `commerceMode` (no mixed-mode cart UI).
+- Platform products: one price per market, fulfilling outlet never shown. Outlet products: outlet's price, seller always shown (E-Commerce Rules seller disclosure).
 - Money: paise in the engine, Decimal in DB, rupees at UI; `calculateCheckout()` is the only place totals are computed.
-- Delivery availability has four distinct Quick failure reasons; do not collapse copy.
+- Unavailability has distinct reasons (not delivered to this pincode, out of stock here, not in this size here); do not collapse copy.
 - Product JSON-LD and OG tags on PDP must stay accurate; structured-data price must match rendered price.
-- Next.js 16 App Router, React 19, shadcn/ui + Tailwind v4, Prisma 7, NextAuth (Google), Razorpay, Cloudflare R2.
+- Next.js 16 App Router, React 19, shadcn/ui + Tailwind v4, Prisma 7, Supabase (Auth, Postgres, Storage, Realtime), Razorpay, Web Push.
 - Button uses custom `asChild`; Dialog/Dropdown/Select/Popover use base-ui `render`. Do not mix.
 - Never import Prisma-touching modules into client components.
 - Dropped (do not design for): Community/UGC, Services as a product line beyond existing diagnosis surfaces already in code, Inspiration/editorial hub with no content.
@@ -50,9 +53,9 @@ Admin: catalogue, collections, zones, inventory, orders, support, CMS blocks. Le
 
 ## Evidence on Hand
 
-- Design system and redesign brief: `docs/Design_System_Guide.md`, `docs/REDESIGN_BRIEF.md`, `docs/PROJECT_CONTEXT.md`.
+- Design system and context: `docs/Design_System_Guide.md`, `docs/PROJECT_CONTEXT.md`, `DESIGN.md`.
 - Nature accent assets and shared icons under `components/shared/` and public nature imagery as documented in-repo.
-- Catalogue scale today: roughly ten products, one city for Quick, zero historical orders — do not invent bestseller badges, ratings volume, or order counts.
+- Catalogue scale today: roughly ten products, one city (Hazaribagh), zero partner outlets, zero historical orders — do not invent bestseller badges, ratings volume, or order counts.
 - No commissioned lifestyle photography set yet; do not fake product UI screenshots or claim photos that do not exist. Prefer real catalogue images and nature accents; flag missing photo needs rather than filling with stock theatre.
 
 ## Product Principles
@@ -62,6 +65,7 @@ Admin: catalogue, collections, zones, inventory, orders, support, CMS blocks. Le
 3. Aesthetic enough to share, usable enough to buy on a phone in bed.
 4. Colour carries brand recognition; craft carries the redesign.
 5. Never look like Blinkit, Zepto, Amazon, or Flipkart.
+6. Peace Nursery's shell and standards around every product; outlets are named only where they are the seller.
 
 ## Accessibility & Inclusion
 

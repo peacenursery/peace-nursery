@@ -68,7 +68,7 @@ export default async function CustomerLayout({
 
       {/* Signed-in only: a ticket needs an owner, and the actions reject
           anonymous callers anyway. Deferred past first launch — flip
-          SUPPORT_CHAT_ENABLED when ready (docs/FUTURE_FEATURES.md). */}
+          SUPPORT_CHAT_ENABLED when ready (docs/MARKETPLACE_PLAN.md, Phase 6). */}
       {SUPPORT_CHAT_ENABLED && session?.user && (
         <ChatWidget userId={session.user.id} unreadCount={unreadSupport} />
       )}

@@ -8,8 +8,8 @@ import { prisma } from "@/lib/prisma";
  *
  * The role system already models this properly (User -> UserRole -> Role ->
  * RolePermission -> Permission, see prisma/schema.prisma and prisma/seed.ts).
- * There is deliberately no parallel `isAdmin` boolean on User — see
- * docs/Features_V2.md §4, which explicitly forbids that shortcut.
+ * There is deliberately no parallel `isAdmin` boolean on User: a boolean
+ * can't express "refunds but not catalogue", and it drifts from the roles.
  *
  * Every seeded role except CUSTOMER is a staff role that should be able to
  * reach the admin panel (SUPER_ADMIN, ADMIN, CATALOGUE_MANAGER,

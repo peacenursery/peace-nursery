@@ -39,8 +39,8 @@ Peace Nursery sells and supports:
 - Gardening services
 - Landscaping
 - Plant maintenance
-- Quick commerce
-- Standard delivery
+- Local delivery from nearby nurseries
+- Courier delivery
 - Plant education
 - Community
 - Future AI-powered plant experiences
@@ -625,7 +625,7 @@ Maintain a consistent style across:
 8. Gardening illustrations
 9. Service illustrations
 10. Delivery illustrations
-11. Quick-commerce graphics
+11. Delivery graphics
 12. Marketing banners
 13. Social media artwork
 14. Instagram posts
@@ -754,22 +754,21 @@ The asset should feel suitable for:
 - Campaign landing pages
 - Digital ads
 
-============================================================ 26. QUICK-COMMERCE ASSETS
+============================================================ 26. DELIVERY ASSETS
 ============================================================
 
-Quick-commerce visuals should feel energetic but still Peace Nursery.
+Delivery visuals (local nursery delivery and courier) should feel calm and
+reliable: a plant arriving safely, not a race.
 
 Use:
 
 - Botanical Green
-- Marigold
 - Cream
-- Strong product imagery
+- Real plants and real packaging
 - Simple visual hierarchy
 
+Never show speed theatre: no stopwatches, no minute counts, no motion blur.
 Do NOT copy Blinkit or Zepto's visual language.
-
-The speed should come from composition and messaging, not from copying their colors or graphics.
 
 ============================================================ 27. PACKAGING
 ============================================================

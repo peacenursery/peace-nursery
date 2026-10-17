@@ -3,8 +3,8 @@ import { sweepStaleReservations } from "@/lib/inventory-reservation";
 
 /**
  * Scheduler-invoked sweep: release inventory reservations held by PENDING
- * orders older than RESERVATION_TIMEOUT_MINUTES and cancel those orders
- * (docs/REMAINING_FEATURES.md §2.5). Point Vercel Cron / Railway Cron /
+ * orders older than RESERVATION_TIMEOUT_MINUTES and cancel those orders.
+ * Point Vercel Cron / Railway Cron /
  * any external scheduler at this route.
  *
  * Protected by a shared secret rather than session auth — a scheduler has

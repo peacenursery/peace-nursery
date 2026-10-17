@@ -1,6 +1,15 @@
 # PEACE NURSERY — Project Context & Handoff
 
-**Last updated:** 13 October 2026 (Supabase migration)
+> **Direction change, 15 October 2026.** The owner's PRD (`docs/PRD.md`)
+> replaces the dual-mode Standard + Quick design with an outlet network:
+> platform products (owner's catalogue and per-city prices, routed to any
+> outlet) beside outlet products (outlet-run, seller shown), outlet and rider
+> panels, Razorpay Route transfers to partner outlets. Plan,
+> schema and the defaults chosen for the PRD's open decisions:
+> `docs/MARKETPLACE_PLAN.md`. Quick commerce is deleted in its Phase 1.
+> Until Phase 1 lands, this file still describes the code as it is.
+
+**Last updated:** 17 October 2026 (outlet-network plan; old specs retired)
 **Branch:** `main`, 40 commits ahead of `origin/main` (nothing pushed yet)
 **Health:** `tsc --noEmit` clean · `bun run lint` **0 errors**, 10 warnings ·
 `bun run build` compiles
@@ -9,12 +18,13 @@
 
 ## 1. What this is
 
-A dual-mode plant commerce platform from Hazaribagh, Jharkhand:
+A plant commerce platform from Hazaribagh, Jharkhand.
 
-- **🌿 Standard** — multi-day delivery, full catalogue, nationwide
-- **⚡ Quick** — local fast delivery, per-zone assortment, per-zone delivery promise
-
-One account, one cart architecture, one commerce engine; two fulfilment experiences.
+- **Code today:** one nursery, multi-day delivery nationwide. Quick (local
+  fast delivery) is built but switched off by `QUICK_COMMERCE_ENABLED`.
+- **Being built:** an outlet network — platform-owned and partner outlets,
+  platform products beside reviewed outlet products, routing, outlet and rider
+  panels, Razorpay Route. `docs/MARKETPLACE_PLAN.md`.
 
 ---
 
@@ -96,7 +106,7 @@ pn_location cookie (or user's default address)
 ```
 `lib/commerce/location-context.ts` is the single resolver. Cart/checkout seed it from the cookie; **order creation seeds it from the shipping address**, which is the authoritative destination.
 
-### Quick availability
+### Quick availability (deleted in Phase 1)
 Four gates, each with its own customer-facing reason: product `quickEnabled` → zone `quickEnabled` → **product in that zone's assortment** (`ProductQuickZone`) → local stock at the zone's fulfilment location → inside operating hours.
 
 ### Inventory
@@ -124,8 +134,7 @@ Each customer has one private Broadcast channel, `support:<auth uid>`; an RLS po
 
 | Decision | Reasoning |
 |---|---|
-| **Quick delivery time is a flat per-zone preset**, not computed | The old formula summed picking + packing + rider + Distance Matrix travel — a paid API call on the product-page path producing precision finer than the ±range shown, and dead whenever the Maps key failed. A delivery promise is an operational commitment, not a routing prediction. |
-| **Distance Matrix removed entirely** | Only fed the ETA above. Geocoding kept — it's what turns a pincode into coordinates for H3. |
+| **Distance Matrix removed entirely** | It only fed a computed minute ETA; delivery promises are operational commitments (dates), not routing predictions. Geocoding kept — it turns a pincode into coordinates for H3. |
 | **Leaflet + OSM for the admin map** | No key, no billing, no quota; admin-only so no branding cost. Works today, which Google Maps doesn't. |
 | **H3 res 8** (~460 m/hex) | Res 7 too coarse for a delivery boundary; res 9 stores ~3,000 cells for precision nobody can act on. |
 | **Zone coverage: RADIUS or MANUAL** | Hand-drawn coverage refuses radius regeneration rather than being silently overwritten. |
@@ -164,7 +173,8 @@ Each customer has one private Broadcast channel, `support:<auth uid>`; an RLS po
 - **No product photography exists.** `ProductMedia` has zero rows. Until 7 September 2026 it could not have had any: the uploader was rendered nowhere and `next/image` had no `remotePatterns` entry for the R2 host. Both are fixed, so this is now simply work nobody has done rather than something the software prevents.
 - **Roughly the last 25 commits before 6 September had no independent review**, and everything since — the frontend redesign, the admin redesign, and the permission model — was written and self-verified by the same agent. The money and auth paths deserve a second opinion before real customers.
 - **The role → permission policy is a first draft.** It was derived from the role names, not from anyone's judgement about who should be able to do what. Worth a read-through before staff exist.
-- **Some features in `docs/Features_V2.md` are dropped, not pending.** Payment-method promotions, AI personalisation, community/UGC and the services marketplace were considered and set aside on 5 September 2026. `docs/FUTURE_FEATURES.md` has the reasons and the conditions for revisiting each. The spec predates that decision, so read the spec as history, not as a plan.
+- **Dropped, not pending:** payment-method promotions, AI personalisation, community/UGC and a services marketplace (5 Sep 2026), and Quick commerce (15 Oct 2026). Reasons and revisit conditions: `docs/MARKETPLACE_PLAN.md` §16.
+- **Old specs are retired.** `Features_V1/V2`, `Feature_V2_Part_2`, `REMAINING_FEATURES`, `FUTURE_FEATURES` and `REDESIGN_BRIEF` were deleted on 17 Oct 2026 (git history has them). `docs/PRD.md` + `docs/MARKETPLACE_PLAN.md` replace them; still-open items from them are in the plan's §17.
 
 ---
 
