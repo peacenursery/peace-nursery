@@ -192,6 +192,12 @@ export async function updateOutlet(id: string, data: OutletInput) {
   // every customer's shelf at once — its own permission, so a role that
   // edits outlet details cannot do it by accident.
   if (existing.status !== fields.status) await requirePermission("outlet", "suspend");
+  // Turning a partner into a Peace Nursery outlet, or switching courier on,
+  // changes who the seller is and where it ships nationwide — the same
+  // authority as creating an outlet, not as editing one.
+  if (existing.type !== fields.type || existing.courierEnabled !== fields.courierEnabled) {
+    await requirePermission("outlet", "create");
+  }
 
   const outlet = await prisma.outlet.update({ where: { id: outletId }, data: fields });
 
