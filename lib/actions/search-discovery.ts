@@ -83,14 +83,14 @@ export async function getSearchDiscovery() {
   let categories: { id: string; name: string; slug: string }[] = [];
   if (picked.categorySlugs.length > 0) {
     const rows = await prisma.category.findMany({
-      where: { slug: { in: picked.categorySlugs }, isActive: true },
+      where: { slug: { in: picked.categorySlugs }, isActive: true, ownerOutletId: null },
       select: { id: true, name: true, slug: true },
     });
     categories = inOrder(rows, picked.categorySlugs);
   }
   if (categories.length === 0) {
     categories = await prisma.category.findMany({
-      where: { isActive: true, products: { some: {} } },
+      where: { isActive: true, ownerOutletId: null, products: { some: {} } },
       select: { id: true, name: true, slug: true },
       orderBy: { sortOrder: "asc" },
       take: 4,
@@ -127,7 +127,7 @@ export async function getSearchDiscoveryConfig() {
       where: { type: BLOCK_TYPE, page: BLOCK_PAGE },
     }),
     prisma.category.findMany({
-      where: { isActive: true },
+      where: { isActive: true, ownerOutletId: null },
       select: { id: true, name: true, slug: true, _count: { select: { products: true } } },
       orderBy: { sortOrder: "asc" },
     }),

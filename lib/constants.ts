@@ -96,6 +96,25 @@ export const LISTING_STATUSES = {
   PAUSED: "PAUSED",
 } as const;
 
+/**
+ * The least Peace Nursery must keep on a platform-product line a partner
+ * fulfils, after the partner's supply price and the gateway fee (plan §5).
+ * Below it the listing is not viable in that market. Owner-to-confirm.
+ */
+export const MIN_CONTRIBUTION_MARGIN_RUPEES = 20;
+
+/** Razorpay's standard fee, used to estimate margins before a payment exists. */
+export const GATEWAY_FEE_RATE = 0.02;
+
+/** What an outlet can ask the platform to change (ChangeRequest.kind). */
+export const CHANGE_REQUEST_KINDS = {
+  SERVICE_AREA: "SERVICE_AREA",
+  OUTLET_PRODUCT_EDIT: "OUTLET_PRODUCT_EDIT",
+} as const;
+
+/** Outlet roles an owner may hand to someone else. Ownership is not handed out here. */
+export const ASSIGNABLE_OUTLET_ROLES = ["OUTLET_MANAGER", "OUTLET_STAFF", "RIDER"] as const;
+
 export const SERVICE_AREA_MODES = {
   RADIUS: "RADIUS",
   MANUAL: "MANUAL",

@@ -139,3 +139,19 @@ export async function requirePermissionOrRedirect(resource: string, action: stri
   }
   return session;
 }
+
+/**
+ * Where someone lands after signing in when they didn't ask for a page
+ * (plan §3): platform staff to /admin, outlet staff to /outlet, everyone
+ * else back to the shop. An explicit `next` always wins.
+ */
+export async function landingFor(userId: string | undefined, next: string): Promise<string> {
+  if (next !== "/" || !userId) return next;
+  const memberships = await prisma.membership.findMany({
+    where: { userId },
+    select: { outletId: true, role: { select: { scope: true } } },
+  });
+  if (memberships.some((m) => m.outletId === null && m.role.scope === "PLATFORM")) return "/admin";
+  if (memberships.some((m) => m.outletId !== null)) return "/outlet";
+  return next;
+}

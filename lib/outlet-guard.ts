@@ -1,0 +1,131 @@
+import "server-only";
+import { cache } from "react";
+import { notFound, redirect } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { auth } from "@/lib/auth";
+
+/**
+ * Outlet-panel authorization (docs/MARKETPLACE_PLAN.md §3).
+ *
+ * Every outlet action names the outlet by slug, and this resolves it to the
+ * caller's own membership. The outlet id used afterwards always comes from
+ * that membership row, never from the request — so changing a slug or an id
+ * in a URL or a POST body can only ever reach an outlet the caller belongs
+ * to (PRD §16). A slug the caller has no membership for is "not found", not
+ * "forbidden": it does not confirm that the outlet exists.
+ *
+ * Permissions are the union across the caller's roles AT THAT OUTLET. An
+ * owner of one outlet holds nothing at another.
+ */
+
+export type OutletAccess = {
+  userId: string;
+  outlet: { id: string; slug: string; name: string; type: string; status: string };
+  permissions: Set<string>;
+};
+
+/** Every outlet the user belongs to, with their roles there. */
+export const outletMembershipsFor = cache(async (userId: string) =>
+  prisma.membership.findMany({
+    where: { userId, outletId: { not: null }, role: { scope: "OUTLET" } },
+    select: {
+      role: { select: { name: true, slug: true } },
+      outlet: { select: { id: true, slug: true, name: true, status: true } },
+    },
+    orderBy: { createdAt: "asc" },
+  })
+);
+
+const loadAccess = cache(async (userId: string, slug: string): Promise<OutletAccess | null> => {
+  const memberships = await prisma.membership.findMany({
+    where: { userId, outlet: { slug }, role: { scope: "OUTLET" } },
+    select: {
+      outlet: { select: { id: true, slug: true, name: true, type: true, status: true } },
+      role: {
+        select: {
+          rolePermissions: {
+            select: { permission: { select: { resource: true, action: true } } },
+          },
+        },
+      },
+    },
+  });
+  const first = memberships[0];
+  if (!first?.outlet) return null;
+
+  const permissions = new Set<string>();
+  for (const m of memberships) {
+    for (const rp of m.role.rolePermissions) {
+      permissions.add(`${rp.permission.resource}:${rp.permission.action}`);
+    }
+  }
+  return { userId, outlet: first.outlet, permissions };
+});
+
+/**
+ * Guard for outlet server actions. Throws — the caller is an action, so the
+ * error surfaces to the form rather than as a navigation.
+ */
+export async function requireOutlet(
+  slug: string,
+  resource: string,
+  action: string
+): Promise<OutletAccess> {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error("Unauthorized: sign-in required");
+  if (typeof slug !== "string" || !/^[a-z0-9-]{1,80}$/.test(slug)) {
+    throw new Error("Unauthorized: outlet not found");
+  }
+
+  const access = await loadAccess(session.user.id, slug);
+  if (!access) throw new Error("Unauthorized: outlet not found");
+  if (!access.permissions.has(`${resource}:${action}`)) {
+    throw new Error(`Unauthorized: this account cannot ${action} ${resource}`);
+  }
+  return access;
+}
+
+/**
+ * Guard for outlet pages: bounces the signed-out to login, and answers 404
+ * for an outlet the visitor does not belong to.
+ */
+export async function requireOutletPage(slug: string): Promise<OutletAccess> {
+  const session = await auth();
+  if (!session?.user?.id) redirect(`/auth/login?next=${encodeURIComponent(`/outlet/${slug}`)}`);
+  const access = await loadAccess(session.user.id, slug);
+  if (!access) notFound();
+  return access;
+}
+
+/** Non-throwing check for showing or hiding a control. */
+export function outletCan(access: OutletAccess, resource: string, action: string): boolean {
+  return access.permissions.has(`${resource}:${action}`);
+}
+
+/**
+ * May this user upload catalogue media for an outlet — product photos or
+ * store branding? True when any of their outlet roles can create products or
+ * edit the store profile.
+ */
+export async function canUploadOutletMedia(userId: string): Promise<boolean> {
+  const count = await prisma.membership.count({
+    where: {
+      userId,
+      outletId: { not: null },
+      role: {
+        scope: "OUTLET",
+        rolePermissions: {
+          some: {
+            permission: {
+              OR: [
+                { resource: "outlet_product", action: "create" },
+                { resource: "outlet_profile", action: "update" },
+              ],
+            },
+          },
+        },
+      },
+    },
+  });
+  return count > 0;
+}

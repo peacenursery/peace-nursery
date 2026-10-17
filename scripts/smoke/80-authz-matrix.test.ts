@@ -103,6 +103,10 @@ const ADMIN_GUARDED: Array<[string, string, unknown[]]> = [
   ["lib/actions/inventory.ts", "updateServiceArea", [BOGUS_ID, {}]],
   ["lib/actions/inventory.ts", "saveAreaCoverage", [BOGUS_ID, []]],
 
+  ["lib/actions/approvals.ts", "reviewOutletProduct", [BOGUS_ID, { approve: true }]],
+  ["lib/actions/approvals.ts", "reviewListing", [BOGUS_ID, { approve: true }]],
+  ["lib/actions/approvals.ts", "reviewChangeRequest", [BOGUS_ID, { approve: true }]],
+
   ["lib/actions/markets.ts", "getMarkets", NONE],
   ["lib/actions/markets.ts", "saveMarket", [null, { name: testId("market") }]],
   ["lib/actions/markets.ts", "getProductMarketPrices", ID],
@@ -154,6 +158,23 @@ const ADMIN_GUARDED: Array<[string, string, unknown[]]> = [
 
 /** Actions that need a signed-in customer. Anonymous must not get data back. */
 const SESSION_REQUIRED: Array<[string, string, unknown[]]> = [
+  // Outlet panel: anonymous refused here; a signed-in non-member and a member
+  // of another outlet are refused in 45-outlet.test.ts.
+  ["lib/actions/outlet.ts", "applyForOutlet", EMPTY],
+  ["lib/actions/outlet.ts", "updateOutletProfile", ["pntest-nope", {}]],
+  ["lib/actions/outlet.ts", "createOutletProduct", ["pntest-nope", {}]],
+  ["lib/actions/outlet.ts", "updateOutletProduct", ["pntest-nope", BOGUS_ID, {}]],
+  ["lib/actions/outlet.ts", "setOutletProductPrice", ["pntest-nope", {}]],
+  ["lib/actions/outlet.ts", "addOutletVariant", ["pntest-nope", BOGUS_ID, {}]],
+  ["lib/actions/outlet.ts", "createOutletCategory", ["pntest-nope", "x"]],
+  ["lib/actions/outlet.ts", "saveListing", ["pntest-nope", {}]],
+  ["lib/actions/outlet.ts", "setOutletStock", ["pntest-nope", BOGUS_ID, 1]],
+  ["lib/actions/outlet.ts", "confirmAllStock", ["pntest-nope"]],
+  ["lib/actions/outlet.ts", "requestAreaChange", ["pntest-nope", null, {}]],
+  ["lib/actions/outlet.ts", "setDeliveryFees", ["pntest-nope", {}]],
+  ["lib/actions/outlet.ts", "addTeamMember", ["pntest-nope", "x@pntest.invalid", "OUTLET_STAFF"]],
+  ["lib/actions/outlet.ts", "removeTeamMember", ["pntest-nope", BOGUS_ID]],
+
   ["lib/actions/cart.ts", "getCart", NONE],
   ["lib/actions/cart.ts", "getCartItemCount", NONE],
   ["lib/actions/cart.ts", "addToCart", [BOGUS_ID, 1]],

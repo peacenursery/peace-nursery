@@ -10,7 +10,7 @@
 import { Glob } from "bun";
 import { prisma } from "@/lib/prisma";
 
-export type Area = "public" | "account" | "admin";
+export type Area = "public" | "account" | "admin" | "outlet";
 
 export type Route = {
   /** URL with route groups stripped, e.g. "/shop/[slug]". */
@@ -37,6 +37,8 @@ const AUTH_REQUIRED_OUTSIDE_PREFIXES = new Set([
 
 function areaOf(url: string): Area {
   if (url.startsWith("/admin")) return "admin";
+  // The outlet panel: covered by 45-outlet.test.ts with outlet-member actors.
+  if (url.startsWith("/outlet")) return "outlet";
   if (url.startsWith("/account")) return "account";
   if (AUTH_REQUIRED_OUTSIDE_PREFIXES.has(url)) return "account";
   return "public";
@@ -81,6 +83,14 @@ export const paramResolvers: Record<string, () => Promise<string | null>> = {
 
   "/admin/outlets/[id]": async () =>
     (await prisma.outlet.findFirst({ select: { id: true } }))?.id ?? null,
+
+  "/store/[slug]": async () =>
+    (
+      await prisma.outlet.findFirst({
+        where: { status: "ACTIVE", type: "PARTNER" },
+        select: { slug: true },
+      })
+    )?.slug ?? null,
 
   "/admin/support/[id]": async () =>
     (await prisma.supportTicket.findFirst({ select: { id: true } }))?.id ?? null,

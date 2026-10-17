@@ -660,7 +660,7 @@ committed on its own. PRD §17.3 scenarios become smoke tests in their phase.
 | Phase | Ships | PRD §17.3 tests | Size |
 |---|---|---|---|
 | 1. Foundation ✅ | Fresh schema + seed (the §15 world), memberships + platform guards, Quick deleted, outlets + service areas admin, markets + city price book, size standards, pincode pill + gate + waitlist, outlet-product review (publish / reject), per-line reservation from reachable outlets | last plant (E1, at the reservation layer) | L |
-| 2. Outlet panel and admin control | Application + approval, store profile, outlet products and categories, platform listings + compliance, stock + confirmation, service area + fees, ChangeRequest queue, viability, store pages, audit | — | L |
+| 2. Outlet panel and admin control ✅ | `/outlet/apply`, the `/outlet/[slug]` panel (today, own products + store categories, platform listings with supply price, stock + confirm-all, delivery areas by request, own delivery fees, store profile, team), `/admin/approvals` (applications, outlet products, listings with size-band and margin check, area and product-edit requests), `/store/[slug]`, sign-in routing by membership, audit on every outlet write | outlet isolation (45-outlet) | L |
 | 3. Routing, checkout, orders | `route()`, reservation, delivery groups, online payment, offer → accept / reject / timeout → re-route / refund / hold, admin override, notifications + templates | last plant · outlet rejects · callback twice · price changes in cart | XL |
 | 4. Delivery | Rider PWA, OTP, proof, failed delivery, COD collect + deposit, courier AWB, COD switch | failed delivery and refund | L |
 | 5. Money | Route linked accounts, transfers on hold, release after window, reversals, ledger, COD netting, commission plans, earnings view, finance reports, CSV | settlement after commission and adjustments | L |
@@ -671,11 +671,16 @@ Before any real customer: an independent review of `lib/commerce/`, payments,
 orders, routing and `lib/auth-guard.ts` — all written and self-checked by one
 agent so far.
 
+Phase 2 as built: outlet permissions are `outlet_*` resources checked only
+against a membership at that outlet (`lib/outlet-guard.ts`); `ChangeRequest`
+holds area changes and edits to live outlet products; delivery fees are the
+outlet's own OUTLET-scoped rules, set without approval; team members are
+added by the email of an existing account (invite links later); stale stock
+is flagged but not yet excluded from routing (Phase 3).
+
 Phase 1 shortcuts, each with its owner phase: orders reserve each line at
 the first outlet that can fill it with no grouping shown to the customer
-(Phase 3 router); login routing for outlet staff and riders waits for their
-panels (Phase 2 / 4) — Phase 1 routes platform staff to `/admin` only; the
-outlet-scoped permission guard lands with its first caller (Phase 2).
+(Phase 3 router); login routing for riders waits for their app (Phase 4).
 
 Launch line: own outlets only, online payment → after Phase 3. With partner
 outlets → after Phase 5 (they can't be paid before). COD in a market → after

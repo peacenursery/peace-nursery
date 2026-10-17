@@ -132,6 +132,16 @@ async function main() {
     { resource: "analytics", action: "read" },
     { resource: "settings", action: "read" },
     { resource: "settings", action: "update" },
+    // Outlet-scoped: only ever checked against a membership AT the outlet in
+    // question (lib/outlet-guard.ts), never platform-wide.
+    { resource: "outlet_dashboard", action: "read" },
+    { resource: "outlet_profile", action: "update" },
+    { resource: "outlet_product", action: "create" },
+    { resource: "outlet_product", action: "update" },
+    { resource: "outlet_listing", action: "update" },
+    { resource: "outlet_stock", action: "update" },
+    { resource: "outlet_delivery", action: "update" },
+    { resource: "outlet_team", action: "manage" },
   ];
 
   const permissions = await Promise.all(
@@ -198,6 +208,19 @@ async function main() {
       analytics: "*", product: ["read"], order: ["read"], inventory: ["read"],
       user: ["read"], outlet: ["read"], price: ["read"],
     },
+    OUTLET_OWNER: {
+      outlet_dashboard: "*", outlet_profile: "*", outlet_product: "*",
+      outlet_listing: "*", outlet_stock: "*", outlet_delivery: "*",
+      outlet_team: "*",
+    },
+    // Runs the outlet day to day; only the owner changes who works there.
+    OUTLET_MANAGER: {
+      outlet_dashboard: "*", outlet_profile: "*", outlet_product: "*",
+      outlet_listing: "*", outlet_stock: "*", outlet_delivery: "*",
+    },
+    OUTLET_STAFF: { outlet_dashboard: "*", outlet_stock: "*" },
+    // Riders get their own app in Phase 4; until then they can see the panel.
+    RIDER: { outlet_dashboard: "*" },
   };
 
   let mappingCount = 0;

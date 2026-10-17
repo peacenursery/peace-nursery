@@ -24,7 +24,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       orderBy: { updatedAt: "desc" },
     }),
     prisma.category.findMany({
-      where: { isActive: true },
+      where: { isActive: true, ownerOutletId: null },
       select: { slug: true, updatedAt: true },
     }),
     prisma.collection.findMany({

@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { requireAdmin } from "@/lib/auth-guard";
+import { canUploadOutletMedia } from "@/lib/outlet-guard";
 import { getUploadUrl, getPublicUrl, generateStorageKey } from "@/lib/storage";
 import {
   ALLOWED_UPLOAD_CONTENT_TYPES,
   STAFF_MEDIA_FOLDERS,
   CUSTOMER_MEDIA_FOLDERS,
+  MEDIA_FOLDERS,
   MAX_UPLOAD_BYTES,
 } from "@/lib/constants";
 import { rateLimit, userKey } from "@/lib/rate-limit";
@@ -68,7 +70,13 @@ export async function POST(request: NextRequest) {
     try {
       await requireAdmin();
     } catch {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      // Outlet staff photograph their own products and brand their store
+      // page, so they may upload to those two catalogue folders — and only
+      // those, never categories or collections.
+      const outletFolder = folder === MEDIA_FOLDERS.PRODUCTS || folder === MEDIA_FOLDERS.BANNERS;
+      if (!outletFolder || !(await canUploadOutletMedia(session.user.id))) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
     }
   }
 

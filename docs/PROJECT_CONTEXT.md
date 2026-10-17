@@ -9,8 +9,8 @@
 > `docs/MARKETPLACE_PLAN.md`. Phase 1 (foundation) landed 17 October 2026;
 > this file describes the code as it is after it.
 
-**Last updated:** 17 October 2026 (Phase 1: outlets, markets, pincode gate)
-**Branch:** `feat/outlet-network` (off `main`; nothing pushed yet)
+**Last updated:** 17 October 2026 (Phase 2: outlet panel, approvals, store pages)
+**Branch:** `feat/outlet-panel` (off `main`; nothing pushed yet)
 **Health:** `tsc --noEmit` clean · `bun run lint` **0 errors**, 5 warnings
 
 ---
@@ -24,8 +24,11 @@ A plant commerce platform from Hazaribagh, Jharkhand.
   nearby outlets' products, platform products they or a courier can send, at
   that city's price. Outlet products are reviewed before they go live. Admin
   manages outlets, markets and city prices.
-- **Still to build:** outlet and rider panels, the router with delivery
-  groups, Razorpay Route, ledger — `docs/MARKETPLACE_PLAN.md` §12.
+- **Outlet panel (Phase 2):** nurseries apply at `/outlet/apply`, run their
+  panel at `/outlet/[slug]`, and the platform decides what they submit at
+  `/admin/approvals`. Partner store pages live at `/store/[slug]`.
+- **Still to build:** the router with delivery groups and order acceptance,
+  rider app, Razorpay Route, ledger — `docs/MARKETPLACE_PLAN.md` §12.
 
 ---
 
@@ -48,7 +51,7 @@ A plant commerce platform from Hazaribagh, Jharkhand.
 | Push | Standard Web Push (VAPID, `web-push`) | no vendor; `lib/push.ts`, `public/sw.js` |
 | Runtime | Bun 1.3.13 | `bun --bun run prisma <cmd>` |
 
-**Scale today:** 40 pages · 27 server-action modules · 99 components · 9 API routes · 54 Prisma models · 1 migration (`init`, squashed 17 October 2026).
+**Scale today:** 63 pages · 34 server-action modules · 153 components · 9 API routes · 55 Prisma models · 2 migrations (`init`, squashed 17 October 2026, then `outlet_panel`).
 
 ---
 
@@ -74,6 +77,7 @@ These have each caused a real bug. Treat them as rules.
 - **Never convey state by colour alone** — pair with an icon and text.
 - **`setState` in an effect body** trips the React Compiler lint. Use `useSyncExternalStore` for capability checks, or move the call into an event handler.
 - Every admin action calls **`requirePermission(resource, action)`** naming the permission it needs (`lib/auth-guard.ts`), not the coarse `requireAdmin()`. Two deliberate exceptions, both commented in place: `createAuditLog` and the staff probe inside `getTicket`. Pages that must degrade rather than throw use the non-throwing `can()`. Every customer action scopes by session user id **in the WHERE clause**, not fetch-then-compare.
+- **Outlet actions take the outlet's slug first and call `requireOutlet(slug, resource, action)`** (`lib/outlet-guard.ts`), which resolves it through the caller's own membership. Every other id is then queried together with that outlet's id (`findFirst({ where: { id, ownerOutletId } })`) — never fetched alone. Outlet permissions are `outlet_*` resources and never count platform-wide. Outlet writes audit through `recordAudit` (`lib/audit.ts`), not the admin-gated `createAuditLog`.
 - **Role → permission mappings live in `prisma/seed.ts`.** A staff member with no matching mapping is refused, by design — if someone cannot do their job the fix is a `RolePermission` row, not a weaker guard.
 - **`User.id` is the Supabase `auth.users.id`.** `auth()` creates the Postgres row (no role — customers need none) on first sign-in. Never create a `User` without a matching Supabase user — outside the test harness, nothing should.
 - **Data never goes through supabase-js / PostgREST.** Supabase is used for auth, storage and realtime; every query is Prisma. The Data API grants nothing on our tables — keep it that way (or turn it off).

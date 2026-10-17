@@ -21,10 +21,12 @@ export async function getCategories() {
   return getCachedCategories();
 }
 
-// Admin-only: includes inactive categories.
+// Admin-only: includes inactive categories. Platform categories only — an
+// outlet's own store categories are its business, not the catalogue's.
 export async function getAllCategories() {
   await requirePermission("category", "read");
   return prisma.category.findMany({
+    where: { ownerOutletId: null },
     include: {
       parent: true,
       children: true,

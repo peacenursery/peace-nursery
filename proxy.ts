@@ -7,7 +7,8 @@ import { createServerClient } from "@supabase/ssr";
  * 1. Keep the Supabase session alive. Access tokens are short-lived and Server
  *    Components can't write cookies, so a refreshed token has to be persisted
  *    here, on every request, or users get signed out mid-visit.
- * 2. Optimistically bounce signed-out visitors away from /account and /admin.
+ * 2. Optimistically bounce signed-out visitors away from /account, /admin
+ *    and /outlet.
  *    Only "is there a valid token" — no database. The real checks are auth()
  *    and lib/auth-guard.ts, which every page and action calls itself (Server
  *    Actions are reachable without passing through any matcher).
@@ -39,7 +40,10 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
 
   const { pathname, search } = request.nextUrl;
-  const isProtected = pathname.startsWith("/account") || pathname.startsWith("/admin");
+  const isProtected =
+    pathname.startsWith("/account") ||
+    pathname.startsWith("/admin") ||
+    pathname.startsWith("/outlet");
 
   if (isProtected && !data?.claims) {
     const login = request.nextUrl.clone();

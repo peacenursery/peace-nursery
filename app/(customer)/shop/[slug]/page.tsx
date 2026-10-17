@@ -287,9 +287,13 @@ export default async function ProductPage(
                   )}
                   <span className="inline-flex items-center gap-1.5 text-muted-foreground">
                     <IconPlantHouse className="size-5 text-pn-green-700" />
-                    {product.ownerOutlet
-                      ? `Sold by ${product.ownerOutlet.name}`
-                      : "Sold by Peace Nursery"}
+                    {product.ownerOutlet ? (
+                      <Link href={`/store/${product.ownerOutlet.slug}`} className="hover:underline">
+                        Sold by {product.ownerOutlet.name}
+                      </Link>
+                    ) : (
+                      "Sold by Peace Nursery"
+                    )}
                   </span>
                 </div>
 

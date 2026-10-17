@@ -16,6 +16,7 @@ import {
   Users,
   Settings,
   Tags,
+  ClipboardCheck,
   Star,
   FileText,
   BarChart3,
@@ -48,6 +49,7 @@ const navSections = [
     items: [
       { title: "Products", href: "/admin/products", icon: Package },
       { title: "Categories", href: "/admin/categories", icon: FolderTree },
+      { title: "Approvals", href: "/admin/approvals", icon: ClipboardCheck },
     ],
   },
   {

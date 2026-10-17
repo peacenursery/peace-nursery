@@ -201,9 +201,13 @@ model Category {
   parentId       String?
   seoTitle       String?
   seoDescription String?
+  /// Set on an outlet's own category: it groups that outlet's products on its
+  /// store page and appears nowhere else. Null for platform categories.
+  ownerOutletId  String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
+  ownerOutlet   Outlet?           @relation(fields: [ownerOutletId], references: [id], onDelete: Cascade)
   parent        Category?         @relation("CategoryTree", fields: [parentId], references: [id])
   children      Category[]        @relation("CategoryTree")
   products      ProductCategory[]
@@ -265,6 +269,8 @@ model Product {
   /// only by it, and shown with a "Sold by" line.
   kind             String   @default("PLATFORM")
   ownerOutletId    String?
+  /// Why the catalogue team rejected an outlet product, shown to the outlet.
+  reviewNote       String?
   /// NONE, or LOCAL_ONLY for things a courier must not carry (large palms).
   deliveryRestriction String @default("NONE")
   productTypeId    String?
@@ -523,6 +529,9 @@ model Outlet {
   phone          String?
   email          String?
   about          String?
+  /// Public catalogue-bucket URLs for the store page.
+  logo           String?
+  banner         String?
   addressLine1   String
   addressLine2   String?
   city           String
@@ -547,8 +556,10 @@ model Outlet {
   serviceAreas   ServiceArea[]
   inventory      Inventory[]
   products       Product[]
+  categories     Category[]
   memberships    Membership[]
   stockMovements OrderStockMovement[]
+  changeRequests ChangeRequest[]
 
   @@index([status, type])
 }
@@ -667,6 +678,29 @@ model SizeStandard {
   variants ProductVariant[]
 
   @@unique([categoryId, label])
+}
+
+/// An outlet asking the platform to change something that needs approval
+/// (PRD §2.3): a delivery area, or the content of a product already live.
+/// The live version stays as it is until the request is approved.
+model ChangeRequest {
+  id          String    @id @default(cuid())
+  outletId    String
+  kind        String // SERVICE_AREA, OUTLET_PRODUCT_EDIT
+  /// The area or product it changes; null for a new delivery area.
+  targetId    String?
+  payload     Json
+  status      String    @default("PENDING") // PENDING, APPROVED, REJECTED
+  requestedBy String
+  reviewedBy  String?
+  reviewNote  String?
+  reviewedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  outlet Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([outletId, status])
 }
 
 /// Someone at a pincode nobody serves yet — where to recruit outlets next.

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { safeNext } from "@/lib/constants";
+import { landingFor } from "@/lib/auth-guard";
 
 /**
  * Where Supabase sends the browser back after Google sign-in, or after someone
@@ -15,8 +16,8 @@ export async function GET(request: NextRequest) {
 
   if (code) {
     const supabase = await createSupabaseServerClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(`${origin}${next}`);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    if (!error) return NextResponse.redirect(`${origin}${await landingFor(data.user?.id, next)}`);
     console.warn("[auth] code exchange failed:", error.message);
   }
 

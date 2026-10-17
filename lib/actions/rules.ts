@@ -631,6 +631,7 @@ const loadRuleFormOptions = unstable_cache(
           take: 500,
         }),
         prisma.category.findMany({
+          where: { ownerOutletId: null },
           select: { id: true, name: true, parent: { select: { name: true } } },
           orderBy: { name: "asc" },
         }),

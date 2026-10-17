@@ -186,8 +186,11 @@ export async function sweepNamespace(): Promise<{
     where: { slug: { startsWith: NS } },
   });
 
-  // Outlets cascade to their areas, stock and memberships; their stock
-  // movements and own products were cleared above.
+  // An outlet's own products are Restrict on it, and their slugs come from
+  // the outlet's slug (dash, not the pntest_ underscore), so they are found
+  // through the outlet. Areas, stock, categories, requests and memberships
+  // cascade with the outlet itself.
+  await prisma.product.deleteMany({ where: { ownerOutlet: { name: { startsWith: NS } } } });
   const outlets = await prisma.outlet.deleteMany({
     where: { name: { startsWith: NS } },
   });

@@ -42,7 +42,7 @@ const MEDIUM = 300;
 export const getCachedCategories = unstable_cache(
   async () =>
     prisma.category.findMany({
-      where: { isActive: true, parentId: null },
+      where: { isActive: true, parentId: null, ownerOutletId: null },
       select: {
         id: true,
         name: true,
@@ -225,6 +225,7 @@ export const loadProductBySlug = cache(async (slug: string) =>
       ownerOutlet: {
         select: {
           name: true,
+          slug: true,
           legalName: true,
           addressLine1: true,
           city: true,

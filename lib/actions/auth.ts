@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { landingFor } from "@/lib/auth-guard";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { SITE_URL, safeNext } from "@/lib/constants";
 import { emailSchema, parseOrError, stripNullBytes } from "@/lib/validation";
@@ -108,13 +109,13 @@ export async function verifyCode(
   if (!token.success) return { ok: false, error: token.error };
 
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.verifyOtp(
+  const { data, error } = await supabase.auth.verifyOtp(
     "email" in id.data
       ? { email: id.data.email, token: token.data, type: "email" }
       : { phone: id.data.phone, token: token.data, type: "sms" }
   );
   if (error) return { ok: false, error: friendly(error.message) };
-  redirect(safeNext(next));
+  redirect(await landingFor(data.user?.id, safeNext(next)));
 }
 
 export async function signInWithPassword(
@@ -129,9 +130,9 @@ export async function signInWithPassword(
   }
 
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.signInWithPassword({ ...id.data, password });
+  const { data, error } = await supabase.auth.signInWithPassword({ ...id.data, password });
   if (error) return { ok: false, error: friendly(error.message) };
-  redirect(safeNext(next));
+  redirect(await landingFor(data.user?.id, safeNext(next)));
 }
 
 /** Creates the account and sends its verification code; verifyCode finishes it. */

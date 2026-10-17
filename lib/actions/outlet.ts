@@ -1,0 +1,749 @@
+"use server";
+
+import { randomBytes } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { auth } from "@/lib/auth";
+import { requireOutlet } from "@/lib/outlet-guard";
+import { recordAudit } from "@/lib/audit";
+import { rateLimit, userKey } from "@/lib/rate-limit";
+import { invalidateLocations, invalidateProducts } from "@/lib/cache/invalidate";
+import {
+  emailSchema,
+  idSchema,
+  moneySchema,
+  optionalTextSchema,
+  pincodeSchema,
+  stripNullBytes,
+  textSchema,
+} from "@/lib/validation";
+import { guardInput } from "@/lib/validation/request-guard";
+import { ASSIGNABLE_OUTLET_ROLES, CHANGE_REQUEST_KINDS } from "@/lib/constants";
+import {
+  applyOutletProductContent,
+  catalogueImageUrl,
+  categoryLinks,
+  productContentSchema,
+  type ProductContent,
+} from "@/lib/outlet-products";
+
+/**
+ * The outlet panel's writes (docs/MARKETPLACE_PLAN.md §9.3).
+ *
+ * Every action takes the outlet's slug first and calls requireOutlet, which
+ * resolves it through the caller's own membership. Any other id in the
+ * request (a product, a variant, an area, a member) is then only ever looked
+ * up together with that outlet's id, so it cannot reach another outlet's
+ * rows (PRD §16).
+ */
+
+function refresh(slug: string) {
+  revalidatePath(`/outlet/${slug}`, "layout");
+}
+
+const slugify = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+
+const suffix = () => randomBytes(3).toString("hex");
+
+const urlList = z.array(catalogueImageUrl).max(8, "At most 8 photos");
+
+// ─── Applying ───────────────────────────────────
+
+const applySchema = z
+  .object({
+    name: textSchema(120, "Nursery name"),
+    legalName: optionalTextSchema(200).optional(),
+    phone: textSchema(20, "Phone"),
+    email: emailSchema,
+    gstin: optionalTextSchema(20).optional(),
+    addressLine1: textSchema(200, "Address"),
+    city: textSchema(100, "City"),
+    state: textSchema(100, "State"),
+    pincode: pincodeSchema,
+    about: optionalTextSchema(2_000).optional(),
+  })
+  .strip();
+
+/**
+ * A nursery asks to join. Creates the outlet as APPLIED with the applicant
+ * as its owner; it stays invisible to customers until the platform approves
+ * it and it has a delivery area (§10).
+ */
+export async function applyForOutlet(input: z.input<typeof applySchema>) {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error("Unauthorized: sign-in required");
+  const userId = session.user.id;
+  const fields = guardInput(applySchema, input ?? {});
+
+  if (!rateLimit(`applyOutlet:${userKey(userId)}`, 3, 60 * 60 * 1000)) {
+    throw new Error("Too many applications — please try again later");
+  }
+  const pending = await prisma.membership.count({
+    where: { userId, role: { slug: "OUTLET_OWNER" }, outlet: { status: "APPLIED" } },
+  });
+  if (pending > 0) throw new Error("You already have an application waiting for review");
+
+  const owner = await prisma.role.findUniqueOrThrow({ where: { slug: "OUTLET_OWNER" } });
+  const base = slugify(fields.name) || "nursery";
+  const slug = (await prisma.outlet.findUnique({ where: { slug: base } }))
+    ? `${base}-${suffix()}`
+    : base;
+
+  const outlet = await prisma.outlet.create({
+    data: {
+      ...fields,
+      slug,
+      type: "PARTNER",
+      status: "APPLIED",
+      memberships: { create: { userId, roleId: owner.id } },
+    },
+  });
+
+  await recordAudit({
+    action: "CREATED",
+    resource: "outlet",
+    resourceId: outlet.id,
+    newData: { name: outlet.name, status: "APPLIED", via: "application" },
+  });
+  invalidateLocations();
+  return { slug: outlet.slug };
+}
+
+// ─── Store profile ──────────────────────────────
+
+const profileSchema = z
+  .object({
+    name: textSchema(120, "Name"),
+    legalName: optionalTextSchema(200).optional(),
+    phone: optionalTextSchema(20).optional(),
+    email: optionalTextSchema(200).optional(),
+    gstin: optionalTextSchema(20).optional(),
+    about: optionalTextSchema(2_000).optional(),
+    operatingHours: optionalTextSchema(100).optional(),
+    prepDays: z.number().int().min(0).max(14),
+    logo: catalogueImageUrl.nullable().optional(),
+    banner: catalogueImageUrl.nullable().optional(),
+  })
+  .strip();
+
+/**
+ * What the outlet runs itself: its store page and contact details. Type,
+ * status, courier reach and location are the platform's (admin Outlets).
+ */
+export async function updateOutletProfile(slug: string, input: z.input<typeof profileSchema>) {
+  const { outlet } = await requireOutlet(slug, "outlet_profile", "update");
+  const fields = guardInput(profileSchema, input ?? {});
+
+  const before = await prisma.outlet.findUniqueOrThrow({ where: { id: outlet.id } });
+  await prisma.outlet.update({ where: { id: outlet.id }, data: fields });
+
+  await recordAudit({
+    action: "UPDATED",
+    resource: "outlet",
+    resourceId: outlet.id,
+    oldData: { name: before.name, phone: before.phone, prepDays: before.prepDays },
+    newData: { name: fields.name, phone: fields.phone, prepDays: fields.prepDays },
+  });
+  refresh(slug);
+  revalidatePath(`/store/${slug}`);
+  return { ok: true };
+}
+
+// ─── Own products ───────────────────────────────
+
+const newVariantSchema = z
+  .object({
+    name: textSchema(120, "Size or variant name"),
+    price: moneySchema,
+    comparePrice: moneySchema.nullable().optional(),
+    stock: z.number().int().min(0).max(100_000),
+  })
+  .strip();
+
+/** The categories a product may be filed under by this outlet. */
+async function checkCategories(outletId: string, content: ProductContent) {
+  const platform = await prisma.category.findFirst({
+    where: { id: content.platformCategoryId, ownerOutletId: null, isActive: true },
+    select: { id: true },
+  });
+  if (!platform) throw new Error("Choose a shop category");
+  if (content.outletCategoryId) {
+    const own = await prisma.category.findFirst({
+      where: { id: content.outletCategoryId, ownerOutletId: outletId },
+      select: { id: true },
+    });
+    if (!own) throw new Error("That store category does not belong to this outlet");
+  }
+}
+
+/**
+ * Create an outlet product. It goes to the catalogue team as PENDING_REVIEW
+ * and no customer sees it until they publish it (plan §10). Its price is the
+ * outlet's own; its stock is held at this outlet only.
+ */
+export async function createOutletProduct(
+  slug: string,
+  input: z.input<typeof productContentSchema> & { variants: z.input<typeof newVariantSchema>[] }
+) {
+  const access = await requireOutlet(slug, "outlet_product", "create");
+  const content = guardInput(productContentSchema, input ?? {});
+  const variants = guardInput(
+    z.array(newVariantSchema).min(1, "Add at least one size").max(20),
+    input?.variants
+  );
+  await checkCategories(access.outlet.id, content);
+
+  const productSlug = `${access.outlet.slug}-${slugify(content.name)}-${suffix()}`;
+  const product = await prisma.product.create({
+    data: {
+      name: content.name,
+      slug: productSlug,
+      shortDescription: content.shortDescription,
+      description: content.description,
+      careGuide: content.careGuide,
+      deliveryRestriction: content.deliveryRestriction,
+      kind: "OUTLET",
+      ownerOutletId: access.outlet.id,
+      status: "PENDING_REVIEW",
+      categories: { create: categoryLinks(content) },
+      media: {
+        create: content.images.map((url, i) => ({ url, sortOrder: i, isPrimary: i === 0 })),
+      },
+      variants: {
+        create: variants.map((v, i) => ({
+          name: v.name,
+          sku: `${access.outlet.slug.slice(0, 12)}-${suffix()}`.toUpperCase(),
+          price: v.price,
+          comparePrice: v.comparePrice ?? null,
+          sortOrder: i,
+          inventory: {
+            create: {
+              outletId: access.outlet.id,
+              available: v.stock,
+              listingStatus: "APPROVED",
+              confirmedAt: new Date(),
+            },
+          },
+        })),
+      },
+    },
+  });
+
+  await recordAudit({
+    action: "CREATED",
+    resource: "product",
+    resourceId: product.id,
+    newData: { name: product.name, outletId: access.outlet.id, status: "PENDING_REVIEW" },
+  });
+  refresh(slug);
+  revalidatePath("/admin/approvals");
+  return { id: product.id };
+}
+
+/**
+ * Edit an outlet product's content.
+ *
+ * Not yet live (in review, rejected, draft): the change applies at once and
+ * the product goes back to review. Live: the change becomes a request, and
+ * customers keep seeing the published version until the platform approves
+ * it — an outlet cannot change what a live listing says on its own (PRD §11).
+ */
+export async function updateOutletProduct(
+  slug: string,
+  productId: string,
+  input: z.input<typeof productContentSchema>
+) {
+  const access = await requireOutlet(slug, "outlet_product", "update");
+  const id = guardInput(idSchema, productId);
+  const content = guardInput(productContentSchema, input ?? {});
+  await checkCategories(access.outlet.id, content);
+
+  const product = await prisma.product.findFirst({
+    where: { id, ownerOutletId: access.outlet.id, kind: "OUTLET" },
+    select: { id: true, status: true, slug: true },
+  });
+  if (!product) throw new Error("Product not found");
+
+  if (product.status === "PUBLISHED") {
+    // One open edit per product: a newer edit replaces the older one rather
+    // than queueing two conflicting versions for the reviewer.
+    await prisma.$transaction([
+      prisma.changeRequest.deleteMany({
+        where: {
+          outletId: access.outlet.id,
+          kind: CHANGE_REQUEST_KINDS.OUTLET_PRODUCT_EDIT,
+          targetId: product.id,
+          status: "PENDING",
+        },
+      }),
+      prisma.changeRequest.create({
+        data: {
+          outletId: access.outlet.id,
+          kind: CHANGE_REQUEST_KINDS.OUTLET_PRODUCT_EDIT,
+          targetId: product.id,
+          payload: content,
+          requestedBy: access.userId,
+        },
+      }),
+    ]);
+    refresh(slug);
+    revalidatePath("/admin/approvals");
+    return { pendingReview: true };
+  }
+
+  await applyOutletProductContent(product.id, content);
+  await prisma.product.update({
+    where: { id: product.id },
+    data: { status: "PENDING_REVIEW", reviewNote: null },
+  });
+  await recordAudit({
+    action: "UPDATED",
+    resource: "product",
+    resourceId: product.id,
+    newData: { name: content.name, status: "PENDING_REVIEW" },
+  });
+  refresh(slug);
+  revalidatePath("/admin/approvals");
+  return { pendingReview: true };
+}
+
+const priceSchema = z
+  .object({
+    variantId: idSchema,
+    price: moneySchema,
+    comparePrice: moneySchema.nullable().optional(),
+  })
+  .strip();
+
+/**
+ * Change the price of one of the outlet's own products. Applies at once —
+ * the price is the outlet's to set (D3) — and is audit-logged. Platform
+ * products are priced by the platform and cannot be reached from here.
+ */
+export async function setOutletProductPrice(
+  slug: string,
+  input: z.input<typeof priceSchema>
+) {
+  const access = await requireOutlet(slug, "outlet_product", "update");
+  const fields = guardInput(priceSchema, input ?? {});
+
+  const variant = await prisma.productVariant.findFirst({
+    where: {
+      id: fields.variantId,
+      product: { ownerOutletId: access.outlet.id, kind: "OUTLET" },
+    },
+    select: { id: true, price: true, product: { select: { slug: true } } },
+  });
+  if (!variant) throw new Error("Variant not found");
+
+  await prisma.productVariant.update({
+    where: { id: variant.id },
+    data: { price: fields.price, comparePrice: fields.comparePrice ?? null },
+  });
+  await recordAudit({
+    action: "UPDATED",
+    resource: "variant_price",
+    resourceId: variant.id,
+    oldData: { price: Number(variant.price) },
+    newData: { price: fields.price },
+  });
+  invalidateProducts(variant.product.slug);
+  refresh(slug);
+  return { ok: true };
+}
+
+/** Add a size to one of the outlet's own products, with its stock. */
+export async function addOutletVariant(
+  slug: string,
+  productId: string,
+  input: z.input<typeof newVariantSchema>
+) {
+  const access = await requireOutlet(slug, "outlet_product", "update");
+  const id = guardInput(idSchema, productId);
+  const v = guardInput(newVariantSchema, input ?? {});
+
+  const product = await prisma.product.findFirst({
+    where: { id, ownerOutletId: access.outlet.id, kind: "OUTLET" },
+    select: { id: true, slug: true, _count: { select: { variants: true } } },
+  });
+  if (!product) throw new Error("Product not found");
+
+  const variant = await prisma.productVariant.create({
+    data: {
+      productId: product.id,
+      name: v.name,
+      sku: `${access.outlet.slug.slice(0, 12)}-${suffix()}`.toUpperCase(),
+      price: v.price,
+      comparePrice: v.comparePrice ?? null,
+      sortOrder: product._count.variants,
+      inventory: {
+        create: {
+          outletId: access.outlet.id,
+          available: v.stock,
+          listingStatus: "APPROVED",
+          confirmedAt: new Date(),
+        },
+      },
+    },
+  });
+  await recordAudit({
+    action: "CREATED",
+    resource: "variant",
+    resourceId: variant.id,
+    newData: { productId: product.id, name: v.name, price: v.price },
+  });
+  invalidateProducts(product.slug);
+  refresh(slug);
+  return { id: variant.id };
+}
+
+/** A category for grouping this outlet's own products on its store page. */
+export async function createOutletCategory(slug: string, name: string) {
+  const access = await requireOutlet(slug, "outlet_product", "create");
+  const label = guardInput(textSchema(80, "Category name"), name);
+
+  const category = await prisma.category.create({
+    data: {
+      name: label,
+      slug: `${access.outlet.slug}-${slugify(label)}-${suffix()}`,
+      ownerOutletId: access.outlet.id,
+    },
+  });
+  refresh(slug);
+  return { id: category.id };
+}
+
+// ─── Platform listings ──────────────────────────
+
+const listingSchema = z
+  .object({
+    variantId: idSchema,
+    supplyPrice: moneySchema,
+    actualHeightCm: z.number().int().min(1).max(1_000).nullable().optional(),
+    photos: urlList.optional(),
+    available: z.number().int().min(0).max(100_000),
+  })
+  .strip();
+
+/**
+ * List a platform product at this outlet, or change its terms.
+ *
+ * A partner's listing goes to review whenever its supply price or declared
+ * size changes: the catalogue team checks the plant fits the size band and
+ * the price leaves a viable margin before customers can be sent it (§10).
+ * Peace Nursery's own outlets list without review. Stock-only changes never
+ * reopen review.
+ */
+export async function saveListing(slug: string, input: z.input<typeof listingSchema>) {
+  const access = await requireOutlet(slug, "outlet_listing", "update");
+  const fields = guardInput(listingSchema, input ?? {});
+
+  const variant = await prisma.productVariant.findFirst({
+    where: { id: fields.variantId, isActive: true, isBundle: false, product: { kind: "PLATFORM", status: "PUBLISHED" } },
+    select: { id: true },
+  });
+  if (!variant) throw new Error("That product is not in the platform catalogue");
+
+  const existing = await prisma.inventory.findUnique({
+    where: { variantId_outletId: { variantId: variant.id, outletId: access.outlet.id } },
+  });
+  const termsChanged =
+    !existing ||
+    Number(existing.supplyPrice ?? -1) !== fields.supplyPrice ||
+    (existing.actualHeightCm ?? null) !== (fields.actualHeightCm ?? null);
+  const own = access.outlet.type === "OWN";
+  const listingStatus = own ? "APPROVED" : termsChanged ? "PENDING" : existing!.listingStatus;
+
+  const data = {
+    supplyPrice: fields.supplyPrice,
+    actualHeightCm: fields.actualHeightCm ?? null,
+    listingPhotos: fields.photos ?? existing?.listingPhotos ?? [],
+    available: fields.available,
+    confirmedAt: new Date(),
+    listingStatus,
+    ...(termsChanged && !own ? { reviewNote: null, reviewedBy: null, reviewedAt: null } : {}),
+  };
+  const row = await prisma.inventory.upsert({
+    where: { variantId_outletId: { variantId: variant.id, outletId: access.outlet.id } },
+    update: data,
+    create: { variantId: variant.id, outletId: access.outlet.id, ...data },
+  });
+
+  await recordAudit({
+    action: existing ? "UPDATED" : "CREATED",
+    resource: "listing",
+    resourceId: row.id,
+    oldData: existing
+      ? { supplyPrice: Number(existing.supplyPrice ?? 0), listingStatus: existing.listingStatus }
+      : undefined,
+    newData: { supplyPrice: fields.supplyPrice, listingStatus },
+  });
+  refresh(slug);
+  revalidatePath("/admin/approvals");
+  return { listingStatus };
+}
+
+// ─── Stock ──────────────────────────────────────
+
+/**
+ * Set how many of a variant this outlet has. Counting is confirming
+ * (PRD §5.1 rule 10), so it stamps confirmedAt too.
+ */
+export async function setOutletStock(slug: string, variantId: string, available: number) {
+  const access = await requireOutlet(slug, "outlet_stock", "update");
+  const id = guardInput(idSchema, variantId);
+  const count = guardInput(z.number().int().min(0).max(100_000), available);
+
+  const row = await prisma.inventory.findUnique({
+    where: { variantId_outletId: { variantId: id, outletId: access.outlet.id } },
+  });
+  if (!row) throw new Error("This outlet does not stock that item");
+
+  await prisma.inventory.update({
+    where: { id: row.id },
+    data: { available: count, confirmedAt: new Date() },
+  });
+  await recordAudit({
+    action: "UPDATED",
+    resource: "inventory",
+    resourceId: row.id,
+    oldData: { available: row.available },
+    newData: { available: count, via: "outlet" },
+  });
+  refresh(slug);
+  return { ok: true };
+}
+
+/** "Everything on the shelf matches the panel." Re-confirms every stock line. */
+export async function confirmAllStock(slug: string) {
+  const access = await requireOutlet(slug, "outlet_stock", "update");
+  const { count } = await prisma.inventory.updateMany({
+    where: { outletId: access.outlet.id },
+    data: { confirmedAt: new Date() },
+  });
+  await recordAudit({
+    action: "UPDATED",
+    resource: "outlet_stock",
+    resourceId: access.outlet.id,
+    newData: { confirmedLines: count },
+  });
+  refresh(slug);
+  return { confirmed: count };
+}
+
+// ─── Delivery ───────────────────────────────────
+
+const areaRequestSchema = z
+  .object({
+    name: textSchema(120, "Area name"),
+    pincodes: z
+      .array(z.string())
+      .max(500)
+      .transform((arr) => Array.from(new Set(arr.map((p) => stripNullBytes(p).trim()).filter(Boolean))))
+      .pipe(z.array(pincodeSchema)),
+    radiusKm: z.number().finite().positive().max(100).nullable().optional(),
+    etaDaysMin: z.number().int().min(0).max(30),
+    etaDaysMax: z.number().int().min(0).max(30),
+  })
+  .strip()
+  .refine((d) => d.etaDaysMax >= d.etaDaysMin, { message: "Delivery needs a valid day range" })
+  .refine((d) => d.pincodes.length > 0 || d.radiusKm != null, {
+    message: "Give the area some pincodes or a radius",
+  });
+
+/**
+ * Ask to add or change a delivery area. Service areas decide which customers
+ * see this outlet at all, so changes wait for the platform (PRD §2.3). A
+ * radius is drawn around the outlet itself.
+ */
+export async function requestAreaChange(
+  slug: string,
+  areaId: string | null,
+  input: z.input<typeof areaRequestSchema>
+) {
+  const access = await requireOutlet(slug, "outlet_delivery", "update");
+  const fields = guardInput(areaRequestSchema, input ?? {});
+
+  let targetId: string | null = null;
+  if (areaId) {
+    const area = await prisma.serviceArea.findFirst({
+      where: { id: guardInput(idSchema, areaId), outletId: access.outlet.id },
+      select: { id: true },
+    });
+    if (!area) throw new Error("Area not found");
+    targetId = area.id;
+  }
+
+  const request = await prisma.changeRequest.create({
+    data: {
+      outletId: access.outlet.id,
+      kind: CHANGE_REQUEST_KINDS.SERVICE_AREA,
+      targetId,
+      payload: fields,
+      requestedBy: access.userId,
+    },
+  });
+  refresh(slug);
+  revalidatePath("/admin/approvals");
+  return { requestId: request.id };
+}
+
+const feeSchema = z
+  .object({
+    fee: z.number().finite().min(0).max(5_000),
+    freeAbove: z.number().finite().min(0).max(1_000_000).nullable(),
+  })
+  .strip();
+
+/**
+ * The outlet's local delivery fee and free-delivery threshold. Its own
+ * economics, so no approval (plan §5): written as DELIVERY_RULEs scoped to
+ * this outlet, the same engine that prices every checkout.
+ */
+export async function setDeliveryFees(slug: string, input: z.input<typeof feeSchema>) {
+  const access = await requireOutlet(slug, "outlet_delivery", "update");
+  const fields = guardInput(feeSchema, input ?? {});
+  const outletId = access.outlet.id;
+
+  const rules = await prisma.commerceRule.findMany({
+    where: { type: "DELIVERY_RULE", scopes: { some: { scopeType: "OUTLET", scopeId: outletId } } },
+    select: { id: true, actions: true },
+  });
+  const isFee = (a: unknown) => (a as { type?: string })?.type === "SET_DELIVERY_FEE";
+  const isFree = (a: unknown) => (a as { type?: string })?.type === "FREE_DELIVERY";
+  const feeRule = rules.find((r) => isFee(r.actions));
+  const freeRule = rules.find((r) => isFree(r.actions));
+
+  const scoped = { scopes: { create: [{ scopeType: "OUTLET", scopeId: outletId }] } };
+
+  if (feeRule) {
+    await prisma.commerceRule.update({
+      where: { id: feeRule.id },
+      data: { actions: { type: "SET_DELIVERY_FEE", value: fields.fee }, status: "ACTIVE" },
+    });
+  } else {
+    await prisma.commerceRule.create({
+      data: {
+        name: `${access.outlet.name} delivery fee`,
+        slug: `outlet-fee-${outletId}`,
+        type: "DELIVERY_RULE",
+        status: "ACTIVE",
+        conditions: {},
+        actions: { type: "SET_DELIVERY_FEE", value: fields.fee },
+        priority: 100,
+        visibility: "HIDDEN",
+        createdBy: access.userId,
+        ...scoped,
+      },
+    });
+  }
+
+  const freeConditions = {
+    operator: "AND",
+    rules: [{ field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: Math.round((fields.freeAbove ?? 0) * 100) }],
+  };
+  if (fields.freeAbove === null) {
+    if (freeRule) {
+      await prisma.commerceRule.update({ where: { id: freeRule.id }, data: { status: "PAUSED" } });
+    }
+  } else if (freeRule) {
+    await prisma.commerceRule.update({
+      where: { id: freeRule.id },
+      data: { conditions: freeConditions, status: "ACTIVE" },
+    });
+  } else {
+    await prisma.commerceRule.create({
+      data: {
+        name: `${access.outlet.name} free delivery`,
+        slug: `outlet-free-${outletId}`,
+        type: "DELIVERY_RULE",
+        status: "ACTIVE",
+        conditions: freeConditions,
+        actions: { type: "FREE_DELIVERY", value: 0 },
+        priority: 110,
+        stackingStrategy: "OVERRIDE",
+        visibility: "AUTO_APPLIED",
+        createdBy: access.userId,
+        ...scoped,
+      },
+    });
+  }
+
+  await recordAudit({
+    action: "UPDATED",
+    resource: "outlet_delivery_fee",
+    resourceId: outletId,
+    newData: fields,
+  });
+  refresh(slug);
+  revalidatePath("/admin/rules", "layout");
+  return { ok: true };
+}
+
+// ─── Team ───────────────────────────────────────
+
+/**
+ * Add someone who already has a Peace Nursery account to this outlet's team.
+ * Only roles below owner can be handed out here.
+ */
+export async function addTeamMember(slug: string, email: string, roleSlug: string) {
+  const access = await requireOutlet(slug, "outlet_team", "manage");
+  const address = guardInput(emailSchema, email);
+  const role = guardInput(z.enum(ASSIGNABLE_OUTLET_ROLES), roleSlug);
+
+  const [user, roleRow] = await Promise.all([
+    prisma.user.findUnique({ where: { email: address }, select: { id: true } }),
+    prisma.role.findUniqueOrThrow({ where: { slug: role } }),
+  ]);
+  // Same answer whether or not the account exists elsewhere on the platform,
+  // only about what the owner can act on.
+  if (!user) throw new Error("No account uses that email yet. Ask them to sign up first.");
+
+  await prisma.membership.upsert({
+    where: { userId_roleId_outletId: { userId: user.id, roleId: roleRow.id, outletId: access.outlet.id } },
+    update: {},
+    create: { userId: user.id, roleId: roleRow.id, outletId: access.outlet.id },
+  });
+  await recordAudit({
+    action: "CREATED",
+    resource: "membership",
+    resourceId: access.outlet.id,
+    newData: { email: address, role },
+  });
+  refresh(slug);
+  return { ok: true };
+}
+
+/** Remove a team member. An outlet always keeps at least one owner. */
+export async function removeTeamMember(slug: string, membershipId: string) {
+  const access = await requireOutlet(slug, "outlet_team", "manage");
+  const id = guardInput(idSchema, membershipId);
+
+  const membership = await prisma.membership.findFirst({
+    where: { id, outletId: access.outlet.id },
+    select: { id: true, userId: true, role: { select: { slug: true } } },
+  });
+  if (!membership) throw new Error("Member not found");
+  if (membership.role.slug === "OUTLET_OWNER") {
+    const owners = await prisma.membership.count({
+      where: { outletId: access.outlet.id, role: { slug: "OUTLET_OWNER" } },
+    });
+    if (owners <= 1) throw new Error("An outlet needs at least one owner");
+  }
+
+  await prisma.membership.delete({ where: { id: membership.id } });
+  await recordAudit({
+    action: "DELETED",
+    resource: "membership",
+    resourceId: access.outlet.id,
+    oldData: { userId: membership.userId, role: membership.role.slug },
+  });
+  refresh(slug);
+  return { ok: true };
+}
