@@ -60,10 +60,7 @@ export default async function OrdersPage() {
                   <span className="font-mono text-sm font-medium">
                     {order.orderNumber}
                   </span>
-                  <OrderStatusBadge
-                    status={order.status}
-                    commerceMode={order.commerceMode}
-                  />
+                  <OrderStatusBadge status={order.status} />
                   <span className="text-sm text-muted-foreground">
                     {dateFormatter.format(new Date(order.createdAt))} ·{" "}
                     {itemCount} {itemCount === 1 ? "item" : "items"}

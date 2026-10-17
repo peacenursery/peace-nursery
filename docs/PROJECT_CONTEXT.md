@@ -6,13 +6,12 @@
 > outlet) beside outlet products (outlet-run, seller shown), outlet and rider
 > panels, Razorpay Route transfers to partner outlets. Plan,
 > schema and the defaults chosen for the PRD's open decisions:
-> `docs/MARKETPLACE_PLAN.md`. Quick commerce is deleted in its Phase 1.
-> Until Phase 1 lands, this file still describes the code as it is.
+> `docs/MARKETPLACE_PLAN.md`. Phase 1 (foundation) landed 17 October 2026;
+> this file describes the code as it is after it.
 
-**Last updated:** 17 October 2026 (outlet-network plan; old specs retired)
-**Branch:** `main`, 40 commits ahead of `origin/main` (nothing pushed yet)
-**Health:** `tsc --noEmit` clean · `bun run lint` **0 errors**, 10 warnings ·
-`bun run build` compiles
+**Last updated:** 17 October 2026 (Phase 1: outlets, markets, pincode gate)
+**Branch:** `feat/outlet-network` (off `main`; nothing pushed yet)
+**Health:** `tsc --noEmit` clean · `bun run lint` **0 errors**, 5 warnings
 
 ---
 
@@ -20,11 +19,13 @@
 
 A plant commerce platform from Hazaribagh, Jharkhand.
 
-- **Code today:** one nursery, multi-day delivery nationwide. Quick (local
-  fast delivery) is built but switched off by `QUICK_COMMERCE_ENABLED`.
-- **Being built:** an outlet network — platform-owned and partner outlets,
-  platform products beside reviewed outlet products, routing, outlet and rider
-  panels, Razorpay Route. `docs/MARKETPLACE_PLAN.md`.
+- **Code today (Phase 1):** outlets (own + partner) with delivery areas;
+  own outlets can ship by courier. A pincode decides what the customer sees:
+  nearby outlets' products, platform products they or a courier can send, at
+  that city's price. Outlet products are reviewed before they go live. Admin
+  manages outlets, markets and city prices.
+- **Still to build:** outlet and rider panels, the router with delivery
+  groups, Razorpay Route, ledger — `docs/MARKETPLACE_PLAN.md` §12.
 
 ---
 
@@ -41,13 +42,13 @@ A plant commerce platform from Hazaribagh, Jharkhand.
 | Storage | Supabase Storage | bucket `catalogue` (public) + `customer-media` (private) |
 | Email | Resend + React Email | |
 | Maps | Google Geocoding + Places | Distance Matrix **removed** |
-| Geo | Uber H3 (`h3-js`), res 8 | zone coverage |
+| Geo | Uber H3 (`h3-js`), res 8 | outlet delivery-area coverage |
 | Admin map | Leaflet + OpenStreetMap | no API key needed |
 | Realtime | Supabase Realtime (Broadcast) | support-chat nudges only, `lib/realtime.ts` |
 | Push | Standard Web Push (VAPID, `web-push`) | no vendor; `lib/push.ts`, `public/sw.js` |
 | Runtime | Bun 1.3.13 | `bun --bun run prisma <cmd>` |
 
-**Scale today:** 40 pages · 27 server-action modules · 99 components · 9 API routes · 53 Prisma models · 7 migrations (`init` on 4 September 2026, then six additive ones).
+**Scale today:** 40 pages · 27 server-action modules · 99 components · 9 API routes · 54 Prisma models · 1 migration (`init`, squashed 17 October 2026).
 
 ---
 
@@ -74,7 +75,7 @@ These have each caused a real bug. Treat them as rules.
 - **`setState` in an effect body** trips the React Compiler lint. Use `useSyncExternalStore` for capability checks, or move the call into an event handler.
 - Every admin action calls **`requirePermission(resource, action)`** naming the permission it needs (`lib/auth-guard.ts`), not the coarse `requireAdmin()`. Two deliberate exceptions, both commented in place: `createAuditLog` and the staff probe inside `getTicket`. Pages that must degrade rather than throw use the non-throwing `can()`. Every customer action scopes by session user id **in the WHERE clause**, not fetch-then-compare.
 - **Role → permission mappings live in `prisma/seed.ts`.** A staff member with no matching mapping is refused, by design — if someone cannot do their job the fix is a `RolePermission` row, not a weaker guard.
-- **`User.id` is the Supabase `auth.users.id`.** `auth()` creates the Postgres row (with the CUSTOMER role) on first sign-in. Never create a `User` without a matching Supabase user — outside the test harness, nothing should.
+- **`User.id` is the Supabase `auth.users.id`.** `auth()` creates the Postgres row (no role — customers need none) on first sign-in. Never create a `User` without a matching Supabase user — outside the test harness, nothing should.
 - **Data never goes through supabase-js / PostgREST.** Supabase is used for auth, storage and realtime; every query is Prisma. The Data API grants nothing on our tables — keep it that way (or turn it off).
 - **After any `prisma generate`, restart `next dev`.** `lib/prisma.ts` caches the client on `globalThis` across hot reloads, so a running server keeps the old generated client and fails on new or dropped columns until restarted.
 - **Migrations touching Supabase-only schemas (`auth`, `realtime`, `storage`) must be guarded** with `to_regclass(...) IS NOT NULL`: Prisma's shadow database is plain Postgres and `migrate dev` replays every migration there. See `*_support_realtime`.
@@ -98,19 +99,23 @@ context (user, cart, location, mode, time)
 
 `calculateCheckout()` is used by the cart, checkout, order creation and the admin simulator. Do not compute a total anywhere else.
 
-### Location & zones
+### Location, coverage and the pincode gate
 ```
 pn_location cookie (or user's default address)
-  → resolveServiceZone: exact pincode → H3 cell → radius fallback
-  → ServiceZone (fulfilment location, fee, hours, Quick promise, coverage)
+  → resolveCoverage (lib/coverage.ts): market by pincode;
+    local outlets whose ServiceArea covers it (pincode, H3 cell, radius);
+    own courier outlets whose exclusions allow it
+  → catalogueWhere (lib/delivery-availability.ts) — the Prisma filter every
+    storefront grid passes to getProducts({ available })
+  → withMarketPrices (lib/market-prices.ts) — city prices for display
 ```
-`lib/commerce/location-context.ts` is the single resolver. Cart/checkout seed it from the cookie; **order creation seeds it from the shipping address**, which is the authoritative destination.
+`visitorCatalogue()` bundles this for pages. `lib/commerce/location-context.ts` is the engine's resolver (marketId, nearest local outletId). Cart/checkout seed it from the cookie; **order creation seeds it from the shipping address**, which is the authoritative destination. A grid with no pincode shows the courier catalogue at national prices.
 
-### Quick availability (deleted in Phase 1)
-Four gates, each with its own customer-facing reason: product `quickEnabled` → zone `quickEnabled` → **product in that zone's assortment** (`ProductQuickZone`) → local stock at the zone's fulfilment location → inside operating hours.
+### Prices
+Platform product: `ProductVariant.price` is national; `MarketPrice` rows override it per city and are append-only (history). Outlet product: `ProductVariant.price` is the outlet's. **Every engine line is built by `toCartItemContexts` (lib/cart-context.ts)** so cart, checkout and order use the same city price. `OrderItem.price` snapshots it.
 
 ### Inventory
-Reserve at order creation (inside the same transaction as the order and the coupon redemption), capture on payment, release on failure or cancellation. `Order.inventoryStatus` is the idempotency guard — the client `verifyPayment` and the Razorpay webhook can both fire.
+One `Inventory` row per (outlet, variant); only `listingStatus = APPROVED` is sellable. Each order line carries its candidate outlets (`candidateSources`: its own outlet for an outlet product; local outlets then couriers for a platform product) and reserves at the first that can fill it. Reserve at order creation (inside the same transaction as the order and the coupon redemption), capture on payment, release on failure or cancellation. `Order.inventoryStatus` is the idempotency guard — the client `verifyPayment` and the Razorpay webhook can both fire.
 
 ### Media
 - **Catalogue** (`products/`, `categories/`, `collections/`, `banners/`) — admin-only upload, **public** URLs. Public on purpose: signed URLs can't be CDN-cached and are useless to crawlers and the Product JSON-LD.
@@ -137,7 +142,8 @@ Each customer has one private Broadcast channel, `support:<auth uid>`; an RLS po
 | **Distance Matrix removed entirely** | It only fed a computed minute ETA; delivery promises are operational commitments (dates), not routing predictions. Geocoding kept — it turns a pincode into coordinates for H3. |
 | **Leaflet + OSM for the admin map** | No key, no billing, no quota; admin-only so no branding cost. Works today, which Google Maps doesn't. |
 | **H3 res 8** (~460 m/hex) | Res 7 too coarse for a delivery boundary; res 9 stores ~3,000 cells for precision nobody can act on. |
-| **Zone coverage: RADIUS or MANUAL** | Hand-drawn coverage refuses radius regeneration rather than being silently overwritten. |
+| **Area coverage: RADIUS, MANUAL or PINCODES** | Hand-drawn coverage refuses radius regeneration rather than being silently overwritten; listed pincodes always match, even without a Maps key. |
+| **Delivery fees are OUTLET-scoped DELIVERY_RULEs** (17 Oct 2026) | One fee engine. The nearest local outlet's rule applies; with none, the unscoped courier fee. |
 | **Supabase for auth, hosting, storage and realtime; Prisma stays** (13 Oct 2026) | One vendor for the platform pieces, auth that covers email, phone and Google, and RLS-scoped realtime that Firebase could not give us (it couldn't identify NextAuth users). Prisma remains the only query and migration layer. |
 | **Postgres is the source of truth for support chat** | Realtime is a doorbell (`changed`), not a data path: authorisation stays in the server actions. |
 | **Web Push without a vendor** | The standard Push API + our own VAPID keys does everything FCM did here, with no SDK, no service account and no third-party project. |
@@ -151,7 +157,7 @@ Each customer has one private Broadcast channel, `support:<auth uid>`; an RLS po
 
 | Action | Consequence until done |
 |---|---|
-| `bunx tsx scripts/grant-admin.ts <email> SUPER_ADMIN` (after signing in once) | **Nobody can open `/admin`** — zero role assignments exist |
+| `bunx tsx scripts/grant-admin.ts <email> SUPER_ADMIN` (after signing in once) | **Nobody can open `/admin`** — no platform memberships exist |
 | Supabase dashboard: Auth → URL Configuration (site URL + `/**` redirect for each origin), Phone provider (Twilio + India DLT), Google provider, `{{ .Token }}` in email templates, custom SMTP = Resend, raise "sign-ups and sign-ins" rate limit on dev (smoke suite) | Google/phone sign-in fail; emails carry no code; Supabase's built-in mailer sends only a few emails an hour |
 | Disable Realtime "Allow public access" and the Data API (or keep `public` unexposed) | Defence in depth — neither is relied on today |
 | Create the prod Supabase project in **ap-south-1 (Mumbai)**; rotate the dev DB password and secret key (they were shared in a chat) | Dev project is in Singapore |
@@ -168,7 +174,8 @@ Each customer has one private Broadcast channel, `support:<auth uid>`; an RLS po
 - **No guest checkout.** Every order needs an account (any sign-in method).
 - **Phone-only accounts get no order emails.** `User.email` is optional; order emails are skipped when it is null. There is no SMS order notification.
 - **No fulfilment/shipment model.** `Order.status` plus a free-text delivery assignee. No tracking numbers, no split shipments.
-- **The admin zone map has never been run by a human** — built and compiling, but it needs a session nobody has yet.
+- **The admin delivery-area map has never been run by a human** — built and compiling, but it needs a session nobody has yet.
+- **Orders don't show delivery groups yet.** Each line reserves at the first reachable outlet with stock, so one order can quietly draw from two outlets. The Phase 3 router groups and shows them.
 - **No admin screen has ever been rendered by a human.** Same cause: zero role assignments, so `/admin` cannot be opened. The whole admin redesign and the permission model are covered by the type checker, the linter and the production build only. Granting the first admin is the highest-value thing anyone can do here.
 - **No product photography exists.** `ProductMedia` has zero rows. Until 7 September 2026 it could not have had any: the uploader was rendered nowhere and `next/image` had no `remotePatterns` entry for the R2 host. Both are fixed, so this is now simply work nobody has done rather than something the software prevents.
 - **Roughly the last 25 commits before 6 September had no independent review**, and everything since — the frontend redesign, the admin redesign, and the permission model — was written and self-verified by the same agent. The money and auth paths deserve a second opinion before real customers.
@@ -190,4 +197,4 @@ bun dev                        # http://localhost:3000
 
 Note: Next 16 refuses a second dev server for the same directory. If one is already running, use it.
 
-Seed produces: 13 roles · 31 permissions · 8 product types · 10 categories · 10 products with variants and inventory · 1 fulfilment location · 1 service zone (Hazaribagh Zone A, 397 H3 cells, 45-minute Quick promise) · 3 collections · 6 customer segments · 7 commerce rules.
+Seed produces the scenario world of `docs/MARKETPLACE_PLAN.md` §15: 15 roles (11 platform, 4 outlet) · 37 permissions · 4 outlets (PN Hazaribagh with courier, PN Ranchi, Green Leaf, Bloom Garden) and their delivery areas · 2 markets with city prices · 11 platform and 3 outlet products (one pending review) · stock and partner listings · geocodes for the scenario pincodes · 3 collections · 5 customer segments · 8 commerce rules.

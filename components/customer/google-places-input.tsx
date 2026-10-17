@@ -37,7 +37,7 @@ function purgePacContainers() {
  *
  * Populating latitude/longitude/googlePlaceId matters beyond convenience:
  * those columns exist on Address and were never filled by the UI, and
- * resolveServiceZone uses coordinates for H3 and radius matching when a
+ * resolveCoverage uses coordinates for H3 and radius matching when a
  * pincode is not in a zone's explicit list.
  *
  * Degrades to a plain text input when the key is missing, the SDK fails to

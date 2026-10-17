@@ -1,0 +1,50 @@
+import "server-only";
+import type { Prisma } from "@/generated/prisma/client";
+import { decimalToPaise } from "@/lib/commerce";
+import type { CartItemContext } from "@/lib/commerce";
+import { marketPrices } from "@/lib/market-prices";
+
+/** What every cart read includes, so the engine sees the same lines everywhere. */
+export const CART_ITEMS_INCLUDE = {
+  variant: {
+    include: {
+      product: {
+        include: {
+          categories: { select: { categoryId: true } },
+          collectionProducts: true,
+        },
+      },
+    },
+  },
+} satisfies Prisma.CartItemInclude;
+
+type CartRow = Prisma.CartItemGetPayload<{ include: typeof CART_ITEMS_INCLUDE }>;
+
+/**
+ * Engine lines for a cart, priced for the customer's market.
+ *
+ * The cart, the checkout quote and order creation all build their lines here,
+ * so a Ranchi price shown in the cart is the Ranchi price charged.
+ */
+export async function toCartItemContexts(
+  items: CartRow[],
+  marketId: string | undefined
+): Promise<CartItemContext[]> {
+  const prices = await marketPrices(
+    items.map((i) => i.variantId),
+    marketId
+  );
+
+  return items.map((item) => ({
+    variantId: item.variantId,
+    productId: item.variant.productId,
+    categoryIds: item.variant.product.categories.map((c) => c.categoryId),
+    collectionIds: item.variant.product.collectionProducts.map((cp) => cp.collectionId),
+    quantity: item.quantity,
+    basePrice: decimalToPaise(prices.get(item.variantId)?.price ?? item.variant.price),
+    weight: item.variant.weight ? Number(item.variant.weight) : undefined,
+    sku: item.variant.sku,
+    productName: item.variant.product.name,
+    variantName: item.variant.name,
+  }));
+}

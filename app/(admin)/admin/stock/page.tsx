@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 
-import { getInventory, getFulfilmentLocations } from "@/lib/actions/inventory";
+import { getInventory, getOutlets } from "@/lib/actions/inventory";
 import {
   Table,
   TableBody,
@@ -16,11 +16,11 @@ import { FilterTabs } from "@/components/admin/admin-pagination";
 
 export default async function StockPage(props: PageProps<"/admin/stock">) {
   const searchParams = (await props.searchParams) ?? {};
-  const locationId = (searchParams?.location as string) ?? undefined;
+  const outletId = (searchParams?.outlet as string) ?? undefined;
 
-  const [inventory, locations] = await Promise.all([
-    getInventory(locationId),
-    getFulfilmentLocations(),
+  const [inventory, outlets] = await Promise.all([
+    getInventory(outletId),
+    getOutlets(),
   ]);
 
   const lowCount = inventory.filter(
@@ -41,13 +41,13 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
       <Panel bodyClassName="p-0">
         <div className="border-b border-border p-4">
           <FilterTabs
-            param="location"
-            label="Filter by location"
-            options={locations.map((loc) => ({
-              value: loc.id,
-              label: loc.name,
+            param="outlet"
+            label="Filter by outlet"
+            options={outlets.map((outlet) => ({
+              value: outlet.id,
+              label: outlet.name,
             }))}
-            active={locationId}
+            active={outletId}
             pathname="/admin/stock"
             searchParams={searchParams}
           />
@@ -56,7 +56,7 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
         {inventory.length === 0 ? (
           <EmptyRow
             message="No stock records"
-            hint="A variant gets an inventory row per fulfilment location once one exists."
+            hint="An outlet gets a stock line for each variant it holds."
           />
         ) : (
           <div className="overflow-x-auto">
@@ -65,7 +65,7 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
                 <TableRow>
                   <TableHead>Product</TableHead>
                   <TableHead>SKU</TableHead>
-                  <TableHead>Location</TableHead>
+                  <TableHead>Outlet</TableHead>
                   <TableHead className="text-right">Available</TableHead>
                   <TableHead className="text-right">Reserved</TableHead>
                   <TableHead className="text-right">Damaged</TableHead>
@@ -88,7 +88,7 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
                         {row.variant.sku}
                       </TableCell>
                       <TableCell className="text-sm">
-                        {row.fulfilmentLocation.name}
+                        {row.outlet.name}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {row.available}
@@ -117,7 +117,7 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
                       <TableCell>
                         <AdjustStockDialog
                           variantId={row.variantId}
-                          fulfilmentLocationId={row.fulfilmentLocationId}
+                          outletId={row.outletId}
                           available={row.available}
                           label={`${row.variant.product.name} — ${row.variant.name}`}
                         />

@@ -33,12 +33,14 @@ import { getCollections } from "@/lib/actions/collections";
 import { getCategories } from "@/lib/actions/categories";
 import { getHomeContent } from "@/lib/actions/home-content";
 import type { HomeContent, HomeSection } from "@/lib/home-content";
-import { resolveCustomerLocation, resolveServiceZone } from "@/lib/location";
 import {
-  isWithinOperatingHours,
-  resolveQuickBadgeAvailability,
+  catalogueWhere,
+  visitorCatalogue,
+  type VisitorCatalogue,
 } from "@/lib/delivery-availability";
-import { QUICK_ETA_DEFAULT_MINUTES, QUICK_COMMERCE_ENABLED, formatQuickEta } from "@/lib/constants";
+import { withMarketPrices } from "@/lib/market-prices";
+import { formatArrival } from "@/lib/constants";
+import { CoverageNotice } from "@/components/customer/coverage-notice";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
@@ -55,61 +57,61 @@ const TILE_TONES = {
 } as const;
 
 export default async function HomePage() {
-  // The visitor's location and the catalogue reads are independent, so they
-  // start together. Location is a short chain of its own (cookie or default
-  // address, then the zone lookup); sequencing it ahead of the product queries
-  // put that whole chain on the critical path for nothing.
-  const locationAndZone = resolveCustomerLocation().then(async (found) => ({
-    location: found,
-    zone: found
-      ? await resolveServiceZone(found.pincode, found.lat, found.lng)
-      : null,
-  }));
+  // Every rail shows only what the visitor's pincode can receive, at their
+  // city's price — so the coverage comes first, and everything else after.
+  const visitor = await visitorCatalogue();
+  const available = catalogueWhere(visitor.coverage);
+  const marketId = visitor.coverage.market?.id;
+  const priced = <T extends Awaited<ReturnType<typeof getProducts>>>(result: T) =>
+    withMarketPrices(result.data, marketId);
 
   const [
-    { location, zone },
     collections,
     categories,
-    quickCandidates,
-    beginnerPicks,
-    featured,
+    nearbyListed,
+    beginnerPicksListed,
+    featuredListed,
     catalogueCount,
     content,
   ] = await Promise.all([
-    locationAndZone,
     getCollections(),
     getCategories(),
-    QUICK_COMMERCE_ENABLED
+    // Only what the outlets near the visitor hold — not the courier stock.
+    visitor.status === "LOCAL"
       ? getProducts({
-          commerceMode: "QUICK",
           status: "PUBLISHED",
-          limit: 8,
-          sort: "name",
-          order: "asc",
+          available: catalogueWhere({ ...visitor.coverage, courier: [] }),
+          limit: 4,
+          sort: "createdAt",
+          order: "desc",
           withTotal: false,
-        })
-      : Promise.resolve({ data: [] as Awaited<ReturnType<typeof getProducts>>["data"] }),
+        }).then(priced)
+      : Promise.resolve([]),
     getHomeContent().then((c) =>
       getProducts({
         collection: c.beginners.collection || "beginner-picks",
-      status: "PUBLISHED",
+        status: "PUBLISHED",
+        available,
         limit: 4,
         sort: "name",
         order: "asc",
         withTotal: false,
-      })
+      }).then(priced)
     ),
     getProducts({
       featured: true,
       status: "PUBLISHED",
+      available,
       limit: 6,
       sort: "name",
       order: "asc",
       withTotal: false,
-    }),
+    }).then(priced),
     getCachedPublishedProductCount(),
     getHomeContent(),
   ]);
+  const beginnerPicks = { data: beginnerPicksListed };
+  const featured = { data: featuredListed };
 
   // A plant first: the hero's care chip only has something to say for one.
   const spotlight =
@@ -117,30 +119,18 @@ export default async function HomePage() {
     featured.data[0] ??
     null;
 
-  // Availability and ratings don't depend on each other. Ratings are asked for
-  // every Quick candidate rather than only the ones that turn out to be
-  // available: at most eight ids, and it lets the two queries run together
-  // instead of one after the other.
-  const [quickReadyIds, ratings] = await Promise.all([
-    QUICK_COMMERCE_ENABLED
-      ? resolveQuickBadgeAvailability(quickCandidates.data, zone)
-      : Promise.resolve(new Set<string>()),
-    getRatingsForProducts([
-      ...new Set([
-        ...quickCandidates.data.map((p) => p.id),
-        ...beginnerPicks.data.map((p) => p.id),
-      ]),
-    ]),
+  const ratings = await getRatingsForProducts([
+    ...new Set([...nearbyListed, ...beginnerPicks.data].map((p) => p.id)),
   ]);
-  const quickReady = quickCandidates.data.filter((p) => quickReadyIds.has(p.id));
 
-  const quickOpen =
-    QUICK_COMMERCE_ENABLED &&
-    Boolean(zone?.quickEnabled) &&
-    isWithinOperatingHours(zone?.operatingHours ?? null);
-  const quickEta = quickOpen
-    ? formatQuickEta(zone?.quickEtaMinutes ?? QUICK_ETA_DEFAULT_MINUTES)
-    : null;
+  // The soonest real arrival for this pincode, for the hero's trust row.
+  const sources =
+    visitor.status === "LOCAL" ? visitor.coverage.local : visitor.pincode ? visitor.coverage.courier : [];
+  const soonest = sources.reduce<(typeof sources)[number] | undefined>(
+    (best, o) => (!best || o.etaDaysMin < best.etaDaysMin ? o : best),
+    undefined
+  );
+  const arrival = soonest ? formatArrival(soonest.etaDaysMin, soonest.etaDaysMax) : null;
 
   const populated = new Set(
     collections.filter((c) => c._count.products > 0).map((c) => c.slug)
@@ -240,11 +230,9 @@ export default async function HomePage() {
   const sections: Record<HomeSection, React.ReactNode> = {
     hero: (
       <CanopyHero
-        pincode={location?.pincode}
-        quickEta={quickEta}
-        standardEta={
-          zone ? `${zone.standardEtaDaysMin}–${zone.standardEtaDaysMax} days` : null
-        }
+        pincode={visitor.pincode ?? undefined}
+        arrival={arrival}
+        local={visitor.status === "LOCAL"}
         catalogueCount={catalogueCount}
         spotlight={spotlight}
         content={content.hero}
@@ -280,19 +268,9 @@ export default async function HomePage() {
             }
           />
         </Reveal>
-        {QUICK_COMMERCE_ENABLED && (
-          <Reveal>
-            <QuickSection
-              pincode={location?.pincode}
-              zoneName={zone?.name ?? null}
-              quickEta={quickEta}
-              quickEnabledHere={Boolean(zone?.quickEnabled)}
-              operatingHours={zone?.operatingHours ?? null}
-              products={quickReady}
-              ratings={ratings}
-            />
-          </Reveal>
-        )}
+        <Reveal>
+          <NearYouSection visitor={visitor} products={nearbyListed} ratings={ratings} />
+        </Reveal>
       </>
     ),
     beginners: beginnerPicks.data.length > 0 && (
@@ -313,11 +291,7 @@ export default async function HomePage() {
           <Stagger className="pn-heading-gap grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-5">
             {beginnerPicks.data.map((product) => (
               <StaggerItem key={product.id}>
-                <ProductCard
-                  product={product}
-                  quickAvailable={quickReadyIds.has(product.id)}
-                  rating={ratings[product.id]}
-                />
+                <ProductCard product={product} rating={ratings[product.id]} />
               </StaggerItem>
             ))}
           </Stagger>
@@ -363,52 +337,40 @@ export default async function HomePage() {
   );
 }
 
-function QuickSection({
-  pincode,
-  zoneName,
-  quickEta,
-  quickEnabledHere,
-  operatingHours,
+/**
+ * What the nurseries near the visitor hold — the "Near you" band (Guide §11).
+ * Without a pincode it asks for one; without a nearby nursery it says so
+ * plainly and points at what still ships.
+ */
+function NearYouSection({
+  visitor,
   products,
   ratings,
 }: {
-  pincode?: string;
-  zoneName: string | null;
-  quickEta: string | null;
-  quickEnabledHere: boolean;
-  operatingHours: string | null;
-  products: (React.ComponentProps<typeof ProductCard>["product"] & {
-    id: string;
-  })[];
+  visitor: VisitorCatalogue;
+  products: (React.ComponentProps<typeof ProductCard>["product"] & { id: string })[];
   ratings: Record<string, { average: number; count: number }>;
 }) {
+  const nearby = visitor.coverage.local.map((o) => o.name);
   return (
     <section className="pn-section relative isolate overflow-x-clip pn-canopy-haze">
       <div className="pn-container">
         <SectionHeading
-          eyebrow="Quick delivery"
-          title="Aaj hi chahiye? Ho jayega."
+          eyebrow="Near you"
+          title="Paas ki nursery se, seedha ghar."
           description={
-            quickEta
-              ? `Ready in ${quickEta}. Stocked in ${zoneName ?? "your zone"} and packed at the nursery when you order.`
-              : "Quick delivery runs from our own nursery, so what is available depends on where you are."
+            visitor.status === "LOCAL"
+              ? `From ${nearby.join(" and ")}, delivered by their own people.`
+              : "Local nurseries deliver what they grow, usually within a day or two."
           }
-          action={
-            products.length > 0
-              ? { href: "/shop?commerceMode=QUICK", label: "Shop Quick" }
-              : undefined
-          }
+          action={products.length > 0 ? { href: "/shop", label: "See all near you" } : undefined}
         />
 
         {products.length > 0 ? (
           <Stagger className="pn-heading-gap grid grid-cols-2 gap-4 md:grid-cols-4 md:gap-5">
-            {products.slice(0, 4).map((product) => (
+            {products.map((product) => (
               <StaggerItem key={product.slug}>
-                <ProductCard
-                  product={product}
-                  quickAvailable
-                  rating={ratings[product.id]}
-                />
+                <ProductCard product={product} rating={ratings[product.id]} />
               </StaggerItem>
             ))}
           </Stagger>
@@ -417,33 +379,26 @@ function QuickSection({
             <IconChip tone="sage">
               <IconPottedPlant className="size-7" />
             </IconChip>
-            {!pincode ? (
+            {visitor.status === "UNSET" ? (
               <>
                 <p className="max-w-md text-sm">
-                  Quick delivery runs from our own nursery, so what is available
-                  depends on where you are.
+                  Which nurseries deliver to you depends on your pincode.
                 </p>
                 <LocationPicker />
               </>
-            ) : !quickEnabledHere ? (
-              <p className="max-w-md text-sm">
-                Quick delivery does not reach {pincode} yet. Standard delivery
-                does — everything in the shop ships to you.
-              </p>
-            ) : !quickEta ? (
-              <p className="max-w-md text-sm">
-                Quick delivery is closed right now. It runs {operatingHours} and
-                picks up again then.
-              </p>
+            ) : visitor.status === "NONE" ? (
+              <CoverageNotice visitor={visitor} />
             ) : (
-              <p className="max-w-md text-sm">
-                Nothing is in local stock for {pincode} at the moment. Standard
-                delivery still covers the full shop.
-              </p>
+              <>
+                <p className="max-w-md text-sm">
+                  No nursery delivers to {visitor.pincode} directly yet. Our own
+                  nursery still ships to you by courier.
+                </p>
+                <Button variant="outline" size="lg" asChild>
+                  <Link href="/shop">Browse what ships</Link>
+                </Button>
+              </>
             )}
-            <Button variant="outline" size="lg" asChild>
-              <Link href="/shop">Browse everything</Link>
-            </Button>
           </div>
         )}
       </div>

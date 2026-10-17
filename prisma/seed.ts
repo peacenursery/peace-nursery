@@ -1,11 +1,23 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "../generated/prisma/client";
-import { cellsCoveringDisk, DEFAULT_H3_RESOLUTION } from "../lib/h3";
+import { cellForPoint, cellsCoveringDisk, DEFAULT_H3_RESOLUTION } from "../lib/h3";
 import { SEGMENT_SLUGS, SEGMENT_THRESHOLDS } from "../lib/constants";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
 const prisma = new PrismaClient({ adapter });
+
+/**
+ * The seed builds the scenario world of docs/MARKETPLACE_PLAN.md §15, so each
+ * acceptance scenario there can be checked by hand or by a smoke test:
+ *
+ *   PN Hazaribagh  OWN      local 15 km + courier nationwide
+ *   PN Ranchi      OWN      local 12 km, no courier
+ *   Green Leaf     PARTNER  Hazaribagh 8 km
+ *   Bloom Garden   PARTNER  Ranchi (Kanke) 10 km
+ *
+ * Re-running it converges the rows it owns rather than duplicating them.
+ */
 
 type SeedRuleFields = Omit<
   Prisma.CommerceRuleUncheckedCreateInput,
@@ -13,20 +25,9 @@ type SeedRuleFields = Omit<
 >;
 
 /**
- * Upsert a commerce rule from a single field definition.
- *
- * Every rule used to list its fields twice — once under `update`, once under
- * `create` — and the `update` branch carried only `conditions` and `actions`.
- * Two problems followed: the duplicated literals could drift apart, and
- * re-seeding reset a rule's conditions while leaving its priority, status,
- * visibility and stacking strategy at whatever they had drifted to. That
- * half-updated state is worse than either fully reseeding or not touching
- * the row at all.
- *
- * When `scopes` is passed, seed owns them: they are replaced on every run so
- * SERVICE_ZONE delivery fees cannot silently lose their scope after the first
- * create (relation create-only left that gap). Do not hang operator-only
- * scopes on these seeded slugs — re-seed will wipe them.
+ * Upsert a commerce rule from a single field definition. When `scopes` is
+ * passed, seed owns them: they are replaced on every run. Do not hang
+ * operator-only scopes on these seeded slugs — re-seed will wipe them.
  */
 async function upsertRule(
   slug: string,
@@ -36,22 +37,7 @@ async function upsertRule(
   const rule = await prisma.commerceRule.upsert({
     where: { slug },
     update: fields,
-    create: {
-      slug,
-      createdBy: "seed",
-      ...fields,
-      ...(scopes
-        ? {
-            scopes: {
-              create: scopes.map((s) => ({
-                scopeType: s.scopeType,
-                scopeId: s.scopeId,
-                isExclusion: s.isExclusion ?? false,
-              })),
-            },
-          }
-        : {}),
-    },
+    create: { slug, createdBy: "seed", ...fields },
   });
 
   if (scopes) {
@@ -73,25 +59,30 @@ async function main() {
   console.log("Seeding database...");
 
   // ── Roles ──
+  // PLATFORM roles open /admin. OUTLET roles are held per outlet; their
+  // permissions arrive with the outlet panel (Phase 2).
+  const roleDefs = [
+    { name: "Super Admin", slug: "SUPER_ADMIN", scope: "PLATFORM", description: "Full system access" },
+    { name: "Admin", slug: "ADMIN", scope: "PLATFORM", description: "Administrative access" },
+    { name: "Catalogue Manager", slug: "CATALOGUE_MANAGER", scope: "PLATFORM", description: "Platform catalogue, city prices, product review" },
+    { name: "Inventory Manager", slug: "INVENTORY_MANAGER", scope: "PLATFORM", description: "Stock across outlets" },
+    { name: "Order Manager", slug: "ORDER_MANAGER", scope: "PLATFORM", description: "Orders and fulfilment" },
+    { name: "Delivery Manager", slug: "DELIVERY_MANAGER", scope: "PLATFORM", description: "Outlets' delivery areas and deliveries" },
+    { name: "Customer Support", slug: "CUSTOMER_SUPPORT", scope: "PLATFORM", description: "Support tickets and chat" },
+    { name: "Marketing Manager", slug: "MARKETING_MANAGER", scope: "PLATFORM", description: "Coupons, promotions, campaigns" },
+    { name: "Content Manager", slug: "CONTENT_MANAGER", scope: "PLATFORM", description: "CMS and content" },
+    { name: "Finance Manager", slug: "FINANCE_MANAGER", scope: "PLATFORM", description: "Payments, refunds, reconciliation" },
+    { name: "Analyst", slug: "ANALYST", scope: "PLATFORM", description: "Read-only analytics" },
+    { name: "Outlet Owner", slug: "OUTLET_OWNER", scope: "OUTLET", description: "Runs one outlet" },
+    { name: "Outlet Manager", slug: "OUTLET_MANAGER", scope: "OUTLET", description: "Day-to-day outlet operations" },
+    { name: "Outlet Staff", slug: "OUTLET_STAFF", scope: "OUTLET", description: "Packing and stock" },
+    { name: "Rider", slug: "RIDER", scope: "OUTLET", description: "Delivers for one outlet" },
+  ];
   const roles = await Promise.all(
-    [
-      { name: "Super Admin", slug: "SUPER_ADMIN", description: "Full system access" },
-      { name: "Admin", slug: "ADMIN", description: "Administrative access" },
-      { name: "Catalogue Manager", slug: "CATALOGUE_MANAGER", description: "Manage products and categories" },
-      { name: "Inventory Manager", slug: "INVENTORY_MANAGER", description: "Manage stock and fulfilment" },
-      { name: "Order Manager", slug: "ORDER_MANAGER", description: "Manage orders and fulfilment" },
-      { name: "Quick Operations", slug: "QUICK_OPERATIONS", description: "Quick commerce operations" },
-      { name: "Delivery Manager", slug: "DELIVERY_MANAGER", description: "Manage delivery and riders" },
-      { name: "Customer Support", slug: "CUSTOMER_SUPPORT", description: "Handle support tickets and chat" },
-      { name: "Marketing Manager", slug: "MARKETING_MANAGER", description: "Coupons, promotions, campaigns" },
-      { name: "Content Manager", slug: "CONTENT_MANAGER", description: "CMS and content management" },
-      { name: "Finance Manager", slug: "FINANCE_MANAGER", description: "Payments, refunds, reconciliation" },
-      { name: "Analyst", slug: "ANALYST", description: "Read-only analytics access" },
-      { name: "Customer", slug: "CUSTOMER", description: "Default customer role" },
-    ].map((role) =>
+    roleDefs.map((role) =>
       prisma.role.upsert({
         where: { slug: role.slug },
-        update: {},
+        update: { name: role.name, scope: role.scope, description: role.description },
         create: role,
       })
     )
@@ -117,12 +108,7 @@ async function main() {
     { resource: "order", action: "update" },
     { resource: "order", action: "cancel" },
     { resource: "order", action: "refund" },
-    // `coupon:read` backs every /admin/rules page and action (getRules,
-    // getRuleById, simulateCheckout, getRuleStats, …). It was never in this
-    // list, so `hasPermission(_, "coupon", "read")` matched no Permission row
-    // and `requirePermission("coupon", "read")` threw for everyone —
-    // SUPER_ADMIN included — turning the whole rules/coupons section into a
-    // 500.
+    // `coupon:read` backs every /admin/rules page and action.
     { resource: "coupon", action: "read" },
     { resource: "coupon", action: "create" },
     { resource: "coupon", action: "update" },
@@ -130,13 +116,17 @@ async function main() {
     { resource: "user", action: "read" },
     { resource: "user", action: "update" },
     { resource: "user", action: "suspend" },
-    { resource: "quick", action: "zone_create" },
-    { resource: "quick", action: "zone_update" },
-    { resource: "quick", action: "inventory_update" },
+    // Outlets and their delivery areas. `suspend` is separate because it
+    // takes an outlet off every customer's shelf at once.
+    { resource: "outlet", action: "read" },
+    { resource: "outlet", action: "create" },
+    { resource: "outlet", action: "update" },
+    { resource: "outlet", action: "suspend" },
+    // Markets and city prices for platform products.
+    { resource: "price", action: "read" },
+    { resource: "price", action: "update" },
     { resource: "support", action: "read" },
     { resource: "support", action: "reply" },
-    // Content blocks are not settings — CONTENT_MANAGER needs to manage them
-    // without also being handed the settings screen.
     { resource: "content", action: "read" },
     { resource: "content", action: "update" },
     { resource: "analytics", action: "read" },
@@ -157,41 +147,34 @@ async function main() {
 
   // ── Role-Permission mappings ──
   //
-  // Only SUPER_ADMIN was ever mapped. That was harmless while nothing read
-  // these rows, but `requirePermission` now does, so every other staff role
-  // would be able to reach the admin panel and do nothing inside it.
-  //
   // Each role gets what its own name says it does, and nothing else. `"*"`
-  // means every permission on that resource. This is a starting policy, not a
-  // final one — it is the sort of thing an owner should review.
+  // means every permission on that resource. A starting policy for the owner
+  // to review, not a final one.
   const ROLE_PERMISSIONS: Record<string, Record<string, string[] | "*">> = {
     SUPER_ADMIN: {
       product: "*", category: "*", inventory: "*", order: "*", coupon: "*",
-      user: "*", quick: "*", support: "*", analytics: "*", settings: "*",
-      content: "*",
+      user: "*", outlet: "*", price: "*", support: "*", analytics: "*",
+      settings: "*", content: "*",
     },
     ADMIN: {
       product: "*", category: "*", inventory: "*", order: "*", coupon: "*",
-      user: ["read", "update"], quick: "*", support: "*",
+      user: ["read", "update"], outlet: "*", price: "*", support: "*",
       analytics: "*", settings: ["read"], content: "*",
     },
     CATALOGUE_MANAGER: {
-      product: "*", category: "*", inventory: ["read"], analytics: ["read"],
+      product: "*", category: "*", inventory: ["read"], price: "*",
+      outlet: ["read"], analytics: ["read"],
     },
     INVENTORY_MANAGER: {
-      product: ["read"], inventory: "*", quick: ["inventory_update"],
-      order: ["read"], analytics: ["read"],
+      product: ["read"], inventory: "*", outlet: ["read"], order: ["read"],
+      analytics: ["read"],
     },
     ORDER_MANAGER: {
       order: ["read", "update", "cancel"], product: ["read"],
-      inventory: ["read"], user: ["read"], analytics: ["read"],
-    },
-    QUICK_OPERATIONS: {
-      quick: "*", order: ["read", "update"], inventory: ["read", "adjust"],
-      product: ["read"],
+      inventory: ["read"], user: ["read"], outlet: ["read"], analytics: ["read"],
     },
     DELIVERY_MANAGER: {
-      order: ["read", "update"], quick: ["zone_update"], analytics: ["read"],
+      order: ["read", "update"], outlet: ["read", "update"], analytics: ["read"],
     },
     CUSTOMER_SUPPORT: {
       support: "*", order: ["read", "cancel"], user: ["read"],
@@ -199,7 +182,7 @@ async function main() {
     },
     MARKETING_MANAGER: {
       coupon: "*", product: ["read", "update"], category: ["read"],
-      analytics: ["read"], content: "*",
+      price: ["read"], analytics: ["read"], content: "*",
     },
     CONTENT_MANAGER: {
       product: ["read", "update"], category: ["read", "update"],
@@ -208,15 +191,13 @@ async function main() {
     // Refunds are money leaving the business, so `order:refund` lives here
     // and in the two admin roles above it — nowhere else.
     FINANCE_MANAGER: {
-      order: ["read", "refund"], coupon: ["read"], analytics: "*",
-      settings: ["read"],
+      order: ["read", "refund"], coupon: ["read"], price: ["read"],
+      analytics: "*", settings: ["read"],
     },
     ANALYST: {
       analytics: "*", product: ["read"], order: ["read"], inventory: ["read"],
-      user: ["read"],
+      user: ["read"], outlet: ["read"], price: ["read"],
     },
-    // Not staff. Holding only this role fails `isAdminUser` anyway.
-    CUSTOMER: {},
   };
 
   let mappingCount = 0;
@@ -261,216 +242,210 @@ async function main() {
     )
   );
   console.log(`  Seeded ${productTypes.length} product types`);
+  const typeId = (slug: string) => productTypes.find((pt) => pt.slug === slug)!.id;
 
   // ── Categories ──
-  const plants = await prisma.category.upsert({
-    where: { slug: "plants" },
-    update: {},
-    create: { name: "Plants", slug: "plants", sortOrder: 1 },
-  });
+  const category = (
+    slug: string,
+    name: string,
+    sortOrder: number,
+    parentId?: string
+  ) =>
+    prisma.category.upsert({
+      where: { slug },
+      update: {},
+      create: { name, slug, sortOrder, parentId },
+    });
 
-  const indoorPlants = await prisma.category.upsert({
-    where: { slug: "indoor-plants" },
-    update: {},
-    create: { name: "Indoor Plants", slug: "indoor-plants", parentId: plants.id, sortOrder: 1 },
-  });
-
-  const outdoorPlants = await prisma.category.upsert({
-    where: { slug: "outdoor-plants" },
-    update: {},
-    create: { name: "Outdoor Plants", slug: "outdoor-plants", parentId: plants.id, sortOrder: 2 },
-  });
-
-  const floweringPlants = await prisma.category.upsert({
-    where: { slug: "flowering-plants" },
-    update: {},
-    create: { name: "Flowering Plants", slug: "flowering-plants", parentId: plants.id, sortOrder: 3 },
-  });
-
-  const succulents = await prisma.category.upsert({
-    where: { slug: "succulents" },
-    update: {},
-    create: { name: "Succulents & Cacti", slug: "succulents", parentId: plants.id, sortOrder: 4 },
-  });
-
-  const pots = await prisma.category.upsert({
-    where: { slug: "pots-planters" },
-    update: {},
-    create: { name: "Pots & Planters", slug: "pots-planters", sortOrder: 2 },
-  });
-
-  const ceramicPots = await prisma.category.upsert({
-    where: { slug: "ceramic-pots" },
-    update: {},
-    create: { name: "Ceramic Pots", slug: "ceramic-pots", parentId: pots.id, sortOrder: 1 },
-  });
-
-  const plasticPots = await prisma.category.upsert({
-    where: { slug: "plastic-pots" },
-    update: {},
-    create: { name: "Plastic Pots", slug: "plastic-pots", parentId: pots.id, sortOrder: 2 },
-  });
-
-  const gardeningSup = await prisma.category.upsert({
-    where: { slug: "gardening-supplies" },
-    update: {},
-    create: { name: "Gardening Supplies", slug: "gardening-supplies", sortOrder: 3 },
-  });
-
-  const plantCare = await prisma.category.upsert({
-    where: { slug: "plant-care" },
-    update: {},
-    create: { name: "Plant Care", slug: "plant-care", sortOrder: 4 },
-  });
-
+  const plants = await category("plants", "Plants", 1);
+  const indoorPlants = await category("indoor-plants", "Indoor Plants", 1, plants.id);
+  const outdoorPlants = await category("outdoor-plants", "Outdoor Plants", 2, plants.id);
+  const floweringPlants = await category("flowering-plants", "Flowering Plants", 3, plants.id);
+  const succulents = await category("succulents", "Succulents & Cacti", 4, plants.id);
+  const palms = await category("palms", "Palms", 5, plants.id);
+  const bonsai = await category("bonsai", "Bonsai", 6, plants.id);
+  const pots = await category("pots-planters", "Pots & Planters", 2);
+  const ceramicPots = await category("ceramic-pots", "Ceramic Pots", 1, pots.id);
+  await category("plastic-pots", "Plastic Pots", 2, pots.id);
+  await category("gardening-supplies", "Gardening Supplies", 3);
+  const plantCare = await category("plant-care", "Plant Care", 4);
   console.log("  Seeded categories");
 
-  // ── Fulfilment Location ──
-  const location = await prisma.fulfilmentLocation.upsert({
-    where: { id: "peace-nursery-hzb" },
-    update: {},
-    create: {
-      id: "peace-nursery-hzb",
-      name: "Peace Nursery — Hazaribagh",
-      type: "NURSERY",
-      addressLine1: "Near Canary Hill",
-      city: "Hazaribagh",
-      state: "Jharkhand",
-      pincode: "825301",
-      latitude: 23.9925,
-      longitude: 85.3637,
-      operatingHours: "9:00 AM - 7:00 PM",
-      isActive: true,
-    },
-  });
-  console.log("  Seeded fulfilment location");
+  // ── Size standards (PRD §3.2) ──
+  // Illustrative bands from the PRD; the owner sets the real ones per
+  // category. Height is soil surface to highest point, pot excluded.
+  const MEASURE = "Soil surface to the tallest point, pot excluded";
+  const band = (categoryId: string, label: string, heightMinCm: number, heightMaxCm: number) =>
+    prisma.sizeStandard.upsert({
+      where: { categoryId_label: { categoryId, label } },
+      update: { heightMinCm, heightMaxCm },
+      create: { categoryId, label, heightMinCm, heightMaxCm, measurementNote: MEASURE },
+    });
+  const indoorSmall = await band(indoorPlants.id, "Small", 20, 35);
+  const indoorMedium = await band(indoorPlants.id, "Medium", 35, 60);
+  const indoorLarge = await band(indoorPlants.id, "Large", 60, 100);
+  const palmLarge = await band(palms.id, "Large", 120, 160);
+  const sizeBands: Record<string, { id: string; heightMinCm: number; heightMaxCm: number }> = {
+    "indoor:Small": indoorSmall,
+    "indoor:Medium": indoorMedium,
+    "indoor:Large": indoorLarge,
+    "palm:Large": palmLarge,
+  };
+  console.log("  Seeded size standards");
 
-  // ── Service zones (fee ladder: HZB ₹20 → JH ₹30 → Bihar ₹35 → rest ₹50) ──
-  // Coverage disks must not overlap. Hazaribagh (~10 km) sits well outside
-  // Ranchi's (~40 km) and Patna's (~50 km) disks; exact HZB pincodes win
-  // before H3 so city orders never fall into the Jharkhand zone.
-  // Checkout fees come from DELIVERY_RULE scopes below — zone.deliveryFee is
-  // the admin label / default, not a second fee engine.
-  const HZB_ZONE = { lat: 23.9925, lng: 85.3637, radiusKm: 10 };
-  const RANCHI_ZONE = { lat: 23.3441, lng: 85.3096, radiusKm: 40 };
-  const PATNA_ZONE = { lat: 25.5941, lng: 85.1376, radiusKm: 50 };
+  // ── Geocodes for the scenario pincodes ──
+  // Seeded so coverage works without a Maps key: H3 matching needs a point
+  // for the pincode, and the dev Maps key is currently rejected.
+  const pins: Array<[string, number, number, string, string]> = [
+    ["825301", 23.9925, 85.3637, "Hazaribagh", "Jharkhand"],
+    ["825302", 23.9700, 85.3500, "Hazaribagh", "Jharkhand"],
+    ["834001", 23.3441, 85.3096, "Ranchi", "Jharkhand"],
+    ["834008", 23.4300, 85.3300, "Ranchi", "Jharkhand"],
+    ["560001", 12.9716, 77.5946, "Bengaluru", "Karnataka"],
+    ["744301", 9.1500, 92.8200, "Car Nicobar", "Andaman and Nicobar Islands"],
+  ];
+  for (const [pincode, lat, lng, city, state] of pins) {
+    const fields = { lat, lng, city, state, h3Cell: cellForPoint(lat, lng, DEFAULT_H3_RESOLUTION) };
+    await prisma.pincodeGeo.upsert({ where: { pincode }, update: fields, create: { pincode, ...fields } });
+  }
 
-  const hazaribaghZoneFields = {
-    name: "Hazaribagh",
+  // ── Markets ──
+  const market = (slug: string, name: string, pincodes: string[], sortOrder: number) =>
+    prisma.market.upsert({
+      where: { slug },
+      update: { name, pincodes },
+      create: { slug, name, pincodes, sortOrder },
+    });
+  const hazaribagh = await market("hazaribagh", "Hazaribagh", ["825301", "825302", "825303"], 1);
+  const ranchi = await market("ranchi", "Ranchi", ["834001", "834002", "834006", "834008"], 2);
+  console.log("  Seeded markets (Hazaribagh, Ranchi)");
+
+  // ── Outlets ──
+  type OutletSeed = Omit<Prisma.OutletCreateInput, "id"> & { id: string };
+  const outlet = (data: OutletSeed) =>
+    prisma.outlet.upsert({ where: { id: data.id }, update: data, create: data });
+
+  const pnHazaribagh = await outlet({
+    id: "pn-hazaribagh",
+    slug: "peace-nursery-hazaribagh",
+    name: "Peace Nursery Hazaribagh",
+    type: "OWN",
+    status: "ACTIVE",
+    legalName: "Peace Nursery",
+    addressLine1: "Near Canary Hill",
     city: "Hazaribagh",
-    region: "Jharkhand",
-    pincodes: ["825301", "825302", "825303"],
-    radius: HZB_ZONE.radiusKm,
-    isActive: true,
+    state: "Jharkhand",
+    pincode: "825301",
+    latitude: 23.9925,
+    longitude: 85.3637,
     operatingHours: "9:00 AM - 7:00 PM",
-    minimumOrder: 199,
-    deliveryFee: 20,
-    freeDeliveryAbove: 299,
-    // Quick UI is gated by QUICK_COMMERCE_ENABLED; keep the zone ready so
-    // flipping the flag does not require re-seeding coverage.
-    quickEnabled: true,
-    fulfilmentLocationId: location.id,
-    centerLat: HZB_ZONE.lat,
-    centerLng: HZB_ZONE.lng,
-    h3Resolution: DEFAULT_H3_RESOLUTION,
-    h3Cells: cellsCoveringDisk(HZB_ZONE.lat, HZB_ZONE.lng, HZB_ZONE.radiusKm),
-    coverageMode: "RADIUS",
-    standardEtaDaysMin: 1,
-    standardEtaDaysMax: 2,
-    quickEtaMinutes: 45,
-  };
-
-  const jharkhandZoneFields = {
-    name: "Jharkhand",
+    courierEnabled: true,
+    courierEtaDaysMin: 4,
+    courierEtaDaysMax: 6,
+    // Andaman & Nicobar, and Lakshadweep: no courier service for live plants.
+    courierExcludedPrefixes: ["744", "68255"],
+  });
+  const pnRanchi = await outlet({
+    id: "pn-ranchi",
+    slug: "peace-nursery-ranchi",
+    name: "Peace Nursery Ranchi",
+    type: "OWN",
+    status: "ACTIVE",
+    legalName: "Peace Nursery",
+    addressLine1: "Main Road",
     city: "Ranchi",
-    region: "Jharkhand",
-    // Major JH pins outside Hazaribagh. Exact pins win before H3.
-    pincodes: [
-      "834001",
-      "834002",
-      "831001",
-      "826001",
-      "827001",
-      "814112",
-      "829122",
-    ],
-    radius: RANCHI_ZONE.radiusKm,
-    isActive: true,
+    state: "Jharkhand",
+    pincode: "834001",
+    latitude: 23.3441,
+    longitude: 85.3096,
     operatingHours: "9:00 AM - 7:00 PM",
-    minimumOrder: 199,
-    deliveryFee: 30,
-    freeDeliveryAbove: 499,
-    quickEnabled: false,
-    fulfilmentLocationId: location.id,
-    centerLat: RANCHI_ZONE.lat,
-    centerLng: RANCHI_ZONE.lng,
-    h3Resolution: DEFAULT_H3_RESOLUTION,
-    h3Cells: cellsCoveringDisk(
-      RANCHI_ZONE.lat,
-      RANCHI_ZONE.lng,
-      RANCHI_ZONE.radiusKm
-    ),
-    coverageMode: "RADIUS",
-    standardEtaDaysMin: 2,
-    standardEtaDaysMax: 4,
-    quickEtaMinutes: null as number | null,
+  });
+  const greenLeaf = await outlet({
+    id: "green-leaf",
+    slug: "green-leaf-nursery",
+    name: "Green Leaf Nursery",
+    type: "PARTNER",
+    status: "ACTIVE",
+    legalName: "Green Leaf Nursery",
+    addressLine1: "Korra Chowk",
+    city: "Hazaribagh",
+    state: "Jharkhand",
+    pincode: "825301",
+    latitude: 24.0100,
+    longitude: 85.3800,
+    email: "hello@greenleaf.example",
+    operatingHours: "8:00 AM - 6:00 PM",
+  });
+  const bloomGarden = await outlet({
+    id: "bloom-garden",
+    slug: "bloom-garden",
+    name: "Bloom Garden",
+    type: "PARTNER",
+    status: "ACTIVE",
+    legalName: "Bloom Garden",
+    addressLine1: "Kanke Road",
+    city: "Ranchi",
+    state: "Jharkhand",
+    pincode: "834008",
+    latitude: 23.4300,
+    longitude: 85.3300,
+    email: "hello@bloomgarden.example",
+    operatingHours: "8:00 AM - 7:00 PM",
+  });
+  console.log("  Seeded outlets (PN Hazaribagh, PN Ranchi, Green Leaf, Bloom Garden)");
+
+  // ── Service areas ──
+  const area = async (
+    id: string,
+    outletId: string,
+    name: string,
+    centre: { lat: number; lng: number },
+    radiusKm: number,
+    pincodes: string[],
+    etaDaysMin: number,
+    etaDaysMax: number
+  ) => {
+    const data = {
+      outletId,
+      name,
+      mode: "RADIUS",
+      pincodes,
+      radiusKm,
+      centerLat: centre.lat,
+      centerLng: centre.lng,
+      h3Cells: cellsCoveringDisk(centre.lat, centre.lng, radiusKm, DEFAULT_H3_RESOLUTION),
+      h3Resolution: DEFAULT_H3_RESOLUTION,
+      etaDaysMin,
+      etaDaysMax,
+    };
+    await prisma.serviceArea.upsert({ where: { id }, update: data, create: { id, ...data } });
+  };
+  await area("area-pn-hzb", pnHazaribagh.id, "Hazaribagh town", { lat: 23.9925, lng: 85.3637 }, 15, ["825301", "825302", "825303"], 1, 2);
+  await area("area-pn-ranchi", pnRanchi.id, "Ranchi city", { lat: 23.3441, lng: 85.3096 }, 12, ["834001", "834002"], 1, 2);
+  await area("area-green-leaf", greenLeaf.id, "Hazaribagh north", { lat: 24.0100, lng: 85.3800 }, 8, ["825301", "825302"], 2, 3);
+  await area("area-bloom", bloomGarden.id, "Kanke and around", { lat: 23.4300, lng: 85.3300 }, 10, ["834008", "834006"], 2, 3);
+  console.log("  Seeded service areas");
+
+  // ── Platform products ──
+  // `price` is the national price; `markets` are the city prices. `bands`
+  // ties a variant to its size standard.
+  type VariantSeed = {
+    name: string;
+    sku: string;
+    price: number;
+    band?: keyof typeof sizeBands;
+    markets?: { hazaribagh?: number; ranchi?: number };
+  };
+  type ProductSeed = Omit<Prisma.ProductUncheckedCreateInput, "variants"> & {
+    variants: VariantSeed[];
+    categoryId: string;
   };
 
-  const biharZoneFields = {
-    name: "Bihar",
-    city: "Patna",
-    region: "Bihar",
-    pincodes: ["800001", "800002", "800003", "823001", "842001"],
-    radius: PATNA_ZONE.radiusKm,
-    isActive: true,
-    operatingHours: "9:00 AM - 7:00 PM",
-    minimumOrder: 199,
-    deliveryFee: 35,
-    freeDeliveryAbove: 499,
-    quickEnabled: false,
-    fulfilmentLocationId: location.id,
-    centerLat: PATNA_ZONE.lat,
-    centerLng: PATNA_ZONE.lng,
-    h3Resolution: DEFAULT_H3_RESOLUTION,
-    h3Cells: cellsCoveringDisk(
-      PATNA_ZONE.lat,
-      PATNA_ZONE.lng,
-      PATNA_ZONE.radiusKm
-    ),
-    coverageMode: "RADIUS",
-    standardEtaDaysMin: 2,
-    standardEtaDaysMax: 5,
-    quickEtaMinutes: null as number | null,
-  };
-
-  await prisma.serviceZone.upsert({
-    where: { id: "hzb-zone-a" },
-    update: hazaribaghZoneFields,
-    create: { id: "hzb-zone-a", ...hazaribaghZoneFields },
-  });
-  await prisma.serviceZone.upsert({
-    where: { id: "jharkhand-zone" },
-    update: jharkhandZoneFields,
-    create: { id: "jharkhand-zone", ...jharkhandZoneFields },
-  });
-  await prisma.serviceZone.upsert({
-    where: { id: "bihar-zone" },
-    update: biharZoneFields,
-    create: { id: "bihar-zone", ...biharZoneFields },
-  });
-  console.log("  Seeded service zones (Hazaribagh, Jharkhand, Bihar)");
-  // ── Products ──
-  const plantType = productTypes.find((pt) => pt.slug === "plant")!;
-  const potType = productTypes.find((pt) => pt.slug === "pot")!;
-  const careType = productTypes.find((pt) => pt.slug === "plant-care")!;
-
-  const products = [
+  const platformProducts: ProductSeed[] = [
     {
       name: "Snake Plant",
       slug: "snake-plant",
       wateringIntervalDays: 18,
-      // Care attributes are read off the careGuide text below rather than
-      // invented, so the chips and the prose cannot contradict each other.
       // petSafe follows the ASPCA toxic-plant list: sansevieria is toxic to
       // cats and dogs, and that is a claim worth getting right.
       lightNeed: "LOW",
@@ -482,14 +457,12 @@ async function main() {
       shortDescription: "Hardy air-purifying indoor plant",
       careGuide: "Light: Low to bright indirect light\nWater: Every 2-3 weeks, let soil dry completely\nTemperature: 15-30°C\nHumidity: Average household humidity",
       status: "PUBLISHED",
-      productTypeId: plantType.id,
-      standardEnabled: true,
-      quickEnabled: true,
+      productTypeId: typeId("plant"),
       isFeatured: true,
       variants: [
-        { name: "Small (4 inch)", sku: "SNK-PLT-4", price: 299, quickPrice: 349 },
-        { name: "Medium (6 inch)", sku: "SNK-PLT-6", price: 499, quickPrice: 549 },
-        { name: "Large (8 inch)", sku: "SNK-PLT-8", price: 799, quickPrice: 899 },
+        { name: "Small (4 inch)", sku: "SNK-PLT-4", price: 299, band: "indoor:Small" },
+        { name: "Medium (6 inch)", sku: "SNK-PLT-6", price: 499, band: "indoor:Medium" },
+        { name: "Large (8 inch)", sku: "SNK-PLT-8", price: 799, band: "indoor:Large" },
       ],
       categoryId: indoorPlants.id,
     },
@@ -506,13 +479,12 @@ async function main() {
       shortDescription: "Golden trailing vine for prosperity",
       careGuide: "Light: Indirect light to low light\nWater: Weekly, keep soil moist\nTemperature: 15-30°C\nHumidity: Average to high",
       status: "PUBLISHED",
-      productTypeId: plantType.id,
-      standardEnabled: true,
-      quickEnabled: true,
+      productTypeId: typeId("plant"),
       isFeatured: true,
       variants: [
-        { name: "Small (4 inch)", sku: "MNY-PLT-4", price: 199, quickPrice: 229 },
-        { name: "Medium (6 inch)", sku: "MNY-PLT-6", price: 349, quickPrice: 399 },
+        { name: "Small (4 inch)", sku: "MNY-PLT-4", price: 199, band: "indoor:Small" },
+        // Plan §15: ₹249 Hazaribagh, ₹269 Ranchi, ₹299 everywhere else.
+        { name: "Medium (6 inch)", sku: "MNY-PLT-6", price: 299, band: "indoor:Medium", markets: { hazaribagh: 249, ranchi: 269 } },
       ],
       categoryId: indoorPlants.id,
     },
@@ -529,13 +501,11 @@ async function main() {
       shortDescription: "Elegant blooming air purifier",
       careGuide: "Light: Low to medium indirect light\nWater: Keep soil consistently moist\nTemperature: 18-27°C\nHumidity: High humidity preferred",
       status: "PUBLISHED",
-      productTypeId: plantType.id,
-      standardEnabled: true,
-      quickEnabled: true,
+      productTypeId: typeId("plant"),
       isFeatured: true,
       variants: [
-        { name: "Medium (6 inch)", sku: "PCE-LLY-6", price: 449, quickPrice: 499 },
-        { name: "Large (8 inch)", sku: "PCE-LLY-8", price: 699, quickPrice: 799 },
+        { name: "Medium (6 inch)", sku: "PCE-LLY-6", price: 449, band: "indoor:Medium" },
+        { name: "Large (8 inch)", sku: "PCE-LLY-8", price: 699, band: "indoor:Large" },
       ],
       categoryId: indoorPlants.id,
     },
@@ -552,13 +522,8 @@ async function main() {
       shortDescription: "Low-maintenance office plant",
       careGuide: "Light: Low to bright indirect light\nWater: Every 2-3 weeks\nTemperature: 15-28°C\nHumidity: Tolerates dry air",
       status: "PUBLISHED",
-      productTypeId: plantType.id,
-      standardEnabled: true,
-      quickEnabled: false,
-      isFeatured: false,
-      variants: [
-        { name: "Medium (6 inch)", sku: "ZZ-PLT-6", price: 599, quickPrice: null },
-      ],
+      productTypeId: typeId("plant"),
+      variants: [{ name: "Medium (6 inch)", sku: "ZZ-PLT-6", price: 599, band: "indoor:Medium" }],
       categoryId: indoorPlants.id,
     },
     {
@@ -574,13 +539,10 @@ async function main() {
       shortDescription: "Lucky succulent for your desk",
       careGuide: "Light: Bright direct or indirect light\nWater: Every 2-3 weeks, let soil dry\nTemperature: 15-25°C\nHumidity: Low to average",
       status: "PUBLISHED",
-      productTypeId: plantType.id,
-      standardEnabled: true,
-      quickEnabled: true,
-      isFeatured: false,
+      productTypeId: typeId("plant"),
       variants: [
-        { name: "Small (4 inch)", sku: "JDE-PLT-4", price: 249, quickPrice: 299 },
-        { name: "Medium (6 inch)", sku: "JDE-PLT-6", price: 449, quickPrice: 499 },
+        { name: "Small (4 inch)", sku: "JDE-PLT-4", price: 249 },
+        { name: "Medium (6 inch)", sku: "JDE-PLT-6", price: 449 },
       ],
       categoryId: succulents.id,
     },
@@ -592,23 +554,41 @@ async function main() {
       waterNeed: "HIGH",
       environment: "FULL_SUN",
       difficulty: "INTERMEDIATE",
-      // Left unstated rather than guessed: sources disagree on hibiscus, and
-      // "not stated" is the honest answer where "safe" would be a claim.
+      // Left unstated rather than guessed: sources disagree on hibiscus.
       petSafe: null,
       description: "The Hibiscus plant produces stunning trumpet-shaped flowers in vibrant colours. A popular outdoor plant that attracts butterflies and hummingbirds to your garden.",
       shortDescription: "Vibrant flowering garden plant",
       careGuide: "Light: Full sun (6+ hours)\nWater: Regular watering, keep soil moist\nTemperature: 20-35°C\nHumidity: High humidity preferred",
       status: "PUBLISHED",
-      productTypeId: plantType.id,
-      standardEnabled: true,
-      quickEnabled: false,
-      isFeatured: false,
+      productTypeId: typeId("plant"),
       variants: [
-        { name: "Red (6 inch)", sku: "HBS-RED-6", price: 349, quickPrice: null },
-        { name: "Pink (6 inch)", sku: "HBS-PNK-6", price: 349, quickPrice: null },
-        { name: "Yellow (6 inch)", sku: "HBS-YLW-6", price: 399, quickPrice: null },
+        { name: "Red (6 inch)", sku: "HBS-RED-6", price: 349 },
+        { name: "Pink (6 inch)", sku: "HBS-PNK-6", price: 349 },
+        { name: "Yellow (6 inch)", sku: "HBS-YLW-6", price: 399 },
       ],
       categoryId: floweringPlants.id,
+    },
+    {
+      name: "Areca Palm",
+      slug: "areca-palm",
+      wateringIntervalDays: 4,
+      lightNeed: "BRIGHT_INDIRECT",
+      waterNeed: "MODERATE",
+      environment: "INDOOR",
+      difficulty: "INTERMEDIATE",
+      // The ASPCA lists areca palm as non-toxic to cats and dogs.
+      petSafe: true,
+      description: "A tall, feathery indoor palm that softens a bare corner. Delivered potted and staked by a nursery near you — too tall and too easily bruised to travel by courier.",
+      shortDescription: "Tall feathery palm for a bright corner",
+      careGuide: "Light: Bright indirect light\nWater: When the top 2 cm of soil is dry\nTemperature: 18-30°C\nHumidity: Average to high",
+      status: "PUBLISHED",
+      productTypeId: typeId("plant"),
+      // Plan §15: local delivery only.
+      deliveryRestriction: "LOCAL_ONLY",
+      variants: [
+        { name: "Large (in 10 inch pot)", sku: "ARC-PLM-L", price: 1199, band: "palm:Large", markets: { hazaribagh: 1099, ranchi: 1149 } },
+      ],
+      categoryId: palms.id,
     },
     {
       name: "Ceramic Planter — Botanical Green",
@@ -616,14 +596,13 @@ async function main() {
       description: "A handcrafted ceramic planter in our signature Botanical Green colour. Features a drainage hole and matching saucer. Perfect for showcasing your favourite plants.",
       shortDescription: "Handcrafted planter in brand green",
       status: "PUBLISHED",
-      productTypeId: potType.id,
-      standardEnabled: true,
-      quickEnabled: true,
+      productTypeId: typeId("pot"),
       isFeatured: true,
       variants: [
-        { name: "Small (4 inch)", sku: "CER-GRN-4", price: 399, quickPrice: 449 },
-        { name: "Medium (6 inch)", sku: "CER-GRN-6", price: 599, quickPrice: 699 },
-        { name: "Large (8 inch)", sku: "CER-GRN-8", price: 899, quickPrice: 999 },
+        { name: "Small (4 inch)", sku: "CER-GRN-4", price: 249 },
+        // Plan §15: ₹349 everywhere.
+        { name: "Medium (6 inch)", sku: "CER-GRN-6", price: 349 },
+        { name: "Large (8 inch)", sku: "CER-GRN-8", price: 599 },
       ],
       categoryId: ceramicPots.id,
     },
@@ -634,13 +613,10 @@ async function main() {
       shortDescription: "Premium growing medium",
       careGuide: "Soak in water for 30 minutes to expand. Mix with perlite for best results.",
       status: "PUBLISHED",
-      productTypeId: careType.id,
-      standardEnabled: true,
-      quickEnabled: true,
-      isFeatured: false,
+      productTypeId: typeId("plant-care"),
       variants: [
-        { name: "1 Block (650g)", sku: "COCO-1", price: 99, quickPrice: 119 },
-        { name: "5 Blocks", sku: "COCO-5", price: 449, quickPrice: 499 },
+        { name: "1 Block (650g)", sku: "COCO-1", price: 99 },
+        { name: "5 Blocks", sku: "COCO-5", price: 449 },
       ],
       categoryId: plantCare.id,
     },
@@ -650,13 +626,10 @@ async function main() {
       description: "Organic neem cake fertilizer enriches soil with essential nutrients and acts as a natural pest repellent. Perfect for all types of plants.",
       shortDescription: "Organic fertilizer & pest repellent",
       status: "PUBLISHED",
-      productTypeId: careType.id,
-      standardEnabled: true,
-      quickEnabled: true,
-      isFeatured: false,
+      productTypeId: typeId("plant-care"),
       variants: [
-        { name: "500g", sku: "NEEM-500", price: 149, quickPrice: 179 },
-        { name: "1kg", sku: "NEEM-1K", price: 249, quickPrice: 299 },
+        { name: "500g", sku: "NEEM-500", price: 149 },
+        { name: "1kg", sku: "NEEM-1K", price: 249 },
       ],
       categoryId: plantCare.id,
     },
@@ -673,224 +646,200 @@ async function main() {
       shortDescription: "Colourful cascading outdoor beauty",
       careGuide: "Light: Full sun (6+ hours)\nWater: Moderate, drought-tolerant once established\nTemperature: 20-35°C\nSoil: Well-draining",
       status: "PUBLISHED",
-      productTypeId: plantType.id,
-      standardEnabled: true,
-      quickEnabled: false,
-      isFeatured: false,
+      productTypeId: typeId("plant"),
       variants: [
-        { name: "Pink (8 inch)", sku: "BOU-PNK-8", price: 499, quickPrice: null },
-        { name: "Purple (8 inch)", sku: "BOU-PRP-8", price: 499, quickPrice: null },
-        { name: "Orange (8 inch)", sku: "BOU-ORG-8", price: 549, quickPrice: null },
+        { name: "Pink (8 inch)", sku: "BOU-PNK-8", price: 499 },
+        { name: "Purple (8 inch)", sku: "BOU-PRP-8", price: 499 },
+        { name: "Orange (8 inch)", sku: "BOU-ORG-8", price: 549 },
       ],
       categoryId: outdoorPlants.id,
     },
   ];
 
-  for (const productData of products) {
+  // ── Outlet products (plan §15) ──
+  const outletProducts: Array<ProductSeed & { ownerOutletId: string }> = [
+    {
+      name: "Juniper Bonsai",
+      slug: "green-leaf-juniper-bonsai",
+      kind: "OUTLET",
+      ownerOutletId: greenLeaf.id,
+      description: "A six-year-old juniper trained by the Green Leaf team, in a glazed bonsai tray.",
+      shortDescription: "Six-year-old trained juniper",
+      status: "PUBLISHED",
+      productTypeId: typeId("plant"),
+      variants: [{ name: "One tree", sku: "GL-BONSAI-JUN", price: 1200 }],
+      categoryId: bonsai.id,
+    },
+    {
+      name: "Hand-painted Terracotta Pot",
+      slug: "green-leaf-terracotta-pot",
+      kind: "OUTLET",
+      ownerOutletId: greenLeaf.id,
+      description: "Terracotta pots painted by hand at Green Leaf. Each one is different.",
+      shortDescription: "Painted by hand, one of a kind",
+      // Scenario 9: waiting for the platform's review, invisible to customers.
+      status: "PENDING_REVIEW",
+      productTypeId: typeId("pot"),
+      variants: [{ name: "6 inch", sku: "GL-TERRA-6", price: 450 }],
+      categoryId: pots.id,
+    },
+    {
+      name: "Phalaenopsis Orchid",
+      slug: "bloom-garden-phalaenopsis-orchid",
+      kind: "OUTLET",
+      ownerOutletId: bloomGarden.id,
+      description: "A flowering moth orchid in a clear pot, grown at Bloom Garden in Kanke.",
+      shortDescription: "Flowering moth orchid",
+      status: "PUBLISHED",
+      productTypeId: typeId("plant"),
+      variants: [{ name: "Two spikes", sku: "BG-ORCHID-2", price: 899 }],
+      categoryId: floweringPlants.id,
+    },
+  ];
+
+  const variantIds = new Map<string, string>();
+  for (const productData of [...platformProducts, ...outletProducts]) {
     const { variants, categoryId, ...data } = productData;
 
+    // Converge the copy and the commercial flags the seed owns; prices are
+    // set below on the variants.
     const product = await prisma.product.upsert({
       where: { slug: data.slug },
-      // Converge the catalogue copy the seed owns, rather than `update: {}`.
-      // With an empty update, a column added after a database was first
-      // seeded never lands on the existing rows — wateringIntervalDays was
-      // silently null on all ten products until this was fixed. Pricing,
-      // status and the Quick flags are deliberately NOT touched here: those
-      // are operational settings an admin may have changed on purpose.
-      update: {
-        description: data.description,
-        shortDescription: data.shortDescription,
-        careGuide: data.careGuide,
-        wateringIntervalDays:
-          "wateringIntervalDays" in data ? data.wateringIntervalDays : null,
-        // Same convergence rule as above: a pot or a bag of cocopeat has none
-        // of these keys, and must end up with null rather than keeping a
-        // value from an earlier run.
-        lightNeed: "lightNeed" in data ? data.lightNeed : null,
-        waterNeed: "waterNeed" in data ? data.waterNeed : null,
-        environment: "environment" in data ? data.environment : null,
-        difficulty: "difficulty" in data ? data.difficulty : null,
-        petSafe: "petSafe" in data ? data.petSafe : null,
-      },
+      update: data,
       create: data,
     });
 
-    // Create category mapping
     await prisma.productCategory.upsert({
       where: { productId_categoryId: { productId: product.id, categoryId } },
       update: {},
       create: { productId: product.id, categoryId, isPrimary: true },
     });
 
-    // Create variants + inventory
-    for (const v of variants) {
+    for (const [sortOrder, v] of variants.entries()) {
+      const bandRow = v.band ? sizeBands[v.band] : undefined;
+      const fields = {
+        productId: product.id,
+        name: v.name,
+        price: v.price,
+        comparePrice: Math.round(v.price * 1.2),
+        sortOrder,
+        sizeStandardId: bandRow?.id ?? null,
+        heightMinCm: bandRow?.heightMinCm ?? null,
+        heightMaxCm: bandRow?.heightMaxCm ?? null,
+      };
       const variant = await prisma.productVariant.upsert({
         where: { sku: v.sku },
-        update: {},
-        create: {
-          productId: product.id,
-          name: v.name,
-          sku: v.sku,
-          price: v.price,
-          quickPrice: v.quickPrice ?? null,
-          comparePrice: Math.round(v.price * 1.2),
-        },
+        update: fields,
+        create: { sku: v.sku, ...fields },
       });
+      variantIds.set(v.sku, variant.id);
 
-      await prisma.inventory.upsert({
-        where: {
-          variantId_fulfilmentLocationId: {
-            variantId: variant.id,
-            fulfilmentLocationId: location.id,
-          },
-        },
-        update: {},
-        create: {
-          variantId: variant.id,
-          fulfilmentLocationId: location.id,
-          available: Math.floor(Math.random() * 50) + 5,
-          lowStockThreshold: 5,
-        },
-      });
+      // City prices: one open row per market, replaced on re-seed.
+      for (const [slug, price] of Object.entries(v.markets ?? {})) {
+        const marketId = slug === "hazaribagh" ? hazaribagh.id : ranchi.id;
+        await prisma.marketPrice.deleteMany({ where: { variantId: variant.id, marketId } });
+        await prisma.marketPrice.create({
+          data: { variantId: variant.id, marketId, price: price!, createdBy: "seed" },
+        });
+      }
     }
   }
-  console.log(`  Seeded ${products.length} products with variants and inventory`);
+  console.log(`  Seeded ${platformProducts.length} platform and ${outletProducts.length} outlet products`);
 
-  // ── Quick assortment ──
-  // `Product.quickEnabled` is only the master switch. A product also has to be
-  // in a zone's assortment (ProductQuickZone) before it can show a Quick badge
-  // or be bought on the Quick path — see resolveQuickBadgeAvailability.
-  //
-  // The seed created a Quick-enabled zone and seven Quick-enabled products but
-  // never linked them, so a freshly seeded install had Quick switched on
-  // everywhere and available nowhere: every gate passed except the assortment,
-  // and every product reported "not stocked in your area".
-  const quickProducts = await prisma.product.findMany({
-    where: { quickEnabled: true, status: "PUBLISHED" },
-    select: { id: true },
-  });
-
-  for (const { id } of quickProducts) {
-    await prisma.productQuickZone.upsert({
-      where: {
-        productId_serviceZoneId: { productId: id, serviceZoneId: "hzb-zone-a" },
-      },
-      update: {},
-      create: { productId: id, serviceZoneId: "hzb-zone-a" },
+  // ── Stock (plan §15) ──
+  // Own outlets and outlet products are APPROVED on creation; a partner
+  // listing a platform product carries its supply price and review state.
+  type StockSeed = {
+    available: number;
+    listingStatus?: string;
+    supplyPrice?: number;
+    actualHeightCm?: number;
+  };
+  const stock = async (outletId: string, sku: string, s: StockSeed) => {
+    const variantId = variantIds.get(sku)!;
+    const data = {
+      available: s.available,
+      reserved: 0,
+      listingStatus: s.listingStatus ?? "APPROVED",
+      supplyPrice: s.supplyPrice ?? null,
+      actualHeightCm: s.actualHeightCm ?? null,
+      confirmedAt: new Date(),
+    };
+    await prisma.inventory.upsert({
+      where: { variantId_outletId: { variantId, outletId } },
+      update: data,
+      create: { variantId, outletId, ...data },
     });
+  };
+
+  // PN Hazaribagh holds the whole platform catalogue; one Areca left for the
+  // last-plant race (E1).
+  for (const p of platformProducts) {
+    for (const v of p.variants) {
+      await stock(pnHazaribagh.id, v.sku, { available: v.sku === "ARC-PLM-L" ? 1 : 25 });
+    }
   }
-  console.log(
-    `  Assorted ${quickProducts.length} products into Hazaribagh Zone A for Quick`
-  );
+  await stock(pnHazaribagh.id, "MNY-PLT-6", { available: 40 });
+
+  // PN Ranchi: no Money Plant (scenario 5 routes it to Bloom), some pots and palms.
+  await stock(pnRanchi.id, "MNY-PLT-6", { available: 0 });
+  await stock(pnRanchi.id, "CER-GRN-6", { available: 10 });
+  await stock(pnRanchi.id, "ARC-PLM-L", { available: 3 });
+  await stock(pnRanchi.id, "SNK-PLT-4", { available: 5 });
+
+  // Green Leaf: Money Plant at an approved supply price, its own products.
+  await stock(greenLeaf.id, "MNY-PLT-6", { available: 10, supplyPrice: 150 });
+  await stock(greenLeaf.id, "GL-BONSAI-JUN", { available: 3 });
+  await stock(greenLeaf.id, "GL-TERRA-6", { available: 5 });
+
+  // Bloom Garden: Money Plant approved; Areca Palm still in review (scenario 10).
+  await stock(bloomGarden.id, "MNY-PLT-6", { available: 8, supplyPrice: 165 });
+  await stock(bloomGarden.id, "BG-ORCHID-2", { available: 6 });
+  await stock(bloomGarden.id, "ARC-PLM-L", {
+    available: 4,
+    listingStatus: "PENDING",
+    supplyPrice: 650,
+    actualHeightCm: 140,
+  });
+  console.log("  Seeded stock and listings");
 
   // ── Collections ──
-  const bedroomPlants = await prisma.collection.upsert({
-    where: { slug: "bedroom-plants" },
-    update: {},
-    create: {
-      name: "Bedroom Plants",
-      slug: "bedroom-plants",
-      description: "Plants perfect for your bedroom — air purifying and low maintenance.",
-      sortOrder: 1,
-      commerceMode: "BOTH",
-    },
-  });
+  const collection = (slug: string, name: string, description: string, sortOrder: number) =>
+    prisma.collection.upsert({
+      where: { slug },
+      update: {},
+      create: { name, slug, description, sortOrder },
+    });
+  const bedroomPlants = await collection("bedroom-plants", "Bedroom Plants", "Plants perfect for your bedroom — air purifying and low maintenance.", 1);
+  const beginnerPicks = await collection("beginner-picks", "Beginner Picks", "Easy-to-care-for plants perfect for first-time plant parents.", 2);
+  const under500 = await collection("under-500", "Plants Under ₹500", "Beautiful plants that don't break the bank.", 3);
 
-  const beginnerPicks = await prisma.collection.upsert({
-    where: { slug: "beginner-picks" },
-    update: {},
-    create: {
-      name: "Beginner Picks",
-      slug: "beginner-picks",
-      description: "Easy-to-care-for plants perfect for first-time plant parents.",
-      sortOrder: 2,
-      commerceMode: "BOTH",
-    },
-  });
+  // Curated by hand, because at this size a human ordering beats any rule.
+  const collectionMembership: { collection: { id: string }; slugs: string[] }[] = [
+    { collection: bedroomPlants, slugs: ["snake-plant", "peace-lily", "zz-plant", "money-plant-golden"] },
+    { collection: beginnerPicks, slugs: ["snake-plant", "zz-plant", "money-plant-golden", "jade-plant"] },
+    { collection: under500, slugs: ["money-plant-golden", "jade-plant", "snake-plant", "hibiscus", "peace-lily", "bougainvillea"] },
+  ];
 
-  const under500 = await prisma.collection.upsert({
-    where: { slug: "under-500" },
-    update: {},
-    create: {
-      name: "Plants Under ₹500",
-      slug: "under-500",
-      description: "Beautiful plants that don't break the bank.",
-      sortOrder: 3,
-      commerceMode: "BOTH",
-    },
-  });
-  // Membership. Without this the three collections shipped empty — created,
-  // active, and containing nothing — which is why `bedroomPlants`,
-  // `beginnerPicks` and `under500` were assigned and never read. Each list is
-  // curated to match the collection's own description rather than generated,
-  // because at ten products a human ordering beats any rule.
-  const collectionMembership: { collection: { id: string }; slugs: string[] }[] =
-    [
-      {
-        collection: bedroomPlants,
-        // Air-purifying and content in low light.
-        slugs: ["snake-plant", "peace-lily", "zz-plant", "money-plant-golden"],
-      },
-      {
-        collection: beginnerPicks,
-        // Hardy, forgiving of a missed watering.
-        slugs: ["snake-plant", "zz-plant", "money-plant-golden", "jade-plant"],
-      },
-      {
-        collection: under500,
-        // Verified against the seeded variant prices above: each of these has
-        // a variant below ₹500.
-        slugs: [
-          "money-plant-golden",
-          "jade-plant",
-          "snake-plant",
-          "hibiscus",
-          "peace-lily",
-          "bougainvillea",
-        ],
-      },
-    ];
-
-  for (const { collection, slugs } of collectionMembership) {
+  for (const { collection: c, slugs } of collectionMembership) {
     for (const [index, slug] of slugs.entries()) {
       const product = await prisma.product.findUnique({ where: { slug } });
       if (!product) continue;
-
       await prisma.collectionProduct.upsert({
-        where: {
-          collectionId_productId: {
-            collectionId: collection.id,
-            productId: product.id,
-          },
-        },
+        where: { collectionId_productId: { collectionId: c.id, productId: product.id } },
         update: { sortOrder: index },
-        create: {
-          collectionId: collection.id,
-          productId: product.id,
-          sortOrder: index,
-        },
+        create: { collectionId: c.id, productId: product.id, sortOrder: index },
       });
     }
   }
-
   console.log("  Seeded collections and their products");
 
   // ── Customer Segments ──
-  // These describe the segments lib/segments.ts computes, so an admin
-  // building a rule can see and pick them. The slug is the contract: the rule
-  // engine matches `user.segments` against these exact values, so they come
-  // from SEGMENT_SLUGS rather than being retyped here.
+  // These describe the segments lib/segments.ts computes. The slug is the
+  // contract the rule engine matches on.
   const customerSegments = [
-    {
-      slug: SEGMENT_SLUGS.NEW_USER,
-      name: "New Customer",
-      description: "Has not completed an order yet",
-    },
-    {
-      slug: SEGMENT_SLUGS.FIRST_ORDER,
-      name: "First Order",
-      description: "Exactly one completed order",
-    },
+    { slug: SEGMENT_SLUGS.NEW_USER, name: "New Customer", description: "Has not completed an order yet" },
+    { slug: SEGMENT_SLUGS.FIRST_ORDER, name: "First Order", description: "Exactly one completed order" },
     {
       slug: SEGMENT_SLUGS.REPEAT_CUSTOMER,
       name: "Repeat Customer",
@@ -906,19 +855,10 @@ async function main() {
       name: "VIP",
       description: `Lifetime spend of ₹${SEGMENT_THRESHOLDS.VIP_RUPEES.toLocaleString("en-IN")} or more`,
     },
-    {
-      slug: SEGMENT_SLUGS.QUICK_CUSTOMER,
-      name: "Quick Customer",
-      description: "Has placed at least one Peace Quick order",
-    },
   ];
 
   for (const segment of customerSegments) {
-    const fields = {
-      name: segment.name,
-      description: segment.description,
-      segmentType: segment.slug,
-    };
+    const fields = { name: segment.name, description: segment.description, segmentType: segment.slug };
     await prisma.customerSegment.upsert({
       where: { slug: segment.slug },
       update: fields,
@@ -928,204 +868,72 @@ async function main() {
   console.log("  Seeded customer segments");
 
   // ── Commerce Rules ──
-  // Coupons live here too: a COUPON_RULE plus a CouponCode row. WELCOME10 and
-  // QUICK50 are seeded at the bottom of this section.
-
-  // PRICE_RULE: Quick Price Premium
-  // ADJUST_PRICE is subtracted from the price by lib/commerce/pricing.ts, so
-  // a NEGATIVE value is a surcharge. -50 therefore adds ₹50, which is what
-  // "premium" means here. The admin builder surfaces this direction
-  // explicitly so nobody "corrects" the sign and turns it into a giveaway.
-  await upsertRule("quick-price-premium", {
-    name: "Quick Price Premium",
-    description: "Add ₹50 premium for Quick commerce in Hazaribagh",
-    type: "PRICE_RULE",
-    status: "ACTIVE",
-    conditions: {
-      operator: "AND",
-      rules: [
-        { field: "commerceMode", operator: "EQUALS", value: "QUICK" },
-        { field: "location.city", operator: "EQUALS", value: "Hazaribagh" },
-      ],
-    },
-    actions: { type: "ADJUST_PRICE", value: -50 },
-    priority: 50,
-    stackingStrategy: "STACK",
-    commerceMode: "QUICK",
-    visibility: "HIDDEN",
-    updatedBy: "seed",
-  });
-
-  // DELIVERY_RULE fee ladder (checkout reads these, not zone.deliveryFee alone):
-  //   Hazaribagh ₹20 → Jharkhand ₹30 → Bihar ₹35 → rest of India ₹50
-  await upsertRule("global-default-delivery-fee", {
-    name: "Rest of India delivery fee",
-    description:
-      "Base delivery fee (₹50) when no service zone matches the customer pincode",
+  //
+  // Delivery fees belong to whoever delivers (plan §5): each outlet's local
+  // fee is a DELIVERY_RULE scoped to that OUTLET, which matches when it is
+  // the nearest outlet delivering to the customer. With no local outlet the
+  // courier fee — the unscoped global rule — applies.
+  await upsertRule("courier-delivery-fee", {
+    name: "Courier delivery fee",
+    description: "₹99 when no nursery delivers locally and the order goes by courier",
     type: "DELIVERY_RULE",
     status: "ACTIVE",
     conditions: {},
-    actions: { type: "SET_DELIVERY_FEE", value: 50 },
+    actions: { type: "SET_DELIVERY_FEE", value: 99 },
     priority: 10,
     stackingStrategy: "STACK",
     visibility: "HIDDEN",
     updatedBy: "seed",
   });
 
-  await upsertRule(
-    "hazaribagh-delivery-fee",
-    {
-      name: "Hazaribagh delivery fee",
-      description: "₹20 delivery inside the Hazaribagh service zone",
-      type: "DELIVERY_RULE",
-      status: "ACTIVE",
-      conditions: {},
-      actions: { type: "SET_DELIVERY_FEE", value: 20 },
-      priority: 100,
-      stackingStrategy: "STACK",
-      visibility: "HIDDEN",
-      updatedBy: "seed",
-    },
-    [{ scopeType: "SERVICE_ZONE", scopeId: "hzb-zone-a" }]
-  );
-
-  await upsertRule(
-    "jharkhand-delivery-fee",
-    {
-      name: "Jharkhand delivery fee",
-      description: "₹30 delivery inside the Jharkhand service zone",
-      type: "DELIVERY_RULE",
-      status: "ACTIVE",
-      conditions: {},
-      actions: { type: "SET_DELIVERY_FEE", value: 30 },
-      priority: 80,
-      stackingStrategy: "STACK",
-      visibility: "HIDDEN",
-      updatedBy: "seed",
-    },
-    [{ scopeType: "SERVICE_ZONE", scopeId: "jharkhand-zone" }]
-  );
-
-  await upsertRule(
-    "bihar-delivery-fee",
-    {
-      name: "Bihar delivery fee",
-      description: "₹35 delivery inside the Bihar service zone",
-      type: "DELIVERY_RULE",
-      status: "ACTIVE",
-      conditions: {},
-      actions: { type: "SET_DELIVERY_FEE", value: 35 },
-      priority: 80,
-      stackingStrategy: "STACK",
-      visibility: "HIDDEN",
-      updatedBy: "seed",
-    },
-    [{ scopeType: "SERVICE_ZONE", scopeId: "bihar-zone" }]
-  );
-
-  // Free-delivery thresholds (OVERRIDE so they beat SET_DELIVERY_FEE when met)
-  await upsertRule(
-    "hazaribagh-free-delivery-299",
-    {
-      name: "Hazaribagh free delivery 299",
-      description: "Free delivery on Hazaribagh orders ≥ ₹299",
-      type: "DELIVERY_RULE",
-      status: "ACTIVE",
-      conditions: {
-        operator: "AND",
-        rules: [
-          {
-            field: "cart.subtotal",
-            operator: "GREATER_THAN_OR_EQUAL",
-            value: 29900,
-          },
-        ],
+  const localFee = (slug: string, name: string, outletId: string, fee: number) =>
+    upsertRule(
+      slug,
+      {
+        name,
+        description: `₹${fee} local delivery`,
+        type: "DELIVERY_RULE",
+        status: "ACTIVE",
+        conditions: {},
+        actions: { type: "SET_DELIVERY_FEE", value: fee },
+        priority: 100,
+        stackingStrategy: "STACK",
+        visibility: "HIDDEN",
+        updatedBy: "seed",
       },
-      actions: { type: "FREE_DELIVERY", value: 0 },
-      priority: 110,
-      stackingStrategy: "OVERRIDE",
-      visibility: "AUTO_APPLIED",
-      updatedBy: "seed",
-    },
-    [{ scopeType: "SERVICE_ZONE", scopeId: "hzb-zone-a" }]
-  );
+      [{ scopeType: "OUTLET", scopeId: outletId }]
+    );
+  await localFee("pn-hazaribagh-delivery-fee", "PN Hazaribagh delivery fee", pnHazaribagh.id, 40);
+  await localFee("pn-ranchi-delivery-fee", "PN Ranchi delivery fee", pnRanchi.id, 40);
+  await localFee("green-leaf-delivery-fee", "Green Leaf delivery fee", greenLeaf.id, 30);
+  await localFee("bloom-garden-delivery-fee", "Bloom Garden delivery fee", bloomGarden.id, 35);
 
-  await upsertRule("standard-free-delivery-499", {
-    name: "Free delivery 499",
-    description: "Free delivery on orders ≥ ₹499 (any zone / rest of India)",
-    type: "DELIVERY_RULE",
-    status: "ACTIVE",
-    conditions: {
-      operator: "AND",
-      rules: [
-        {
-          field: "cart.subtotal",
-          operator: "GREATER_THAN_OR_EQUAL",
-          value: 49900,
+  // Free-delivery thresholds (OVERRIDE so they beat SET_DELIVERY_FEE when met).
+  // cart.subtotal condition values are paise.
+  const freeAbove = (slug: string, name: string, outletId: string, rupees: number) =>
+    upsertRule(
+      slug,
+      {
+        name,
+        description: `Free local delivery on orders ≥ ₹${rupees}`,
+        type: "DELIVERY_RULE",
+        status: "ACTIVE",
+        conditions: {
+          operator: "AND",
+          rules: [{ field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: rupees * 100 }],
         },
-      ],
-    },
-    actions: { type: "FREE_DELIVERY", value: 0 },
-    priority: 60,
-    stackingStrategy: "OVERRIDE",
-    visibility: "AUTO_APPLIED",
-    updatedBy: "seed",
-  });
-
-  // Kept for when QUICK_COMMERCE_ENABLED flips on — scoped to Hazaribagh.
-  await upsertRule(
-    "hazaribagh-quick-free-delivery",
-    {
-      name: "Hazaribagh Quick Free Delivery",
-      description: "Free delivery for Quick orders ≥ ₹299 in Hazaribagh",
-      type: "DELIVERY_RULE",
-      status: "ACTIVE",
-      conditions: {
-        operator: "AND",
-        rules: [
-          { field: "commerceMode", operator: "EQUALS", value: "QUICK" },
-          {
-            field: "cart.subtotal",
-            operator: "GREATER_THAN_OR_EQUAL",
-            value: 29900,
-          },
-        ],
+        actions: { type: "FREE_DELIVERY", value: 0 },
+        priority: 110,
+        stackingStrategy: "OVERRIDE",
+        visibility: "AUTO_APPLIED",
+        updatedBy: "seed",
       },
-      actions: { type: "FREE_DELIVERY", value: 0 },
-      priority: 120,
-      stackingStrategy: "OVERRIDE",
-      commerceMode: "QUICK",
-      visibility: "AUTO_APPLIED",
-      updatedBy: "seed",
-    },
-    [{ scopeType: "SERVICE_ZONE", scopeId: "hzb-zone-a" }]
-  );
-  // PROMOTION_RULE: Plant Care 15% Off Quick
-  await upsertRule(
-    "plant-care-15-off-quick",
-    {
-      name: "Plant Care 15% Off Quick",
-      description: "15% off Plant Care products on Quick orders (max ₹150)",
-      type: "PROMOTION_RULE",
-      status: "ACTIVE",
-      conditions: {
-        operator: "AND",
-        rules: [{ field: "commerceMode", operator: "EQUALS", value: "QUICK" }],
-      },
-      actions: { type: "PERCENT_DISCOUNT", value: 15 },
-      priority: 70,
-      stackingStrategy: "STACK",
-      commerceMode: "QUICK",
-      visibility: "VISIBLE",
-      // Caps live on the rule COLUMN in rupees — every consumer reads
-      // rule.maximumDiscount, never action.maximumDiscount.
-      maximumDiscount: 150,
-      updatedBy: "seed",
-    },
-    [{ scopeType: "CATEGORY", scopeId: plantCare.id }]
-  );
+      [{ scopeType: "OUTLET", scopeId: outletId }]
+    );
+  await freeAbove("pn-hazaribagh-free-999", "PN Hazaribagh free delivery 999", pnHazaribagh.id, 999);
+  await freeAbove("green-leaf-free-1500", "Green Leaf free delivery 1500", greenLeaf.id, 1500);
 
-  // COUPON_RULE: Welcome Offer
+  // COUPON_RULE: Welcome Offer (platform-funded)
   const welcomeRule = await upsertRule("welcome-offer", {
     name: "Welcome Offer",
     description: "10% off for new customers (max ₹200), min cart ₹499",
@@ -1133,9 +941,7 @@ async function main() {
     status: "ACTIVE",
     conditions: {
       operator: "AND",
-      rules: [
-        { field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: 49900 },
-      ],
+      rules: [{ field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: 49900 }],
     },
     actions: { type: "PERCENT_DISCOUNT", value: 10 },
     priority: 50,
@@ -1149,47 +955,10 @@ async function main() {
   await prisma.couponCode.upsert({
     where: { code: "WELCOME10" },
     update: {},
-    create: {
-      code: "WELCOME10",
-      ruleId: welcomeRule.id,
-      caseInsensitive: true,
-    },
-  });
-
-  // COUPON_RULE: Quick 50 Off
-  const quick50Rule = await upsertRule("quick-50-off", {
-    name: "Quick 50 Off",
-    description: "Flat ₹50 off on Quick orders ≥ ₹299",
-    type: "COUPON_RULE",
-    status: "ACTIVE",
-    conditions: {
-      operator: "AND",
-      rules: [
-        { field: "commerceMode", operator: "EQUALS", value: "QUICK" },
-        { field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: 29900 },
-      ],
-    },
-    actions: { type: "FLAT_DISCOUNT", value: 50 },
-    priority: 50,
-    stackingStrategy: "STACK",
-    commerceMode: "QUICK",
-    visibility: "COUPON_REQUIRED",
-    usageLimit: 500,
-    perUserLimit: 2,
-    updatedBy: "seed",
-  });
-  await prisma.couponCode.upsert({
-    where: { code: "QUICK50" },
-    update: {},
-    create: {
-      code: "QUICK50",
-      ruleId: quick50Rule.id,
-      caseInsensitive: true,
-    },
+    create: { code: "WELCOME10", ruleId: welcomeRule.id, caseInsensitive: true },
   });
 
   console.log("  Seeded commerce rules");
-
   console.log("Database seeded successfully!");
 }
 

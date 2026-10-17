@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { getOrders } from "@/lib/actions/orders";
-import { DeliveryAssignDialog } from "@/components/admin/delivery-assign-dialog";
+
 import { OrderStatusDropdown } from "@/components/admin/order-status-dropdown";
 import { SearchInput } from "@/components/admin/search-input";
 import { PageHeader, Panel, EmptyRow } from "@/components/admin/page-header";
@@ -85,10 +85,8 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                     <TableHead>Customer</TableHead>
                     <TableHead className="text-right">Items</TableHead>
                     <TableHead className="text-right">Total</TableHead>
-                    <TableHead>Mode</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Move to</TableHead>
-                    <TableHead>Delivery</TableHead>
                     <TableHead>Placed</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -122,26 +120,8 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                       </TableCell>
                       <TableCell>
                         <StatusPill
-                          status={order.commerceMode}
-                          tone={
-                            order.commerceMode === "QUICK"
-                              ? "info"
-                              : "neutral"
-                          }
-                          label={
-                            order.commerceMode === "QUICK"
-                              ? "Quick"
-                              : "Standard"
-                          }
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <StatusPill
                           status={order.status}
-                          label={orderStatusLabel(
-                            order.status,
-                            order.commerceMode
-                          )}
+                          label={orderStatusLabel(order.status)}
                         />
                       </TableCell>
                       <TableCell>
@@ -152,16 +132,6 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                         <OrderStatusDropdown
                           orderId={order.id}
                           currentStatus={order.status}
-                          commerceMode={order.commerceMode}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <DeliveryAssignDialog
-                          orderId={order.id}
-                          orderNumber={order.orderNumber}
-                          assignee={order.deliveryAssignee}
-                          phone={order.deliveryAssigneePhone}
-                          notes={order.deliveryNotes}
                         />
                       </TableCell>
                       <TableCell className="text-sm whitespace-nowrap text-muted-foreground">

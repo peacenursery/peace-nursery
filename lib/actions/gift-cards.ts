@@ -12,7 +12,6 @@ import {
   getGiftCardState,
   normaliseGiftCardCode,
 } from "@/lib/gift-cards";
-import { toPaise } from "@/lib/commerce";
 import {
   idSchema,
   moneySchema,
@@ -203,43 +202,5 @@ export async function checkGiftCard(code: string): Promise<{
     valid: true,
     code: state.code,
     balance: state.balancePaise / 100,
-  };
-}
-
-/**
- * What this card would actually put towards an order of `amountDue` rupees.
- * The checkout UI shows this; createOrder re-resolves it server-side, so this
- * figure can never grant more than the card holds.
- */
-export async function quoteGiftCard(
-  code: string,
-  amountDue: number
-): Promise<{ code: string; applied: number; remaining: number } | null> {
-  const session = await auth();
-  if (!session?.user?.id) return null;
-
-  const parsed = parseOrError(giftCardCodeSchema, code);
-  if (!parsed.success) return null;
-
-  const dueParsed = parseOrError(
-    z
-      .number()
-      .finite("That amount is not a valid number")
-      .min(0, "That amount cannot be negative")
-      .max(99_999_999.99, "That amount is too large"),
-    amountDue,
-  );
-  if (!dueParsed.success) return null;
-
-  const state = await getGiftCardState(parsed.data);
-  if (!state || !state.usable) return null;
-
-  const duePaise = toPaise(dueParsed.data);
-  const appliedPaise = Math.max(0, Math.min(state.balancePaise, duePaise));
-
-  return {
-    code: state.code,
-    applied: appliedPaise / 100,
-    remaining: (state.balancePaise - appliedPaise) / 100,
   };
 }

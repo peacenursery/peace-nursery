@@ -17,8 +17,10 @@ import {
   calculateCheckout,
   checkoutResultToRupees,
   decimalToPaise,
+  resolveLocationContext,
 } from "@/lib/commerce";
 import type { CommerceContext, CartItemContext, CheckoutResult } from "@/lib/commerce";
+import { marketPrices } from "@/lib/market-prices";
 import { idSchema, safePageNumber, safeQueryString } from "@/lib/validation";
 import {
   createRuleSchema,
@@ -26,7 +28,7 @@ import {
   simulateCheckoutSchema,
   decideRuleApprovalSchema,
   requestRuleApprovalSchema,
-  RULE_COMMERCE_MODE_VALUES,
+
   RULE_STATUS_VALUES,
   RULE_TYPE_VALUES,
 } from "@/lib/validation/rules";
@@ -38,7 +40,6 @@ export async function getRules(
   params: PaginationParams & {
     type?: string;
     status?: string;
-    commerceMode?: string;
   } = {}
 ) {
   await requirePermission("coupon", "read");
@@ -65,16 +66,10 @@ export async function getRules(
     (RULE_STATUS_VALUES as readonly string[]).includes(params.status)
       ? params.status
       : undefined;
-  const commerceMode =
-    typeof params.commerceMode === "string" &&
-    (RULE_COMMERCE_MODE_VALUES as readonly string[]).includes(params.commerceMode)
-      ? params.commerceMode
-      : undefined;
 
   const where: Record<string, unknown> = {};
   if (type) where.type = type;
   if (status) where.status = status;
-  if (commerceMode) where.commerceMode = commerceMode;
   if (search) {
     where.OR = [
       { name: { contains: search, mode: "insensitive" } },
@@ -344,7 +339,6 @@ export async function duplicateRule(id: string) {
       priority: original.priority,
       specificity: original.specificity,
       stackingStrategy: original.stackingStrategy,
-      commerceMode: original.commerceMode,
       visibility: original.visibility,
       maximumDiscount: original.maximumDiscount,
       usageLimit: original.usageLimit,
@@ -398,6 +392,16 @@ export async function simulateCheckout(raw: unknown): Promise<CheckoutResult | n
     },
   });
 
+  // The same location and city prices a real customer at this pincode gets.
+  const location = testContext.pincode
+    ? await resolveLocationContext(testContext.pincode)
+    : undefined;
+  if (location && testContext.city) location.city = testContext.city;
+  const prices = await marketPrices(
+    variants.map((v) => v.id),
+    location?.marketId
+  );
+
   const cartItems: CartItemContext[] = testContext.items.map((ti) => {
     const v = variants.find((v) => v.id === ti.variantId);
     if (!v) throw new Error(`Variant ${ti.variantId} not found`);
@@ -407,8 +411,7 @@ export async function simulateCheckout(raw: unknown): Promise<CheckoutResult | n
       categoryIds: v.product.categories.map((c) => c.categoryId),
       collectionIds: v.product.collectionProducts.map((cp) => cp.collectionId),
       quantity: ti.quantity,
-      basePrice: decimalToPaise(v.price),
-      quickPrice: v.quickPrice ? decimalToPaise(v.quickPrice) : undefined,
+      basePrice: decimalToPaise(prices.get(v.id)?.price ?? v.price),
       weight: v.weight ? Number(v.weight) : undefined,
       sku: v.sku,
       productName: v.product.name,
@@ -421,16 +424,6 @@ export async function simulateCheckout(raw: unknown): Promise<CheckoutResult | n
     0
   );
 
-  let serviceZone = null;
-  if (testContext.serviceZoneId) {
-    serviceZone = await prisma.serviceZone.findUnique({
-      where: { id: testContext.serviceZoneId },
-    });
-  } else if (testContext.pincode) {
-    serviceZone = await prisma.serviceZone.findFirst({
-      where: { pincodes: { has: testContext.pincode }, isActive: true },
-    });
-  }
 
   const context: CommerceContext = {
     user: {
@@ -444,15 +437,8 @@ export async function simulateCheckout(raw: unknown): Promise<CheckoutResult | n
       items: cartItems,
       subtotal,
       totalQuantity: cartItems.reduce((sum, i) => sum + i.quantity, 0),
-      commerceMode: testContext.commerceMode,
     },
-    location: {
-      city: testContext.city ?? undefined,
-      pincode: testContext.pincode,
-      serviceZoneId: serviceZone?.id,
-      fulfilmentLocationId: serviceZone?.fulfilmentLocationId ?? undefined,
-    },
-    commerceMode: testContext.commerceMode,
+    location: location ?? { city: testContext.city ?? undefined },
     dateTime: new Date(),
     couponCode: testContext.couponCode ?? undefined,
   };
@@ -618,8 +604,8 @@ export async function decideRuleApproval(
  * inventory:read / category:read.
  *
  * Cached across requests and expired via RULE_FORM_OPTIONS_TAG whenever a
- * product, category, collection, or service zone changes — so a newly added
- * zone shows up on /admin/rules/new immediately.
+ * product, category, collection, outlet or market changes — so a newly added
+ * outlet shows up on /admin/rules/new immediately.
  */
 export async function getRuleFormOptions() {
   await requirePermission("coupon", "read");
@@ -628,7 +614,7 @@ export async function getRuleFormOptions() {
 
 const loadRuleFormOptions = unstable_cache(
   async () => {
-    const [products, categories, collections, serviceZones, fulfilmentLocations] =
+    const [products, categories, collections, markets, outlets] =
       await Promise.all([
         prisma.product.findMany({
           where: { status: { not: "ARCHIVED" } },
@@ -652,20 +638,19 @@ const loadRuleFormOptions = unstable_cache(
           select: { id: true, name: true },
           orderBy: { name: "asc" },
         }),
-        prisma.serviceZone.findMany({
+        prisma.market.findMany({
           where: { isActive: true },
+          select: { id: true, name: true, pincodes: true },
+          orderBy: { name: "asc" },
+        }),
+        prisma.outlet.findMany({
           select: {
             id: true,
             name: true,
             city: true,
-            region: true,
-            pincodes: true,
+            state: true,
+            serviceAreas: { select: { pincodes: true } },
           },
-          orderBy: { name: "asc" },
-        }),
-        prisma.fulfilmentLocation.findMany({
-          where: { isActive: true },
-          select: { id: true, name: true, city: true },
           orderBy: { name: "asc" },
         }),
       ]);
@@ -673,13 +658,16 @@ const loadRuleFormOptions = unstable_cache(
     const citySet = new Set<string>();
     const regionSet = new Set<string>();
     const pincodeSet = new Set<string>();
-    for (const zone of serviceZones) {
-      if (zone.city) citySet.add(zone.city);
-      if (zone.region) regionSet.add(zone.region);
-      for (const pin of zone.pincodes) pincodeSet.add(pin);
+    for (const market of markets) {
+      citySet.add(market.name);
+      for (const pin of market.pincodes) pincodeSet.add(pin);
     }
-    for (const loc of fulfilmentLocations) {
-      if (loc.city) citySet.add(loc.city);
+    for (const outlet of outlets) {
+      citySet.add(outlet.city);
+      regionSet.add(outlet.state);
+      for (const area of outlet.serviceAreas) {
+        for (const pin of area.pincodes) pincodeSet.add(pin);
+      }
     }
 
     return {
@@ -695,14 +683,8 @@ const loadRuleFormOptions = unstable_cache(
         label: c.parent ? `${c.parent.name} / ${c.name}` : c.name,
       })),
       collections: collections.map((c) => ({ value: c.id, label: c.name })),
-      serviceZones: serviceZones.map((z) => ({
-        value: z.id,
-        label: z.city ? `${z.name} · ${z.city}` : z.name,
-      })),
-      fulfilmentLocations: fulfilmentLocations.map((l) => ({
-        value: l.id,
-        label: l.city ? `${l.name} · ${l.city}` : l.name,
-      })),
+      markets: markets.map((m) => ({ value: m.id, label: m.name })),
+      outlets: outlets.map((o) => ({ value: o.id, label: `${o.name} · ${o.city}` })),
       cities: [...citySet].sort().map((c) => ({ value: c, label: c })),
       regions: [...regionSet].sort().map((r) => ({ value: r, label: r })),
       pincodes: [...pincodeSet].sort().map((p) => ({ value: p, label: p })),

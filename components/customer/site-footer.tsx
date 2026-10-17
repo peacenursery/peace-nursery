@@ -3,7 +3,6 @@ import { Logo } from "@/components/shared/logo";
 import { NatureAccent } from "@/components/shared/nature-accent";
 import {
   APP_NAME,
-  QUICK_COMMERCE_ENABLED,
   SUPPORT_EMAIL,
   SUPPORT_PHONE,
 } from "@/lib/constants";
@@ -24,9 +23,6 @@ const COLUMNS = [
     heading: "Shop",
     links: [
       { href: "/shop", label: "All plants & pots" },
-      ...(QUICK_COMMERCE_ENABLED
-        ? [{ href: "/shop?commerceMode=QUICK", label: "Quick delivery" }]
-        : []),
       { href: "/search", label: "Search" },
     ],
   },

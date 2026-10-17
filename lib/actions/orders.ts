@@ -6,12 +6,7 @@ import { cache } from "react";
 import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { invalidateOrders } from "@/lib/cache/invalidate";
-import {
-  ADMIN_ITEMS_PER_PAGE,
-  COMMERCE_MODES,
-  DELIVERY_ASSIGNABLE_STATUSES,
-  ORDER_STATUSES,
-} from "@/lib/constants";
+import { ADMIN_ITEMS_PER_PAGE, ORDER_STATUSES } from "@/lib/constants";
 import { requirePermission } from "@/lib/auth-guard";
 import { createNotification } from "@/lib/actions/in-app-notifications";
 import { createAuditLog } from "@/lib/actions/audit";
@@ -22,7 +17,6 @@ import {
   safeQueryString,
 } from "@/lib/validation";
 import {
-  assignDeliverySchema,
   cancelOrderSchema,
   orderStatusSchema,
   parseCheckoutInput,
@@ -70,7 +64,10 @@ import {
   redeemCoupon,
   resolveLocationContext,
 } from "@/lib/commerce";
-import type { CommerceContext, CartItemContext } from "@/lib/commerce";
+import type { CommerceContext } from "@/lib/commerce";
+import { CART_ITEMS_INCLUDE, toCartItemContexts } from "@/lib/cart-context";
+import { resolveCoverage } from "@/lib/coverage";
+import { candidateSources } from "@/lib/delivery-availability";
 import {
   reserveOrderInventory,
   releaseOrderInventory,
@@ -85,7 +82,7 @@ function generateOrderNumber(): string {
 }
 
 export async function getOrders(
-  params: PaginationParams & { status?: string; userId?: string; commerceMode?: string } = {}
+  params: PaginationParams & { status?: string; userId?: string } = {}
 ) {
   await requirePermission("order", "read");
   const page = safePageNumber(params.page);
@@ -104,11 +101,7 @@ export async function getOrders(
     typeof params.status === "string" && statusValues.includes(params.status)
       ? params.status
       : undefined;
-  const commerceMode =
-    typeof params.commerceMode === "string" &&
-    (Object.values(COMMERCE_MODES) as string[]).includes(params.commerceMode)
-      ? params.commerceMode
-      : undefined;
+
   const userId =
     typeof params.userId === "string" && params.userId.length > 0
       ? parseOrThrow(idSchema, params.userId)
@@ -117,7 +110,6 @@ export async function getOrders(
   const where: Record<string, unknown> = {};
   if (status) where.status = status;
   if (userId) where.userId = userId;
-  if (commerceMode) where.commerceMode = commerceMode;
   if (search) {
     where.OR = [
       { orderNumber: { contains: search, mode: "insensitive" } },
@@ -194,7 +186,6 @@ export async function getUserOrders() {
 
 export async function createOrder(raw: {
   addressId: string;
-  commerceMode?: string;
   couponCode?: string;
   redeemPoints?: number;
   /** Gift card code to put towards the bill. A tender, not a discount. */
@@ -207,22 +198,7 @@ export async function createOrder(raw: {
 
   const cart = await prisma.cart.findUnique({
     where: { userId },
-    include: {
-      items: {
-        include: {
-          variant: {
-            include: {
-              product: {
-                include: {
-                  categories: { select: { categoryId: true } },
-                  collectionProducts: true,
-                },
-              },
-            },
-          },
-        },
-      },
-    },
+    include: { items: { include: CART_ITEMS_INCLUDE } },
   });
 
   if (!cart || cart.items.length === 0) throw new Error("Cart is empty");
@@ -259,32 +235,17 @@ export async function createOrder(raw: {
   ]);
   if (!address) throw new Error("Address not found");
 
-  const commerceMode = data.commerceMode ?? cart.commerceMode;
-
   // Order-time location resolution goes through the SAME resolver cart/checkout
   // uses (lib/commerce/location-context.ts), but seeded from the shipping
   // address — the real destination of the order — not the browsing cookie.
-  const location = await resolveLocationContext(
-    address.pincode,
-    address.latitude ?? undefined,
-    address.longitude ?? undefined
-  );
+  const lat = address.latitude ?? undefined;
+  const lng = address.longitude ?? undefined;
+  const [location, coverage] = await Promise.all([
+    resolveLocationContext(address.pincode, lat, lng),
+    resolveCoverage(address.pincode, lat, lng),
+  ]);
 
-  const cartItems: CartItemContext[] = cart.items.map((item) => ({
-    variantId: item.variantId,
-    productId: item.variant.productId,
-    categoryIds: item.variant.product.categories.map((c) => c.categoryId),
-    collectionIds: item.variant.product.collectionProducts.map((cp) => cp.collectionId),
-    quantity: item.quantity,
-    basePrice: decimalToPaise(item.variant.price),
-    quickPrice: item.variant.quickPrice
-      ? decimalToPaise(item.variant.quickPrice)
-      : undefined,
-    weight: item.variant.weight ? Number(item.variant.weight) : undefined,
-    sku: item.variant.sku,
-    productName: item.variant.product.name,
-    variantName: item.variant.name,
-  }));
+  const cartItems = await toCartItemContexts(cart.items, location.marketId);
 
   const rawSubtotal = cartItems.reduce(
     (sum, item) => sum + item.basePrice * item.quantity,
@@ -305,10 +266,8 @@ export async function createOrder(raw: {
       items: cartItems,
       subtotal: rawSubtotal,
       totalQuantity: cartItems.reduce((sum, i) => sum + i.quantity, 0),
-      commerceMode,
     },
     location,
-    commerceMode,
     dateTime: new Date(),
     couponCode: data.couponCode,
     redeemPoints: data.redeemPoints,
@@ -351,13 +310,12 @@ export async function createOrder(raw: {
   const order = await prisma.$transaction(async (tx) => {
     const reservation = await reserveOrderInventory(
       tx,
-      commerceMode,
-      cartItems.map((item) => ({
+      cart.items.map((item) => ({
         variantId: item.variantId,
         quantity: item.quantity,
-        productName: item.productName,
-      })),
-      location.fulfilmentLocationId
+        productName: item.variant.product.name,
+        sources: candidateSources(item.variant.product, coverage).map((o) => o.id),
+      }))
     );
 
     const createdOrder = await tx.order.create({
@@ -365,7 +323,6 @@ export async function createOrder(raw: {
         orderNumber: generateOrderNumber(),
         userId,
         addressId: data.addressId,
-        commerceMode,
         subtotal: checkout.subtotal / 100,
         deliveryFee: checkout.deliveryFee / 100,
         promotionDiscount: checkout.promotionDiscount / 100,
@@ -388,21 +345,24 @@ export async function createOrder(raw: {
             // whenever an item promotion fired, so the order's line items
             // summed to more than its own subtotal minus promotionDiscount.
             // Derive both fields from lineTotal so they always reconcile.
+            // The market price the engine started from, not the national
+            // one on the variant: it is what the customer saw and paid.
+            const unitPricePaise =
+              pricing?.basePrice ?? decimalToPaise(item.variant.price);
             const lineTotalPaise = pricing
               ? pricing.lineTotal
-              : decimalToPaise(item.variant.price) * item.quantity;
+              : unitPricePaise * item.quantity;
             const effectiveUnitPaise = Math.round(lineTotalPaise / item.quantity);
             return {
               variantId: item.variantId,
               name: `${item.variant.product.name} — ${item.variant.name}`,
               sku: item.variant.sku,
-              price: item.variant.price,
+              price: unitPricePaise / 100,
               effectivePrice: effectiveUnitPaise / 100,
               unitDiscount: pricing ? pricing.discount / 100 : 0,
               quantity: item.quantity,
               total: lineTotalPaise / 100,
-              fulfilmentLocationId:
-                reservation.locationByOrderLine.get(item.variantId) ?? null,
+              outletId: reservation.outletByOrderLine.get(item.variantId) ?? null,
             };
           }),
         },
@@ -509,8 +469,8 @@ export async function updateOrderStatus(id: string, status: string) {
   await requirePermission("order", "update");
   const orderId = parseOrThrow(idSchema, id);
   // Allowlist the write. Without this the column accepted any string, which
-  // is how PACKED/SHIPPED once leaked in from the Quick Ops board and left
-  // the customer timeline unable to locate the order's step.
+  // is how PACKED/SHIPPED once leaked in and left the customer timeline
+  // unable to locate the order's step.
   const nextStatus = parseOrThrow(orderStatusSchema, status);
 
   const previous = await prisma.order.findUnique({
@@ -600,66 +560,6 @@ export async function updateOrderStatus(id: string, status: string) {
   return order;
 }
 
-/**
- * Record who is delivering an order.
- *
- * Deliberately free text rather than a Rider table: there is no rider app,
- * no accounts and no dispatch flow — an operator types who took it out and
- * moves the status by hand. Clearing the name clears the whole assignment
- * rather than leaving a stale phone number attached.
- *
- * The customer is told only once the order is actually on its way; being
- * given a courier's number for a parcel still sitting in the store invites
- * calls nobody can answer.
- */
-export async function assignDelivery(
-  orderId: string,
-  data: { assignee: string | null; phone?: string | null; notes?: string | null }
-) {
-  await requirePermission("order", "update");
-  const id = parseOrThrow(idSchema, orderId);
-  const fields = parseOrThrow(assignDeliverySchema, data ?? {});
-  const assignee = fields.assignee;
-
-  const order = await prisma.order.update({
-    where: { id },
-    data: {
-      deliveryAssignee: assignee,
-      deliveryAssigneePhone: assignee ? fields.phone ?? null : null,
-      deliveryNotes: assignee ? fields.notes ?? null : null,
-      deliveryAssignedAt: assignee ? new Date() : null,
-    },
-  });
-
-  await createAuditLog({
-    action: assignee ? "UPDATED" : "DELETED",
-    resource: "order",
-    resourceId: order.id,
-    newData: { deliveryAssignee: assignee, deliveryAssigneePhone: order.deliveryAssigneePhone },
-  });
-
-  if (assignee && DELIVERY_ASSIGNABLE_STATUSES.includes(order.status)) {
-    // The title has to match reality: assignment can happen while the order
-    // is still being packed, and telling someone it is "out for delivery"
-    // when it hasn't left is the kind of thing that generates support
-    // tickets rather than preventing them.
-    const onTheWay = order.status === ORDER_STATUSES.OUT_FOR_DELIVERY;
-    await createNotification({
-      userId: order.userId,
-      type: "ORDER_UPDATE",
-      title: onTheWay
-        ? `${order.orderNumber} is out for delivery`
-        : `${order.orderNumber} has a delivery partner`,
-      message: fields.phone
-        ? `${assignee} is bringing it — ${fields.phone}`
-        : `${assignee} is bringing it over.`,
-      link: `/account/orders/${order.id}`,
-    });
-  }
-
-  invalidateOrders(id);
-  return order;
-}
 
 export async function getOrderCount() {
   await requirePermission("order", "read");

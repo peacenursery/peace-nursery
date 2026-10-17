@@ -43,7 +43,6 @@ const PUBLIC_WORKER: Record<string, string> = {
   "getCategories:lib/actions/categories.ts": "/",
   "getCategoryBySlug:lib/actions/categories.ts": "/",
   "getContentBlocks:lib/actions/content.ts": "/",
-  "getProductReviews:lib/actions/reviews.ts": "/",
   "getProductRating:lib/actions/reviews.ts": "/",
   "getRatingsForProducts:lib/actions/reviews.ts": "/",
   "getTrendingSearches:lib/actions/analytics.ts": "/search",
@@ -83,11 +82,11 @@ const collectionSlug: string | null =
   (await prisma.collection.findFirst({ where: { isActive: true } }))?.slug ?? null;
 const orderId: string | null = (await prisma.order.findFirst())?.id ?? null;
 const ruleId: string | null = (await prisma.commerceRule.findFirst())?.id ?? null;
-const fulfilmentLocationId: string | null = (await prisma.fulfilmentLocation.findFirst())?.id ?? null;
+const outletId: string | null = (await prisma.outlet.findFirst())?.id ?? null;
 
 console.log(
   `[60-actions-read] fixtures: product=${!!productId} variant=${!!variantId} category=${!!categorySlug} ` +
-    `collection=${!!collectionSlug} order=${!!orderId} rule=${!!ruleId} location=${!!fulfilmentLocationId}`,
+    `collection=${!!collectionSlug} order=${!!orderId} rule=${!!ruleId} outlet=${!!outletId}`,
 );
 
 beforeAll(async () => {
@@ -257,19 +256,12 @@ describe("lib/actions/search-discovery.ts", () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────
-// reviews.ts — getProductReviews/getProductRating/getRatingsForProducts are
+// reviews.ts — getProductRating/getRatingsForProducts are
 // public (no auth() call at all); getUserReviews and getPendingReviews are
 // customer- and admin-scoped respectively.
 // ─────────────────────────────────────────────────────────────────────────
 describe("lib/actions/reviews.ts", () => {
   const file = "lib/actions/reviews.ts";
-
-  test.skipIf(!hasAction(file, "getProductReviews") || !productId)("getProductReviews() real product", async () => {
-    const r = await callAction(file, "getProductReviews", [productId, 1, 10], anon("getProductReviews", file));
-    assertOk(file, "getProductReviews", r);
-    const v = r.value as { data: unknown[] };
-    expect(Array.isArray(v.data), JSON.stringify(r.value)).toBe(true);
-  }, T);
 
   test.skipIf(!hasAction(file, "getProductRating") || !productId)("getProductRating() real product", async () => {
     const r = await callAction(file, "getProductRating", [productId], anon("getProductRating", file));
@@ -623,8 +615,8 @@ describe("lib/actions/returns.ts", () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────
-// gift-cards.ts — checkGiftCard/quoteGiftCard resolve gracefully to
-// { valid: false } / null for a bogus code rather than throwing, so no real
+// gift-cards.ts — checkGiftCard resolves gracefully to
+// { valid: false } for a bogus code rather than throwing, so no real
 // gift card fixture is required.
 // ─────────────────────────────────────────────────────────────────────────
 describe("lib/actions/gift-cards.ts", () => {
@@ -640,15 +632,6 @@ describe("lib/actions/gift-cards.ts", () => {
     const r = await callAction(file, "checkGiftCard", ["PNTEST-BOGUS-CODE"], { cookie: customer.cookie, ip: IP });
     assertOk(file, "checkGiftCard", r);
     expect(r.value, JSON.stringify(r.value)).toHaveProperty("valid");
-  }, T);
-
-  test.skipIf(!hasAction(file, "quoteGiftCard"))("quoteGiftCard() customer, bogus code -> null", async () => {
-    const r = await callAction(file, "quoteGiftCard", ["PNTEST-BOGUS-CODE", 500], {
-      cookie: customer.cookie,
-      ip: IP,
-    });
-    assertOk(file, "quoteGiftCard", r);
-    expect(r.value).toBeNull();
   }, T);
 });
 
@@ -708,8 +691,7 @@ describe("lib/actions/location.ts", () => {
     async () => {
       const r = await callAction(file, "checkDeliveryAvailabilityAction", [productId, "400001"], { ip: IP });
       assertOk(file, "checkDeliveryAvailabilityAction", r);
-      expect(r.value, JSON.stringify(r.value)).toHaveProperty("standard");
-      expect(r.value, JSON.stringify(r.value)).toHaveProperty("quick");
+      expect(r.value, JSON.stringify(r.value)).toHaveProperty("available");
     },
     T,
   );
@@ -851,44 +833,36 @@ describe("lib/actions/inventory.ts", () => {
     expect(Array.isArray(r.value), JSON.stringify(r.value)).toBe(true);
   }, TL);
 
-  test.skipIf(!hasAction(file, "getInventory") || !fulfilmentLocationId)(
-    "getInventory() admin, location filter",
+  test.skipIf(!hasAction(file, "getInventory") || !outletId)(
+    "getInventory() admin, outlet filter",
     async () => {
-      const r = await callAction(file, "getInventory", [fulfilmentLocationId], { cookie: admin.cookie, ip: IP });
+      const r = await callAction(file, "getInventory", [outletId], { cookie: admin.cookie, ip: IP });
       assertOk(file, "getInventory", r);
       expect(Array.isArray(r.value), JSON.stringify(r.value)).toBe(true);
     },
     TL,
   );
 
-  test.skipIf(!hasAction(file, "getLowStockItems"))("getLowStockItems() admin, explicit threshold", async () => {
-    const r = await callAction(file, "getLowStockItems", [999999], { cookie: admin.cookie, ip: IP });
-    assertOk(file, "getLowStockItems", r);
+  test.skipIf(!hasAction(file, "getOutlets"))("getOutlets() admin", async () => {
+    const r = await callAction(file, "getOutlets", [], { cookie: admin.cookie, ip: IP });
+    assertOk(file, "getOutlets", r);
     expect(Array.isArray(r.value), JSON.stringify(r.value)).toBe(true);
-  }, TL);
+  }, T);
+});
 
-  test.skipIf(!hasAction(file, "getLowStockCount"))("getLowStockCount() admin", async () => {
-    const r = await callAction(file, "getLowStockCount", [], { cookie: admin.cookie, ip: IP });
-    assertOk(file, "getLowStockCount", r);
-    expect(typeof r.value).toBe("number");
-  }, TL);
+describe("lib/actions/markets.ts", () => {
+  const file = "lib/actions/markets.ts";
 
-  test.skipIf(!hasAction(file, "getFulfilmentLocations"))("getFulfilmentLocations() admin", async () => {
-    const r = await callAction(file, "getFulfilmentLocations", [], { cookie: admin.cookie, ip: IP });
-    assertOk(file, "getFulfilmentLocations", r);
+  test.skipIf(!hasAction(file, "getMarkets"))("getMarkets() admin", async () => {
+    const r = await callAction(file, "getMarkets", [], { cookie: admin.cookie, ip: IP });
+    assertOk(file, "getMarkets", r);
     expect(Array.isArray(r.value), JSON.stringify(r.value)).toBe(true);
   }, T);
 
-  test.skipIf(!hasAction(file, "getServiceZones"))("getServiceZones() admin", async () => {
-    const r = await callAction(file, "getServiceZones", [], { cookie: admin.cookie, ip: IP });
-    assertOk(file, "getServiceZones", r);
-    expect(Array.isArray(r.value), JSON.stringify(r.value)).toBe(true);
-  }, T);
-
-  test.skipIf(!hasAction(file, "getQuickZonesForAssortment"))("getQuickZonesForAssortment() admin", async () => {
-    const r = await callAction(file, "getQuickZonesForAssortment", [], { cookie: admin.cookie, ip: IP });
-    assertOk(file, "getQuickZonesForAssortment", r);
-    expect(Array.isArray(r.value), JSON.stringify(r.value)).toBe(true);
+  test.skipIf(!hasAction(file, "getProductMarketPrices") || !productId)("getProductMarketPrices() admin", async () => {
+    const r = await callAction(file, "getProductMarketPrices", [productId], { cookie: admin.cookie, ip: IP });
+    assertOk(file, "getProductMarketPrices", r);
+    expect(r.value, JSON.stringify(r.value)).toHaveProperty("markets");
   }, T);
 });
 
@@ -951,7 +925,7 @@ describe("lib/actions/rules.ts", () => {
       const r = await callAction(
         file,
         "simulateCheckout",
-        [{ commerceMode: "STANDARD", items: [{ variantId, quantity: 1 }] }],
+        [{ items: [{ variantId, quantity: 1 }] }],
         { cookie: admin.cookie, ip: IP },
       );
       assertOk(file, "simulateCheckout", r);

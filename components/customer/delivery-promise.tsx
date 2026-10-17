@@ -1,21 +1,18 @@
-import { Clock, MapPin, Zap } from "lucide-react";
-import { resolveCustomerLocation, resolveServiceZone } from "@/lib/location";
-import { isWithinOperatingHours } from "@/lib/delivery-availability";
+import { MapPin, Truck } from "lucide-react";
+import { resolveCustomerLocation } from "@/lib/location";
+import { coverageStatus, resolveCoverage } from "@/lib/coverage";
 import { LocationPicker } from "@/components/customer/location-picker";
-import { QUICK_ETA_DEFAULT_MINUTES, QUICK_COMMERCE_ENABLED, formatQuickEta } from "@/lib/constants";
+import { formatArrival } from "@/lib/constants";
 
 /**
- * The delivery strip that sits above every page.
+ * The delivery strip that sits above every page: the pincode pill, and what
+ * that pincode gets (docs/MARKETPLACE_PLAN.md §9.1).
  *
- * Resolves the visitor's location on the server from the cookie (or their
- * default address) so the pincode renders with the page rather than popping in
- * after hydration, then hands it to the client component that can change it.
- *
- * Every line here is derived, never asserted. The Quick promise is the zone's
- * own `quickEtaMinutes` preset, suppressed outside operating hours; the
- * standard range is the zone's `standardEtaDaysMin/Max`. Nothing is shown for
- * a zone that does not offer it — a delivery promise is an operational
- * commitment, and inventing one is worse than showing none (Guide §13).
+ * Resolved on the server from the cookie (or the default address) so it
+ * renders with the page rather than popping in after hydration. Every line
+ * is derived from real coverage, never asserted — a delivery promise is an
+ * operational commitment, and inventing one is worse than showing none
+ * (Guide §13).
  */
 export async function DeliveryPromise() {
   const location = await resolveCustomerLocation();
@@ -24,54 +21,32 @@ export async function DeliveryPromise() {
     return <LocationPicker />;
   }
 
-  const zone = await resolveServiceZone(
-    location.pincode,
-    location.lat,
-    location.lng
+  const coverage = await resolveCoverage(location.pincode, location.lat, location.lng);
+  const status = coverageStatus(coverage);
+  const fastest = status === "LOCAL" ? coverage.local : coverage.courier;
+  const soonest = fastest.reduce<(typeof fastest)[number] | undefined>(
+    (best, o) => (!best || o.etaDaysMin < best.etaDaysMin ? o : best),
+    undefined
   );
-
-  const quickOpen =
-    QUICK_COMMERCE_ENABLED &&
-    Boolean(zone?.quickEnabled) &&
-    isWithinOperatingHours(zone?.operatingHours ?? null);
-
-  const quickLabel = quickOpen
-    ? formatQuickEta(zone?.quickEtaMinutes ?? QUICK_ETA_DEFAULT_MINUTES)
-    : null;
-
-  const standardLabel = zone
-    ? `${zone.standardEtaDaysMin}–${zone.standardEtaDaysMax} days`
-    : null;
 
   return (
     <div className="flex min-w-0 items-center gap-x-3 gap-y-1 text-xs sm:text-sm">
-      <LocationPicker
-        pincode={location.pincode}
-        quickAvailable={quickOpen}
-        quickLabel={quickLabel}
-      />
+      <LocationPicker pincode={location.pincode} />
 
       {/* Icon + text, never colour alone (Guide §27). */}
-      {QUICK_COMMERCE_ENABLED &&
-        (quickLabel ? (
-          <span className="hidden items-center gap-1.5 whitespace-nowrap sm:inline-flex">
-            <Zap className="size-3.5 shrink-0 text-pn-marigold" aria-hidden />
-            Quick delivery {quickLabel}
-          </span>
-        ) : (
-          zone?.quickEnabled && (
-            <span className="hidden items-center gap-1.5 whitespace-nowrap sm:inline-flex">
-              <Clock className="size-3.5 shrink-0" aria-hidden />
-              Quick delivery resumes {zone.operatingHours}
-            </span>
-          )
-        ))}
-
-      {standardLabel && (
-        <span className="hidden items-center gap-1.5 whitespace-nowrap lg:inline-flex">
+      {status === "NONE" ? (
+        <span className="hidden items-center gap-1.5 whitespace-nowrap sm:inline-flex">
           <MapPin className="size-3.5 shrink-0" aria-hidden />
-          Standard {standardLabel}
+          We don&apos;t deliver here yet
         </span>
+      ) : (
+        soonest && (
+          <span className="hidden items-center gap-1.5 whitespace-nowrap lg:inline-flex">
+            <Truck className="size-3.5 shrink-0" aria-hidden />
+            {status === "LOCAL" ? "Nearby nurseries" : "By courier"} ·{" "}
+            {formatArrival(soonest.etaDaysMin, soonest.etaDaysMax)}
+          </span>
+        )
       )}
     </div>
   );

@@ -14,7 +14,7 @@ import {
   IllustrationTools,
   IllustrationWateringCan,
 } from "@/components/shared/illustrations";
-import { QUICK_COMMERCE_ENABLED } from "@/lib/constants";
+
 
 /**
  * Shop by category, as illustration.
@@ -39,26 +39,13 @@ const TILES = [
   { slug: "gardening-supplies", href: "/shop?category=gardening-supplies", label: "Tools", art: IllustrationTools, tone: "cream" },
 ] as const;
 
-/** Extras that are not categories but are real destinations. */
-const EXTRAS = QUICK_COMMERCE_ENABLED
-  ? ([
-      {
-        slug: "__quick",
-        href: "/shop?commerceMode=QUICK",
-        label: "Need it today",
-        art: IllustrationSprayer,
-        tone: "gold",
-      },
-    ] as const)
-  : ([] as const);
-
 /** Kept so the unused-art lint stays honest about what the set contains. */
 const RESERVE = [
   IllustrationSoilMound,
   IllustrationSeeds,
   IllustrationWateringCan,
   IllustrationGift,
-  ...(QUICK_COMMERCE_ENABLED ? [] : [IllustrationSprayer]),
+  IllustrationSprayer,
 ];
 void RESERVE;
 
@@ -70,7 +57,7 @@ export function CategoryRail({
   available: Set<string>;
   title?: string;
 }) {
-  const tiles = [...TILES.filter((t) => available.has(t.slug)), ...EXTRAS];
+  const tiles = TILES.filter((t) => available.has(t.slug));
   if (tiles.length < 3) return null;
 
   return (

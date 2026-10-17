@@ -79,8 +79,8 @@ export const paramResolvers: Record<string, () => Promise<string | null>> = {
   "/admin/rules/[id]": async () =>
     (await prisma.commerceRule.findFirst({ select: { id: true } }))?.id ?? null,
 
-  "/admin/locations/[id]": async () =>
-    (await prisma.serviceZone.findFirst({ select: { id: true } }))?.id ?? null,
+  "/admin/outlets/[id]": async () =>
+    (await prisma.outlet.findFirst({ select: { id: true } }))?.id ?? null,
 
   "/admin/support/[id]": async () =>
     (await prisma.supportTicket.findFirst({ select: { id: true } }))?.id ?? null,

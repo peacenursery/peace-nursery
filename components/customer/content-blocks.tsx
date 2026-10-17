@@ -21,7 +21,7 @@ export async function ContentBlocks({
   page,
   className,
 }: {
-  page: "home" | "shop" | "quick";
+  page: "home" | "shop";
   className?: string;
 }) {
   const blocks = await getContentBlocks(page);

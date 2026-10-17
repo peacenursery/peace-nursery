@@ -93,17 +93,16 @@ function evaluateCondition(
 
 function resolveField(field: string, ctx: CommerceContext): unknown {
   const map: Record<string, () => unknown> = {
-    "commerceMode": () => ctx.commerceMode,
     "cart.subtotal": () => ctx.cart.subtotal,
     "cart.totalQuantity": () => ctx.cart.totalQuantity,
     "cart.itemCount": () => ctx.cart.items.length,
-    "cart.commerceMode": () => ctx.cart.commerceMode,
+
     "location.city": () => ctx.location?.city,
     "location.state": () => ctx.location?.state,
     "location.region": () => ctx.location?.region,
     "location.pincode": () => ctx.location?.pincode,
-    "location.serviceZone": () => ctx.location?.serviceZoneId,
-    "location.fulfilmentLocation": () => ctx.location?.fulfilmentLocationId,
+    "location.market": () => ctx.location?.marketId,
+    "location.outlet": () => ctx.location?.outletId,
     "user.id": () => ctx.user?.id,
     "user.isNew": () => ctx.user?.isNew,
     "user.orderCount": () => ctx.user?.orderCount,

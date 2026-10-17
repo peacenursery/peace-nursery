@@ -30,20 +30,6 @@ export const APP_DESCRIPTION =
 export const ITEMS_PER_PAGE = 12;
 export const ADMIN_ITEMS_PER_PAGE = 20;
 
-export const COMMERCE_MODES = {
-  STANDARD: "STANDARD",
-  QUICK: "QUICK",
-} as const;
-
-/**
- * Flip to `true` when Peace Quick ships. While false, every customer and admin
- * surface that offers Quick is hidden, and `commerceMode=QUICK` is ignored so
- * deep links cannot open a Quick-only catalogue.
- *
- * Quick commerce is dropped; this flag and its code go in Phase 1 of
- * docs/MARKETPLACE_PLAN.md.
- */
-export const QUICK_COMMERCE_ENABLED = false;
 
 /**
  * Flip to `true` when the in-app support chat ships to customers. While false,
@@ -72,15 +58,52 @@ export const SUPPORT_PHONE = process.env.NEXT_PUBLIC_SUPPORT_PHONE ?? "";
 
 export const PRODUCT_STATUSES = {
   DRAFT: "DRAFT",
+  PENDING_REVIEW: "PENDING_REVIEW",
   PUBLISHED: "PUBLISHED",
+  REJECTED: "REJECTED",
   ARCHIVED: "ARCHIVED",
 } as const;
 
+/** Platform products are the owner's catalogue; outlet products belong to one outlet. */
+export const PRODUCT_KINDS = {
+  PLATFORM: "PLATFORM",
+  OUTLET: "OUTLET",
+} as const;
+
+/** NONE ships anywhere a source reaches; LOCAL_ONLY never goes by courier. */
+export const DELIVERY_RESTRICTIONS = {
+  NONE: "NONE",
+  LOCAL_ONLY: "LOCAL_ONLY",
+} as const;
+
+export const OUTLET_TYPES = {
+  OWN: "OWN",
+  PARTNER: "PARTNER",
+} as const;
+
+export const OUTLET_STATUSES = {
+  APPLIED: "APPLIED",
+  ACTIVE: "ACTIVE",
+  SUSPENDED: "SUSPENDED",
+  REJECTED: "REJECTED",
+} as const;
+
+/** Inventory.listingStatus. Only APPROVED stock is sellable. */
+export const LISTING_STATUSES = {
+  PENDING: "PENDING",
+  APPROVED: "APPROVED",
+  REJECTED: "REJECTED",
+  PAUSED: "PAUSED",
+} as const;
+
+export const SERVICE_AREA_MODES = {
+  RADIUS: "RADIUS",
+  MANUAL: "MANUAL",
+  PINCODES: "PINCODES",
+} as const;
+
 /**
- * The one vocabulary for Order.status. Both commerce modes share these keys;
- * only the customer-facing labels differ (see ORDER_STEP_LABELS below), so a
- * Quick order and a Standard order can never drift into separate state
- * machines the way they did before.
+ * The one vocabulary for Order.status.
  *
  * PROGRESS_ORDER is the happy path, in order. CANCELLED and REFUNDED are
  * terminal exits from it and deliberately live outside the sequence.
@@ -112,27 +135,14 @@ export function isOrderStatus(value: string): value is OrderStatus {
   return (Object.values(ORDER_STATUSES) as string[]).includes(value);
 }
 
-/**
- * Customer-facing step labels per commerce mode. Same keys, different words:
- * a Quick order is "Picking"/"Ready", a Standard one "Processing"/"Packed".
- */
-export const ORDER_STEP_LABELS: Record<"STANDARD" | "QUICK", Record<string, string>> = {
-  STANDARD: {
-    PENDING: "Order Placed",
-    CONFIRMED: "Confirmed",
-    PROCESSING: "Processing",
-    PACKED: "Packed",
-    OUT_FOR_DELIVERY: "Out for Delivery",
-    DELIVERED: "Delivered",
-  },
-  QUICK: {
-    PENDING: "Order Placed",
-    CONFIRMED: "Confirmed",
-    PROCESSING: "Picking",
-    PACKED: "Ready",
-    OUT_FOR_DELIVERY: "On the way",
-    DELIVERED: "Delivered",
-  },
+/** Customer-facing step labels. */
+export const ORDER_STEP_LABELS: Record<string, string> = {
+  PENDING: "Order Placed",
+  CONFIRMED: "Confirmed",
+  PROCESSING: "Processing",
+  PACKED: "Packed",
+  OUT_FOR_DELIVERY: "Out for Delivery",
+  DELIVERED: "Delivered",
 };
 
 /**
@@ -144,26 +154,13 @@ export const ORDER_STEP_LABELS: Record<"STANDARD" | "QUICK", Record<string, stri
  * time printed beside "Packed" would be invented. Adding an order status
  * history table is what would make those real.
  */
-export const ORDER_STEP_DETAILS: Record<
-  "STANDARD" | "QUICK",
-  Record<string, string>
-> = {
-  STANDARD: {
-    PENDING: "We have your order and are confirming payment.",
-    CONFIRMED: "Payment confirmed. It joins the morning pick.",
-    PROCESSING: "Our growers are selecting and checking your plants.",
-    PACKED: "Wrapped and boxed for transit.",
-    OUT_FOR_DELIVERY: "With the courier and on its way to you.",
-    DELIVERED: "Handed over. Add it to My Plants for care reminders.",
-  },
-  QUICK: {
-    PENDING: "We have your order and are confirming payment.",
-    CONFIRMED: "Payment confirmed. The nursery has been told.",
-    PROCESSING: "Someone is walking the rows picking your plants.",
-    PACKED: "Packed and waiting for a rider.",
-    OUT_FOR_DELIVERY: "A rider has it and is heading your way.",
-    DELIVERED: "Handed over. Add it to My Plants for care reminders.",
-  },
+export const ORDER_STEP_DETAILS: Record<string, string> = {
+  PENDING: "We have your order and are confirming payment.",
+  CONFIRMED: "Payment confirmed. The nursery has been told.",
+  PROCESSING: "Our growers are selecting and checking your plants.",
+  PACKED: "Wrapped and boxed, waiting to leave the nursery.",
+  OUT_FOR_DELIVERY: "On its way to you.",
+  DELIVERED: "Handed over. Add it to My Plants for care reminders.",
 };
 
 /**
@@ -176,30 +173,14 @@ const ORDER_EXIT_LABELS: Record<string, string> = {
 };
 
 /**
- * A customer-facing label for any order status, in the right mode's wording.
+ * A customer-facing label for any order status.
  *
  * Exists because the account pages were rendering the raw enum — a customer
  * was being shown "OUT_FOR_DELIVERY".
  */
-export function orderStatusLabel(
-  status: string,
-  mode: string = "STANDARD"
-): string {
-  const table =
-    ORDER_STEP_LABELS[mode === "QUICK" ? "QUICK" : "STANDARD"];
-  return table[status] ?? ORDER_EXIT_LABELS[status] ?? status;
+export function orderStatusLabel(status: string): string {
+  return ORDER_STEP_LABELS[status] ?? ORDER_EXIT_LABELS[status] ?? status;
 }
-
-/**
- * Statuses at which an operator can name the person delivering, and at which
- * the customer is shown that name. Before PACKED there is nothing to hand
- * over; after DELIVERED it is history but still worth showing.
- */
-export const DELIVERY_ASSIGNABLE_STATUSES: readonly string[] = [
-  ORDER_STATUSES.PROCESSING,
-  ORDER_STATUSES.PACKED,
-  ORDER_STATUSES.OUT_FOR_DELIVERY,
-];
 
 export const PAYMENT_STATUSES = {
   PENDING: "PENDING",
@@ -330,47 +311,44 @@ export const SCOPE_TYPES = {
   VARIANT: "VARIANT",
   CATEGORY: "CATEGORY",
   COLLECTION: "COLLECTION",
-  SERVICE_ZONE: "SERVICE_ZONE",
+  MARKET: "MARKET",
+  OUTLET: "OUTLET",
   PINCODE: "PINCODE",
   CITY: "CITY",
   REGION: "REGION",
 } as const;
 
-/**
- * Quick delivery promise when a zone has no preset of its own, in minutes.
- *
- * The ETA is a flat per-zone number the operator sets, not a computed figure.
- * An earlier version summed picking + packing + rider assignment + travel +
- * buffer, with travel coming from the Google Distance Matrix API — that put a
- * paid external call in the product-page render path to produce a number
- * finer-grained than the range actually shown to the customer, and made Quick
- * ETAs depend on a working Maps key. A preset is honest about what it is: an
- * operational promise, not a prediction.
- */
-export const QUICK_ETA_DEFAULT_MINUTES = 24 * 60;
-
-/**
- * Turn a minutes preset into something a customer reads naturally.
- *
- * Lives in constants rather than lib/delivery-availability.ts because both a
- * client component (the admin zone form) and server code need it — and that
- * module imports Prisma, so pulling it into a client bundle breaks the build.
- */
-export function formatQuickEta(minutes: number): string {
-  if (minutes < 60) return `~${minutes} min`;
-  if (minutes < 24 * 60) {
-    const hours = Math.round(minutes / 60);
-    return hours === 1 ? "~1 hour" : `~${hours} hours`;
-  }
-  if (minutes === 24 * 60) return "within 24 hours";
-  const days = Math.round(minutes / (24 * 60));
-  return days === 1 ? "within a day" : `within ${days} days`;
-}
-
-/** Standard delivery day range when no service zone matched. */
-export const STANDARD_ETA_DAYS = { MIN: 3, MAX: 6 } as const;
-
 export const DELIVERY_TIMEZONE = "Asia/Kolkata";
+
+/**
+ * "Arrives Thu 22 Oct" or "Arrives Thu 22 – Sat 24 Oct", counted in IST.
+ *
+ * Delivery promises are dates, never minutes or "2–4 days": a date is what a
+ * customer plans around, and it is what the outlet commits to. Pure, so the
+ * client and server render the same words.
+ */
+export function formatArrival(
+  minDays: number,
+  maxDays: number,
+  now: Date = new Date()
+): string {
+  const day = (offset: number) =>
+    new Date(now.getTime() + offset * 24 * 60 * 60 * 1000);
+  const fmt = (d: Date, withMonth: boolean) =>
+    new Intl.DateTimeFormat("en-IN", {
+      timeZone: DELIVERY_TIMEZONE,
+      weekday: "short",
+      day: "numeric",
+      ...(withMonth ? { month: "short" } : {}),
+    }).format(d);
+  const from = day(minDays);
+  if (maxDays <= minDays) return `Arrives ${fmt(from, true)}`;
+  const to = day(maxDays);
+  const sameMonth =
+    from.toLocaleString("en-IN", { timeZone: DELIVERY_TIMEZONE, month: "short" }) ===
+    to.toLocaleString("en-IN", { timeZone: DELIVERY_TIMEZONE, month: "short" });
+  return `Arrives ${fmt(from, !sameMonth)} – ${fmt(to, true)}`;
+}
 
 /** PENDING orders older than this hold their inventory reservation forever
  * unless released — see app/api/cron/release-reservations/route.ts and the
@@ -405,7 +383,6 @@ export const SEGMENT_SLUGS = {
   REPEAT_CUSTOMER: "REPEAT_CUSTOMER",
   HIGH_VALUE: "HIGH_VALUE",
   VIP: "VIP",
-  QUICK_CUSTOMER: "QUICK_CUSTOMER",
 } as const;
 
 /**

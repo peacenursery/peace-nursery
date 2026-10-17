@@ -67,33 +67,6 @@ export async function createReview(data: {
   }
 }
 
-export async function getProductReviews(
-  productId: string,
-  page = 1,
-  limit = 10
-) {
-  const [data, total] = await Promise.all([
-    prisma.review.findMany({
-      where: { productId, isApproved: true },
-      include: {
-        user: { select: { id: true, name: true, image: true } },
-      },
-      orderBy: { createdAt: "desc" },
-      skip: (page - 1) * limit,
-      take: limit,
-    }),
-    prisma.review.count({ where: { productId, isApproved: true } }),
-  ]);
-
-  return {
-    data,
-    total,
-    page,
-    limit,
-    totalPages: Math.ceil(total / limit),
-  };
-}
-
 export type ProductRating = { average: number; count: number };
 
 /**

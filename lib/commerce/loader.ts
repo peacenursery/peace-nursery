@@ -2,8 +2,8 @@ import { prisma } from "@/lib/prisma";
 import type { RuleType, RuleWithScopes, CommerceContext } from "./types";
 
 /**
- * Load candidate rules from the database, pre-filtered by type, status, schedule,
- * and commerce mode. Returns rules sorted by priority DESC, specificity DESC.
+ * Load candidate rules from the database, pre-filtered by type, status and
+ * schedule. Returns rules sorted by priority DESC, specificity DESC.
  */
 export async function loadCandidateRules(
   type: RuleType,
@@ -15,11 +15,6 @@ export async function loadCandidateRules(
     where: {
       type,
       status: "ACTIVE",
-      OR: [
-        { commerceMode: null },
-        { commerceMode: "BOTH" },
-        { commerceMode: context.commerceMode },
-      ],
     },
     include: {
       scopes: true,
@@ -135,8 +130,11 @@ function scopeMatches(
       if (itemContext) return itemContext.collectionIds.includes(scope.scopeId);
       return context.cart.items.some((i) => i.collectionIds.includes(scope.scopeId));
 
-    case "SERVICE_ZONE":
-      return context.location?.serviceZoneId === scope.scopeId;
+    case "MARKET":
+      return context.location?.marketId === scope.scopeId;
+
+    case "OUTLET":
+      return context.location?.outletId === scope.scopeId;
 
     case "PINCODE":
       return context.location?.pincode === scope.scopeId;
@@ -146,9 +144,6 @@ function scopeMatches(
 
     case "REGION":
       return context.location?.region?.toLowerCase() === scope.scopeId.toLowerCase();
-
-    case "FULFILMENT_LOCATION":
-      return context.location?.fulfilmentLocationId === scope.scopeId;
 
     default:
       return false;

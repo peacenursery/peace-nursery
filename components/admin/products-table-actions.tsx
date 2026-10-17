@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
-import { MoreHorizontal, Pencil, Eye, EyeOff, Trash2 } from "lucide-react"
+import { MoreHorizontal, Pencil, Eye, EyeOff, Trash2, X } from "lucide-react"
 import { updateProduct, deleteProduct } from "@/lib/actions/products"
 import { toast } from "sonner"
 
@@ -23,16 +23,20 @@ export function ProductTableActions({
 }) {
   const router = useRouter()
 
-  async function handleTogglePublish() {
+  async function setStatus(status: string, done: string) {
     try {
-      const newStatus = productStatus === "PUBLISHED" ? "DRAFT" : "PUBLISHED"
-      await updateProduct(productId, { status: newStatus })
+      await updateProduct(productId, { status })
       router.refresh()
-      toast.success(newStatus === "PUBLISHED" ? "Product published" : "Product unpublished")
+      toast.success(done)
     } catch {
       toast.error("Failed to update product status")
     }
   }
+
+  const handleTogglePublish = () =>
+    productStatus === "PUBLISHED"
+      ? setStatus("DRAFT", "Product unpublished")
+      : setStatus("PUBLISHED", "Product published")
 
   async function handleDelete() {
     if (!confirm("Are you sure you want to archive this product?")) return
@@ -58,8 +62,18 @@ export function ProductTableActions({
         </DropdownMenuItem>
         <DropdownMenuItem onClick={handleTogglePublish}>
           {productStatus === "PUBLISHED" ? <EyeOff /> : <Eye />}
-          {productStatus === "PUBLISHED" ? "Unpublish" : "Publish"}
+          {productStatus === "PUBLISHED"
+            ? "Unpublish"
+            : productStatus === "PENDING_REVIEW"
+              ? "Approve and publish"
+              : "Publish"}
         </DropdownMenuItem>
+        {productStatus === "PENDING_REVIEW" && (
+          <DropdownMenuItem onClick={() => setStatus("REJECTED", "Product rejected")}>
+            <X />
+            Reject
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onClick={handleDelete}>
           <Trash2 />

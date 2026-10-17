@@ -3,7 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
-import { ITEMS_PER_PAGE, QUICK_COMMERCE_ENABLED } from "@/lib/constants";
+import { ITEMS_PER_PAGE } from "@/lib/constants";
 import { requirePermission } from "@/lib/auth-guard";
 import { deleteObject } from "@/lib/storage";
 import { notifyPriceDrop } from "@/lib/actions/wishlist-alerts";
@@ -26,7 +26,12 @@ import { loadProductBySlug } from "@/lib/data/catalogue";
  * value is a crash, not an empty result.
  */
 type ProductListRow = Prisma.ProductGetPayload<{
-  include: { variants: true; media: true; productType: true };
+  include: {
+    variants: true;
+    media: true;
+    productType: true;
+    ownerOutlet: { select: { name: true; slug: true } };
+  };
 }> & {
   categories?: Prisma.ProductGetPayload<{
     include: { categories: { include: { category: true } } };
@@ -47,7 +52,12 @@ export async function getProducts(params: PaginationParams & {
   collection?: string;
   type?: string;
   status?: string;
-  commerceMode?: string;
+  /**
+   * What the visitor's pincode can buy — catalogueWhere() from
+   * lib/delivery-availability.ts. Storefront grids always pass it; the admin
+   * table never does.
+   */
+  available?: Prisma.ProductWhereInput;
   minPrice?: number;
   maxPrice?: number;
   featured?: boolean;
@@ -84,7 +94,7 @@ export async function getProducts(params: PaginationParams & {
     collection,
     type,
     status,
-    commerceMode,
+    available,
     minPrice,
     maxPrice,
     featured,
@@ -97,7 +107,7 @@ export async function getProducts(params: PaginationParams & {
     withTotal = true,
   } = params;
 
-  const where: Record<string, unknown> = {};
+  const where: Record<string, unknown> = available ? { AND: [available] } : {};
 
   // Postgres rejects U+0000 in text, and Prisma reports that as an internal
   // error — so `/search?q=%00` took down the page for anonymous visitors.
@@ -115,10 +125,6 @@ export async function getProducts(params: PaginationParams & {
   if (featured) where.isFeatured = true;
   if (type) where.productType = { slug: type };
 
-  // Quick catalogue filter is inert while the mode is not shipping — otherwise
-  // a stale `?commerceMode=QUICK` link would empty the shop for visitors.
-  if (commerceMode === "QUICK" && QUICK_COMMERCE_ENABLED) where.quickEnabled = true;
-  if (commerceMode === "STANDARD") where.standardEnabled = true;
 
   if (category) {
     where.categories = {
@@ -172,6 +178,7 @@ export async function getProducts(params: PaginationParams & {
         variants: { orderBy: { sortOrder: "asc" } },
         media: { orderBy: { sortOrder: "asc" } },
         productType: true,
+        ownerOutlet: { select: { name: true, slug: true } },
         ...(withCategories ? { categories: { include: { category: true } } } : {}),
       },
       orderBy: { [safeSort]: safeOrder },
@@ -212,7 +219,7 @@ export async function getProductById(rawId: string) {
       media: { orderBy: { sortOrder: "asc" } },
       categories: { include: { category: true } },
       productType: true,
-      quickZones: { select: { serviceZoneId: true } },
+      ownerOutlet: { select: { name: true } },
     },
   });
 }
@@ -224,8 +231,7 @@ export async function createProduct(raw: {
   shortDescription?: string;
   careGuide?: string;
   productTypeId?: string;
-  standardEnabled?: boolean;
-  quickEnabled?: boolean;
+  deliveryRestriction?: string;
   isFeatured?: boolean;
   seoTitle?: string;
   seoDescription?: string;
@@ -245,16 +251,17 @@ export async function createProduct(raw: {
   careTips?: string[];
   faqs?: { question: string; answer: string }[];
   categoryIds?: string[];
-  /** Zones this product is stocked for in Quick — see ProductQuickZone. */
-  quickZoneIds?: string[];
 }) {
   await requirePermission("product", "create");
   const data = parseCreateProduct(raw);
-  const { categoryIds, quickZoneIds, ...productData } = data;
+  const { categoryIds, ...productData } = data;
 
+  // The admin catalogue is the platform's: an outlet's own products are
+  // created from its panel and arrive here only for review.
   const product = await prisma.product.create({
     data: {
       ...productData,
+      kind: "PLATFORM",
       categories: categoryIds
         ? {
             create: categoryIds.map((categoryId, i) => ({
@@ -263,12 +270,6 @@ export async function createProduct(raw: {
             })),
           }
         : undefined,
-      // Only meaningful when quickEnabled; the form clears the selection when
-      // Quick is switched off, and this guards the action-level case too.
-      quickZones:
-        productData.quickEnabled && quickZoneIds?.length
-          ? { create: quickZoneIds.map((serviceZoneId) => ({ serviceZoneId })) }
-          : undefined,
     },
     include: {
       variants: true,
@@ -298,8 +299,7 @@ export async function updateProduct(
     careGuide?: string;
     status?: string;
     productTypeId?: string;
-    standardEnabled?: boolean;
-    quickEnabled?: boolean;
+    deliveryRestriction?: string;
     isFeatured?: boolean;
     seoTitle?: string;
     seoDescription?: string;
@@ -313,32 +313,11 @@ export async function updateProduct(
     buyingReasons?: string[];
     careTips?: string[];
     faqs?: { question: string; answer: string }[];
-    quickZoneIds?: string[];
   }
 ) {
   await requirePermission("product", "update");
   const productId = parseOrThrow(idSchema, id);
-  const data = parseUpdateProduct(raw ?? {});
-  const { quickZoneIds, ...productData } = data;
-
-  // Replace rather than merge: the form sends the complete selection, so
-  // deleting-then-creating is what makes unchecking a zone actually remove it.
-  if (quickZoneIds !== undefined) {
-    await prisma.$transaction([
-      prisma.productQuickZone.deleteMany({ where: { productId } }),
-      ...(productData.quickEnabled !== false && quickZoneIds.length > 0
-        ? [
-            prisma.productQuickZone.createMany({
-              data: quickZoneIds.map((serviceZoneId) => ({
-                productId,
-                serviceZoneId,
-              })),
-              skipDuplicates: true,
-            }),
-          ]
-        : []),
-    ]);
-  }
+  const productData = parseUpdateProduct(raw ?? {});
 
   const product = await prisma.product.update({
     where: { id: productId },
@@ -387,7 +366,6 @@ export async function createVariant(raw: {
   sku: string;
   price: number;
   comparePrice?: number;
-  quickPrice?: number;
   costPrice?: number;
   weight?: number;
 }) {
@@ -413,7 +391,6 @@ export async function updateVariant(
     sku?: string;
     price?: number;
     comparePrice?: number | null;
-    quickPrice?: number | null;
     costPrice?: number | null;
     weight?: number | null;
     isActive?: boolean;

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { geocodePincode } from "@/lib/maps";
 import { cellForPoint, DEFAULT_H3_RESOLUTION } from "@/lib/h3";
-import type { ServiceZone, PincodeGeo } from "@/generated/prisma/client";
+import type { PincodeGeo } from "@/generated/prisma/client";
 
 export const LOCATION_COOKIE = "pn_location";
 
@@ -11,7 +11,6 @@ export type ResolvedLocation = {
   pincode: string;
   lat?: number;
   lng?: number;
-  zoneId?: string;
   source: "cookie" | "address";
 };
 
@@ -19,7 +18,6 @@ export type LocationCookieValue = {
   pincode: string;
   lat?: number;
   lng?: number;
-  zoneId?: string;
 };
 
 export function isValidPincode(pincode: string): boolean {
@@ -100,7 +98,7 @@ function sweepUnresolvedPincodes() {
 // Dedupes concurrent lookups for the same pincode (e.g. two first-ever
 // requests racing) down to a single geocode attempt, and — combined with
 // the negative cache above — collapses the sequential setLocation →
-// checkDeliveryAvailability → resolveServiceZone chain from up to three
+// checkDeliveryAvailability → resolveCoverage chain from up to three
 // geocode calls per user action down to at most one.
 const inFlightGeocodes = new Map<string, Promise<PincodeGeo | null>>();
 
@@ -187,106 +185,3 @@ export function haversineKm(a: { lat: number; lng: number }, b: { lat: number; l
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-/**
- * Find the active service zone covering a location.
- *
- * Three steps, cheapest first:
- *   1. exact pincode membership — no Maps call, covers every seeded zone
- *   2. H3 cell membership — precise, handles irregular coverage
- *   3. radius fallback — only for zones with no generated coverage yet
- *
- * When several zones match, the one whose fulfilment location is nearest
- * wins. Deterministic, and it favours the faster delivery.
- */
-export async function resolveServiceZone(
-  pincode: string,
-  lat?: number,
-  lng?: number
-): Promise<ServiceZone | null> {
-  // 1 — exact pincode
-  const byPincode = await prisma.serviceZone.findFirst({
-    where: { pincodes: { has: pincode }, isActive: true },
-  });
-  if (byPincode) return byPincode;
-
-  // Resolve coordinates for steps 2 and 3.
-  let point: { lat: number; lng: number } | null =
-    lat !== undefined && lng !== undefined ? { lat, lng } : null;
-  if (!point) {
-    const geo = await getPincodeGeo(pincode);
-    if (geo) point = { lat: geo.lat, lng: geo.lng };
-  }
-  if (!point) return null; // Maps unavailable — pincode matching was our only option
-
-  // 2 — H3 cell membership
-  const cell = cellForPoint(point.lat, point.lng, DEFAULT_H3_RESOLUTION);
-  const byCell = await prisma.serviceZone.findMany({
-    where: { h3Cells: { has: cell }, isActive: true },
-    include: { fulfilmentLocation: true },
-  });
-  if (byCell.length > 0) return nearestZone(byCell, point);
-
-  // 3 — radius fallback, only for zones without generated coverage
-  const uncovered = await prisma.serviceZone.findMany({
-    where: { isActive: true, h3Cells: { isEmpty: true } },
-    include: { fulfilmentLocation: true },
-  });
-
-  const inRadius = uncovered.filter((zone) => {
-    const originLat = zone.centerLat ?? zone.fulfilmentLocation?.latitude;
-    const originLng = zone.centerLng ?? zone.fulfilmentLocation?.longitude;
-    if (originLat == null || originLng == null || zone.radius == null) return false;
-    return haversineKm({ lat: originLat, lng: originLng }, point) <= zone.radius;
-  });
-
-  return inRadius.length > 0 ? nearestZone(inRadius, point) : null;
-}
-
-type ZoneWithLocation = ServiceZone & {
-  fulfilmentLocation: { latitude: number | null; longitude: number | null } | null;
-};
-
-/**
- * Pick the zone whose origin is closest to the customer.
- *
- * Zones without usable coordinates cannot be compared by distance at all —
- * an earlier version let them win by accident, so when NO candidate had
- * coordinates the caller silently got whichever zone the database happened
- * to return first. Rank the measurable ones by distance and fall back to a
- * stable id sort, so the same data always yields the same zone.
- */
-function nearestZone(
-  zones: ZoneWithLocation[],
-  point: { lat: number; lng: number }
-): ServiceZone {
-  if (zones.length === 1) return zones[0];
-
-  const measurable = zones
-    .map((zone) => ({ zone, origin: zoneOrigin(zone) }))
-    .filter((z): z is { zone: ZoneWithLocation; origin: { lat: number; lng: number } } =>
-      z.origin !== null
-    );
-
-  if (measurable.length > 0) {
-    // Break an exact distance tie on id rather than on array order — two
-    // zones sharing a fulfilment location are equidistant from everywhere,
-    // and `<` alone would let the database's row order decide.
-    return measurable
-      .map((m) => ({ ...m, distance: haversineKm(m.origin, point) }))
-      .sort((a, b) =>
-        a.distance !== b.distance
-          ? a.distance - b.distance
-          : a.zone.id.localeCompare(b.zone.id)
-      )[0].zone;
-  }
-
-  // Nothing is measurable. Any choice is arbitrary, so make it deterministic
-  // rather than dependent on row order.
-  return [...zones].sort((a, b) => a.id.localeCompare(b.id))[0];
-}
-
-function zoneOrigin(zone: ZoneWithLocation): { lat: number; lng: number } | null {
-  const lat = zone.centerLat ?? zone.fulfilmentLocation?.latitude;
-  const lng = zone.centerLng ?? zone.fulfilmentLocation?.longitude;
-  return lat != null && lng != null ? { lat, lng } : null;
-}

@@ -13,8 +13,6 @@ import {
  * length bounds rather than drifting per call site.
  */
 
-const COMMERCE_MODES = ["STANDARD", "QUICK", "BOTH"] as const;
-
 const CONTENT_BLOCK_TYPES = [
   "HERO",
   "BANNER",
@@ -79,9 +77,6 @@ export const createCollectionSchema = z
     slug: slugSchema,
     description: optionalTextSchema(2_000).optional(),
     image: optionalTextSchema(500).optional(),
-    commerceMode: z
-      .enum(COMMERCE_MODES, { message: "That commerce mode is not valid" })
-      .optional(),
     startDate: optionalDateSchema,
     endDate: optionalDateSchema,
   })
@@ -93,9 +88,6 @@ export const updateCollectionSchema = z
     description: optionalTextSchema(2_000).optional(),
     image: optionalTextSchema(500).optional(),
     isActive: z.boolean().optional(),
-    commerceMode: z
-      .enum(COMMERCE_MODES, { message: "That commerce mode is not valid" })
-      .optional(),
   })
   .strip();
 

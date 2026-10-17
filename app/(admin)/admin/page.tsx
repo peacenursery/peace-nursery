@@ -151,10 +151,7 @@ export default async function AdminDashboardPage() {
                           screen — see components/admin/status-pill.tsx. */}
                       <StatusPill
                         status={order.status}
-                        label={orderStatusLabel(
-                          order.status,
-                          order.commerceMode
-                        )}
+                        label={orderStatusLabel(order.status)}
                       />
                     </TableCell>
                     <TableCell className="text-muted-foreground">

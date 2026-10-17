@@ -64,11 +64,10 @@ async function sessionCookie(email: string, password: string): Promise<string> {
 }
 
 /**
- * `roleSlug` is a Role.slug from prisma/seed.ts ("SUPER_ADMIN", "CUSTOMER", …).
- * Omit it for a signed-in user with *no* UserRole row at all. Real accounts
- * get CUSTOMER on first sign-in (lib/auth.ts), but the row is created here
- * first, so that provisioning never runs — which keeps the "no role at all"
- * state the admin tier needs to prove is rejected.
+ * `roleSlug` is a PLATFORM Role.slug from prisma/seed.ts ("SUPER_ADMIN", …),
+ * granted as a platform membership. Omit it for a plain customer: no
+ * membership at all, which is what every real customer account looks like
+ * and the state the admin tier must prove is rejected.
  */
 export async function makeActor(label: string, roleSlug?: string): Promise<Actor> {
   const email = testEmail(label);
@@ -93,7 +92,7 @@ export async function makeActor(label: string, roleSlug?: string): Promise<Actor
       await destroyActor({ userId: user.id });
       throw new Error(`Role "${roleSlug}" not found — run \`bun prisma db seed\` first.`);
     }
-    await prisma.userRole.create({ data: { userId: user.id, roleId: role.id } });
+    await prisma.membership.create({ data: { userId: user.id, roleId: role.id } });
   }
 
   const cookie = await sessionCookie(email, password);
@@ -137,7 +136,7 @@ export async function sweepNamespace(): Promise<{
   products: number;
   coupons: number;
   variants: number;
-  locations: number;
+  outlets: number;
 }> {
   const users = await prisma.user.findMany({
     where: { email: { startsWith: NS } },
@@ -187,9 +186,9 @@ export async function sweepNamespace(): Promise<{
     where: { slug: { startsWith: NS } },
   });
 
-  // Fulfilment locations are referenced by inventory and stock movements, both
-  // cleared above.
-  const locations = await prisma.fulfilmentLocation.deleteMany({
+  // Outlets cascade to their areas, stock and memberships; their stock
+  // movements and own products were cleared above.
+  const outlets = await prisma.outlet.deleteMany({
     where: { name: { startsWith: NS } },
   });
 
@@ -198,7 +197,7 @@ export async function sweepNamespace(): Promise<{
     products: products.count,
     coupons: coupons.count,
     variants: strandedVariants.length,
-    locations: locations.count,
+    outlets: outlets.count,
   };
 }
 
@@ -206,16 +205,16 @@ export async function sweepNamespace(): Promise<{
  * Count of surviving namespace rows — the teardown tier asserts this is zero.
  *
  * Counts every shape the suite can create, not just the three it started with:
- * a variant or a fulfilment location left behind is as much a leak as a user,
+ * a variant or an outlet left behind is as much a leak as a user,
  * and going uncounted is exactly how one goes unnoticed.
  */
 export async function countNamespaceRows(): Promise<number> {
-  const [users, products, coupons, variants, locations] = await Promise.all([
+  const [users, products, coupons, variants, outlets] = await Promise.all([
     prisma.user.count({ where: { email: { startsWith: NS } } }),
     prisma.product.count({ where: { slug: { startsWith: NS } } }),
     prisma.couponCode.count({ where: { code: { startsWith: NS.toUpperCase() } } }),
     prisma.productVariant.count({ where: { sku: { startsWith: NS.toUpperCase() } } }),
-    prisma.fulfilmentLocation.count({ where: { name: { startsWith: NS } } }),
+    prisma.outlet.count({ where: { name: { startsWith: NS } } }),
   ]);
-  return users + products + coupons + variants + locations;
+  return users + products + coupons + variants + outlets;
 }

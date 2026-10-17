@@ -45,7 +45,7 @@ export default async function EditRulePage(
     name: rule.name,
     type: rule.type,
     description: rule.description ?? "",
-    commerceMode: rule.commerceMode ?? undefined,
+
     visibility: rule.visibility,
     conditions: (rule.conditions ?? { operator: "AND", rules: [] }) as unknown as ConditionGroup,
     action: (rule.actions ?? { type: "PERCENT_DISCOUNT", value: 0 }) as unknown as RuleAction,

@@ -41,7 +41,6 @@ export async function createCollection(data: {
   slug: string;
   description?: string;
   image?: string;
-  commerceMode?: string;
   startDate?: Date;
   endDate?: Date;
 }) {
@@ -59,7 +58,6 @@ export async function updateCollection(
     description?: string;
     image?: string;
     isActive?: boolean;
-    commerceMode?: string;
   }
 ) {
   await requirePermission("category", "update");

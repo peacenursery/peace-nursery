@@ -64,10 +64,11 @@ describe("/api/cron/release-reservations", () => {
   beforeAll(async () => {
     actor = await makeActor("cronreleaseuser");
 
-    const location = await prisma.fulfilmentLocation.create({
+    const location = await prisma.outlet.create({
       data: {
         name: testId("cron-loc"),
-        type: "WAREHOUSE",
+        slug: testId("cron-loc").toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+        status: "ACTIVE",
         addressLine1: "1 Cron Lane",
         city: "Testville",
         state: "TS",
@@ -80,7 +81,7 @@ describe("/api/cron/release-reservations", () => {
     // Stale: created well past RESERVATION_TIMEOUT_MINUTES ago — must be released.
     staleVariantId = await makeVariant();
     await prisma.inventory.create({
-      data: { variantId: staleVariantId, fulfilmentLocationId: locationId, available: 0, reserved: 4 },
+      data: { variantId: staleVariantId, outletId: locationId, available: 0, reserved: 4 },
     });
     const staleOrder = await prisma.order.create({
       data: {
@@ -96,13 +97,13 @@ describe("/api/cron/release-reservations", () => {
     });
     staleOrderId = staleOrder.id;
     await prisma.orderStockMovement.create({
-      data: { orderId: staleOrderId, variantId: staleVariantId, fulfilmentLocationId: locationId, quantity: 4 },
+      data: { orderId: staleOrderId, variantId: staleVariantId, outletId: locationId, quantity: 4 },
     });
 
     // Recent: well inside the window — must NOT be released.
     recentVariantId = await makeVariant();
     await prisma.inventory.create({
-      data: { variantId: recentVariantId, fulfilmentLocationId: locationId, available: 0, reserved: 2 },
+      data: { variantId: recentVariantId, outletId: locationId, available: 0, reserved: 2 },
     });
     const recentOrder = await prisma.order.create({
       data: {
@@ -118,14 +119,14 @@ describe("/api/cron/release-reservations", () => {
     });
     recentOrderId = recentOrder.id;
     await prisma.orderStockMovement.create({
-      data: { orderId: recentOrderId, variantId: recentVariantId, fulfilmentLocationId: locationId, quantity: 2 },
+      data: { orderId: recentOrderId, variantId: recentVariantId, outletId: locationId, quantity: 2 },
     });
   }, 60_000);
 
   afterAll(async () => {
     if (actor) await destroyActor(actor); // orders cascade away first
     if (productIds.length) await prisma.product.deleteMany({ where: { id: { in: productIds } } });
-    if (locationId) await prisma.fulfilmentLocation.delete({ where: { id: locationId } }).catch(() => {});
+    if (locationId) await prisma.outlet.delete({ where: { id: locationId } }).catch(() => {});
   }, 60_000);
 
   test("releases a stale RESERVED order: stock back to available, order cancelled", async () => {

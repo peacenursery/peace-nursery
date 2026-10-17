@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { IconPlantHouse, IconQuickBolt } from "@/components/shared/icons";
+import { IconPlantHouse } from "@/components/shared/icons";
 import { StatusBadges } from "@/components/customer/status-badges";
 import { getPlanterOffers } from "@/lib/planters";
 import { getProductBySlug } from "@/lib/actions/products";
@@ -23,11 +23,12 @@ import { RecentlyViewed } from "@/components/customer/recently-viewed";
 import { TrackRecentlyViewed } from "@/components/customer/track-recently-viewed";
 import { Reveal } from "@/components/customer/reveal";
 import { auth } from "@/lib/auth";
-import { resolveCustomerLocation } from "@/lib/location";
+import { candidateSources, visitorCatalogue } from "@/lib/delivery-availability";
+import { withMarketPrices } from "@/lib/market-prices";
 import { getProductRating } from "@/lib/actions/reviews";
 import { isInWishlist } from "@/lib/actions/wishlist";
 import { prisma } from "@/lib/prisma";
-import { SITE_URL, QUICK_COMMERCE_ENABLED } from "@/lib/constants";
+import { SITE_URL } from "@/lib/constants";
 
 export async function generateMetadata(props: { params: Promise<{ slug: string }> }) {
   const { slug } = await props.params;
@@ -39,8 +40,9 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   // the status can no longer be changed. The result was a soft 404 — the
   // not-found UI rendered, but search engines were told the page was fine and
   // indexed dead products as live ones. generateMetadata runs before the shell
-  // is sent, so the status is still ours to set.
-  if (!product) notFound();
+  // is sent, so the status is still ours to set. Anything unpublished (an
+  // outlet product still in review, say) is a 404 to customers.
+  if (!product || product.status !== "PUBLISHED") notFound();
 
   const title = product.seoTitle || product.name;
   const description =
@@ -153,9 +155,17 @@ export default async function ProductPage(
   props: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await props.params;
-  const product = await getProductBySlug(slug);
+  const loaded = await getProductBySlug(slug);
 
-  if (!product) notFound();
+  // An outlet product waiting for review, a rejected one, a draft: none of
+  // them exist as far as a customer is concerned.
+  if (!loaded || loaded.status !== "PUBLISHED") notFound();
+
+  // The visitor's city price, so the page, the cart and the structured data
+  // all quote the same number.
+  const visitor = await visitorCatalogue();
+  const [product] = await withMarketPrices([loaded], visitor.coverage.market?.id);
+  const sources = candidateSources(product, visitor.coverage).map((o) => o.id);
 
   // Structured-data inputs. The cheapest ACTIVE variant is what a shopper can
   // actually buy, so that is the price advertised to search engines.
@@ -168,13 +178,17 @@ export default async function ProductPage(
   // Location joins the batch rather than preceding it: for a signed-in visitor
   // with no location cookie it falls back to a default-address query, which
   // used to sit in front of everything else as a round trip of its own.
-  const [location, session, rating, stockRows, inWishlist, planters] = await Promise.all([
-    resolveCustomerLocation(),
+  const [session, rating, stockRows, inWishlist, planters] = await Promise.all([
     auth(),
     getProductRating(product.id),
+    // Only stock that can actually reach this visitor counts.
     prisma.inventory.groupBy({
       by: ["variantId"],
-      where: { variantId: { in: activeVariants.map((v) => v.id) } },
+      where: {
+        variantId: { in: activeVariants.map((v) => v.id) },
+        outletId: { in: sources },
+        listingStatus: "APPROVED",
+      },
       _sum: { available: true },
       _min: { lowStockThreshold: true },
     }),
@@ -273,9 +287,9 @@ export default async function ProductPage(
                   )}
                   <span className="inline-flex items-center gap-1.5 text-muted-foreground">
                     <IconPlantHouse className="size-5 text-pn-green-700" />
-                    {isPlant
-                      ? "Grown at our nursery in Hazaribagh"
-                      : "Sold by our nursery in Hazaribagh"}
+                    {product.ownerOutlet
+                      ? `Sold by ${product.ownerOutlet.name}`
+                      : "Sold by Peace Nursery"}
                   </span>
                 </div>
 
@@ -285,12 +299,6 @@ export default async function ProductPage(
                   </p>
                 )}
 
-                {QUICK_COMMERCE_ENABLED && product.quickEnabled && (
-                  <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                    <IconQuickBolt className="size-5" />
-                    Available on Quick
-                  </p>
-                )}
               </div>
 
               <ProductActions
@@ -322,10 +330,14 @@ export default async function ProductPage(
                 <CareChips product={product} />
               </div>
 
+              <SizeBands variants={activeVariants} isPlant={isPlant} />
+
               <PincodeChecker
                 productId={product.id}
-                initialPincode={location?.pincode}
+                initialPincode={visitor.pincode ?? undefined}
               />
+
+              {product.ownerOutlet && <SellerDetails seller={product.ownerOutlet} />}
 
               <ProductCarePanel product={product} />
 
@@ -383,5 +395,84 @@ export default async function ProductPage(
         <RecentlyViewed />
       </Reveal>
     </>
+  );
+}
+
+/**
+ * The size band each variant promises (PRD §3.2). Plants vary, so the
+ * promise is a range, measured one stated way.
+ */
+function SizeBands({
+  variants,
+  isPlant,
+}: {
+  variants: { id: string; name: string; heightMinCm: number | null; heightMaxCm: number | null }[];
+  isPlant: boolean;
+}) {
+  const banded = variants.filter((v) => v.heightMinCm !== null && v.heightMaxCm !== null);
+  if (!isPlant || banded.length === 0) return null;
+  return (
+    <section className="text-sm">
+      <h2 className="text-base font-semibold">Sizes</h2>
+      <ul className="mt-2 space-y-1 text-muted-foreground">
+        {banded.map((v) => (
+          <li key={v.id}>
+            <span className="font-medium text-foreground">{v.name}</span>: {v.heightMinCm}–
+            {v.heightMaxCm} cm tall
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-muted-foreground">
+        Measured from the soil to the tallest leaf, pot not included. Every
+        plant is a little different; yours will be inside this range.
+      </p>
+    </section>
+  );
+}
+
+/** Seller details for an outlet's own product (Consumer Protection (E-Commerce) Rules). */
+function SellerDetails({
+  seller,
+}: {
+  seller: {
+    name: string;
+    legalName: string | null;
+    addressLine1: string;
+    city: string;
+    state: string;
+    pincode: string;
+    gstin: string | null;
+    email: string | null;
+    phone: string | null;
+  };
+}) {
+  return (
+    <details className="pn-card p-4 text-sm">
+      <summary className="cursor-pointer font-medium">About the seller</summary>
+      <dl className="mt-3 space-y-1 text-muted-foreground">
+        <div>
+          <dt className="sr-only">Seller</dt>
+          <dd className="text-foreground">{seller.legalName ?? seller.name}</dd>
+        </div>
+        <div>
+          <dt className="sr-only">Address</dt>
+          <dd>
+            {seller.addressLine1}, {seller.city}, {seller.state} {seller.pincode}
+          </dd>
+        </div>
+        {seller.gstin && (
+          <div>
+            <dt className="inline">GSTIN: </dt>
+            <dd className="inline">{seller.gstin}</dd>
+          </div>
+        )}
+        {(seller.email || seller.phone) && (
+          <div>
+            <dt className="inline">Grievances: </dt>
+            <dd className="inline">{[seller.email, seller.phone].filter(Boolean).join(" · ")}</dd>
+          </div>
+        )}
+      </dl>
+    </details>
   );
 }

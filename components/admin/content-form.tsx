@@ -28,18 +28,12 @@ import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Plus, Pencil } from "lucide-react"
 import { toast } from "sonner"
-import { QUICK_COMMERCE_ENABLED } from "@/lib/constants"
 
 const CONTENT_TYPES = ["HERO", "BANNER", "SECTION", "PROMO", "ANNOUNCEMENT"] as const
 // "global" ANNOUNCEMENT blocks feed the header marquee, which runs on every
 // customer page. Blocks of any other type on "global" are not rendered
 // anywhere — the marquee is a strip of one-liners, not a band.
-const CONTENT_PAGES = [
-  "home",
-  "shop",
-  ...(QUICK_COMMERCE_ENABLED ? (["quick"] as const) : []),
-  "global",
-] as const
+const CONTENT_PAGES = ["home", "shop", "global"] as const
 
 interface ContentBlockData {
   id?: string

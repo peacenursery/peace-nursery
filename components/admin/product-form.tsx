@@ -28,7 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { QUICK_COMMERCE_ENABLED } from "@/lib/constants"
+
 import { Plus, Upload, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { MediaUploader } from "@/components/admin/media-uploader"
@@ -80,12 +80,7 @@ const productSchema = z.object({
     })
   ),
   productTypeId: z.string().optional(),
-  standardEnabled: z.boolean(),
-  quickEnabled: z.boolean(),
-  // Not .default([]) — that makes the field optional on the schema's input
-  // type, which breaks zodResolver's generic inference for the whole form.
-  // defaultValues supplies the empty array instead.
-  quickZoneIds: z.array(z.string()),
+  deliveryRestriction: z.enum(["NONE", "LOCAL_ONLY"]),
   isFeatured: z.boolean(),
   seoTitle: z.string().optional(),
   seoDescription: z.string().optional(),
@@ -96,7 +91,6 @@ const productSchema = z.object({
       sku: z.string().min(1, "SKU required"),
       price: z.string().min(1, "Price required"),
       comparePrice: z.string().optional(),
-      quickPrice: z.string().optional(),
     })
   ),
 })
@@ -118,7 +112,6 @@ interface ExistingVariant {
   sku: string
   price: number | { toNumber(): number } | string
   comparePrice: number | { toNumber(): number } | string | null
-  quickPrice: number | { toNumber(): number } | string | null
 }
 
 interface ProductFormProps {
@@ -140,14 +133,14 @@ interface ProductFormProps {
     careTips: string[]
     faqs: unknown
     productTypeId: string | null
-    standardEnabled: boolean
-    quickEnabled: boolean
+    deliveryRestriction: string
+    kind: string
+    ownerOutlet: { name: string } | null
     isFeatured: boolean
     seoTitle: string | null
     seoDescription: string | null
     categories: { category: { id: string; name: string } }[]
     variants: ExistingVariant[]
-    quickZones: { serviceZoneId: string }[]
     media: {
       id: string
       url: string
@@ -158,14 +151,12 @@ interface ProductFormProps {
   }
   productTypes: { id: string; name: string; slug: string }[]
   categories: { id: string; name: string }[]
-  quickZones: { id: string; name: string; city: string; cellCount: number }[]
 }
 
 export function ProductForm({
   initialData,
   productTypes,
   categories,
-  quickZones,
 }: ProductFormProps) {
   const router = useRouter()
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -201,9 +192,8 @@ export function ProductForm({
       careTips: (initialData?.careTips ?? []).join("\n"),
       faqs: parseFaqs(initialData?.faqs),
       productTypeId: initialData?.productTypeId ?? "",
-      standardEnabled: initialData?.standardEnabled ?? true,
-      quickEnabled: initialData?.quickEnabled ?? false,
-      quickZoneIds: initialData?.quickZones.map((z) => z.serviceZoneId) ?? [],
+      deliveryRestriction:
+        initialData?.deliveryRestriction === "LOCAL_ONLY" ? "LOCAL_ONLY" : "NONE",
       isFeatured: initialData?.isFeatured ?? false,
       seoTitle: initialData?.seoTitle ?? "",
       seoDescription: initialData?.seoDescription ?? "",
@@ -288,7 +278,6 @@ export function ProductForm({
             sku: v.sku,
             price: parseFloat(v.price),
             comparePrice: v.comparePrice ? parseFloat(v.comparePrice) : undefined,
-            quickPrice: v.quickPrice ? parseFloat(v.quickPrice) : undefined,
           })
         }
         toast.success("Product updated")
@@ -301,7 +290,6 @@ export function ProductForm({
             sku: v.sku,
             price: parseFloat(v.price),
             comparePrice: v.comparePrice ? parseFloat(v.comparePrice) : undefined,
-            quickPrice: v.quickPrice ? parseFloat(v.quickPrice) : undefined,
           })
         }
         toast.success("Product created")
@@ -612,31 +600,46 @@ export function ProductForm({
             />
           </div>
 
-          <div className="flex gap-6">
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={watch("standardEnabled")}
-                onCheckedChange={(checked: boolean) =>
-                  setValue("standardEnabled", checked)
-                }
-              />
-              Standard Commerce
-            </label>
-            {QUICK_COMMERCE_ENABLED && (
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={watch("quickEnabled")}
-                  onCheckedChange={(checked: boolean) => {
-                    setValue("quickEnabled", checked);
-                    // Turning Quick off clears the zone selection rather than
-                    // leaving orphan rows that would reappear if it were
-                    // switched back on months later.
-                    if (!checked) setValue("quickZoneIds", []);
+          {initialData?.kind === "OUTLET" && (
+            <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+              Outlet product, sold by {initialData.ownerOutlet?.name ?? "an outlet"}.
+              Its price is the outlet&apos;s; review its content, then publish
+              or reject it with the status control on the products list.
+            </p>
+          )}
+
+          <div className="space-y-2">
+            <Label id="delivery-restriction">Delivery</Label>
+            <Controller
+              control={control}
+              name="deliveryRestriction"
+              render={({ field }) => (
+                <Select
+                  items={{
+                    NONE: "Local delivery or courier",
+                    LOCAL_ONLY: "Local delivery only — never by courier",
                   }}
-                />
-                Quick Commerce
-              </label>
-            )}
+                  value={field.value}
+                  onValueChange={(v) => v && field.onChange(v)}
+                >
+                  <SelectTrigger aria-labelledby="delivery-restriction" className="md:w-96">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="NONE">Local delivery or courier</SelectItem>
+                    <SelectItem value="LOCAL_ONLY">
+                      Local delivery only — never by courier
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+            />
+            <p className="text-xs text-muted-foreground">
+              Large or fragile plants should be local only.
+            </p>
+          </div>
+
+          <div className="flex gap-6">
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
                 checked={watch("isFeatured")}
@@ -648,59 +651,6 @@ export function ProductForm({
             </label>
           </div>
 
-          {/* Quick assortment: which zones actually stock this product.
-              Product.quickEnabled alone used to mean "Quick everywhere", with
-              no way to run a different assortment per area. */}
-          {QUICK_COMMERCE_ENABLED && watch("quickEnabled") && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Quick delivery zones</CardTitle>
-                <p className="text-sm text-muted-foreground">
-                  Pick the zones that stock this product. Leave none selected
-                  and it will not appear in Quick anywhere.
-                </p>
-              </CardHeader>
-              <CardContent>
-                {quickZones.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    No Quick-enabled zones yet — create one under Locations &
-                    Zones first.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {quickZones.map((zone) => {
-                      const selected = (watch("quickZoneIds") ?? []).includes(
-                        zone.id
-                      );
-                      return (
-                        <label
-                          key={zone.id}
-                          className="flex items-center gap-2 text-sm"
-                        >
-                          <Checkbox
-                            checked={selected}
-                            onCheckedChange={(checked: boolean) => {
-                              const current = watch("quickZoneIds") ?? [];
-                              setValue(
-                                "quickZoneIds",
-                                checked
-                                  ? [...current, zone.id]
-                                  : current.filter((id) => id !== zone.id)
-                              );
-                            }}
-                          />
-                          <span>{zone.name}</span>
-                          <span className="text-xs text-muted-foreground">
-                            {zone.city} · {zone.cellCount} cells
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          )}
         </TabsContent>
 
         {/* Variants Tab */}
@@ -718,9 +668,6 @@ export function ProductForm({
                       <TableHead>SKU</TableHead>
                       <TableHead>Price</TableHead>
                       <TableHead>Compare Price</TableHead>
-                      {QUICK_COMMERCE_ENABLED && (
-                        <TableHead>Quick Price</TableHead>
-                      )}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -734,11 +681,6 @@ export function ProductForm({
                         <TableCell>
                           {v.comparePrice ? `₹${Number(v.comparePrice)}` : "—"}
                         </TableCell>
-                        {QUICK_COMMERCE_ENABLED && (
-                          <TableCell>
-                            {v.quickPrice ? `₹${Number(v.quickPrice)}` : "—"}
-                          </TableCell>
-                        )}
                       </TableRow>
                     ))}
                   </TableBody>
@@ -762,7 +704,6 @@ export function ProductForm({
                     sku: "",
                     price: "",
                     comparePrice: "",
-                    quickPrice: "",
                   })
                 }
               >
@@ -779,9 +720,6 @@ export function ProductForm({
                       <TableHead>SKU</TableHead>
                       <TableHead>Price (₹)</TableHead>
                       <TableHead>Compare Price (₹)</TableHead>
-                      {QUICK_COMMERCE_ENABLED && (
-                        <TableHead>Quick Price (₹)</TableHead>
-                      )}
                       <TableHead className="w-[50px]" />
                     </TableRow>
                   </TableHeader>
@@ -816,16 +754,6 @@ export function ProductForm({
                             placeholder="0"
                           />
                         </TableCell>
-                        {QUICK_COMMERCE_ENABLED && (
-                          <TableCell>
-                            <Input
-                              type="number"
-                              step="0.01"
-                              {...register(`variants.${index}.quickPrice`)}
-                              placeholder="0"
-                            />
-                          </TableCell>
-                        )}
                         <TableCell>
                           <Button
                             type="button"

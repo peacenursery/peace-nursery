@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import { redirect, notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { AlertTriangle, ArrowLeft, CalendarDays, Phone, User } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarDays } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { getOrderByIdForCustomer } from "@/lib/actions/orders";
 import { Button } from "@/components/ui/button";
@@ -61,13 +61,6 @@ export default async function OrderDetailPage(props: {
     order.status as (typeof ORDER_STATUSES)["PENDING" | "CONFIRMED"]
   );
   const canReturn = order.status === ORDER_STATUSES.DELIVERED;
-  // Who is bringing it. Shown once an operator has named someone and the
-  // order is still live — deliveryNotes is deliberately not surfaced here,
-  // it is labelled internal in the admin dialog.
-  const showDeliveryPerson =
-    !!order.deliveryAssignee &&
-    order.status !== ORDER_STATUSES.CANCELLED &&
-    order.status !== ORDER_STATUSES.REFUNDED;
   const createdAt = new Date(order.createdAt).toLocaleDateString("en-IN", {
     year: "numeric",
     month: "long",
@@ -96,10 +89,7 @@ export default async function OrderDetailPage(props: {
           Order {order.orderNumber}
         </p>
         <div className="mt-3 flex justify-center">
-          <OrderStatusBadge
-            status={order.status}
-            commerceMode={order.commerceMode}
-          />
+          <OrderStatusBadge status={order.status} />
         </div>
         <p className="mt-2 text-xs text-muted-foreground">Placed {createdAt}</p>
       </div>
@@ -109,7 +99,6 @@ export default async function OrderDetailPage(props: {
         <Panel title="Delivery status">
           <OrderStatusTimeline
             currentStatus={order.status}
-            commerceMode={order.commerceMode}
             estimatedDeliveryAt={order.estimatedDeliveryAt?.toISOString()}
             statusEvents={order.statusEvents.map((event) => ({
               status: event.status,
@@ -195,32 +184,6 @@ export default async function OrderDetailPage(props: {
       </div>
 
       <div id="order-details" className="mt-4 max-w-2xl scroll-mt-24 space-y-4">
-
-        {showDeliveryPerson && (
-          <Panel title="Who is bringing it">
-            <div className="flex items-center gap-3">
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-pn-sage-100 text-pn-green-700">
-                <User className="size-5" aria-hidden />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">{order.deliveryAssignee}</p>
-                <p className="text-sm text-muted-foreground">
-                  {order.status === ORDER_STATUSES.DELIVERED
-                    ? "Delivered your order"
-                    : "Bringing your order"}
-                </p>
-              </div>
-              {order.deliveryAssigneePhone && (
-                <Button variant="outline" size="lg" asChild>
-                  <a href={`tel:${order.deliveryAssigneePhone}`}>
-                    <Phone data-icon="inline-start" />
-                    Call
-                  </a>
-                </Button>
-              )}
-            </div>
-          </Panel>
-        )}
 
         <Panel title={`Items (${order.items.length})`}>
           <ul className="space-y-4">

@@ -11,7 +11,7 @@ import { prisma } from "@/lib/prisma";
 
 /**
  * How many of this bundle could be assembled right now, optionally at one
- * location.
+ * outlet.
  *
  * Returns 0 for a bundle with no components — an empty bundle is a
  * configuration mistake, and selling infinitely many of nothing is worse
@@ -19,7 +19,7 @@ import { prisma } from "@/lib/prisma";
  */
 export async function bundleAvailability(
   bundleVariantId: string,
-  fulfilmentLocationId?: string
+  outletId?: string
 ): Promise<number> {
   const components = await prisma.bundleComponent.findMany({
     where: { bundleVariantId },
@@ -31,7 +31,8 @@ export async function bundleAvailability(
     by: ["variantId"],
     where: {
       variantId: { in: components.map((c) => c.componentVariantId) },
-      ...(fulfilmentLocationId ? { fulfilmentLocationId } : {}),
+      listingStatus: "APPROVED",
+      ...(outletId ? { outletId } : {}),
     },
     _sum: { available: true },
   });

@@ -8,7 +8,7 @@ import type {
 } from "./types";
 import { loadCandidateRules } from "./loader";
 import { resolveItemRules } from "./resolver";
-import { decimalToPaise, clampNonNegative, toPaise } from "./money";
+import { clampNonNegative, toPaise } from "./money";
 
 /**
  * Calculate the effective price for a single variant, applying all matching
@@ -25,11 +25,7 @@ export async function calculatePrice(
    */
   preloadedCandidates?: RuleWithScopes[]
 ): Promise<PricingResult & { rejectedRules: RejectedRule[] }> {
-  let basePricePaise = item.basePrice;
-
-  if (context.commerceMode === "QUICK" && item.quickPrice) {
-    basePricePaise = item.quickPrice;
-  }
+  const basePricePaise = item.basePrice;
 
   const candidates =
     preloadedCandidates ?? (await loadCandidateRules("PRICE_RULE", context));

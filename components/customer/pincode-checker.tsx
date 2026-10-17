@@ -1,53 +1,18 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { MapPin, Check, X, Truck, Zap } from "lucide-react";
+import { MapPin, Check, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { setLocation, checkDeliveryAvailabilityAction } from "@/lib/actions/location";
-import type { DeliveryAvailability, ModeAvailability } from "@/lib/delivery-availability";
-import { QUICK_COMMERCE_ENABLED } from "@/lib/constants";
+import type { DeliveryAvailability } from "@/lib/delivery-availability";
 import { ButtonSpinner } from "@/components/ui/loaders";
+import { WaitlistForm } from "@/components/customer/waitlist-form";
 
-function ModeRow({
-  icon,
-  label,
-  mode,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  mode: ModeAvailability;
-}) {
-  return (
-    <div className="flex items-start gap-3 py-2">
-      <span className="mt-0.5 text-muted-foreground">{icon}</span>
-      <div className="flex-1">
-        <div className="flex items-center gap-1.5 text-sm font-medium">
-          {label}
-          {mode.available ? (
-            <Check className="size-4 text-primary" aria-hidden />
-          ) : (
-            <X className="size-4 text-muted-foreground" aria-hidden />
-          )}
-          <span className="sr-only">
-            {mode.available ? "available" : "unavailable"}
-          </span>
-        </div>
-        {mode.available ? (
-          <p className="text-sm text-muted-foreground">
-            {mode.eta} · {mode.fee === 0 ? "Free delivery" : `₹${mode.fee}`}
-            {mode.freeAbove !== null && mode.fee > 0
-              ? ` · free above ₹${mode.freeAbove}`
-              : ""}
-          </p>
-        ) : (
-          <p className="text-sm text-muted-foreground">{mode.reason}</p>
-        )}
-      </div>
-    </div>
-  );
-}
-
+/**
+ * The product page's delivery check. Saving the pincode here also moves the
+ * header pill and every grid, so the visitor only ever has one location.
+ */
 export function PincodeChecker({
   productId,
   initialPincode,
@@ -56,7 +21,9 @@ export function PincodeChecker({
   initialPincode?: string;
 }) {
   const [pincode, setPincode] = useState(initialPincode ?? "");
+  const [checked, setChecked] = useState<string | null>(null);
   const [result, setResult] = useState<DeliveryAvailability | null>(null);
+  const [notServed, setNotServed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -69,6 +36,8 @@ export function PincodeChecker({
         setResult(null);
         return;
       }
+      setChecked(pincode);
+      setNotServed(saved.status === "NONE");
       setResult(await checkDeliveryAvailabilityAction(productId, pincode));
     });
   }
@@ -103,24 +72,35 @@ export function PincodeChecker({
       {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
 
       {result && (
-        <div className="mt-3 divide-y">
-          <ModeRow
-            icon={<Truck className="size-4" />}
-            label="Standard delivery"
-            mode={result.standard}
-          />
-          {QUICK_COMMERCE_ENABLED && (
-            <ModeRow
-              icon={<Zap className="size-4" />}
-              label="Peace Quick"
-              mode={result.quick}
-            />
+        <div className="mt-3 flex items-start gap-3">
+          {/* Icon + words, never colour alone (Guide §27). */}
+          {result.available ? (
+            <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+          ) : (
+            <X className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
           )}
-          {result.zone && (
-            <p className="pt-2 text-xs text-muted-foreground">
-              Serving {result.zone.name}
-            </p>
-          )}
+          <div className="text-sm">
+            {result.available ? (
+              <>
+                <p className="font-medium">{result.arrival}</p>
+                <p className="text-muted-foreground">
+                  {result.byCourier ? "By courier" : "From a nursery near you"} ·{" "}
+                  {result.fee === 0 ? "Free delivery" : `₹${result.fee} delivery`}
+                  {result.freeAbove !== null && result.fee > 0
+                    ? ` · free above ₹${result.freeAbove}`
+                    : ""}
+                </p>
+              </>
+            ) : (
+              <p className="text-muted-foreground">{result.reason}</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {notServed && checked && (
+        <div className="mt-4">
+          <WaitlistForm pincode={checked} />
         </div>
       )}
     </div>

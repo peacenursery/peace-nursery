@@ -29,7 +29,7 @@ model User {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  userRoles              UserRole[]
+  memberships            Membership[]
   addresses              Address[]
   cart                   Cart?
   orders                 Order[]
@@ -82,15 +82,19 @@ model PointsLedger {
   @@unique([orderId, reason])
 }
 
+/// PLATFORM roles are held with a platform membership (Membership.outletId
+/// null) and open /admin. OUTLET roles are held per outlet. Customers hold no
+/// role at all — anyone signed in can shop.
 model Role {
   id          String   @id @default(cuid())
   name        String   @unique
   slug        String   @unique
   description String?
+  scope       String   @default("PLATFORM") // PLATFORM, OUTLET
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  userRoles       UserRole[]
+  memberships     Membership[]
   rolePermissions RolePermission[]
 }
 
@@ -106,16 +110,25 @@ model Permission {
   @@unique([resource, action])
 }
 
-model UserRole {
+/// A user holding a role, platform-wide (outletId null) or at one outlet.
+///
+/// Postgres treats NULLs as distinct, so the unique index below does not stop
+/// a duplicate *platform* membership; whoever grants one checks first. A
+/// duplicate would be harmless anyway — permissions are a union.
+model Membership {
   id        String   @id @default(cuid())
   userId    String
   roleId    String
+  outletId  String?
   createdAt DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  outlet Outlet? @relation(fields: [outletId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, roleId])
+  @@unique([userId, roleId, outletId])
+  @@index([userId])
+  @@index([outletId])
 }
 
 model RolePermission {
@@ -191,9 +204,10 @@ model Category {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  parent   Category?         @relation("CategoryTree", fields: [parentId], references: [id])
-  children Category[]        @relation("CategoryTree")
-  products ProductCategory[]
+  parent        Category?         @relation("CategoryTree", fields: [parentId], references: [id])
+  children      Category[]        @relation("CategoryTree")
+  products      ProductCategory[]
+  sizeStandards SizeStandard[]
 }
 
 model Product {
@@ -243,10 +257,17 @@ model Product {
   /// the product, and a join table would buy nothing.
   faqs             Json     @default("[]")
 
-  status           String   @default("DRAFT") // DRAFT, PUBLISHED, ARCHIVED
+  /// DRAFT, PENDING_REVIEW, PUBLISHED, REJECTED, ARCHIVED. Outlet products
+  /// start at PENDING_REVIEW and only the platform moves them to PUBLISHED.
+  status           String   @default("DRAFT")
+  /// PLATFORM: the owner's catalogue — content and price are the platform's,
+  /// any outlet may stock it. OUTLET: created and priced by ownerOutlet, sold
+  /// only by it, and shown with a "Sold by" line.
+  kind             String   @default("PLATFORM")
+  ownerOutletId    String?
+  /// NONE, or LOCAL_ONLY for things a courier must not carry (large palms).
+  deliveryRestriction String @default("NONE")
   productTypeId    String?
-  standardEnabled  Boolean  @default(true)
-  quickEnabled     Boolean  @default(false)
   isFeatured       Boolean  @default(false)
   seoTitle         String?
   seoDescription   String?
@@ -254,13 +275,13 @@ model Product {
   updatedAt        DateTime @updatedAt
 
   productType        ProductType?        @relation(fields: [productTypeId], references: [id])
+  ownerOutlet        Outlet?             @relation(fields: [ownerOutletId], references: [id], onDelete: Restrict)
   variants           ProductVariant[]
   media              ProductMedia[]
   categories         ProductCategory[]
   collectionProducts CollectionProduct[]
   reviews            Review[]
   wishlistItems      WishlistItem[]
-  quickZones         ProductQuickZone[]
   userPlants         UserPlant[]
 
   /// The shop grid filters on status and sorts by createdAt; the homepage and
@@ -269,6 +290,7 @@ model Product {
   @@index([status, createdAt])
   @@index([status, isFeatured])
   @@index([productTypeId])
+  @@index([kind, ownerOutletId])
 }
 
 // ─────────────────────────────────────────────
@@ -329,25 +351,6 @@ model PlantCareLog {
   @@index([userPlantId, createdAt])
 }
 
-/// Which Quick zones a product is actually stocked for (Features_V2.md §41).
-///
-/// Product.quickEnabled is the master switch — "sell this via Quick at all" —
-/// and these rows say where. Before this existed, quickEnabled alone meant a
-/// product was Quick in EVERY Quick zone, with no way to run a different
-/// assortment per area.
-model ProductQuickZone {
-  id            String   @id @default(cuid())
-  productId     String
-  serviceZoneId String
-  createdAt     DateTime @default(now())
-
-  product     Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
-  serviceZone ServiceZone @relation(fields: [serviceZoneId], references: [id], onDelete: Cascade)
-
-  @@unique([productId, serviceZoneId])
-  @@index([serviceZoneId])
-}
-
 model ProductCategory {
   id         String  @id @default(cuid())
   productId  String
@@ -368,9 +371,10 @@ model ProductVariant {
   productId    String
   name         String
   sku          String   @unique
+  /// Platform product: the national price, overridden per city by
+  /// MarketPrice. Outlet product: the outlet's price (only it sells it).
   price        Decimal  @db.Decimal(10, 2)
   comparePrice Decimal? @db.Decimal(10, 2)
-  quickPrice   Decimal? @db.Decimal(10, 2)
   costPrice    Decimal? @db.Decimal(10, 2)
   weight       Decimal? @db.Decimal(10, 3)
   sortOrder    Int      @default(0)
@@ -382,8 +386,17 @@ model ProductVariant {
   /// stock of its own. Its availability is derived from its components.
   isBundle     Boolean  @default(false)
 
-  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
-  inventory  Inventory[]
+  /// The size band this variant promises (PRD §3.2). Plants only; height is
+  /// soil surface to highest point, pot excluded.
+  sizeStandardId String?
+  heightMinCm    Int?
+  heightMaxCm    Int?
+  potDiameterCm  Int?
+
+  product      Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sizeStandard SizeStandard? @relation(fields: [sizeStandardId], references: [id], onDelete: SetNull)
+  inventory    Inventory[]
+  marketPrices MarketPrice[]
   cartItems  CartItem[]
   orderItems OrderItem[]
   bundleComponents    BundleComponent[] @relation("BundleParent")
@@ -425,16 +438,16 @@ model BundleComponent {
 model OrderStockMovement {
   id                   String   @id @default(cuid())
   orderId              String
-  variantId            String
-  fulfilmentLocationId String
-  quantity             Int
-  createdAt            DateTime @default(now())
+  variantId String
+  outletId  String
+  quantity  Int
+  createdAt DateTime @default(now())
 
-  order              Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  variant            ProductVariant     @relation(fields: [variantId], references: [id])
-  fulfilmentLocation FulfilmentLocation @relation(fields: [fulfilmentLocationId], references: [id])
+  order   Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id])
+  outlet  Outlet         @relation(fields: [outletId], references: [id])
 
-  @@unique([orderId, variantId, fulfilmentLocationId])
+  @@unique([orderId, variantId, outletId])
   @@index([orderId])
 }
 
@@ -469,7 +482,6 @@ model Collection {
   image          String?
   sortOrder      Int       @default(0)
   isActive       Boolean   @default(true)
-  commerceMode   String? // STANDARD, QUICK, BOTH
   startDate      DateTime?
   endDate        DateTime?
   seoTitle       String?
@@ -494,13 +506,23 @@ model CollectionProduct {
 }
 
 // ─────────────────────────────────────────────
-// INVENTORY & FULFILMENT
+// OUTLETS, COVERAGE, PRICE BOOK
 // ─────────────────────────────────────────────
 
-model FulfilmentLocation {
+/// Anything that holds stock and delivers. OWN outlets are Peace Nursery's;
+/// only they can ship nationwide by courier. PARTNER outlets are independent
+/// nurseries delivering inside their ServiceAreas.
+model Outlet {
   id             String   @id @default(cuid())
+  slug           String   @unique
   name           String
-  type           String // NURSERY, STORE, WAREHOUSE, DARK_STORE
+  type           String   @default("PARTNER") // OWN, PARTNER
+  status         String   @default("APPLIED") // APPLIED, ACTIVE, SUSPENDED, REJECTED
+  legalName      String?
+  gstin          String?
+  phone          String?
+  email          String?
+  about          String?
   addressLine1   String
   addressLine2   String?
   city           String
@@ -509,67 +531,154 @@ model FulfilmentLocation {
   latitude       Float?
   longitude      Float?
   operatingHours String?
-  capacity       Int?
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  /// Days between accepting an order and it leaving the outlet.
+  prepDays       Int      @default(0)
 
+  /// Courier reach (OWN outlets only): every valid pincode except those
+  /// starting with one of courierExcludedPrefixes (islands, say).
+  courierEnabled          Boolean  @default(false)
+  courierEtaDaysMin       Int      @default(4)
+  courierEtaDaysMax       Int      @default(6)
+  courierExcludedPrefixes String[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  serviceAreas   ServiceArea[]
   inventory      Inventory[]
-  serviceZones   ServiceZone[]
+  products       Product[]
+  memberships    Membership[]
   stockMovements OrderStockMovement[]
+
+  @@index([status, type])
 }
 
+/// Where an outlet delivers with its own riders.
+///
+/// RADIUS: h3Cells generated from the centre + radiusKm. MANUAL: cells
+/// hand-picked on the map, never regenerated over the operator's work.
+/// PINCODES: exact pincodes only. Matching is pincode first, then H3 cell.
+model ServiceArea {
+  id           String   @id @default(cuid())
+  outletId     String
+  name         String
+  mode         String   @default("RADIUS") // RADIUS, MANUAL, PINCODES
+  pincodes     String[]
+  radiusKm     Float?
+  centerLat    Float?
+  centerLng    Float?
+  h3Cells      String[]
+  h3Resolution Int      @default(8)
+  etaDaysMin   Int      @default(1)
+  etaDaysMax   Int      @default(2)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  outlet Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
+
+  @@index([outletId])
+}
+
+/// One outlet's stock of one variant, plus — for a platform product at a
+/// PARTNER outlet — the terms it is listed on.
+///
+/// Only APPROVED rows are sellable. Own outlets and outlet products are
+/// APPROVED on creation; a partner listing a platform product starts PENDING
+/// with its supply price, actual height and photos for the catalogue team.
 model Inventory {
-  id                   String   @id @default(cuid())
-  variantId            String
-  fulfilmentLocationId String
-  available            Int      @default(0)
-  reserved             Int      @default(0)
-  damaged              Int      @default(0)
-  lowStockThreshold    Int      @default(5)
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  id                String    @id @default(cuid())
+  variantId         String
+  outletId          String
+  available         Int       @default(0)
+  reserved          Int       @default(0)
+  /// Damaged, dead or on quality hold — never sellable.
+  damaged           Int       @default(0)
+  lowStockThreshold Int       @default(5)
+  /// Last time someone at the outlet confirmed the count (PRD §5.1 rule 10).
+  confirmedAt       DateTime?
 
-  variant            ProductVariant     @relation(fields: [variantId], references: [id], onDelete: Cascade)
-  fulfilmentLocation FulfilmentLocation @relation(fields: [fulfilmentLocationId], references: [id], onDelete: Cascade)
+  listingStatus  String    @default("APPROVED") // PENDING, APPROVED, REJECTED, PAUSED
+  /// What the outlet is paid per unit of a platform product.
+  supplyPrice    Decimal?  @db.Decimal(10, 2)
+  actualHeightCm Int?
+  /// Storage keys of the outlet's own photos, for review only.
+  listingPhotos  String[]
+  reviewNote     String?
+  reviewedBy     String?
+  reviewedAt     DateTime?
 
-  @@unique([variantId, fulfilmentLocationId])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  outlet  Outlet         @relation(fields: [outletId], references: [id], onDelete: Cascade)
+
+  @@unique([variantId, outletId])
+  @@index([outletId, listingStatus])
 }
 
-model ServiceZone {
-  id                   String   @id @default(cuid())
-  name                 String
-  city                 String
-  region               String?
-  pincodes             String[] // array of pincodes
-  radius               Float?
-  isActive             Boolean  @default(true)
-  operatingHours       String?
-  minimumOrder         Decimal? @db.Decimal(10, 2)
-  deliveryFee          Decimal? @db.Decimal(10, 2)
-  freeDeliveryAbove    Decimal? @db.Decimal(10, 2)
-  quickEnabled         Boolean  @default(false)
-  h3Cells              String[] // res-8 cells covering this zone
-  h3Resolution         Int      @default(8)
-  centerLat            Float? // seed point for coverage generation
-  centerLng            Float?
-  standardEtaDaysMin   Int      @default(2)
-  standardEtaDaysMax   Int      @default(4)
-  /// Quick delivery promise for this zone, in minutes. A flat preset the
-  /// operator sets per zone — deliberately NOT computed from distance or
-  /// traffic. Null falls back to QUICK_ETA_DEFAULT_MINUTES.
-  quickEtaMinutes      Int?
-  /// RADIUS: h3Cells generated from centerLat/Lng + radius.
-  /// MANUAL: h3Cells hand-picked on the map editor, and regeneration is
-  /// refused so it cannot silently overwrite the operator's selection.
-  coverageMode         String   @default("RADIUS")
+/// A pricing area for platform products: a city and its pincodes. A pincode
+/// in no market gets the national price (ProductVariant.price).
+model Market {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  slug      String   @unique
+  pincodes  String[]
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  quickProducts ProductQuickZone[]
-  fulfilmentLocationId String?
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  prices MarketPrice[]
+}
 
-  fulfilmentLocation FulfilmentLocation? @relation(fields: [fulfilmentLocationId], references: [id])
+/// A platform product's price in one market. Append-only: a change inserts a
+/// row, so this table is the price history. The row in force is the latest
+/// effectiveFrom that has passed and has not reached effectiveTo.
+model MarketPrice {
+  id            String    @id @default(cuid())
+  variantId     String
+  marketId      String
+  price         Decimal   @db.Decimal(10, 2)
+  comparePrice  Decimal?  @db.Decimal(10, 2)
+  effectiveFrom DateTime  @default(now())
+  effectiveTo   DateTime?
+  createdBy     String?
+  createdAt     DateTime  @default(now())
+
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  market  Market         @relation(fields: [marketId], references: [id], onDelete: Cascade)
+
+  @@index([variantId, marketId, effectiveFrom])
+}
+
+/// What "Small" or "Large" means for one category (PRD §3.2).
+model SizeStandard {
+  id              String   @id @default(cuid())
+  categoryId      String?
+  label           String
+  heightMinCm     Int
+  heightMaxCm     Int
+  measurementNote String?
+  createdAt       DateTime @default(now())
+
+  category Category?        @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  variants ProductVariant[]
+
+  @@unique([categoryId, label])
+}
+
+/// Someone at a pincode nobody serves yet — where to recruit outlets next.
+model AreaWaitlist {
+  id        String   @id @default(cuid())
+  pincode   String
+  contact   String
+  userId    String?
+  createdAt DateTime @default(now())
+
+  @@unique([pincode, contact])
+  @@index([pincode])
 }
 
 model PincodeGeo {
@@ -591,7 +700,6 @@ model PincodeGeo {
 model Cart {
   id           String   @id @default(cuid())
   userId       String   @unique
-  commerceMode String   @default("STANDARD") // STANDARD, QUICK
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -623,7 +731,6 @@ model Order {
   userId            String
   addressId         String?
   status            String   @default("PENDING")
-  commerceMode      String   @default("STANDARD")
   subtotal          Decimal  @db.Decimal(10, 2)
   deliveryFee       Decimal  @default(0) @db.Decimal(10, 2)
   discount          Decimal  @default(0) @db.Decimal(10, 2)
@@ -672,13 +779,6 @@ model Order {
   address        Address?            @relation(fields: [addressId], references: [id])
   items          OrderItem[]
   payments       Payment[]
-  /// Who is physically delivering this order. Free text on purpose: there is
-  /// no Rider model, no accounts and no app — an operator types the name and
-  /// number of whoever is taking it out, and moves the status by hand.
-  deliveryAssignee      String?
-  deliveryAssigneePhone String?
-  deliveryNotes         String?
-  deliveryAssignedAt    DateTime?
 
   ruleSnapshots  OrderRuleSnapshot[]
   returnRequests ReturnRequest[]
@@ -779,11 +879,9 @@ model OrderItem {
   unitDiscount   Decimal @default(0) @db.Decimal(10, 2)
   quantity       Int
   total          Decimal @db.Decimal(10, 2)
-  // Which FulfilmentLocation this line's stock was reserved from, so the
-  // release path (cancellation/expiry) can return it to the same place it
-  // came from. Nullable because reservation can't always resolve a location;
-  // the release path treats a null here as nothing to do.
-  fulfilmentLocationId String?
+  /// The outlet this line ships from. Null for a bundle whose components
+  /// came from more than one outlet; OrderStockMovement is the stock ledger.
+  outletId       String?
 
   order   Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
   variant ProductVariant @relation(fields: [variantId], references: [id])
@@ -825,7 +923,6 @@ model CommerceRule {
   priority         Int       @default(0) // higher = evaluated first
   specificity      Int       @default(0) // computed from scope
   stackingStrategy String    @default("STACK") // OVERRIDE, STACK, STOP
-  commerceMode     String? // STANDARD, QUICK, BOTH
   visibility       String    @default("AUTO_APPLIED") // VISIBLE, HIDDEN, AUTO_APPLIED
   maximumDiscount  Decimal?  @db.Decimal(10, 2)
   usageLimit       Int?
@@ -850,13 +947,12 @@ model CommerceRule {
 
   @@index([type, status])
   @@index([status, priority])
-  @@index([commerceMode])
 }
 
 model RuleScope {
   id          String  @id @default(cuid())
   ruleId      String
-  scopeType   String // PRODUCT, VARIANT, CATEGORY, COLLECTION, SERVICE_ZONE, PINCODE, CITY, REGION, FULFILMENT_LOCATION
+  scopeType   String // PRODUCT, VARIANT, CATEGORY, COLLECTION, MARKET, OUTLET, PINCODE, CITY, REGION
   scopeId     String // target entity ID or value
   isExclusion Boolean @default(false)
 
@@ -895,7 +991,7 @@ model CustomerSegment {
   name        String   @unique
   slug        String   @unique
   description String?
-  segmentType String // NEW_USER, FIRST_ORDER, REPEAT_CUSTOMER, HIGH_VALUE, VIP, QUICK_CUSTOMER
+  segmentType String // NEW_USER, FIRST_ORDER, REPEAT_CUSTOMER, HIGH_VALUE, VIP
   conditions  Json     @default("{}") // criteria to match users
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -1065,7 +1161,7 @@ model ContentBlock {
   content   Json      @default("{}")
   image     String?
   link      String?
-  page      String    @default("home") // home, shop, quick
+  page      String    @default("home") // home, shop
   sortOrder Int       @default(0)
   isActive  Boolean   @default(true)
   startDate DateTime?
@@ -1101,8 +1197,7 @@ model AuditLog {
 
 /// Support conversation lifecycle.
 ///
-/// docs/Features_V2.md §64 separates the realtime conversation from the
-/// ticket: the ticket is the issue's lifecycle, the messages are the talking.
+/// The ticket is the issue's lifecycle, the messages are the talking.
 /// Both live in Postgres here because that is where the app's authorisation
 /// actually works. Supabase Realtime only nudges the customer's open chat to
 /// refetch (lib/realtime.ts); it never carries or stores messages.

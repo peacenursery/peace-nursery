@@ -17,7 +17,7 @@ import type {
 } from "@/lib/commerce/types"
 import { toPaise, toRupees } from "@/lib/commerce/money"
 import { Plus, Trash2 } from "lucide-react"
-import { QUICK_COMMERCE_ENABLED } from "@/lib/constants"
+
 import { EntitySelect } from "@/components/admin/rules/entity-select"
 import {
   EMPTY_RULE_FORM_OPTIONS,
@@ -26,13 +26,13 @@ import {
 } from "@/lib/admin/rule-form-options"
 
 const FIELD_OPTIONS = [
-  { value: "commerceMode", label: "Commerce Mode", type: "enum" as const },
+
   { value: "cart.subtotal", label: "Cart Subtotal (₹)", type: "money" as const },
   { value: "cart.totalQuantity", label: "Cart Quantity", type: "number" as const },
   { value: "location.city", label: "City", type: "string" as const },
   { value: "location.pincode", label: "Pincode", type: "string" as const },
-  { value: "location.serviceZone", label: "Service Zone", type: "string" as const },
-  { value: "location.fulfilmentLocation", label: "Fulfilment Location", type: "string" as const },
+  { value: "location.market", label: "Market", type: "string" as const },
+  { value: "location.outlet", label: "Nearest outlet", type: "string" as const },
   { value: "user.isNew", label: "New User", type: "boolean" as const },
   { value: "user.isFirstOrder", label: "First Order", type: "boolean" as const },
   { value: "user.orderCount", label: "Order Count", type: "number" as const },
@@ -288,8 +288,8 @@ function ValueInput({
   if (
     field === "location.city" ||
     field === "location.pincode" ||
-    field === "location.serviceZone" ||
-    field === "location.fulfilmentLocation"
+    field === "location.market" ||
+    field === "location.outlet"
   ) {
     return (
       <EntitySelect
@@ -317,24 +317,6 @@ function ValueInput({
     )
   }
 
-  if (field === "commerceMode") {
-    return (
-      <Select
-        value={String(value ?? "STANDARD")}
-        onValueChange={onChange}
-      >
-        <SelectTrigger className="w-[140px]">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="STANDARD">Standard</SelectItem>
-          {QUICK_COMMERCE_ENABLED && (
-            <SelectItem value="QUICK">Quick</SelectItem>
-          )}
-        </SelectContent>
-      </Select>
-    )
-  }
 
   if (field === "dayOfWeek") {
     return (

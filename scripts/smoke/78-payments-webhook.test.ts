@@ -36,10 +36,11 @@ const giftCardIds: string[] = [];
 beforeAll(async () => {
   customer = await makeActor("webhookcustomer");
 
-  const location = await prisma.fulfilmentLocation.create({
+  const location = await prisma.outlet.create({
     data: {
       name: testId("wh-loc"),
-      type: "WAREHOUSE",
+      slug: testId("wh-loc").toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      status: "ACTIVE",
       addressLine1: "1 Test Lane",
       city: "Testville",
       state: "TS",
@@ -64,7 +65,7 @@ afterAll(async () => {
     await prisma.giftCard.deleteMany({ where: { id: { in: giftCardIds } } }); // cascades giftCardTransaction
   }
   if (locationId) {
-    await prisma.fulfilmentLocation.delete({ where: { id: locationId } }).catch(() => {});
+    await prisma.outlet.delete({ where: { id: locationId } }).catch(() => {});
   }
 }, 60_000);
 
@@ -108,7 +109,7 @@ async function makeStockedVariant(available: number, reserved: number): Promise<
   });
 
   await prisma.inventory.create({
-    data: { variantId: variant.id, fulfilmentLocationId: locationId, available, reserved },
+    data: { variantId: variant.id, outletId: locationId, available, reserved },
   });
 
   return { variantId: variant.id };
@@ -146,7 +147,7 @@ async function makeOrder(opts: {
   });
 
   await prisma.orderStockMovement.create({
-    data: { orderId: order.id, variantId, fulfilmentLocationId: locationId, quantity: opts.quantity },
+    data: { orderId: order.id, variantId, outletId: locationId, quantity: opts.quantity },
   });
 
   const razorpayOrderId = testId("rzp_order");

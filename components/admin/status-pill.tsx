@@ -82,9 +82,14 @@ const STATUS_TONES: Record<string, { tone: StatusTone; icon?: LucideIcon }> = {
   EXPIRED: { tone: "neutral" },
 
   // Approvals and moderation
+  PENDING_REVIEW: { tone: "warning", icon: Clock },
   APPROVED: { tone: "success" },
   PENDING_APPROVAL: { tone: "warning", icon: Clock },
   REJECTED: { tone: "danger" },
+
+  // Outlets
+  APPLIED: { tone: "warning", icon: Clock },
+  SUSPENDED: { tone: "danger" },
 
   // Returns
   REQUESTED: { tone: "warning", icon: Clock },

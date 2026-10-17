@@ -1,16 +1,15 @@
 /**
  * The /admin/* tier.
  *
- * This database has zero UserRole rows: no human account has ever opened
- * /admin. All 24 admin pages are rendered here for the first time ever, as
- * three actors — anonymous, a signed-in customer with no role at all (which
- * is what every real account currently looks like), and SUPER_ADMIN — plus a
- * narrow slice of the fine-grained role matrix. Real, novel failures are the
- * point of this file, not a bug in the test.
+ * No human account has ever opened /admin on this database. Every admin page
+ * is rendered here as three actors — anonymous, a signed-in customer with no
+ * membership (which is what every real customer account looks like), and
+ * SUPER_ADMIN — plus a narrow slice of the fine-grained role matrix. Real,
+ * novel failures are the point of this file, not a bug in the test.
  *
  * Two authorization layers exist and do NOT line up 1:1:
  *  - app/(admin)/admin/layout.tsx -> requireAdminOrRedirect() is COARSE: it
- *    only asks "does this user hold any non-CUSTOMER role at all". It runs
+ *    only asks "does this user hold any platform membership at all". It runs
  *    for every /admin/* page, dynamic segments included, before params are
  *    even read — so it alone decides the anonymous/roleless verdicts below.
  *  - lib/auth-guard.ts -> requirePermission(resource, action) is FINE: it is
@@ -27,8 +26,8 @@
  *    requirePermissionOrRedirect() up front and bounce to /admin, which is
  *    what section 5 below asserts.
  *
- *    Coverage is still uneven: /admin/locations/[id] and /admin/rules/new
- *    perform no fine-grained check and render for any staff member.
+ *    Coverage is still uneven: /admin/rules/new performs no fine-grained
+ *    check and renders for any staff member.
  */
 
 import { test, expect, describe, beforeAll, afterAll } from "bun:test";
@@ -36,6 +35,7 @@ import { routesIn, concreteUrl, BOGUS_ID } from "../harness/routes";
 import { renderCheck, explain, hasContent } from "../harness/render";
 import { fileIp } from "../harness/net";
 import { makeActor, destroyActor, type Actor } from "../harness/session";
+import { SUPPORT_CHAT_ENABLED } from "@/lib/constants";
 
 const IP = fileIp(import.meta.url);
 
@@ -94,7 +94,9 @@ describe("signed in but roleless -> never ok (privilege escalation check)", () =
 
 describe("SUPER_ADMIN -> static admin routes render ok", () => {
   for (const route of staticRoutes) {
-    test(
+    // /admin/support redirects to /admin on purpose while the support chat is
+    // deferred (SUPPORT_CHAT_ENABLED, lib/constants.ts).
+    test.skipIf(route.url.startsWith("/admin/support") && !SUPPORT_CHAT_ENABLED)(
       `${route.url} as SUPER_ADMIN -> ok`,
       async () => {
         const r = await renderCheck(route.url, { cookie: admin.cookie, ip: IP });
@@ -140,7 +142,7 @@ describe("dynamic admin routes -> bogus id -> not-found (never error)", () => {
 });
 
 /**
- * concreteUrl() only resolves the 4 routes below (paramResolvers in
+ * concreteUrl() only resolves the routes below (paramResolvers in
  * scripts/harness/routes.ts) — a loud reminder if a new dynamic admin route
  * is added without a resolver, so it silently falls through the loop above
  * with no coverage at all.
@@ -149,7 +151,7 @@ test("every dynamic admin route has a fixture resolver", () => {
   const expected = [
     "/admin/products/[id]",
     "/admin/rules/[id]",
-    "/admin/locations/[id]",
+    "/admin/outlets/[id]",
     "/admin/support/[id]",
   ];
   const found = dynamicRoutes.map((r) => r.url).sort();
@@ -188,8 +190,8 @@ const ROLE_CASES: RoleCase[] = [
       url: "/admin/settings",
       note:
         "ANALYST holds no `settings` permission. This page used to perform no " +
-        "fine-grained check of its own — it only called getFulfilmentLocations/" +
-        "getServiceZones (inventory:read), which ANALYST does hold, so the whole " +
+        "fine-grained check of its own — it only called the old location/zone " +
+        "reads (inventory:read), which ANALYST does hold, so the whole " +
         "roles-and-permissions table was readable without any settings grant. It now " +
         "calls requirePermissionOrRedirect('settings','read'), which bounces to /admin " +
         "rather than throwing into the error boundary.",
@@ -230,7 +232,9 @@ const ROLE_CASES: RoleCase[] = [
     label: "supportstaff",
     // CUSTOMER_SUPPORT: support:"*", order:["read","cancel"], user:["read"],
     // product:["read"]. No "analytics".
-    yes: { url: "/admin/support", note: "support:read — granted via support:*" },
+    // /admin/support itself is switched off while the chat is deferred, so the
+    // "yes" case is the order list support staff work from.
+    yes: { url: "/admin/orders", note: "order:read — granted to CUSTOMER_SUPPORT" },
     no: {
       url: "/admin/analytics",
       note:

@@ -149,7 +149,7 @@ export default async function RulesPage(props: {
                   <TableRow>
                     <TableHead>Name</TableHead>
                     <TableHead>Type</TableHead>
-                    <TableHead>Mode</TableHead>
+
                     <TableHead className="text-right">Priority</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Starts</TableHead>
@@ -180,13 +180,7 @@ export default async function RulesPage(props: {
                           label={TYPE_LABELS[rule.type] ?? rule.type}
                         />
                       </TableCell>
-                      <TableCell className="text-sm">
-                        {rule.commerceMode === "BOTH"
-                          ? "Both"
-                          : rule.commerceMode === "QUICK"
-                            ? "Quick"
-                            : "Standard"}
-                      </TableCell>
+
                       <TableCell className="text-right font-mono text-sm">
                         {rule.priority}
                       </TableCell>

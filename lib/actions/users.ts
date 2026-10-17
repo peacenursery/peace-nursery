@@ -12,7 +12,7 @@ export async function getCurrentUser() {
   const session = await auth();
   if (!session?.user?.id) return null;
 
-  // Addresses only. The role join (UserRole, then Role: two more queries) was
+  // Addresses only. The role join (Membership, then Role: two more queries) was
   // loaded here for every account, checkout and address page view, and none of
   // them reads it — admin access is decided by lib/auth-guard.ts, which queries
   // the roles itself.
@@ -41,7 +41,7 @@ export async function getUsers(params: PaginationParams = {}) {
     prisma.user.findMany({
       where,
       include: {
-        userRoles: { include: { role: true } },
+        memberships: { include: { role: true, outlet: { select: { name: true } } } },
         _count: { select: { orders: true } },
       },
       orderBy: { createdAt: "desc" },
@@ -65,7 +65,7 @@ export async function getUserById(id: string) {
   return prisma.user.findUnique({
     where: { id },
     include: {
-      userRoles: { include: { role: true } },
+      memberships: { include: { role: true, outlet: { select: { name: true } } } },
       addresses: true,
       orders: { orderBy: { createdAt: "desc" }, take: 10 },
     },

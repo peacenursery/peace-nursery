@@ -163,6 +163,29 @@ products need platform permissions.
 
 Fresh `init` migration and a rewritten seed. Nothing is in production.
 
+**As built in Phase 1** (`prisma/schema.prisma` is the source of truth; the
+outline below is the target, and later phases add to it):
+
+- `Listing` and `Stock` are one model, **`Inventory`**: an outlet's stock of a
+  variant plus, for a platform product at a partner, its listing terms
+  (`listingStatus`, `supplyPrice`, `actualHeightCm`, `listingPhotos`, review
+  fields). Only `APPROVED` rows are sellable. One row, one lock, one query.
+- An **outlet product's price is `ProductVariant.price`** — only its outlet
+  sells it, so a separate `sellPrice` would be a copy. Platform products use
+  `ProductVariant.price` as the national price, overridden per city by
+  **`MarketPrice`** (append-only = price history). `VariantPrice` below is
+  that model.
+- **Delivery fees stay in the rule engine**: a `DELIVERY_RULE` scoped to an
+  `OUTLET` (new scope type, with `MARKET`) is that outlet's local fee; the
+  unscoped rule is the courier fee. No `feeSlabs` column.
+- **Courier reach lives on `Outlet`** (`courierEnabled`, ETA days,
+  `courierExcludedPrefixes`) instead of a `NATIONWIDE` service area.
+- `Membership(userId, roleId, outletId?)` replaces `UserRole`; `Role.scope` is
+  `PLATFORM` or `OUTLET`. Customers hold no role.
+- Not yet built (their phase adds them): `Delivery`, `Assignment`,
+  `ChangeRequest`, `CommissionPlan`, `LedgerEntry`, `Refund`, `CashCollection`,
+  `Setting`, outlet-owned categories, Razorpay linked-account fields.
+
 ### 4.1 Entities
 
 ```
@@ -636,7 +659,7 @@ committed on its own. PRD §17.3 scenarios become smoke tests in their phase.
 
 | Phase | Ships | PRD §17.3 tests | Size |
 |---|---|---|---|
-| 1. Foundation | Fresh schema + seed (2 own outlets — Hazaribagh local, and one courier-enabled — plus 1 demo partner), memberships + guards + login routing, Quick deleted, markets + price book, size standards, pincode pill + gate + waitlist | — | L |
+| 1. Foundation ✅ | Fresh schema + seed (the §15 world), memberships + platform guards, Quick deleted, outlets + service areas admin, markets + city price book, size standards, pincode pill + gate + waitlist, outlet-product review (publish / reject), per-line reservation from reachable outlets | last plant (E1, at the reservation layer) | L |
 | 2. Outlet panel and admin control | Application + approval, store profile, outlet products and categories, platform listings + compliance, stock + confirmation, service area + fees, ChangeRequest queue, viability, store pages, audit | — | L |
 | 3. Routing, checkout, orders | `route()`, reservation, delivery groups, online payment, offer → accept / reject / timeout → re-route / refund / hold, admin override, notifications + templates | last plant · outlet rejects · callback twice · price changes in cart | XL |
 | 4. Delivery | Rider PWA, OTP, proof, failed delivery, COD collect + deposit, courier AWB, COD switch | failed delivery and refund | L |
@@ -647,6 +670,12 @@ committed on its own. PRD §17.3 scenarios become smoke tests in their phase.
 Before any real customer: an independent review of `lib/commerce/`, payments,
 orders, routing and `lib/auth-guard.ts` — all written and self-checked by one
 agent so far.
+
+Phase 1 shortcuts, each with its owner phase: orders reserve each line at
+the first outlet that can fill it with no grouping shown to the customer
+(Phase 3 router); login routing for outlet staff and riders waits for their
+panels (Phase 2 / 4) — Phase 1 routes platform staff to `/admin` only; the
+outlet-scoped permission guard lands with its first caller (Phase 2).
 
 Launch line: own outlets only, online payment → after Phase 3. With partner
 outlets → after Phase 5 (they can't be paid before). COD in a market → after
@@ -730,7 +759,7 @@ Still-open items from `REMAINING_FEATURES.md`, placed in phases:
 
 | Item | Phase |
 |---|---|
-| Delete dead code: `quoteGiftCard`, `getProductReviews`, `getLowStockItems`, `getLowStockCount`; stale doc refs in `schema.prisma` comments | 1 |
+| ~~Delete dead code: `quoteGiftCard`, `getProductReviews`, `getLowStockItems`, `getLowStockCount`; stale doc refs in `schema.prisma` comments~~ done | 1 |
 | Structured care attributes (light, soil, pet-safe) as real columns — never regex `careGuide` | 2 (catalogue rework) |
 | Support chat (`SUPPORT_CHAT_ENABLED`) on, tickets visible to the outlet | 6 |
 | Soft 404 on unknown product slugs (check slug in `proxy.ts`) | 7 |

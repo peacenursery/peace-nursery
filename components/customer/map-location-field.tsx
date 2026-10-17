@@ -26,7 +26,7 @@ const LocationPickerMap = dynamic(
  * The address form's "exact location" block.
  *
  * The pin is the authoritative delivery point — a rider navigates to it, and
- * `resolveServiceZone` uses it — so the map leads the form rather than hiding
+ * `resolveCoverage` uses it — so the map leads the form rather than hiding
  * behind a "Pin on map" button. It stays open, above the text fields, with
  * the pinned address and the typed address visible together so an obviously
  * wrong pin is obvious.

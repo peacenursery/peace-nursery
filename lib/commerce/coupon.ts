@@ -76,17 +76,6 @@ async function validateRuleBasedCoupon(
     }
   }
 
-  if (
-    rule.commerceMode &&
-    rule.commerceMode !== "BOTH" &&
-    rule.commerceMode !== context.commerceMode
-  ) {
-    return {
-      valid: false,
-      discount: 0,
-      error: `This coupon is only valid for ${rule.commerceMode} commerce`,
-    };
-  }
 
   if (!matchesScope(rule, context)) {
     return { valid: false, discount: 0, error: "Coupon is not valid for your cart" };
@@ -206,7 +195,7 @@ export async function getEligibleCoupons(
  * Lock ordering / deadlock note: this always runs AFTER
  * reserveOrderInventory within createOrder's transaction, and the advisory
  * lock key (couponCodeId + userId) never overlaps the inventory rows'
- * (variantId + fulfilmentLocationId) or the CommerceRule row locked here, so
+ * (variantId + outletId) or the CommerceRule row locked here, so
  * there is no resource acquired in reverse order across concurrent
  * transactions — both always take inventory rows first, then the coupon's
  * advisory lock/CommerceRule row, in that order.

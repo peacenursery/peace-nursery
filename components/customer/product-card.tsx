@@ -4,9 +4,7 @@ import { Star } from "lucide-react";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { TiltCard } from "@/components/customer/tilt-card";
 import { StatusBadges } from "@/components/customer/status-badges";
-import { IconQuickBolt } from "@/components/shared/icons";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
-import { QUICK_COMMERCE_ENABLED } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 interface ProductCardProps {
@@ -17,13 +15,12 @@ interface ProductCardProps {
     isFeatured?: boolean;
     difficulty?: string | null;
     petSafe?: boolean | null;
-    quickEnabled?: boolean;
+    /** Set on outlet products: the seller is named, platform products never are. */
+    ownerOutlet?: { name: string } | null;
     variants: { price: unknown; comparePrice?: unknown | null; isActive?: boolean }[];
     media: { url: string; alt?: string | null }[];
   };
   className?: string;
-  /** Resolved for the visitor's location. Undefined means "location unknown". */
-  quickAvailable?: boolean;
   /** Omitted entirely when nobody has reviewed the product yet. */
   rating?: { average: number; count: number };
   priority?: boolean;
@@ -35,7 +32,6 @@ interface ProductCardProps {
  */
 export function ProductCard({
   product,
-  quickAvailable,
   rating,
   priority = false,
   className,
@@ -53,8 +49,6 @@ export function ProductCard({
     ? Number(firstVariant.comparePrice)
     : undefined;
   const sizeCount = sellable.length;
-  const showQuick =
-    QUICK_COMMERCE_ENABLED && Boolean(product.quickEnabled && quickAvailable);
 
   return (
     <TiltCard className={className}>
@@ -102,12 +96,6 @@ export function ProductCard({
             </span>
           )}
 
-          {showQuick && (
-            <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-pn-marigold py-1 pr-2.5 pl-1.5 text-[0.6875rem] font-semibold text-pn-charcoal">
-              <IconQuickBolt className="size-3.5" accent="var(--pn-charcoal)" />
-              Quick
-            </span>
-          )}
         </div>
 
         <div className="flex flex-1 flex-col p-4 md:p-5">
@@ -115,10 +103,16 @@ export function ProductCard({
             {product.name}
           </h3>
 
-          {product.shortDescription && (
+          {product.ownerOutlet ? (
             <p className="mt-1 truncate text-sm text-muted-foreground">
-              {product.shortDescription}
+              Sold by {product.ownerOutlet.name}
             </p>
+          ) : (
+            product.shortDescription && (
+              <p className="mt-1 truncate text-sm text-muted-foreground">
+                {product.shortDescription}
+              </p>
+            )
           )}
 
           {sizeCount > 1 && (

@@ -1,4 +1,4 @@
-import { resolveServiceZone, getPincodeGeo } from "@/lib/location";
+import { resolveCoverage } from "@/lib/coverage";
 import type { LocationContext } from "./types";
 
 /**
@@ -7,7 +7,7 @@ import type { LocationContext } from "./types";
  * cookie (or the user's default address as a fallback — see
  * resolveCustomerLocation in lib/location.ts); order creation resolves it
  * from the SHIPPING ADDRESS the order is actually going to. Both then call
- * this same function so a rule (SERVICE_ZONE/CITY/REGION/...) evaluates
+ * this same function so a rule (MARKET/OUTLET/CITY/...) evaluates
  * identically in both places for the same coordinates.
  */
 export async function resolveLocationContext(
@@ -15,20 +15,17 @@ export async function resolveLocationContext(
   lat?: number,
   lng?: number
 ): Promise<LocationContext> {
-  const serviceZone = await resolveServiceZone(pincode, lat, lng);
-  // location.state is still a live condition field (evaluator.ts's
-  // "location.state") — PincodeGeo is the only source for it here, since
-  // ServiceZone does not carry a state.
-  const geo = await getPincodeGeo(pincode);
+  const coverage = await resolveCoverage(pincode, lat, lng);
 
   return {
-    city: serviceZone?.city,
-    state: geo?.state ?? undefined,
-    region: serviceZone?.region ?? undefined,
+    city: coverage.market?.name ?? coverage.city ?? undefined,
+    state: coverage.state ?? undefined,
+    // REGION scopes are written as state names ("Jharkhand").
+    region: coverage.state ?? undefined,
     pincode,
-    serviceZoneId: serviceZone?.id,
-    fulfilmentLocationId: serviceZone?.fulfilmentLocationId ?? undefined,
-    latitude: lat ?? geo?.lat ?? undefined,
-    longitude: lng ?? geo?.lng ?? undefined,
+    marketId: coverage.market?.id,
+    outletId: coverage.local[0]?.id,
+    latitude: lat,
+    longitude: lng,
   };
 }

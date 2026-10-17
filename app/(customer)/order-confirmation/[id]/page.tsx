@@ -63,13 +63,12 @@ export default async function OrderConfirmationPage({
         </span>
 
         <p className="pn-eyebrow mt-6 text-pn-green-700">
-          {orderStatusLabel(order.status, order.commerceMode)}
+          {orderStatusLabel(order.status)}
         </p>
         <h1 className="mt-3">That is on its way</h1>
         <p className="mt-3 max-w-md text-muted-foreground">
-          {order.commerceMode === "QUICK"
-            ? "We are picking it at the nursery now. You will get a message when it leaves."
-            : "We will pot it, pack it and send you a message when it leaves the nursery."}
+          The nursery will pot it, pack it and we will message you when it
+          leaves.
         </p>
         <p className="mt-4 font-mono text-sm text-muted-foreground">
           {order.orderNumber}

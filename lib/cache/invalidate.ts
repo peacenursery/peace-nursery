@@ -5,8 +5,8 @@ import { CACHE_TAGS } from "@/lib/data/catalogue";
  * Central admin cache invalidation.
  *
  * Entity writes used to revalidate only their own list page (e.g. a new
- * service zone refreshed `/admin/locations` but left `/admin/rules/new`
- * serving a stale RSC payload with the old zone dropdown). Every consumer
+ * service area refreshed its own page but left `/admin/rules/new` serving a
+ * stale RSC payload with the old dropdown). Every consumer
  * page that embeds that entity must be expired here.
  *
  * Prefer these helpers over one-off `revalidatePath` calls in actions.
@@ -15,7 +15,7 @@ import { CACHE_TAGS } from "@/lib/data/catalogue";
 /** Tag for anything that feeds rule Scope / Condition pickers. */
 export const RULE_FORM_OPTIONS_TAG = "rule-form-options";
 
-/** Tag for location / zone admin reads. */
+/** Tag for outlet / service-area admin reads. */
 export const LOCATIONS_TAG = "locations";
 
 function revalidateRulesSurfaces() {
@@ -28,19 +28,20 @@ function revalidateProductSurfaces() {
   updateTag(CACHE_TAGS.catalogue);
   revalidatePath("/admin/products", "layout");
   revalidatePath("/admin/stock");
-  revalidatePath("/admin/quick", "layout");
   revalidatePath("/shop", "layout");
 }
 
-/** Service zones, fulfilment locations, coverage, delivery promises. */
+/** Outlets, service areas, coverage, markets — anything that moves the pincode gate. */
 export function invalidateLocations() {
   updateTag(LOCATIONS_TAG);
-  revalidatePath("/admin/locations", "layout");
-  revalidatePath("/admin/settings");
+  updateTag(CACHE_TAGS.catalogue);
+  revalidatePath("/admin/outlets", "layout");
+  revalidatePath("/admin/markets", "layout");
   revalidatePath("/admin/stock");
-  revalidatePath("/admin/quick", "layout");
-  // Product form picks quick zones; rules pick zones/cities/pincodes.
   revalidatePath("/admin/products", "layout");
+  // What a pincode can buy may have changed.
+  revalidatePath("/", "layout");
+  // Rules pick outlets and markets.
   revalidateRulesSurfaces();
 }
 

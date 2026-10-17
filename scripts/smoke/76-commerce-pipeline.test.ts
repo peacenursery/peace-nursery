@@ -14,15 +14,12 @@
  * sweepNamespace() knows about these four models, so this file's cleanup is
  * the only thing standing between a bad run and orphaned rows.
  *
- * Seed-data hazard: prisma/seed.ts ships real ACTIVE CommerceRule rows
- * (quick-price-premium, the three delivery rules, plant-care-15-off-quick,
- * WELCOME10, QUICK50). Every one of them is gated on `commerceMode: "QUICK"`
- * except two DELIVERY_RULEs: "Standard Free Delivery 499" (gated on
- * cart.subtotal >= Rs499, so a low subtotal keeps it out) and "Global Default
- * Delivery Fee" (unscoped, unconditional, priority 10 — it fires on every
- * STANDARD-mode delivery calculation with no way to opt out at the context
- * level). Every test in this file uses commerceMode: "STANDARD" to sidestep
- * the QUICK-gated rules for free, and every delivery-touching test plants its
+ * Seed-data hazard: prisma/seed.ts ships real ACTIVE CommerceRule rows: the
+ * outlet delivery fees and free-delivery thresholds (all scoped to an OUTLET,
+ * so they never match a test context, which carries no outletId), WELCOME10
+ * (coupon-only), and "Courier delivery fee" (unscoped, unconditional,
+ * priority 10 — it fires on every delivery calculation with no way to opt out
+ * at the context level). Every delivery-touching test therefore plants its
  * own unscoped SET_DELIVERY_FEE rule at a priority far above 10 with
  * stackingStrategy: "STOP" — resolveBaseDeliveryFee() picks the
  * highest-priority unscoped SET_DELIVERY_FEE rule, and STOP keeps the seed's
@@ -65,7 +62,6 @@ type RuleData = {
   priority?: number;
   specificity?: number;
   stackingStrategy?: string;
-  commerceMode?: string | null;
   visibility?: string;
   maximumDiscount?: number;
   usageLimit?: number;
@@ -88,7 +84,6 @@ async function makeRule(label: string, data: RuleData) {
       priority: data.priority ?? 0,
       specificity: data.specificity ?? 0,
       stackingStrategy: data.stackingStrategy ?? "STACK",
-      commerceMode: data.commerceMode === undefined ? null : data.commerceMode,
       visibility: data.visibility ?? "AUTO_APPLIED",
       maximumDiscount: data.maximumDiscount,
       usageLimit: data.usageLimit,
@@ -141,8 +136,7 @@ async function withScopes(ruleId: string): Promise<RuleWithScopes> {
 
 function ctx(overrides: Partial<CommerceContext> = {}): CommerceContext {
   return {
-    cart: { items: [], subtotal: 100_000, totalQuantity: 1, commerceMode: "STANDARD" },
-    commerceMode: "STANDARD",
+    cart: { items: [], subtotal: 100_000, totalQuantity: 1 },
     dateTime: new Date("2026-09-13T12:00:00Z"),
     ...overrides,
   };
@@ -397,17 +391,28 @@ describe("matchesScope: scope types", () => {
     expect(matchesScope(withRelations, ctx())).toBe(false); // no location at all
   });
 
-  test("FULFILMENT_LOCATION scope matches on context.location.fulfilmentLocationId", async () => {
-    const rule = await makeRule("scope-fulfilment", { type: "DELIVERY_RULE" });
-    await makeScope(rule.id, "FULFILMENT_LOCATION", "pntest_loc_1");
+  test("OUTLET scope matches on context.location.outletId", async () => {
+    const rule = await makeRule("scope-outlet", { type: "DELIVERY_RULE" });
+    await makeScope(rule.id, "OUTLET", "pntest_outlet_1");
     const withRelations = await withScopes(rule.id);
 
     expect(
-      matchesScope(withRelations, ctx({ location: { fulfilmentLocationId: "pntest_loc_1" } }))
+      matchesScope(withRelations, ctx({ location: { outletId: "pntest_outlet_1" } }))
     ).toBe(true);
     expect(
-      matchesScope(withRelations, ctx({ location: { fulfilmentLocationId: "pntest_loc_2" } }))
+      matchesScope(withRelations, ctx({ location: { outletId: "pntest_outlet_2" } }))
     ).toBe(false);
+  });
+
+  test("MARKET scope matches on context.location.marketId", async () => {
+    const rule = await makeRule("scope-market", { type: "PRICE_RULE" });
+    await makeScope(rule.id, "MARKET", "pntest_market_1");
+    const withRelations = await withScopes(rule.id);
+
+    expect(
+      matchesScope(withRelations, ctx({ location: { marketId: "pntest_market_1" } }))
+    ).toBe(true);
+    expect(matchesScope(withRelations, ctx())).toBe(false); // national price, no market
   });
 
   test("an exclusion scope rejects an otherwise-matching item", async () => {
@@ -757,14 +762,14 @@ describe("validateCoupon", () => {
     const cc = await makeCoupon(rule.id, "coupon-minspend");
 
     const belowMin = ctx({
-      cart: { items: [], subtotal: 10_000, totalQuantity: 1, commerceMode: "STANDARD" },
+      cart: { items: [], subtotal: 10_000, totalQuantity: 1 },
     });
     const result = await validateCoupon(cc.code, belowMin, 10_000);
     expect(result.valid).toBe(false);
     expect(result.error).toBe("Cart does not meet coupon requirements");
 
     const aboveMin = ctx({
-      cart: { items: [], subtotal: 60_000, totalQuantity: 1, commerceMode: "STANDARD" },
+      cart: { items: [], subtotal: 60_000, totalQuantity: 1 },
     });
     const okResult = await validateCoupon(cc.code, aboveMin, 60_000);
     expect(okResult.valid).toBe(true);
@@ -812,7 +817,7 @@ describe("evaluatePromotions", () => {
     });
 
     const below = ctx({
-      cart: { items: [], subtotal: 50_000, totalQuantity: 1, commerceMode: "STANDARD" },
+      cart: { items: [], subtotal: 50_000, totalQuantity: 1 },
       location: { region },
     });
     const belowResult = await evaluatePromotions(below, []);
@@ -820,7 +825,7 @@ describe("evaluatePromotions", () => {
     expect(belowResult.rejectedRules.some((r) => r.ruleId === rule.id)).toBe(true);
 
     const above = ctx({
-      cart: { items: [], subtotal: 150_000, totalQuantity: 1, commerceMode: "STANDARD" },
+      cart: { items: [], subtotal: 150_000, totalQuantity: 1 },
       location: { region },
     });
     const aboveResult = await evaluatePromotions(above, []);
@@ -872,13 +877,13 @@ describe("evaluatePromotions", () => {
       type: "PROMOTION_RULE",
       conditions: {
         operator: "AND",
-        rules: [{ field: "commerceMode", operator: "EQUALS", value: "QUICK" }],
+        rules: [{ field: "location.pincode", operator: "EQUALS", value: "999999" }],
       },
       actions: { type: "FLAT_DISCOUNT", value: 20 },
     });
 
     const result = await evaluatePromotions(
-      ctx({ commerceMode: "STANDARD", location: { region } }),
+      ctx({ location: { region, pincode: "825301" } }),
       []
     );
     expect(result.cartDiscount).toBe(0);
@@ -916,7 +921,7 @@ describe("calculateDelivery", () => {
 
     const below = await calculateDelivery(
       ctx({
-        cart: { items: [], subtotal: 10_000, totalQuantity: 1, commerceMode: "STANDARD" },
+        cart: { items: [], subtotal: 10_000, totalQuantity: 1 },
         location: { region },
       }),
       10_000
@@ -928,7 +933,7 @@ describe("calculateDelivery", () => {
 
     const above = await calculateDelivery(
       ctx({
-        cart: { items: [], subtotal: 25_000, totalQuantity: 1, commerceMode: "STANDARD" },
+        cart: { items: [], subtotal: 25_000, totalQuantity: 1 },
         location: { region },
       }),
       25_000
@@ -1013,7 +1018,6 @@ describe("calculateCheckout: end to end arithmetic", () => {
         ],
         subtotal: 0, // recomputed by the pipeline; irrelevant here
         totalQuantity: 2,
-        commerceMode: "STANDARD",
       },
       user: { id: actor.userId, isNew: false, orderCount: 1, isFirstOrder: false, segments: [] },
       location: { region },
@@ -1103,7 +1107,6 @@ describe("calculateCheckout: end to end arithmetic", () => {
         ],
         subtotal: 0,
         totalQuantity: 1,
-        commerceMode: "STANDARD",
       },
       location: { region },
       couponCode: coupon.code,

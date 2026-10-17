@@ -10,7 +10,7 @@ import {
   IconParcelLeaf,
   IconPlantHouse,
   IconPottedPlant,
-  IconQuickBolt,
+  IconDeliveryTruck,
 } from "@/components/shared/icons";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import type { HomeContent } from "@/lib/home-content";
@@ -28,8 +28,13 @@ type Spotlight = {
 
 type CanopyHeroProps = {
   pincode?: string;
-  quickEta: string | null;
-  standardEta: string | null;
+  /**
+   * The soonest real arrival for this pincode, e.g. "Arrives Thu 22 Oct" —
+   * null when no pincode is set or nothing reaches it.
+   */
+  arrival: string | null;
+  /** True when that arrival comes from a nursery near the visitor. */
+  local: boolean;
   /** Published products, counted — the one number the hero may state. */
   catalogueCount: number;
   /** A featured product, so the first screen already holds something to buy. */
@@ -44,13 +49,14 @@ const rise = (ms: number) => ({ "--pn-delay": `${ms}ms` }) as CSSProperties;
  * right a real room where a photograph belongs, under living greenery.
  *
  * Every figure in the trust row is something the site can show: the
- * catalogue count is counted, the delivery time comes from the visitor's
- * zone, and the replacement promise is an existing policy.
+ * catalogue count is counted, the arrival date comes from the outlets that
+ * actually reach the visitor, and the replacement promise is an existing
+ * policy.
  */
 export function CanopyHero({
   pincode,
-  quickEta,
-  standardEta,
+  arrival,
+  local,
   catalogueCount,
   spotlight,
   content,
@@ -65,18 +71,14 @@ export function CanopyHero({
     {
       icon: IconPottedPlant,
       value: String(catalogueCount),
-      label: "plants, pots and care things, all from one nursery",
+      label: "plants, pots and care things to choose from",
     },
     {
-      icon: IconQuickBolt,
-      value: quickEta ?? standardEta ?? "Pan-India",
-      label: quickEta
-        ? pincode
-          ? `Quick delivery to ${pincode}`
-          : "Quick delivery"
-        : standardEta
-          ? "standard delivery to you"
-          : "standard delivery",
+      icon: IconDeliveryTruck,
+      value: arrival ? arrival.replace(/^Arrives /, "") : "Pan-India",
+      label: arrival
+        ? `${local ? "from a nursery near" : "by courier to"} ${pincode}`
+        : "courier delivery from our nursery",
     },
     {
       icon: IconParcelLeaf,
@@ -132,14 +134,7 @@ export function CanopyHero({
               </Button>
             </Magnetic>
 
-            {quickEta ? (
-              <Button variant="outline" size="lg" className="rounded-full bg-pn-ivory/80" asChild>
-                <Link href="/shop?commerceMode=QUICK">
-                  <IconQuickBolt data-icon="inline-start" className="size-5" />
-                  Aaj hi chahiye
-                </Link>
-              </Button>
-            ) : content.secondaryLabel ? (
+            {content.secondaryLabel ? (
               <Link
                 href={content.secondaryHref || "/plant-match"}
                 className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-primary"

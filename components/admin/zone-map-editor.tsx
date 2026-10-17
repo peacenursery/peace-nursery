@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { Badge } from "@/components/ui/badge";
-import { saveZoneCoverage } from "@/lib/actions/inventory";
+import { saveAreaCoverage } from "@/lib/actions/inventory";
 import "leaflet/dist/leaflet.css";
 
 const RESOLUTION = 8;
@@ -169,7 +169,7 @@ export function ZoneMapEditor({
   function save() {
     startTransition(async () => {
       try {
-        await saveZoneCoverage(zoneId, Array.from(selected));
+        await saveAreaCoverage(zoneId, Array.from(selected));
         toast.success(`Coverage saved — ${selected.size} cells`);
         router.refresh();
       } catch (error) {
@@ -226,8 +226,8 @@ export function ZoneMapEditor({
       </div>
 
       <p className="text-xs text-muted-foreground">
-        Saving switches this zone to manual coverage, so the centre-and-radius
-        regeneration will no longer overwrite what you have drawn. Zone{" "}
+        Saving switches this area to hand-drawn coverage, so rebuilding from
+        centre and radius will no longer overwrite what you have drawn. Area{" "}
         {zoneName}, H3 resolution {RESOLUTION} (about 460 m per hexagon).
       </p>
     </div>

@@ -17,10 +17,8 @@ import { ORDER_STATUSES, orderStatusLabel } from "@/lib/constants"
 /**
  * Move an order along.
  *
- * Labels come from `ORDER_STEP_LABELS` in the order's own commerce mode, so
- * an operator sees "Picking" on a Quick order and "Processing" on a standard
- * one — the same words the customer is shown. It used to print the raw enum
- * with underscores swapped for spaces.
+ * Labels come from `ORDER_STEP_LABELS`, the same words the customer is
+ * shown. It used to print the raw enum with underscores swapped for spaces.
  *
  * `onValueChange` returns `string | null`, so the null is guarded before it
  * ever reaches the server action.
@@ -28,11 +26,9 @@ import { ORDER_STATUSES, orderStatusLabel } from "@/lib/constants"
 export function OrderStatusDropdown({
   orderId,
   currentStatus,
-  commerceMode = "STANDARD",
 }: {
   orderId: string
   currentStatus: string
-  commerceMode?: string
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
@@ -45,7 +41,7 @@ export function OrderStatusDropdown({
         await updateOrderStatus(orderId, newStatus)
         router.refresh()
         toast.success(
-          `Moved to ${orderStatusLabel(newStatus, commerceMode).toLowerCase()}`
+          `Moved to ${orderStatusLabel(newStatus).toLowerCase()}`
         )
       } catch {
         toast.error("Could not update that order")
@@ -71,7 +67,7 @@ export function OrderStatusDropdown({
         <SelectContent>
           {Object.values(ORDER_STATUSES).map((status) => (
             <SelectItem key={status} value={status}>
-              {orderStatusLabel(status, commerceMode)}
+              {orderStatusLabel(status)}
             </SelectItem>
           ))}
         </SelectContent>

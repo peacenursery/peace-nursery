@@ -12,8 +12,8 @@ export type RuleFormOptions = {
   variants: RuleFormOption[]
   categories: RuleFormOption[]
   collections: RuleFormOption[]
-  serviceZones: RuleFormOption[]
-  fulfilmentLocations: RuleFormOption[]
+  markets: RuleFormOption[]
+  outlets: RuleFormOption[]
   cities: RuleFormOption[]
   regions: RuleFormOption[]
   pincodes: RuleFormOption[]
@@ -24,8 +24,8 @@ export const EMPTY_RULE_FORM_OPTIONS: RuleFormOptions = {
   variants: [],
   categories: [],
   collections: [],
-  serviceZones: [],
-  fulfilmentLocations: [],
+  markets: [],
+  outlets: [],
   cities: [],
   regions: [],
   pincodes: [],
@@ -45,10 +45,10 @@ export function optionsForScopeType(
       return options.categories
     case "COLLECTION":
       return options.collections
-    case "SERVICE_ZONE":
-      return options.serviceZones
-    case "FULFILMENT_LOCATION":
-      return options.fulfilmentLocations
+    case "MARKET":
+      return options.markets
+    case "OUTLET":
+      return options.outlets
     case "CITY":
       return options.cities
     case "REGION":
@@ -70,10 +70,10 @@ export function optionsForConditionField(
       return options.cities
     case "location.pincode":
       return options.pincodes
-    case "location.serviceZone":
-      return options.serviceZones
-    case "location.fulfilmentLocation":
-      return options.fulfilmentLocations
+    case "location.market":
+      return options.markets
+    case "location.outlet":
+      return options.outlets
     default:
       return []
   }

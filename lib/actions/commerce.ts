@@ -7,12 +7,13 @@ import {
   checkoutResultToRupees,
   calculatePrice,
   getEligibleCoupons as getEligibleCouponsFromEngine,
-  toPaise,
   decimalToPaise,
   resolveLocationContext,
 } from "@/lib/commerce";
 import type { CommerceContext, CartItemContext, CheckoutResult } from "@/lib/commerce";
 import { resolveCustomerLocation } from "@/lib/location";
+import { CART_ITEMS_INCLUDE, toCartItemContexts } from "@/lib/cart-context";
+import { marketPrices } from "@/lib/market-prices";
 import { evaluateUserSegments } from "@/lib/segments";
 import { rateLimit, userKey } from "@/lib/rate-limit";
 import {
@@ -73,22 +74,7 @@ async function buildCommerceContext(
   const [cart, user, segments, location] = await Promise.all([
     prisma.cart.findUnique({
       where: { userId },
-      include: {
-        items: {
-          include: {
-            variant: {
-              include: {
-                product: {
-                  include: {
-                    categories: { select: { categoryId: true } },
-                    collectionProducts: true,
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
+      include: { items: { include: CART_ITEMS_INCLUDE } },
     }),
     prisma.user.findUnique({
       where: { id: userId },
@@ -102,21 +88,7 @@ async function buildCommerceContext(
 
   if (!cart || cart.items.length === 0) return null;
 
-  const cartItems: CartItemContext[] = cart.items.map((item) => ({
-    variantId: item.variantId,
-    productId: item.variant.productId,
-    categoryIds: item.variant.product.categories.map((c) => c.categoryId),
-    collectionIds: item.variant.product.collectionProducts.map((cp) => cp.collectionId),
-    quantity: item.quantity,
-    basePrice: decimalToPaise(item.variant.price),
-    quickPrice: item.variant.quickPrice
-      ? decimalToPaise(item.variant.quickPrice)
-      : undefined,
-    weight: item.variant.weight ? Number(item.variant.weight) : undefined,
-    sku: item.variant.sku,
-    productName: item.variant.product.name,
-    variantName: item.variant.name,
-  }));
+  const cartItems = await toCartItemContexts(cart.items, location?.marketId);
 
   const subtotal = cartItems.reduce(
     (sum, item) => sum + item.basePrice * item.quantity,
@@ -137,10 +109,8 @@ async function buildCommerceContext(
       items: cartItems,
       subtotal,
       totalQuantity: cartItems.reduce((sum, i) => sum + i.quantity, 0),
-      commerceMode: cart.commerceMode,
     },
     location,
-    commerceMode: cart.commerceMode,
     dateTime: new Date(),
     couponCode,
     redeemPoints,
@@ -239,17 +209,19 @@ export async function getEligibleCouponsForCart(): Promise<{
   };
 }
 
+/**
+ * One variant's price after PRICE_RULEs, in the visitor's market (from the
+ * location cookie or their default address), for the product page.
+ */
 export async function getProductPrice(
-  variantId: string,
-  commerceMode: string = "STANDARD"
+  variantId: string
 ): Promise<{ basePrice: number; effectivePrice: number; discount: number } | null> {
-  const parsed = parseOrThrow(productPriceQuerySchema, {
-    variantId,
-    commerceMode: commerceMode === "STANDARD" || commerceMode === "QUICK"
-      ? commerceMode
-      : undefined,
-  });
-  const mode = parsed.commerceMode ?? "STANDARD";
+  const parsed = parseOrThrow(productPriceQuerySchema, { variantId });
+
+  const resolved = await resolveCustomerLocation();
+  const location = resolved
+    ? await resolveLocationContext(resolved.pincode, resolved.lat, resolved.lng)
+    : undefined;
 
   const variant = await prisma.productVariant.findUnique({
     where: { id: parsed.variantId },
@@ -265,14 +237,15 @@ export async function getProductPrice(
 
   if (!variant) return null;
 
+  const marketPrice = (await marketPrices([variant.id], location?.marketId)).get(variant.id);
+
   const item: CartItemContext = {
     variantId: variant.id,
     productId: variant.productId,
     categoryIds: variant.product.categories.map((c) => c.categoryId),
     collectionIds: variant.product.collectionProducts.map((cp) => cp.collectionId),
     quantity: 1,
-    basePrice: decimalToPaise(variant.price),
-    quickPrice: variant.quickPrice ? decimalToPaise(variant.quickPrice) : undefined,
+    basePrice: decimalToPaise(marketPrice?.price ?? variant.price),
     weight: variant.weight ? Number(variant.weight) : undefined,
     sku: variant.sku,
     productName: variant.product.name,
@@ -280,8 +253,8 @@ export async function getProductPrice(
   };
 
   const context: CommerceContext = {
-    cart: { items: [item], subtotal: item.basePrice, totalQuantity: 1, commerceMode: mode },
-    commerceMode: mode,
+    cart: { items: [item], subtotal: item.basePrice, totalQuantity: 1 },
+    location,
     dateTime: new Date(),
   };
 

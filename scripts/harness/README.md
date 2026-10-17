@@ -46,14 +46,14 @@ sweepNamespace()
 countNamespaceRows()
 ```
 
-`roleSlug` is a `Role.slug` from `prisma/seed.ts`: `SUPER_ADMIN`, `ADMIN`,
-`CATALOGUE_MANAGER`, `INVENTORY_MANAGER`, `ORDER_MANAGER`, `QUICK_OPERATIONS`,
-`DELIVERY_MANAGER`, `CUSTOMER_SUPPORT`, `MARKETING_MANAGER`, `CONTENT_MANAGER`,
-`FINANCE_MANAGER`, `ANALYST`, `CUSTOMER`.
+`roleSlug` is a PLATFORM `Role.slug` from `prisma/seed.ts`, granted as a
+platform membership: `SUPER_ADMIN`, `ADMIN`, `CATALOGUE_MANAGER`,
+`INVENTORY_MANAGER`, `ORDER_MANAGER`, `DELIVERY_MANAGER`, `CUSTOMER_SUPPORT`,
+`MARKETING_MANAGER`, `CONTENT_MANAGER`, `FINANCE_MANAGER`, `ANALYST`.
 
-Omitting `roleSlug` gives a signed-in user with **no UserRole row at all** —
-which is what every real account in this database looks like today, and the
-state the admin tier must prove is rejected.
+Omitting `roleSlug` gives a plain customer — **no membership at all**, which is
+what every real customer account looks like and the state the admin tier must
+prove is rejected.
 
 Make actors in `beforeAll`, destroy in `afterAll`, **one set per file**. Never
 share actors across files.

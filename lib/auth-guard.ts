@@ -4,35 +4,23 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 /**
- * Admin-panel authorization.
+ * Platform (/admin) authorization.
  *
- * The role system already models this properly (User -> UserRole -> Role ->
- * RolePermission -> Permission, see prisma/schema.prisma and prisma/seed.ts).
+ * User -> Membership -> Role -> RolePermission -> Permission (prisma/seed.ts
+ * holds the role → permission policy). A membership with no outletId is a
+ * platform membership, and holding one is what makes someone platform staff.
+ * Outlet memberships (outletId set) never open /admin and never count here —
+ * an outlet owner is not platform staff.
+ *
  * There is deliberately no parallel `isAdmin` boolean on User: a boolean
  * can't express "refunds but not catalogue", and it drifts from the roles.
- *
- * Every seeded role except CUSTOMER is a staff role that should be able to
- * reach the admin panel (SUPER_ADMIN, ADMIN, CATALOGUE_MANAGER,
- * INVENTORY_MANAGER, ORDER_MANAGER, QUICK_OPERATIONS, DELIVERY_MANAGER,
- * CUSTOMER_SUPPORT, MARKETING_MANAGER, CONTENT_MANAGER, FINANCE_MANAGER,
- * ANALYST). Fine-grained per-permission gating (product:create vs
- * inventory:adjust, etc.) is not wired into individual admin pages/actions
- * yet — this fix establishes the coarse "is this person staff at all" gate
- * that was completely missing. Narrowing to per-permission checks is future
- * work, not part of this security fix.
  */
-const CUSTOMER_ROLE_SLUG = "CUSTOMER";
+const PLATFORM_MEMBERSHIP = { outletId: null, role: { scope: "PLATFORM" } } as const;
 
-/**
- * True if the given user holds at least one non-CUSTOMER role, i.e. is
- * staff and may access the admin panel.
- */
+/** True if the user holds at least one platform membership. */
 export async function isAdminUser(userId: string): Promise<boolean> {
-  const count = await prisma.userRole.count({
-    where: {
-      userId,
-      role: { slug: { not: CUSTOMER_ROLE_SLUG } },
-    },
+  const count = await prisma.membership.count({
+    where: { userId, ...PLATFORM_MEMBERSHIP },
   });
   return count > 0;
 }
@@ -63,9 +51,9 @@ export async function requireAdmin() {
  * could delete a product. `requireAdmin()` is still the coarse "is this person
  * staff" gate; this narrows it to what their roles actually grant.
  *
- * A user's permissions are the union across all their roles, so someone
- * holding two roles gets both sets. SUPER_ADMIN is mapped to every permission
- * in the seed and therefore keeps unrestricted access.
+ * A user's permissions are the union across all their platform roles, so
+ * someone holding two roles gets both sets. SUPER_ADMIN is mapped to every
+ * permission in the seed and therefore keeps unrestricted access.
  */
 export async function hasPermission(
   userId: string,
@@ -75,7 +63,7 @@ export async function hasPermission(
   const count = await prisma.rolePermission.count({
     where: {
       permission: { resource, action },
-      role: { userRoles: { some: { userId } } },
+      role: { memberships: { some: { userId, outletId: null } }, scope: "PLATFORM" },
     },
   });
   return count > 0;

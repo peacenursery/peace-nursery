@@ -14,9 +14,6 @@ import { ORDER_STATUSES } from "@/lib/constants";
  * commerce actions, and the /api/commerce/* routes.
  */
 
-export const customerCommerceModeSchema = z.enum(["STANDARD", "QUICK"], {
-  message: "That commerce mode is not valid",
-});
 
 /** Coupon codes typed at checkout — normalised upper-case, length-bounded. */
 export const checkoutCouponCodeSchema = z
@@ -65,7 +62,6 @@ export const redeemPointsSchema = z
 export const checkoutInputSchema = z
   .object({
     addressId: idSchema,
-    commerceMode: customerCommerceModeSchema.optional(),
     // Zod 4: a schema that *accepts* undefined is not the same as an optional
     // object key. Server Actions omit `$undefined` fields, so these must be
     // `.optional()` or checkout fails with "expected nonoptional".
@@ -89,17 +85,6 @@ export const orderStatusSchema = z.enum(
   { message: "Unknown order status" }
 );
 
-export const assignDeliverySchema = z
-  .object({
-    assignee: z
-      .union([z.string(), z.null()])
-      .transform((s) => (typeof s === "string" ? stripNullBytes(s).trim() : ""))
-      .transform((s) => (s.length === 0 ? null : s))
-      .pipe(z.string().max(120, "Assignee name is too long").nullable()),
-    phone: optionalTextSchema(20).optional(),
-    notes: optionalTextSchema(500).optional(),
-  })
-  .strip();
 
 export const cancelOrderSchema = z
   .object({
@@ -138,7 +123,7 @@ export const updateReturnStatusSchema = z
 export const adjustInventorySchema = z
   .object({
     variantId: idSchema,
-    fulfilmentLocationId: idSchema,
+    outletId: idSchema,
     adjustment: z
       .number()
       .int("Adjustment must be a whole number")
@@ -173,7 +158,6 @@ export const applyCouponSchema = z
 export const productPriceQuerySchema = z
   .object({
     variantId: idSchema,
-    commerceMode: customerCommerceModeSchema.optional(),
   })
   .strip();
 

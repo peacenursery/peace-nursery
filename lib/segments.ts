@@ -21,7 +21,6 @@ import { SEGMENT_THRESHOLDS, SEGMENT_SLUGS } from "@/lib/constants";
 type SegmentFacts = {
   orderCount: number;
   lifetimeSpend: number;
-  hasQuickOrder: boolean;
 };
 
 /**
@@ -29,7 +28,7 @@ type SegmentFacts = {
  * batched paths funnel through this — stating the rules twice is how the two
  * quietly drift into disagreeing about who is a VIP.
  */
-function classify({ orderCount, lifetimeSpend, hasQuickOrder }: SegmentFacts): string[] {
+function classify({ orderCount, lifetimeSpend }: SegmentFacts): string[] {
   const segments: string[] = [];
 
   if (orderCount === 0) segments.push(SEGMENT_SLUGS.NEW_USER);
@@ -43,35 +42,26 @@ function classify({ orderCount, lifetimeSpend, hasQuickOrder }: SegmentFacts): s
   if (lifetimeSpend >= SEGMENT_THRESHOLDS.VIP_RUPEES) {
     segments.push(SEGMENT_SLUGS.VIP);
   }
-  if (hasQuickOrder) segments.push(SEGMENT_SLUGS.QUICK_CUSTOMER);
 
   return segments;
 }
 
 export async function evaluateUserSegments(userId: string): Promise<string[]> {
-  const [counts, spend, quickOrders] = await Promise.all([
-    prisma.order.count({
-      where: { userId, status: { notIn: ["CANCELLED"] } },
-    }),
-    prisma.order.aggregate({
-      where: { userId, status: { notIn: ["CANCELLED"] } },
-      _sum: { total: true },
-    }),
-    prisma.order.count({
-      where: { userId, commerceMode: "QUICK", status: { notIn: ["CANCELLED"] } },
-    }),
+  const where = { userId, status: { notIn: ["CANCELLED"] } };
+  const [counts, spend] = await Promise.all([
+    prisma.order.count({ where }),
+    prisma.order.aggregate({ where, _sum: { total: true } }),
   ]);
 
   return classify({
     orderCount: counts,
     lifetimeSpend: Number(spend._sum.total ?? 0),
-    hasQuickOrder: quickOrders > 0,
   });
 }
 
 /**
- * Batch variant for admin listings, so a page of customers costs three
- * queries rather than three per row.
+ * Batch variant for admin listings, so a page of customers costs one query
+ * rather than one per row.
  */
 export async function evaluateSegmentsForUsers(
   userIds: string[]
@@ -79,25 +69,12 @@ export async function evaluateSegmentsForUsers(
   const result = new Map<string, string[]>();
   if (userIds.length === 0) return result;
 
-  const [grouped, quickGrouped] = await Promise.all([
-    prisma.order.groupBy({
-      by: ["userId"],
-      where: { userId: { in: userIds }, status: { notIn: ["CANCELLED"] } },
-      _count: { _all: true },
-      _sum: { total: true },
-    }),
-    prisma.order.groupBy({
-      by: ["userId"],
-      where: {
-        userId: { in: userIds },
-        commerceMode: "QUICK",
-        status: { notIn: ["CANCELLED"] },
-      },
-      _count: { _all: true },
-    }),
-  ]);
-
-  const quickByUser = new Set(quickGrouped.map((g) => g.userId));
+  const grouped = await prisma.order.groupBy({
+    by: ["userId"],
+    where: { userId: { in: userIds }, status: { notIn: ["CANCELLED"] } },
+    _count: { _all: true },
+    _sum: { total: true },
+  });
 
   for (const userId of userIds) {
     const row = grouped.find((g) => g.userId === userId);
@@ -106,7 +83,6 @@ export async function evaluateSegmentsForUsers(
       classify({
         orderCount: row?._count._all ?? 0,
         lifetimeSpend: Number(row?._sum.total ?? 0),
-        hasQuickOrder: quickByUser.has(userId),
       })
     );
   }

@@ -24,17 +24,21 @@ import {
 import { getProducts } from "@/lib/actions/products";
 import { getCategories } from "@/lib/actions/categories";
 import { getCollections } from "@/lib/actions/collections";
-import { resolveCustomerLocation, resolveServiceZone } from "@/lib/location";
-import { resolveQuickBadgeAvailability } from "@/lib/delivery-availability";
+import {
+  catalogueWhere,
+  visitorCatalogue,
+  type VisitorCatalogue,
+} from "@/lib/delivery-availability";
+import { withMarketPrices } from "@/lib/market-prices";
 import { getRatingsForProducts } from "@/lib/actions/reviews";
-import { ITEMS_PER_PAGE, QUICK_COMMERCE_ENABLED } from "@/lib/constants";
+import { ITEMS_PER_PAGE } from "@/lib/constants";
 import { cn } from "@/lib/utils";
-import type { ServiceZone } from "@/generated/prisma/client";
+import { CoverageNotice } from "@/components/customer/coverage-notice";
 
 export const metadata: Metadata = {
   title: "Shop plants, pots and gardening",
   description:
-    "Browse indoor and outdoor plants, handmade pots, soil, plant care and gardening essentials. Delivered across India from our nursery in Hazaribagh.",
+    "Browse indoor and outdoor plants, handmade pots, soil, plant care and gardening essentials from Peace Nursery and nurseries near you.",
   alternates: { canonical: "/shop" },
 };
 
@@ -47,7 +51,6 @@ const str = (v: string | string[] | undefined) =>
 const FILTER_KEYS = [
   "category",
   "collection",
-  "commerceMode",
   "featured",
   "difficulty",
   "lightNeed",
@@ -58,25 +61,24 @@ const FILTER_KEYS = [
 
 async function ProductGrid({
   searchParams,
-  zone,
+  visitor,
 }: {
   searchParams: SearchParams;
-  zone: ServiceZone | null;
+  visitor: VisitorCatalogue;
 }) {
   const page = Number(searchParams.page) || 1;
 
-  const { data: products, totalPages, total } = await getProducts({
+  const { data: listed, totalPages, total } = await getProducts({
     // Without this the public shop lists DRAFT and ARCHIVED products: nothing
     // here ever filtered by status, so saving a draft in the admin published
     // it to customers immediately.
     status: "PUBLISHED",
+    // Only what this pincode can actually receive (§9.1 of the plan).
+    available: catalogueWhere(visitor.coverage),
     category: str(searchParams.category),
     collection: str(searchParams.collection),
     search: str(searchParams.search),
     sort: str(searchParams.sort),
-    commerceMode: QUICK_COMMERCE_ENABLED
-      ? str(searchParams.commerceMode)
-      : undefined,
     featured: searchParams.featured === "true" ? true : undefined,
     // Unrecognised values are dropped rather than passed through: a
     // hand-edited `?difficulty=easy` should show the shop, not an empty grid.
@@ -89,6 +91,9 @@ async function ProductGrid({
     limit: ITEMS_PER_PAGE,
   });
 
+  // Platform products show the visitor's city price.
+  const products = await withMarketPrices(listed, visitor.coverage.market?.id);
+
   if (products.length === 0) {
     return (
       <EmptyState
@@ -100,10 +105,7 @@ async function ProductGrid({
     );
   }
 
-  const [quickBadgeProductIds, ratings] = await Promise.all([
-    resolveQuickBadgeAvailability(products, zone),
-    getRatingsForProducts(products.map((p) => p.id)),
-  ]);
+  const ratings = await getRatingsForProducts(products.map((p) => p.id));
 
   return (
     <>
@@ -118,7 +120,6 @@ async function ProductGrid({
             <ProductCard
               product={product}
               priority={i < 3}
-              quickAvailable={quickBadgeProductIds.has(product.id)}
               rating={ratings[product.id]}
             />
           </StaggerItem>
@@ -216,26 +217,16 @@ export default async function ShopPage(props: {
 }) {
   const searchParams = await props.searchParams;
 
-  const [categories, collections, location] = await Promise.all([
+  const [categories, collections, visitor] = await Promise.all([
     getCategories(),
     getCollections(),
-    resolveCustomerLocation(),
+    visitorCatalogue(),
   ]);
 
-  const zone = location
-    ? await resolveServiceZone(location.pincode, location.lat, location.lng)
-    : null;
-
-  const quickOnly =
-    QUICK_COMMERCE_ENABLED && searchParams.commerceMode === "QUICK";
   const featuredOnly = searchParams.featured === "true";
   // Any narrowing at all, care attributes included — otherwise "All" stays lit
-  // while the grid is filtered down to one plant. Ignore a stale Quick deep
-  // link while that mode is off so the All chip doesn't look deselected.
-  const anyFilter = FILTER_KEYS.some((key) => {
-    if (key === "commerceMode" && !QUICK_COMMERCE_ENABLED) return false;
-    return Boolean(str(searchParams[key]));
-  });
+  // while the grid is filtered down to one plant.
+  const anyFilter = FILTER_KEYS.some((key) => Boolean(str(searchParams[key])));
 
   // An empty collection is a dead end, so it is not offered as a filter.
   const filterCollections = collections
@@ -244,21 +235,19 @@ export default async function ShopPage(props: {
 
   return (
     <>
-      {/* `quick` blocks when the Quick filter is on, `shop` blocks otherwise —
-          the two audiences the admin's page picker distinguishes. */}
-      <ContentBlocks page={quickOnly ? "quick" : "shop"} />
+      <ContentBlocks page="shop" />
 
       <Reveal>
       <div className="pn-container pn-section-tight relative isolate overflow-x-clip">
       <SectionHeading
         level={1}
-        title={quickOnly ? "Ready today, near you" : "Everything we grow and sell"}
-        description={
-          quickOnly
-            ? "Stocked at the nursery for Quick delivery. Availability depends on your pincode."
-            : "One nursery in Hazaribagh. Ten things done properly rather than ten thousand listed."
-        }
+        title="Everything we grow and sell"
+        description="From Peace Nursery and the nurseries near you. What you see depends on your pincode."
       />
+
+      <div className="mt-5">
+        <CoverageNotice visitor={visitor} />
+      </div>
 
       {/* The quick, mutually-exclusive views stay chips at the top — they are
           how most visitors arrive. Everything that narrows within a view
@@ -267,11 +256,6 @@ export default async function ShopPage(props: {
         <FilterChip href="/shop" active={!anyFilter}>
           All
         </FilterChip>
-        {QUICK_COMMERCE_ENABLED && (
-          <FilterChip href="/shop?commerceMode=QUICK" active={quickOnly}>
-            Quick delivery
-          </FilterChip>
-        )}
         {/* `isFeatured` is set in the admin and `getProducts` has always
             supported filtering on it — nothing had ever linked to it, so the
             toggle did nothing a customer could see. */}
@@ -306,9 +290,11 @@ export default async function ShopPage(props: {
         </div>
 
         <div>
-          <Suspense fallback={<ProductGridSkeleton />}>
-            <ProductGrid searchParams={searchParams} zone={zone} />
-          </Suspense>
+          {visitor.status === "NONE" ? null : (
+            <Suspense fallback={<ProductGridSkeleton />}>
+              <ProductGrid searchParams={searchParams} visitor={visitor} />
+            </Suspense>
+          )}
         </div>
       </div>
       </div>

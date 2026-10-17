@@ -28,7 +28,6 @@ export type Session = {
   };
 };
 
-const CUSTOMER_ROLE_SLUG = "CUSTOMER";
 
 type Claims = {
   sub: string;
@@ -53,8 +52,8 @@ function metaString(meta: Record<string, unknown> | undefined, ...keys: string[]
  * references it can't be developed with `migrate dev`. Every request that
  * needs a user already comes through here, so nothing is ever missed.
  *
- * New accounts get the CUSTOMER role. Staff roles are only ever granted
- * explicitly (scripts/grant-admin.ts, the admin users screen).
+ * New accounts hold no role: customers need none. Staff memberships are only
+ * ever granted explicitly (scripts/grant-admin.ts, the admin users screen).
  */
 async function userForClaims(claims: Claims) {
   const email = claims.email || null;
@@ -68,11 +67,6 @@ async function userForClaims(claims: Claims) {
     return existing;
   }
 
-  const customer = await prisma.role.findUnique({
-    where: { slug: CUSTOMER_ROLE_SLUG },
-    select: { id: true },
-  });
-
   try {
     return await prisma.user.create({
       data: {
@@ -85,13 +79,11 @@ async function userForClaims(claims: Claims) {
         emailVerified: email ? new Date() : null,
         name: metaString(claims.user_metadata, "full_name", "name"),
         image: metaString(claims.user_metadata, "avatar_url", "picture"),
-        userRoles: customer ? { create: { roleId: customer.id } } : undefined,
       },
     });
   } catch (error) {
     // A page fires several parallel requests on first load, and they race to
-    // insert the same row. The loser reads the winner's. (Prisma's upsert
-    // isn't atomic once it carries a nested create, so it can't do this.)
+    // insert the same row. The loser reads the winner's.
     if ((error as { code?: string }).code === "P2002") {
       return prisma.user.findUniqueOrThrow({ where: { id: claims.sub } });
     }

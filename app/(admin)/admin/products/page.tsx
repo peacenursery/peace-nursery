@@ -4,7 +4,7 @@ import Link from "next/link"
 import Image from "next/image"
 import { Plus } from "lucide-react"
 import { getProducts } from "@/lib/actions/products"
-import { ADMIN_ITEMS_PER_PAGE, QUICK_COMMERCE_ENABLED } from "@/lib/constants"
+import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants"
 import {
   Table,
   TableBody,
@@ -33,6 +33,7 @@ function formatCurrency(amount: number) {
 }
 
 const STATUS_FILTERS = [
+  { value: "PENDING_REVIEW", label: "Pending review" },
   { value: "PUBLISHED", label: "Published" },
   { value: "DRAFT", label: "Draft" },
   { value: "ARCHIVED", label: "Archived" },
@@ -161,22 +162,13 @@ export default async function ProductsPage(
                           {primaryCategory?.name ?? "—"}
                         </TableCell>
                         <TableCell>
-                          <div className="flex flex-wrap gap-1">
-                            {product.standardEnabled && (
-                              <StatusPill
-                                status="STANDARD"
-                                tone="neutral"
-                                label="Standard"
-                              />
-                            )}
-                            {QUICK_COMMERCE_ENABLED && product.quickEnabled && (
-                              <StatusPill
-                                status="QUICK"
-                                tone="info"
-                                label="Quick"
-                              />
-                            )}
-                          </div>
+                          {product.kind === "OUTLET" ? (
+                            <span className="text-sm">
+                              Sold by {product.ownerOutlet?.name ?? "an outlet"}
+                            </span>
+                          ) : (
+                            <StatusPill status="PLATFORM" tone="neutral" label="Platform" />
+                          )}
                         </TableCell>
                         <TableCell className="text-right tabular-nums whitespace-nowrap">
                           {firstVariant

@@ -22,11 +22,9 @@ const TONES: Record<
 
 export function OrderStatusBadge({
   status,
-  commerceMode,
   className,
 }: {
   status: string;
-  commerceMode?: string | null;
   className?: string;
 }) {
   const tone = TONES[status] ?? TONES.PENDING;
@@ -41,7 +39,7 @@ export function OrderStatusBadge({
       )}
     >
       <Icon className="size-3.5" aria-hidden />
-      {orderStatusLabel(status, commerceMode ?? "STANDARD")}
+      {orderStatusLabel(status)}
     </span>
   );
 }

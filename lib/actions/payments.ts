@@ -31,7 +31,6 @@ export interface PaymentInitResult {
 export async function initiatePayment(raw: {
   addressId: string;
   couponCode?: string;
-  commerceMode?: string;
   redeemPoints?: number;
   giftCardCode?: string;
   paymentMethod?: "ONLINE" | "COD";
@@ -45,7 +44,6 @@ export async function initiatePayment(raw: {
   const order = await createOrder({
     addressId: data.addressId,
     ...(data.couponCode ? { couponCode: data.couponCode } : {}),
-    ...(data.commerceMode ? { commerceMode: data.commerceMode } : {}),
     ...(data.redeemPoints ? { redeemPoints: data.redeemPoints } : {}),
     ...(data.giftCardCode ? { giftCardCode: data.giftCardCode } : {}),
   });

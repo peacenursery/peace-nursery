@@ -19,7 +19,7 @@ import {
  * these enforce the same bounds on the public server-action boundary.
  */
 
-const productStatusSchema = z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"], {
+const productStatusSchema = z.enum(["DRAFT", "PENDING_REVIEW", "PUBLISHED", "REJECTED", "ARCHIVED"], {
   message: "That product status is not valid",
 });
 
@@ -52,8 +52,9 @@ export const createProductSchema = z
     shortDescription: optionalTextSchema(500).optional(),
     careGuide: optionalTextSchema(20_000).optional(),
     productTypeId: idSchema.optional(),
-    standardEnabled: z.boolean().optional(),
-    quickEnabled: z.boolean().optional(),
+    deliveryRestriction: z
+      .enum(["NONE", "LOCAL_ONLY"], { message: "That delivery restriction is not valid" })
+      .optional(),
     isFeatured: z.boolean().optional(),
     seoTitle: optionalTextSchema(200).optional(),
     seoDescription: optionalTextSchema(500).optional(),
@@ -74,7 +75,6 @@ export const createProductSchema = z
     careTips: stringListSchema.optional(),
     faqs: z.array(faqSchema).max(20).optional(),
     categoryIds: idListSchema.optional(),
-    quickZoneIds: idListSchema.optional(),
   })
   .strip();
 
@@ -92,7 +92,6 @@ export const createVariantSchema = z
     sku: textSchema(64, "SKU"),
     price: moneySchema,
     comparePrice: optionalMoney,
-    quickPrice: optionalMoney,
     costPrice: optionalMoney,
     weight: z
       .number()
@@ -109,7 +108,6 @@ export const updateVariantSchema = z
     sku: textSchema(64, "SKU").optional(),
     price: moneySchema.optional(),
     comparePrice: nullableMoney,
-    quickPrice: nullableMoney,
     costPrice: nullableMoney,
     weight: z.number().finite().min(0).max(100_000).nullable().optional(),
     isActive: z.boolean().optional(),

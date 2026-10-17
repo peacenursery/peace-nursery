@@ -8,8 +8,6 @@ import {
   getDeliverySlaAnalytics,
 } from "@/lib/actions/analytics";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import {
   Table,
   TableBody,
@@ -64,7 +62,6 @@ export default async function AnalyticsPage() {
   const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
   const maxStatusCount = Math.max(...byStatus.map((s) => s.count), 1);
 
-  const byMode = Object.entries(orderAnalytics.ordersByMode).map(([commerceMode, count]) => ({ commerceMode, count }));
 
   const topProducts = productAnalytics.map((p) => ({
     productName: p.name,
@@ -146,29 +143,6 @@ export default async function AnalyticsPage() {
           </CardContent>
         </Card>
 
-        {/* Orders by Mode */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Orders by Commerce Mode</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex gap-6">
-              {byMode.map((item) => (
-                <div key={item.commerceMode} className="text-center">
-                  <p className="text-3xl font-semibold">
-                    {item.count}
-                  </p>
-                  <Badge variant="outline" className="mt-1">
-                    {item.commerceMode}
-                  </Badge>
-                </div>
-              ))}
-              {byMode.length === 0 && (
-                <p className="text-sm text-muted-foreground">No data</p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
       </div>
 
       {/* Top Products */}
@@ -220,7 +194,7 @@ export default async function AnalyticsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Mode</TableHead>
+                  <TableHead>Orders</TableHead>
                   <TableHead className="text-right">Delivered</TableHead>
                   <TableHead className="text-right">Avg time</TableHead>
                   <TableHead className="text-right">On time</TableHead>
@@ -228,10 +202,8 @@ export default async function AnalyticsPage() {
               </TableHeader>
               <TableBody>
                 {deliverySla.map((row) => (
-                  <TableRow key={row.commerceMode}>
-                    <TableCell>
-                      <Badge variant="outline">{row.commerceMode}</Badge>
-                    </TableCell>
+                  <TableRow key={row.label}>
+                    <TableCell>{row.label}</TableCell>
                     <TableCell className="text-right">{row.delivered}</TableCell>
                     <TableCell className="text-right">
                       {row.averageMinutes < 90

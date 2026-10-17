@@ -176,12 +176,11 @@ test("2. no negative money anywhere", async () => {
   }
 
   const variants = await prisma.productVariant.findMany({
-    select: { id: true, price: true, comparePrice: true, quickPrice: true, costPrice: true },
+    select: { id: true, price: true, comparePrice: true, costPrice: true },
   });
   for (const v of variants) {
     if (n(v.price) < 0) violations.push(`ProductVariant ${v.id}.price = ${n(v.price)}`);
     if (v.comparePrice != null && n(v.comparePrice) < 0) violations.push(`ProductVariant ${v.id}.comparePrice = ${n(v.comparePrice)}`);
-    if (v.quickPrice != null && n(v.quickPrice) < 0) violations.push(`ProductVariant ${v.id}.quickPrice = ${n(v.quickPrice)}`);
     if (v.costPrice != null && n(v.costPrice) < 0) violations.push(`ProductVariant ${v.id}.costPrice = ${n(v.costPrice)}`);
   }
 
@@ -192,24 +191,17 @@ test("2. no negative money anywhere", async () => {
 
 /**
  * As directed: sum(OrderItem.price × quantity) should equal the order's
- * subtotal. `OrderItem.price` is `item.variant.price` at order-creation time
- * (lib/actions/orders.ts) — the SAME source calculateCartPrices reads as
- * `basePrice` for STANDARD carts, so absent an active PRICE_RULE the two
- * should agree exactly.
+ * subtotal. `OrderItem.price` is the engine's `basePrice` for the line — the
+ * customer's city price where their market has one (lib/actions/orders.ts) —
+ * the same number calculateCartPrices starts from, so absent an active
+ * PRICE_RULE the two should agree exactly.
  *
- * Two known ways this can legitimately diverge without being a live bug in
- * the arithmetic itself:
- *  - A PRICE_RULE (SET_PRICE/ADJUST_PRICE) moved effectivePrice away from
- *    basePrice — subtotal is built from effectivePrice, OrderItem.price is
- *    always the base price.
- *  - A QUICK-mode order: calculateCartPrices seeds basePrice from
- *    `item.quickPrice` when present (lib/commerce/pricing.ts), but
- *    OrderItem.price is unconditionally `item.variant.price` (the STANDARD
- *    price) regardless of commerceMode — so a variant with a distinct
- *    quickPrice will disagree by design, not by accident.
+ * The one known way this can legitimately diverge: a PRICE_RULE
+ * (SET_PRICE/ADJUST_PRICE) moved effectivePrice away from basePrice —
+ * subtotal is built from effectivePrice, OrderItem.price is the base price.
  */
 test("3. order items reconcile: sum(OrderItem.price * quantity) = order.subtotal", async () => {
-  const orders = await prisma.order.findMany({ select: { id: true, subtotal: true, commerceMode: true } });
+  const orders = await prisma.order.findMany({ select: { id: true, subtotal: true } });
   const items = await prisma.orderItem.findMany({ select: { orderId: true, price: true, quantity: true } });
 
   const sums = new Map<string, number>();
@@ -223,7 +215,7 @@ test("3. order items reconcile: sum(OrderItem.price * quantity) = order.subtotal
     const subtotal = n(o.subtotal);
     if (!within(sum, subtotal)) {
       violations.push(
-        `order ${o.id} (${o.commerceMode}): sum(price*qty) ${sum.toFixed(2)} vs subtotal ${subtotal.toFixed(2)} (diff ${(sum - subtotal).toFixed(4)})`
+        `order ${o.id}: sum(price*qty) ${sum.toFixed(2)} vs subtotal ${subtotal.toFixed(2)} (diff ${(sum - subtotal).toFixed(4)})`
       );
     }
   }
@@ -354,7 +346,7 @@ test("7a. inventory: available and reserved are never negative", async () => {
 /**
  * `reserved` on Inventory should equal exactly the stock currently held by
  * orders whose inventoryStatus is RESERVED, per (variantId,
- * fulfilmentLocationId) — see lib/inventory-reservation.ts:
+ * outletId) — see lib/inventory-reservation.ts:
  *   - reserveOrderInventory increments `reserved` and writes the
  *     OrderStockMovement rows for a RESERVED order.
  *   - captureOrderInventory decrements `reserved` back out when the order
@@ -367,28 +359,28 @@ test("7a. inventory: available and reserved are never negative", async () => {
 test("7b. inventory: reserved reconciles with orders currently holding stock (RESERVED + OrderStockMovement)", async () => {
   const reservedMovements = await prisma.orderStockMovement.findMany({
     where: { order: { inventoryStatus: "RESERVED" } },
-    select: { variantId: true, fulfilmentLocationId: true, quantity: true, orderId: true },
+    select: { variantId: true, outletId: true, quantity: true, orderId: true },
   });
 
   const expected = new Map<string, number>();
   for (const m of reservedMovements) {
-    const key = `${m.variantId}::${m.fulfilmentLocationId}`;
+    const key = `${m.variantId}::${m.outletId}`;
     expected.set(key, (expected.get(key) ?? 0) + m.quantity);
   }
 
   const inventories = await prisma.inventory.findMany({
-    select: { id: true, variantId: true, fulfilmentLocationId: true, reserved: true },
+    select: { id: true, variantId: true, outletId: true, reserved: true },
   });
 
   const violations: string[] = [];
   const seen = new Set<string>();
   for (const inv of inventories) {
-    const key = `${inv.variantId}::${inv.fulfilmentLocationId}`;
+    const key = `${inv.variantId}::${inv.outletId}`;
     seen.add(key);
     const expectedReserved = expected.get(key) ?? 0;
     if (inv.reserved !== expectedReserved) {
       violations.push(
-        `Inventory ${inv.id} (variant ${inv.variantId} @ location ${inv.fulfilmentLocationId}): reserved=${inv.reserved}, but RESERVED orders' stock movements sum to ${expectedReserved}`
+        `Inventory ${inv.id} (variant ${inv.variantId} @ outlet ${inv.outletId}): reserved=${inv.reserved}, but RESERVED orders' stock movements sum to ${expectedReserved}`
       );
     }
   }
@@ -441,16 +433,19 @@ test("8b. no CartItem pointing at an inactive or absent variant", async () => {
   expect(bad, `${bad.length} cart item(s) pointing at an inactive/absent variant:\n${bad.join("\n")}`).toEqual([]);
 });
 
-test("8c. no UserRole pointing at a missing Role", async () => {
-  const userRoles = await prisma.userRole.findMany({ select: { id: true, userId: true, roleId: true } });
-  const roleIds = [...new Set(userRoles.map((ur) => ur.roleId))];
-  const roles = await prisma.role.findMany({ where: { id: { in: roleIds } }, select: { id: true } });
-  const roleSet = new Set(roles.map((r) => r.id));
-  const orphans = userRoles.filter((ur) => !roleSet.has(ur.roleId));
+test("8c. no Membership pointing at a missing Role, and scopes agree", async () => {
+  const memberships = await prisma.membership.findMany({
+    select: { id: true, userId: true, roleId: true, outletId: true, role: { select: { scope: true } } },
+  });
+  // A platform role held at an outlet, or an outlet role held platform-wide,
+  // is a grant nobody meant: the guards would read it one way or the other.
+  const mismatched = memberships.filter(
+    (m) => (m.outletId === null) !== (m.role.scope === "PLATFORM")
+  );
 
   expect(
-    orphans.map((ur) => `UserRole ${ur.id} (user ${ur.userId}) -> missing role ${ur.roleId}`),
-    `${orphans.length} user role(s) pointing at a missing role`
+    mismatched.map((m) => `Membership ${m.id} (user ${m.userId}): ${m.role.scope} role with outletId=${m.outletId}`),
+    `${mismatched.length} membership(s) whose scope disagrees with their role`
   ).toEqual([]);
 });
 
@@ -527,7 +522,7 @@ test("10. no orphaned pntest_ rows left behind by an earlier run", async () => {
     { model: "Order", field: "orderNumber", run: () => leak(prisma.order, "orderNumber") },
     { model: "CouponCode", field: "code", run: () => leak(prisma.couponCode, "code") },
     { model: "GiftCard", field: "code", run: () => leak(prisma.giftCard, "code") },
-    { model: "ServiceZone", field: "name", run: () => leak(prisma.serviceZone, "name") },
+    { model: "Outlet", field: "name", run: () => leak(prisma.outlet, "name") },
     { model: "CommerceRule", field: "name", run: () => leak(prisma.commerceRule, "name") },
     { model: "CommerceRule", field: "slug", run: () => leak(prisma.commerceRule, "slug") },
     { model: "SupportTicket", field: "subject", run: () => leak(prisma.supportTicket, "subject") },

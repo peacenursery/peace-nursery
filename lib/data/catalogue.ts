@@ -220,6 +220,21 @@ export const loadProductBySlug = cache(async (slug: string) =>
       media: { orderBy: { sortOrder: "asc" } },
       categories: { include: { category: true } },
       productType: true,
+      // The seller details the E-Commerce Rules require for an outlet's own
+      // product (name, address, GSTIN, a way to complain).
+      ownerOutlet: {
+        select: {
+          name: true,
+          legalName: true,
+          addressLine1: true,
+          city: true,
+          state: true,
+          pincode: true,
+          gstin: true,
+          email: true,
+          phone: true,
+        },
+      },
       reviews: {
         where: { isApproved: true },
         include: { user: { select: { name: true, image: true } } },

@@ -1,22 +1,17 @@
 /**
- * Grant a role to an existing user by email.
+ * Grant a platform role to an existing user by email.
  *
- * The admin panel now requires the signed-in user to hold a UserRole other
- * than CUSTOMER (see lib/auth-guard.ts). As of this security fix, the live
- * database has ZERO UserRole rows — nobody is an admin, including the
- * project owner. This script is the documented, explicit way to fix that.
- * It does nothing automatically and grants nothing unless you name a user.
+ * /admin requires a platform membership (see lib/auth-guard.ts), and nothing
+ * grants one automatically. This script is the documented, explicit way to
+ * create the first admin. It grants nothing unless you name a user.
  *
  * Usage (run with bun or tsx from the project root):
  *
  *   bunx tsx scripts/grant-admin.ts you@example.com SUPER_ADMIN
  *   bunx tsx scripts/grant-admin.ts you@example.com          # defaults to SUPER_ADMIN
  *
- * Valid role slugs: SUPER_ADMIN, ADMIN, CATALOGUE_MANAGER, INVENTORY_MANAGER,
- * ORDER_MANAGER, QUICK_OPERATIONS, DELIVERY_MANAGER, CUSTOMER_SUPPORT,
- * MARKETING_MANAGER, CONTENT_MANAGER, FINANCE_MANAGER, ANALYST
- * (see prisma/seed.ts). The user must already exist (sign in with Google
- * once first) — this script does not create users.
+ * Valid slugs are the PLATFORM-scope roles in prisma/seed.ts. The user must
+ * already exist (sign in once first) — this script does not create users.
  */
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -42,17 +37,20 @@ async function main() {
   }
 
   const role = await prisma.role.findUnique({ where: { slug: roleSlug } });
-  if (!role) {
-    console.error(`No role with slug ${roleSlug}. Run the seed first (see prisma/seed.ts).`);
+  if (!role || role.scope !== "PLATFORM") {
+    console.error(`No platform role with slug ${roleSlug}. Run the seed first (see prisma/seed.ts).`);
     await prisma.$disconnect();
     process.exit(1);
   }
 
-  await prisma.userRole.upsert({
-    where: { userId_roleId: { userId: user.id, roleId: role.id } },
-    update: {},
-    create: { userId: user.id, roleId: role.id },
+  // Not an upsert: the (userId, roleId, outletId) unique index can't match a
+  // NULL outletId, so a platform membership is checked for by hand.
+  const existing = await prisma.membership.findFirst({
+    where: { userId: user.id, roleId: role.id, outletId: null },
   });
+  if (!existing) {
+    await prisma.membership.create({ data: { userId: user.id, roleId: role.id } });
+  }
 
   console.log(`Granted ${role.name} (${role.slug}) to ${email}.`);
   await prisma.$disconnect();

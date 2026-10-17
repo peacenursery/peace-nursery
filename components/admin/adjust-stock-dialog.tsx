@@ -19,12 +19,12 @@ import { adjustInventory } from "@/lib/actions/inventory";
 
 export function AdjustStockDialog({
   variantId,
-  fulfilmentLocationId,
+  outletId,
   available,
   label,
 }: {
   variantId: string;
-  fulfilmentLocationId: string;
+  outletId: string;
   available: number;
   label: string;
 }) {
@@ -51,7 +51,7 @@ export function AdjustStockDialog({
 
     startTransition(async () => {
       try {
-        await adjustInventory(variantId, fulfilmentLocationId, adjustment, reason);
+        await adjustInventory(variantId, outletId, adjustment, reason);
         toast.success(`Stock adjusted by ${adjustment > 0 ? "+" : ""}${adjustment}`);
         setOpen(false);
         setDelta("");

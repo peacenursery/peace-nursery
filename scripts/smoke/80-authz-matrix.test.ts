@@ -95,23 +95,24 @@ const ADMIN_GUARDED: Array<[string, string, unknown[]]> = [
   ["lib/actions/products.ts", "setPrimaryProductMedia", [BOGUS_ID, BOGUS_ID]],
 
   ["lib/actions/inventory.ts", "getInventory", EMPTY],
-  ["lib/actions/inventory.ts", "getLowStockItems", NONE],
-  ["lib/actions/inventory.ts", "getLowStockCount", NONE],
   ["lib/actions/inventory.ts", "adjustInventory", [BOGUS_ID, BOGUS_ID, 1, "probe"]],
-  ["lib/actions/inventory.ts", "getFulfilmentLocations", NONE],
-  ["lib/actions/inventory.ts", "getServiceZones", NONE],
-  ["lib/actions/inventory.ts", "getQuickZonesForAssortment", NONE],
-  ["lib/actions/inventory.ts", "createServiceZone", [{ name: testId("zone") }]],
-  ["lib/actions/inventory.ts", "saveZoneCoverage", [BOGUS_ID, []]],
-  ["lib/actions/inventory.ts", "updateZoneDeliveryPromise", [BOGUS_ID, {}]],
-  ["lib/actions/inventory.ts", "regenerateZoneCoverage", ID],
+  ["lib/actions/inventory.ts", "getOutlets", NONE],
+  ["lib/actions/inventory.ts", "createOutlet", [{ name: testId("outlet") }]],
+  ["lib/actions/inventory.ts", "updateOutlet", [BOGUS_ID, {}]],
+  ["lib/actions/inventory.ts", "createServiceArea", [BOGUS_ID, { name: testId("area") }]],
+  ["lib/actions/inventory.ts", "updateServiceArea", [BOGUS_ID, {}]],
+  ["lib/actions/inventory.ts", "saveAreaCoverage", [BOGUS_ID, []]],
+
+  ["lib/actions/markets.ts", "getMarkets", NONE],
+  ["lib/actions/markets.ts", "saveMarket", [null, { name: testId("market") }]],
+  ["lib/actions/markets.ts", "getProductMarketPrices", ID],
+  ["lib/actions/markets.ts", "setMarketPrice", [BOGUS_ID, BOGUS_ID, 1]],
 
   ["lib/actions/orders.ts", "getOrders", EMPTY],
   ["lib/actions/orders.ts", "getOrderCount", NONE],
   ["lib/actions/orders.ts", "getRecentOrders", NONE],
   ["lib/actions/orders.ts", "getOrderById", ID],
   ["lib/actions/orders.ts", "updateOrderStatus", [BOGUS_ID, "DELIVERED"]],
-  ["lib/actions/orders.ts", "assignDelivery", [BOGUS_ID, { deliveryAssignee: "probe" }]],
 
   ["lib/actions/users.ts", "getUsers", EMPTY],
   ["lib/actions/users.ts", "getUserById", ID],
@@ -520,10 +521,10 @@ describe("privilege escalation", () => {
     await callAction(
       "lib/actions/users.ts",
       "updateUserProfile",
-      [{ name: testId("esc"), userRoles: { create: { roleId: "x" } }, id: admin.userId }],
+      [{ name: testId("esc"), memberships: { create: { roleId: "x" } }, id: admin.userId }],
       { ip: IP, cookie: customer.cookie },
     );
-    const roles = await prisma.userRole.count({ where: { userId: customer.userId } });
+    const roles = await prisma.membership.count({ where: { userId: customer.userId } });
     expect(roles, "customer acquired a role via updateUserProfile").toBe(0);
   });
 

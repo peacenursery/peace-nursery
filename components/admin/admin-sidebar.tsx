@@ -15,7 +15,7 @@ import {
   MapPin,
   Users,
   Settings,
-  Zap,
+  Tags,
   Star,
   FileText,
   BarChart3,
@@ -35,7 +35,7 @@ import {
   SidebarMenuItem,
   SidebarSeparator,
 } from "@/components/ui/sidebar"
-import { QUICK_COMMERCE_ENABLED, SUPPORT_CHAT_ENABLED } from "@/lib/constants"
+import { SUPPORT_CHAT_ENABLED } from "@/lib/constants"
 
 const navSections = [
   {
@@ -54,19 +54,17 @@ const navSections = [
     label: "COMMERCE",
     items: [
       { title: "Orders", href: "/admin/orders", icon: ShoppingBag },
-      ...(QUICK_COMMERCE_ENABLED
-        ? [{ title: "Quick ops", href: "/admin/quick", icon: Zap }]
-        : []),
       { title: "Rules & coupons", href: "/admin/rules", icon: Scale },
       { title: "Gift cards", href: "/admin/gift-cards", icon: Gift },
       { title: "Simulator", href: "/admin/rules/simulate", icon: FlaskConical },
     ],
   },
   {
-    label: "INVENTORY",
+    label: "NETWORK",
     items: [
+      { title: "Outlets", href: "/admin/outlets", icon: MapPin },
       { title: "Stock", href: "/admin/stock", icon: Warehouse },
-      { title: "Locations", href: "/admin/locations", icon: MapPin },
+      { title: "Markets", href: "/admin/markets", icon: Tags },
     ],
   },
   {

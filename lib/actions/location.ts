@@ -2,56 +2,40 @@
 
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import {
-  LOCATION_COOKIE,
-  getPincodeGeo,
-  resolveServiceZone,
-} from "@/lib/location";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { auth } from "@/lib/auth";
+import { LOCATION_COOKIE, getPincodeGeo } from "@/lib/location";
+import { coverageStatus, resolveCoverage, type CoverageStatus } from "@/lib/coverage";
 import { checkDeliveryAvailability } from "@/lib/delivery-availability";
 import type { DeliveryAvailability } from "@/lib/delivery-availability";
 import { rateLimit, clientKey } from "@/lib/rate-limit";
 import {
+  emailSchema,
   idSchema,
   parseOrError,
   pincodeSchema,
+  stripNullBytes,
 } from "@/lib/validation";
 
 const NINETY_DAYS = 60 * 60 * 24 * 90;
 
-// These two actions are public and unauthenticated by design — they serve
+// These actions are public and unauthenticated by design — they serve
 // logged-out visitors — so they can't be gated behind a session. A basic
-// per-IP, in-process limiter (see lib/rate-limit.ts) is the proportionate
+// per-caller, in-process limiter (lib/rate-limit.ts) is the proportionate
 // guard against one client hammering geocode-adjacent lookups; it is not
 // meant to stop a determined, IP-rotating attacker.
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const SET_LOCATION_LIMIT = 20;
 const CHECK_DELIVERY_LIMIT = 30;
-
-// Fallback identity for the rate limiter when no proxy has set
-// x-forwarded-for/x-real-ip (the dev server, or any deployment not sitting
-// behind a header-setting proxy). Without this, every visitor in that
-// situation shares the literal key "unknown" and a single bucket throttles
-// the entire site after 20 calls/minute — a self-inflicted denial of
-// service on an anonymous flow, worse than having no limiter at all.
-//
-// An opaque per-browser id in a short-lived cookie is the right identifier
-// here: it's available in exactly the case we need it (same-origin browser
-// call to a Server Action, which can set cookies), and it's scoped to one
-// browser the way the limiter intends. It is not attacker-proof — a script
-// that discards cookies gets a fresh id (and bucket) every call — but that
-// is no worse than today's collapsed-to-one-bucket behavior for that case,
-// and this limiter was never meant to stop a determined attacker (see
-// above). It only has to stop legitimate visitors from throttling each
-// other.
-// clientKey/anonId moved to lib/rate-limit.ts so every rate-limited surface
-// keys off the same caller identity instead of each defining its own.
+const WAITLIST_LIMIT = 5;
 
 export type SetLocationResult =
-  | { ok: true; pincode: string; zoneName: string | null }
+  | { ok: true; pincode: string; status: CoverageStatus }
   | { ok: false; error: string };
 
 /**
- * Store the visitor's pincode and the zone it resolves to.
+ * Store the visitor's pincode and report what it can buy.
  * Deliberately not httpOnly: a pincode is not a secret, and the checker
  * prefills from it without a server roundtrip.
  */
@@ -68,23 +52,12 @@ export async function setLocation(pincode: string): Promise<SetLocationResult> {
   }
 
   const geo = await getPincodeGeo(trimmed);
-  const zone = await resolveServiceZone(
-    trimmed,
-    geo?.lat ?? undefined,
-    geo?.lng ?? undefined
-  );
+  const coverage = await resolveCoverage(trimmed, geo?.lat, geo?.lng);
 
   const store = await cookies();
   store.set(
     LOCATION_COOKIE,
-    encodeURIComponent(
-      JSON.stringify({
-        pincode: trimmed,
-        lat: geo?.lat,
-        lng: geo?.lng,
-        zoneId: zone?.id,
-      })
-    ),
+    encodeURIComponent(JSON.stringify({ pincode: trimmed, lat: geo?.lat, lng: geo?.lng })),
     {
       maxAge: NINETY_DAYS,
       sameSite: "lax",
@@ -93,8 +66,9 @@ export async function setLocation(pincode: string): Promise<SetLocationResult> {
     }
   );
 
+  // What a pincode can buy decides every grid on the site.
   revalidatePath("/", "layout");
-  return { ok: true, pincode: trimmed, zoneName: zone?.name ?? null };
+  return { ok: true, pincode: trimmed, status: coverageStatus(coverage) };
 }
 
 export async function clearLocation(): Promise<void> {
@@ -109,32 +83,56 @@ export async function checkDeliveryAvailabilityAction(
 ): Promise<DeliveryAvailability> {
   const key = `checkDelivery:${await clientKey()}`;
   if (!rateLimit(key, CHECK_DELIVERY_LIMIT, RATE_LIMIT_WINDOW_MS)) {
-    const reason = "Too many requests — please try again shortly";
-    return {
-      zone: null,
-      standard: { available: false, reason },
-      quick: { available: false, reason },
-    };
+    return { available: false, reason: "Too many requests — please try again shortly" };
   }
 
   const productParsed = parseOrError(idSchema, productId);
   if (!productParsed.success) {
-    const reason = productParsed.error;
-    return {
-      zone: null,
-      standard: { available: false, reason },
-      quick: { available: false, reason },
-    };
+    return { available: false, reason: productParsed.error };
   }
   const pincodeParsed = parseOrError(pincodeSchema, pincode);
   if (!pincodeParsed.success) {
-    const reason = pincodeParsed.error;
-    return {
-      zone: null,
-      standard: { available: false, reason },
-      quick: { available: false, reason },
-    };
+    return { available: false, reason: pincodeParsed.error };
   }
 
   return checkDeliveryAvailability(productParsed.data, pincodeParsed.data);
+}
+
+/** An email address or a 10-digit Indian mobile number. */
+const waitlistContactSchema = z
+  .string()
+  .transform((s) => stripNullBytes(s).trim())
+  .pipe(
+    z.union([
+      z.string().regex(/^[6-9][0-9]{9}$/, "Enter an email or a 10-digit mobile number"),
+      emailSchema,
+    ])
+  );
+
+/**
+ * "Tell me when you deliver here." Each row is a vote for where to recruit
+ * the next outlet (docs/MARKETPLACE_PLAN.md §9.1).
+ */
+export async function joinWaitlist(
+  pincode: string,
+  contact: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const pin = parseOrError(pincodeSchema, pincode);
+  if (!pin.success) return { ok: false, error: pin.error };
+  const who = parseOrError(waitlistContactSchema, contact);
+  if (!who.success) return { ok: false, error: who.error };
+
+  if (!rateLimit(`waitlist:${await clientKey()}`, WAITLIST_LIMIT, RATE_LIMIT_WINDOW_MS)) {
+    return { ok: false, error: "Too many requests — please try again in a moment" };
+  }
+
+  const userId = (await auth())?.user.id ?? null;
+  // Joining twice is a no-op, not an error: the customer asked for the same
+  // thing again.
+  await prisma.areaWaitlist.upsert({
+    where: { pincode_contact: { pincode: pin.data, contact: who.data } },
+    update: {},
+    create: { pincode: pin.data, contact: who.data, userId },
+  });
+  return { ok: true };
 }

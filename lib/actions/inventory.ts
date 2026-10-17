@@ -5,24 +5,22 @@ import { cellsCoveringDisk, DEFAULT_H3_RESOLUTION } from "@/lib/h3";
 import { notifyBackInStock } from "@/lib/actions/wishlist-alerts";
 import { requirePermission } from "@/lib/auth-guard";
 import { createAuditLog } from "@/lib/actions/audit";
-import {
-  invalidateLocations,
-  invalidateStock,
-} from "@/lib/cache/invalidate";
+import { invalidateLocations, invalidateStock } from "@/lib/cache/invalidate";
 import { idSchema } from "@/lib/validation";
 import { adjustInventorySchema } from "@/lib/validation/checkout";
 import {
-  createServiceZoneSchema,
-  saveZoneCoverageSchema,
-  updateServiceZoneSchema,
-  updateZoneDeliveryPromiseSchema,
+  outletInputSchema,
+  saveAreaCoverageSchema,
+  serviceAreaInputSchema,
 } from "@/lib/validation/inventory";
-import { guardInput, guardInputResult } from "@/lib/validation/request-guard";
+import { guardInput } from "@/lib/validation/request-guard";
 
-export async function getInventory(locationId?: string) {
+// ─── Stock ──────────────────────────────────────
+
+export async function getInventory(outletId?: string) {
   await requirePermission("inventory", "read");
   const where: Record<string, unknown> = {};
-  if (locationId) where.fulfilmentLocationId = locationId;
+  if (outletId) where.outletId = parseOrIgnore(outletId);
 
   return prisma.inventory.findMany({
     where,
@@ -34,56 +32,36 @@ export async function getInventory(locationId?: string) {
           },
         },
       },
-      fulfilmentLocation: { select: { id: true, name: true, city: true } },
+      outlet: { select: { id: true, name: true, city: true } },
     },
     orderBy: { updatedAt: "desc" },
   });
 }
 
-export async function getLowStockItems(threshold?: number) {
-  await requirePermission("inventory", "read");
-  return prisma.inventory.findMany({
-    where: {
-      available: { lte: threshold ?? prisma.inventory.fields.lowStockThreshold as unknown as number },
-    },
-    include: {
-      variant: {
-        include: {
-          product: { select: { id: true, name: true, slug: true } },
-        },
-      },
-      fulfilmentLocation: { select: { name: true } },
-    },
-    orderBy: { available: "asc" },
-  });
-}
-
-export async function getLowStockCount() {
-  await requirePermission("inventory", "read");
-  return prisma.$queryRaw<[{ count: bigint }]>`
-    SELECT COUNT(*) as count FROM "Inventory" WHERE available <= "lowStockThreshold"
-  `.then((result) => Number(result[0]?.count ?? 0));
+function parseOrIgnore(id: string): string | undefined {
+  const parsed = idSchema.safeParse(id);
+  return parsed.success ? parsed.data : undefined;
 }
 
 export async function adjustInventory(
   variantId: string,
-  fulfilmentLocationId: string,
+  outletId: string,
   adjustment: number,
   reason?: string
 ) {
   await requirePermission("inventory", "adjust");
   const parsed = guardInput(adjustInventorySchema, {
     variantId,
-    fulfilmentLocationId,
+    outletId,
     adjustment,
     reason,
   });
 
   const inventory = await prisma.inventory.findUnique({
     where: {
-      variantId_fulfilmentLocationId: {
+      variantId_outletId: {
         variantId: parsed.variantId,
-        fulfilmentLocationId: parsed.fulfilmentLocationId,
+        outletId: parsed.outletId,
       },
     },
   });
@@ -93,9 +71,10 @@ export async function adjustInventory(
   const newAvailable = inventory.available + parsed.adjustment;
   if (newAvailable < 0) throw new Error("Cannot reduce below zero");
 
+  // Counting the stock is confirming it (PRD §5.1 rule 10).
   const updated = await prisma.inventory.update({
     where: { id: inventory.id },
-    data: { available: newAvailable },
+    data: { available: newAvailable, confirmedAt: new Date() },
   });
 
   // Stock adjustments are the classic thing to want to trace afterwards —
@@ -110,7 +89,7 @@ export async function adjustInventory(
       adjustment: parsed.adjustment,
       reason: parsed.reason ?? null,
       variantId: parsed.variantId,
-      fulfilmentLocationId: parsed.fulfilmentLocationId,
+      outletId: parsed.outletId,
     },
   });
 
@@ -147,332 +126,224 @@ export async function adjustInventory(
   return updated;
 }
 
-/**
- * Persist hand-picked H3 coverage for a zone and switch it to MANUAL mode.
- *
- * MANUAL is what stops regenerateZoneCoverage from silently overwriting a
- * drawn selection with a centre-and-radius disk later.
- */
-/**
- * Quick-enabled zones, shaped for the product form's assortment picker.
- * Only zones that can actually deliver — Quick on, and a store to pick from.
- */
-export async function getQuickZonesForAssortment() {
-  await requirePermission("quick", "inventory_update");
+// ─── Outlets ────────────────────────────────────
 
-  const zones = await prisma.serviceZone.findMany({
-    where: { quickEnabled: true, isActive: true, fulfilmentLocationId: { not: null } },
-    select: { id: true, name: true, city: true, h3Cells: true },
-    orderBy: { name: "asc" },
-  });
-
-  return zones.map((z) => ({
-    id: z.id,
-    name: z.name,
-    city: z.city,
-    cellCount: z.h3Cells.length,
-  }));
-}
-
-export async function saveZoneCoverage(zoneId: string, cells: string[]) {
-  await requirePermission("quick", "zone_update");
-  const fields = guardInput(saveZoneCoverageSchema, { zoneId, cells });
-
-  // De-duplicate: painting across a hexagon can emit the same cell repeatedly.
-  const unique = Array.from(new Set(fields.cells));
-
-  const zone = await prisma.serviceZone.update({
-    where: { id: fields.zoneId },
-    data: {
-      h3Cells: unique,
-      h3Resolution: DEFAULT_H3_RESOLUTION,
-      coverageMode: "MANUAL",
-    },
-  });
-
-  invalidateLocations();
-  return { ok: true, cells: unique.length, zone };
-}
-
-/**
- * Set a zone's delivery promises.
- *
- * Both are flat presets the operator decides, not computed estimates —
- * `quickEtaMinutes: null` means "use the global default".
- */
-export async function updateZoneDeliveryPromise(
-  zoneId: string,
-  data: {
-    quickEtaMinutes: number | null;
-    standardEtaDaysMin: number;
-    standardEtaDaysMax: number;
-  }
-) {
-  await requirePermission("quick", "zone_update");
-  const id = guardInput(idSchema, zoneId);
-  const fields = guardInput(updateZoneDeliveryPromiseSchema, data ?? {});
-
-  const zone = await prisma.serviceZone.update({
-    where: { id },
-    data: fields,
-  });
-
-  invalidateLocations();
-  return zone;
-}
-
-export async function getFulfilmentLocations() {
-  await requirePermission("inventory", "read");
-  return prisma.fulfilmentLocation.findMany({
-    where: { isActive: true },
-    include: { _count: { select: { inventory: true } } },
-    orderBy: { name: "asc" },
-  });
-}
-
-export async function getServiceZones() {
-  await requirePermission("inventory", "read");
-  return prisma.serviceZone.findMany({
+export async function getOutlets() {
+  await requirePermission("outlet", "read");
+  return prisma.outlet.findMany({
     include: {
-      fulfilmentLocation: {
-        select: { name: true, latitude: true, longitude: true },
-      },
+      _count: { select: { inventory: true, serviceAreas: true, products: true } },
     },
-    orderBy: { name: "asc" },
+    orderBy: [{ type: "asc" }, { name: "asc" }],
   });
 }
 
-/**
- * Regenerate a zone's H3 coverage from its centre point and radius.
- * Approximate by construction — a map-drawing UI writing polygonToCells()
- * output into the same field is the eventual upgrade.
- */
-export async function regenerateZoneCoverage(
-  zoneId: string
-): Promise<{ ok: boolean; cells: number; error?: string }> {
-  await requirePermission("quick", "zone_update");
-  const idParsed = guardInputResult(idSchema, zoneId);
-  if (!idParsed.success) {
-    return { ok: false, cells: 0, error: idParsed.error };
-  }
-  const id = idParsed.data;
+export type OutletInput = {
+  name: string;
+  slug: string;
+  type: "OWN" | "PARTNER";
+  status: "APPLIED" | "ACTIVE" | "SUSPENDED" | "REJECTED";
+  legalName?: string | null;
+  gstin?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  about?: string | null;
+  addressLine1: string;
+  addressLine2?: string | null;
+  city: string;
+  state: string;
+  pincode: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  operatingHours?: string | null;
+  prepDays: number;
+  courierEnabled: boolean;
+  courierEtaDaysMin: number;
+  courierEtaDaysMax: number;
+  courierExcludedPrefixes: string[];
+};
 
-  const zone = await prisma.serviceZone.findUnique({
-    where: { id },
-    include: { fulfilmentLocation: { select: { latitude: true, longitude: true } } },
-  });
-  if (!zone) return { ok: false, cells: 0, error: "Zone not found" };
+export async function createOutlet(data: OutletInput) {
+  await requirePermission("outlet", "create");
+  const fields = guardInput(outletInputSchema, data ?? {});
 
-  // Refuse rather than overwrite: a manually drawn boundary is deliberate
-  // work, and regenerating a radius disk over it would destroy it silently.
-  if (zone.coverageMode === "MANUAL") {
-    return {
-      ok: false,
-      cells: 0,
-      error:
-        "This zone has hand-drawn coverage. Edit it on the map, or clear it there first.",
-    };
-  }
+  const outlet = await prisma.outlet.create({ data: fields });
 
-  const lat = zone.centerLat ?? zone.fulfilmentLocation?.latitude;
-  const lng = zone.centerLng ?? zone.fulfilmentLocation?.longitude;
-  if (lat == null || lng == null) {
-    return {
-      ok: false,
-      cells: 0,
-      error: "Set a centre point, or link a fulfilment location with coordinates",
-    };
-  }
-  if (zone.radius == null) {
-    return { ok: false, cells: 0, error: "Set a radius for this zone" };
-  }
-
-  const cells = cellsCoveringDisk(lat, lng, zone.radius, DEFAULT_H3_RESOLUTION);
-
-  await prisma.serviceZone.update({
-    where: { id },
-    data: { h3Cells: cells, h3Resolution: DEFAULT_H3_RESOLUTION, centerLat: lat, centerLng: lng },
+  await createAuditLog({
+    action: "CREATED",
+    resource: "outlet",
+    resourceId: outlet.id,
+    newData: { name: outlet.name, type: outlet.type, status: outlet.status },
   });
 
   invalidateLocations();
-  return { ok: true, cells: cells.length };
+  return { ok: true, outletId: outlet.id };
 }
 
-/**
- * Create a service zone.
- *
- * A zone is the unit of delivery coverage: which pincodes are served, from
- * which fulfilment location, at what fee, and (optionally) whether Quick is
- * live there. Coverage cells are generated here from the centre point and
- * radius when both are given — the same RADIUS path `regenerateZoneCoverage`
- * uses — so a new zone can be mapped without a second trip through the map
- * editor. Leaving the centre/radius blank creates the zone with no coverage
- * yet; the operator draws it on the map afterwards.
- */
-export async function createServiceZone(data: {
+export async function updateOutlet(id: string, data: OutletInput) {
+  await requirePermission("outlet", "update");
+  const outletId = guardInput(idSchema, id);
+  const fields = guardInput(outletInputSchema, data ?? {});
+
+  const existing = await prisma.outlet.findUnique({ where: { id: outletId } });
+  if (!existing) throw new Error("Outlet not found");
+
+  // Suspending or reinstating an outlet takes it off (or puts it back on)
+  // every customer's shelf at once — its own permission, so a role that
+  // edits outlet details cannot do it by accident.
+  if (existing.status !== fields.status) await requirePermission("outlet", "suspend");
+
+  const outlet = await prisma.outlet.update({ where: { id: outletId }, data: fields });
+
+  await createAuditLog({
+    action: existing.status !== fields.status ? "STATUS_CHANGED" : "UPDATED",
+    resource: "outlet",
+    resourceId: outlet.id,
+    oldData: { status: existing.status, courierEnabled: existing.courierEnabled },
+    newData: { status: outlet.status, courierEnabled: outlet.courierEnabled },
+  });
+
+  invalidateLocations();
+  return outlet;
+}
+
+// ─── Service areas ──────────────────────────────
+
+export type ServiceAreaInput = {
   name: string;
-  city: string;
-  region?: string;
   pincodes: string[];
-  fulfilmentLocationId?: string;
-  deliveryFee?: number;
-  freeDeliveryAbove?: number;
-  minimumOrder?: number;
-  quickEnabled?: boolean;
-  quickEtaMinutes?: number;
-  centerLat?: number;
-  centerLng?: number;
-  radius?: number;
-}) {
-  await requirePermission("quick", "zone_create");
-  const fields = guardInput(createServiceZoneSchema, data ?? {});
-  const pincodes = fields.pincodes;
+  etaDaysMin: number;
+  etaDaysMax: number;
+  centerLat?: number | null;
+  centerLng?: number | null;
+  radiusKm?: number | null;
+  isActive?: boolean;
+  regenerateCoverage?: boolean;
+};
 
-  const canGenerate =
-    fields.centerLat != null && fields.centerLng != null && fields.radius != null;
-  const h3Cells = canGenerate
-    ? cellsCoveringDisk(
-        fields.centerLat!,
-        fields.centerLng!,
-        fields.radius!,
-        DEFAULT_H3_RESOLUTION
-      )
-    : [];
+/**
+ * Coverage from a centre and radius, when both are given. Without them the
+ * area matches on its pincodes only until someone draws it on the map.
+ */
+function radiusCells(fields: { centerLat?: number | null; centerLng?: number | null; radiusKm?: number | null }) {
+  if (fields.centerLat == null || fields.centerLng == null || fields.radiusKm == null) {
+    return null;
+  }
+  return cellsCoveringDisk(fields.centerLat, fields.centerLng, fields.radiusKm, DEFAULT_H3_RESOLUTION);
+}
 
-  const zone = await prisma.serviceZone.create({
+export async function createServiceArea(outletId: string, data: ServiceAreaInput) {
+  await requirePermission("outlet", "update");
+  const id = guardInput(idSchema, outletId);
+  const fields = guardInput(serviceAreaInputSchema, data ?? {});
+
+  const cells = radiusCells(fields);
+  const area = await prisma.serviceArea.create({
     data: {
+      outletId: id,
       name: fields.name,
-      city: fields.city,
-      region: fields.region ?? null,
-      pincodes,
-      fulfilmentLocationId: fields.fulfilmentLocationId || null,
-      deliveryFee: fields.deliveryFee,
-      freeDeliveryAbove: fields.freeDeliveryAbove,
-      minimumOrder: fields.minimumOrder,
-      quickEnabled: fields.quickEnabled ?? false,
-      quickEtaMinutes:
-        fields.quickEnabled && fields.quickEtaMinutes
-          ? fields.quickEtaMinutes
-          : null,
+      pincodes: fields.pincodes,
+      etaDaysMin: fields.etaDaysMin,
+      etaDaysMax: fields.etaDaysMax,
       centerLat: fields.centerLat ?? null,
       centerLng: fields.centerLng ?? null,
-      radius: fields.radius ?? null,
-      h3Cells,
+      radiusKm: fields.radiusKm ?? null,
+      h3Cells: cells ?? [],
       h3Resolution: DEFAULT_H3_RESOLUTION,
-      coverageMode: "RADIUS",
+      mode: cells ? "RADIUS" : "PINCODES",
+      isActive: fields.isActive ?? true,
     },
   });
 
   await createAuditLog({
     action: "CREATED",
-    resource: "service_zone",
-    resourceId: zone.id,
-    newData: { name: zone.name, city: zone.city, pincodes: zone.pincodes },
+    resource: "service_area",
+    resourceId: area.id,
+    newData: { outletId: id, name: area.name, pincodes: area.pincodes, cells: area.h3Cells.length },
   });
 
   invalidateLocations();
-  return { ok: true, zoneId: zone.id, cells: h3Cells.length };
+  return { ok: true, areaId: area.id, cells: area.h3Cells.length };
 }
 
 /**
- * Update every editable field on a service zone from the single Edit modal.
- * Optionally rebuilds RADIUS coverage from centre + radius (replaces hand-drawn
- * cells when regenerateCoverage is true).
+ * Update a service area. Regenerating replaces hand-drawn coverage with a
+ * radius disk, so it only happens when explicitly asked for.
  */
-export async function updateServiceZone(
-  zoneId: string,
-  data: {
-    name: string;
-    city: string;
-    region?: string | null;
-    pincodes: string[];
-    fulfilmentLocationId?: string | null;
-    deliveryFee?: number | null;
-    freeDeliveryAbove?: number | null;
-    minimumOrder?: number | null;
-    quickEnabled?: boolean;
-    quickEtaMinutes?: number | null;
-    standardEtaDaysMin: number;
-    standardEtaDaysMax: number;
-    centerLat?: number | null;
-    centerLng?: number | null;
-    radius?: number | null;
-    regenerateCoverage?: boolean;
-  }
-) {
-  await requirePermission("quick", "zone_update");
-  const id = guardInput(idSchema, zoneId);
-  const fields = guardInput(updateServiceZoneSchema, data ?? {});
+export async function updateServiceArea(areaId: string, data: ServiceAreaInput) {
+  await requirePermission("outlet", "update");
+  const id = guardInput(idSchema, areaId);
+  const fields = guardInput(serviceAreaInputSchema, data ?? {});
 
-  const existing = await prisma.serviceZone.findUnique({ where: { id } });
-  if (!existing) throw new Error("Zone not found");
-
-  const pincodes = fields.pincodes;
-
-  const centerLat = fields.centerLat ?? null;
-  const centerLng = fields.centerLng ?? null;
-  const radius = fields.radius ?? null;
+  const existing = await prisma.serviceArea.findUnique({ where: { id } });
+  if (!existing) throw new Error("Service area not found");
 
   let h3Cells = existing.h3Cells;
-  let coverageMode = existing.coverageMode;
-  let h3Resolution = existing.h3Resolution;
-
+  let mode = existing.mode;
   if (fields.regenerateCoverage) {
-    if (centerLat == null || centerLng == null || radius == null) {
-      throw new Error(
-        "Centre lat, lng and radius are required to regenerate coverage"
-      );
-    }
-    h3Cells = cellsCoveringDisk(
-      centerLat,
-      centerLng,
-      radius,
-      DEFAULT_H3_RESOLUTION
-    );
-    coverageMode = "RADIUS";
-    h3Resolution = DEFAULT_H3_RESOLUTION;
+    const cells = radiusCells(fields);
+    if (!cells) throw new Error("Centre lat, lng and radius are required to regenerate coverage");
+    h3Cells = cells;
+    mode = "RADIUS";
   }
 
-  const zone = await prisma.serviceZone.update({
+  const area = await prisma.serviceArea.update({
     where: { id },
     data: {
       name: fields.name,
-      city: fields.city,
-      region: fields.region ?? null,
-      pincodes,
-      fulfilmentLocationId: fields.fulfilmentLocationId || null,
-      deliveryFee: fields.deliveryFee ?? null,
-      freeDeliveryAbove: fields.freeDeliveryAbove ?? null,
-      minimumOrder: fields.minimumOrder ?? null,
-      quickEnabled: fields.quickEnabled ?? false,
-      quickEtaMinutes:
-        fields.quickEnabled && fields.quickEtaMinutes
-          ? fields.quickEtaMinutes
-          : null,
-      standardEtaDaysMin: fields.standardEtaDaysMin,
-      standardEtaDaysMax: fields.standardEtaDaysMax,
-      centerLat,
-      centerLng,
-      radius,
+      pincodes: fields.pincodes,
+      etaDaysMin: fields.etaDaysMin,
+      etaDaysMax: fields.etaDaysMax,
+      centerLat: fields.centerLat ?? null,
+      centerLng: fields.centerLng ?? null,
+      radiusKm: fields.radiusKm ?? null,
+      isActive: fields.isActive ?? existing.isActive,
       h3Cells,
-      h3Resolution,
-      coverageMode,
+      h3Resolution: DEFAULT_H3_RESOLUTION,
+      mode,
     },
   });
 
   await createAuditLog({
     action: "UPDATED",
-    resource: "service_zone",
-    resourceId: zone.id,
-    oldData: { name: existing.name, city: existing.city },
-    newData: { name: zone.name, city: zone.city, pincodes: zone.pincodes },
+    resource: "service_area",
+    resourceId: area.id,
+    oldData: { pincodes: existing.pincodes, cells: existing.h3Cells.length },
+    newData: { pincodes: area.pincodes, cells: area.h3Cells.length },
   });
 
   invalidateLocations();
   return {
     ok: true,
-    zoneId: zone.id,
-    cells: zone.h3Cells.length,
+    areaId: area.id,
+    cells: area.h3Cells.length,
     regenerated: Boolean(fields.regenerateCoverage),
   };
+}
+
+/**
+ * Persist hand-picked H3 coverage and switch the area to MANUAL, which is
+ * what stops a later radius regeneration from silently overwriting it.
+ */
+export async function saveAreaCoverage(areaId: string, cells: string[]) {
+  await requirePermission("outlet", "update");
+  const fields = guardInput(saveAreaCoverageSchema, { areaId, cells });
+
+  // De-duplicate: painting across a hexagon can emit the same cell repeatedly.
+  const unique = Array.from(new Set(fields.cells));
+
+  await prisma.serviceArea.update({
+    where: { id: fields.areaId },
+    data: { h3Cells: unique, h3Resolution: DEFAULT_H3_RESOLUTION, mode: "MANUAL" },
+  });
+
+  await createAuditLog({
+    action: "UPDATED",
+    resource: "service_area",
+    resourceId: fields.areaId,
+    newData: { cells: unique.length, mode: "MANUAL" },
+  });
+
+  invalidateLocations();
+  return { ok: true, cells: unique.length };
 }

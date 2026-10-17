@@ -8,8 +8,8 @@ import { getCategories } from "@/lib/actions/categories";
 import { getTrendingSearches } from "@/lib/actions/analytics";
 import { ProductCard } from "@/components/customer/product-card";
 import { SearchCommand } from "@/components/customer/search-command";
-import { resolveCustomerLocation, resolveServiceZone } from "@/lib/location";
-import { resolveQuickBadgeAvailability } from "@/lib/delivery-availability";
+import { catalogueWhere, visitorCatalogue } from "@/lib/delivery-availability";
+import { withMarketPrices } from "@/lib/market-prices";
 import { getRatingsForProducts } from "@/lib/actions/reviews";
 
 export async function generateMetadata(props: {
@@ -28,19 +28,23 @@ export default async function SearchPage(props: {
 
   // The suggestion rails are worth fetching even alongside results: a search
   // that found two things is exactly when someone wants a way onward.
-  const [result, categories, trending] = await Promise.all([
-    q ? getProducts({ search: q, status: "PUBLISHED" }) : null,
+  const visitor = await visitorCatalogue();
+  const [found, categories, trending] = await Promise.all([
+    q
+      ? getProducts({
+          search: q,
+          status: "PUBLISHED",
+          // Search only finds what this pincode can receive.
+          available: catalogueWhere(visitor.coverage),
+        })
+      : null,
     getCategories(),
     getTrendingSearches(),
   ]);
 
-  const location = result?.data.length ? await resolveCustomerLocation() : null;
-  const zone = location
-    ? await resolveServiceZone(location.pincode, location.lat, location.lng)
+  const result = found
+    ? { ...found, data: await withMarketPrices(found.data, visitor.coverage.market?.id) }
     : null;
-  const quickIds = result
-    ? await resolveQuickBadgeAvailability(result.data, zone)
-    : new Set<string>();
   const ratings = result
     ? await getRatingsForProducts(result.data.map((p) => p.id))
     : {};
@@ -128,7 +132,6 @@ export default async function SearchPage(props: {
                 <ProductCard
                   key={product.id}
                   product={product}
-                  quickAvailable={quickIds.has(product.id)}
                   rating={ratings[product.id]}
                 />
               ))}

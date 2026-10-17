@@ -89,11 +89,11 @@ export type ScopeType =
   | "VARIANT"
   | "CATEGORY"
   | "COLLECTION"
-  | "SERVICE_ZONE"
+  | "MARKET"
+  | "OUTLET"
   | "PINCODE"
   | "CITY"
-  | "REGION"
-  | "FULFILMENT_LOCATION";
+  | "REGION";
 
 // ─── Commerce Context ────────────────────────
 
@@ -103,8 +103,8 @@ export interface CartItemContext {
   categoryIds: string[];
   collectionIds: string[];
   quantity: number;
-  basePrice: number; // in paise
-  quickPrice?: number; // in paise
+  /** In paise, already the market price where the customer's city has one. */
+  basePrice: number;
   weight?: number;
   sku: string;
   productName: string;
@@ -116,8 +116,10 @@ export interface LocationContext {
   state?: string;
   region?: string;
   pincode?: string;
-  serviceZoneId?: string;
-  fulfilmentLocationId?: string;
+  /** The pricing market (city), when the pincode is in one. */
+  marketId?: string;
+  /** The nearest outlet delivering here locally, if any. */
+  outletId?: string;
   latitude?: number;
   longitude?: number;
 }
@@ -136,10 +138,8 @@ export interface CommerceContext {
     items: CartItemContext[];
     subtotal: number; // in paise
     totalQuantity: number;
-    commerceMode: string;
   };
   location?: LocationContext;
-  commerceMode: string;
   dateTime: Date;
   couponCode?: string;
   /**

@@ -15,7 +15,7 @@
  * once, which a sequential HTTP client cannot produce.
  *
  * Every row here is created by this file, under the pntest_ namespace, on its
- * own product and its own fulfilment locations — it never touches catalogue or
+ * own product and its own outlets — it never touches catalogue or
  * stock the shop actually sells.
  */
 
@@ -36,36 +36,43 @@ let actor: Actor;
 const created = {
   productIds: [] as string[],
   variantIds: [] as string[],
-  locationIds: [] as string[],
+  outletIds: [] as string[],
   orderIds: [] as string[],
 };
 
-/** Primary location, and a second one to prove multi-location fallback. */
+/** Primary outlet, and a second one to prove fallback across sources. */
 let locA = "";
 let locB = "";
 
-async function makeLocation(label: string): Promise<string> {
-  const loc = await prisma.fulfilmentLocation.create({
+async function makeOutlet(label: string): Promise<string> {
+  const name = testId(label);
+  const outlet = await prisma.outlet.create({
     data: {
-      name: testId(label),
-      type: "WAREHOUSE",
+      name,
+      slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      type: "OWN",
+      status: "ACTIVE",
       addressLine1: "1 Test Row",
       city: "Hazaribagh",
       state: "Jharkhand",
       pincode: "825301",
-      isActive: true,
     },
     select: { id: true },
   });
-  created.locationIds.push(loc.id);
-  return loc.id;
+  created.outletIds.push(outlet.id);
+  return outlet.id;
 }
 
 /**
- * A product with one variant, stocked at the given locations.
- * `stock` maps locationId -> available units.
+ * A product with one variant, stocked at the given outlets.
+ * `stock` maps outletId -> available units. `listingStatus` applies to every
+ * row (APPROVED unless a test says otherwise).
  */
-async function makeVariant(label: string, stock: Record<string, number>): Promise<string> {
+async function makeVariant(
+  label: string,
+  stock: Record<string, number>,
+  listingStatus = "APPROVED",
+): Promise<string> {
   const slug = testId(label);
   const product = await prisma.product.create({
     data: { name: slug, slug, status: "PUBLISHED" },
@@ -79,9 +86,9 @@ async function makeVariant(label: string, stock: Record<string, number>): Promis
   });
   created.variantIds.push(variant.id);
 
-  for (const [fulfilmentLocationId, available] of Object.entries(stock)) {
+  for (const [outletId, available] of Object.entries(stock)) {
     await prisma.inventory.create({
-      data: { variantId: variant.id, fulfilmentLocationId, available, reserved: 0 },
+      data: { variantId: variant.id, outletId, available, reserved: 0, listingStatus },
     });
   }
   return variant.id;
@@ -89,7 +96,7 @@ async function makeVariant(label: string, stock: Record<string, number>): Promis
 
 /** An order row plus the OrderStockMovement rows capture/release read back. */
 async function makeOrder(
-  movements: Array<{ variantId: string; fulfilmentLocationId: string; quantity: number }>,
+  movements: Array<{ variantId: string; outletId: string; quantity: number }>,
   inventoryStatus: string,
 ): Promise<string> {
   const order = await prisma.order.create({
@@ -108,28 +115,30 @@ async function makeOrder(
   return order.id;
 }
 
-async function stockOf(variantId: string, locationId: string) {
+async function stockOf(variantId: string, outletId: string) {
   const row = await prisma.inventory.findUnique({
-    where: { variantId_fulfilmentLocationId: { variantId, fulfilmentLocationId: locationId } },
+    where: { variantId_outletId: { variantId, outletId } },
     select: { available: true, reserved: true },
   });
   return { available: row?.available ?? 0, reserved: row?.reserved ?? 0 };
 }
 
-const line = (variantId: string, quantity: number): ReservationLineItem => ({
+/** A line that may be filled from `sources`, in order (locA alone by default). */
+const line = (variantId: string, quantity: number, sources?: string[]): ReservationLineItem => ({
   variantId,
   quantity,
   productName: `${NS}item`,
+  sources: sources ?? [locA],
 });
 
 beforeAll(async () => {
   actor = await makeActor("stock");
-  locA = await makeLocation("locA");
-  locB = await makeLocation("locB");
+  locA = await makeOutlet("locA");
+  locB = await makeOutlet("locB");
 });
 
 afterAll(async () => {
-  // Order matters: movements and orders reference variants and locations,
+  // Order matters: movements and orders reference variants and outlets,
   // and OrderItem.variant / OrderStockMovement.variant are Restrict.
   if (created.orderIds.length) {
     await prisma.orderStockMovement.deleteMany({ where: { orderId: { in: created.orderIds } } });
@@ -142,8 +151,8 @@ afterAll(async () => {
   if (created.productIds.length) {
     await prisma.product.deleteMany({ where: { id: { in: created.productIds } } });
   }
-  if (created.locationIds.length) {
-    await prisma.fulfilmentLocation.deleteMany({ where: { id: { in: created.locationIds } } });
+  if (created.outletIds.length) {
+    await prisma.outlet.deleteMany({ where: { id: { in: created.outletIds } } });
   }
   if (actor) await destroyActor(actor);
 });
@@ -155,19 +164,19 @@ describe("reserveOrderInventory", () => {
     const v = await makeVariant("reserve", { [locA]: 10 });
 
     const result = await prisma.$transaction((tx) =>
-      reserveOrderInventory(tx, "STANDARD", [line(v, 3)], locA),
+      reserveOrderInventory(tx, [line(v, 3)]),
     );
 
     const after = await stockOf(v, locA);
     expect(after.available, "available should drop by the reserved quantity").toBe(7);
     expect(after.reserved, "reserved should rise by the same amount").toBe(3);
     expect(result.movements).toHaveLength(1);
-    expect(result.movements[0]).toMatchObject({ variantId: v, fulfilmentLocationId: locA, quantity: 3 });
+    expect(result.movements[0]).toMatchObject({ variantId: v, outletId: locA, quantity: 3 });
   });
 
   test("reserving the exact remaining stock succeeds and leaves zero", async () => {
     const v = await makeVariant("exact", { [locA]: 4 });
-    await prisma.$transaction((tx) => reserveOrderInventory(tx, "STANDARD", [line(v, 4)], locA));
+    await prisma.$transaction((tx) => reserveOrderInventory(tx, [line(v, 4)]));
 
     const after = await stockOf(v, locA);
     expect(after.available).toBe(0);
@@ -179,7 +188,7 @@ describe("reserveOrderInventory", () => {
 
     let message = "";
     try {
-      await prisma.$transaction((tx) => reserveOrderInventory(tx, "STANDARD", [line(v, 3)], locA));
+      await prisma.$transaction((tx) => reserveOrderInventory(tx, [line(v, 3)]));
     } catch (err) {
       message = (err as Error).message;
     }
@@ -200,7 +209,7 @@ describe("reserveOrderInventory", () => {
     let threw = false;
     try {
       await prisma.$transaction((tx) =>
-        reserveOrderInventory(tx, "STANDARD", [line(ok, 2), line(bad, 5)], locA),
+        reserveOrderInventory(tx, [line(ok, 2), line(bad, 5)]),
       );
     } catch {
       threw = true;
@@ -213,41 +222,55 @@ describe("reserveOrderInventory", () => {
     expect(okAfter.reserved).toBe(0);
   });
 
-  test("QUICK draws only from the zone's location, never a fallback", async () => {
-    // Stock exists at locB, but a QUICK order promised against locA must not
-    // silently ship from somewhere the customer was never quoted.
-    const v = await makeVariant("quickonly", { [locA]: 0, [locB]: 50 });
+  test("draws only from the line's sources, never another outlet", async () => {
+    // Stock exists at locB, but the customer's pincode is only reached by
+    // locA: shipping from locB would send something nobody quoted.
+    const v = await makeVariant("sourcesonly", { [locA]: 0, [locB]: 50 });
 
     let threw = false;
     try {
-      await prisma.$transaction((tx) => reserveOrderInventory(tx, "QUICK", [line(v, 1)], locA));
+      await prisma.$transaction((tx) => reserveOrderInventory(tx, [line(v, 1, [locA])]));
     } catch {
       threw = true;
     }
 
-    expect(threw, "QUICK should refuse rather than fall back to another location").toBe(true);
-    expect((await stockOf(v, locB)).available, "the other location must be untouched").toBe(50);
+    expect(threw, "should refuse rather than ship from an outlet that does not reach the customer").toBe(true);
+    expect((await stockOf(v, locB)).available, "the other outlet must be untouched").toBe(50);
   });
 
-  test("QUICK with no zone location refuses", async () => {
-    const v = await makeVariant("quicknoloc", { [locA]: 5 });
+  test("a line no outlet reaches refuses, and says so", async () => {
+    const v = await makeVariant("nosource", { [locA]: 5 });
+    let message = "";
+    try {
+      await prisma.$transaction((tx) => reserveOrderInventory(tx, [line(v, 1, [])]));
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toContain("doesn't deliver");
+  });
+
+  test("stock on a listing still in review is not sellable", async () => {
+    // A partner's platform-product listing waits for the catalogue team; until
+    // then its stock must not be reservable however much of it there is.
+    const v = await makeVariant("pendinglisting", { [locA]: 9 }, "PENDING");
     let threw = false;
     try {
-      await prisma.$transaction((tx) => reserveOrderInventory(tx, "QUICK", [line(v, 1)], undefined));
+      await prisma.$transaction((tx) => reserveOrderInventory(tx, [line(v, 1)]));
     } catch {
       threw = true;
     }
     expect(threw).toBe(true);
+    expect((await stockOf(v, locA)).available).toBe(9);
   });
 
-  test("STANDARD falls back to another location when the preferred one is short", async () => {
+  test("falls back to the next source when the first is short", async () => {
     const v = await makeVariant("fallback", { [locA]: 0, [locB]: 9 });
 
     const result = await prisma.$transaction((tx) =>
-      reserveOrderInventory(tx, "STANDARD", [line(v, 4)], locA),
+      reserveOrderInventory(tx, [line(v, 4, [locA, locB])]),
     );
 
-    expect(result.movements[0]?.fulfilmentLocationId, "should have sourced from the stocked location").toBe(locB);
+    expect(result.movements[0]?.outletId, "should have sourced from the stocked outlet").toBe(locB);
     expect((await stockOf(v, locB)).reserved).toBe(4);
   });
 
@@ -260,7 +283,7 @@ describe("reserveOrderInventory", () => {
 
     const attempt = () =>
       prisma
-        .$transaction((tx) => reserveOrderInventory(tx, "STANDARD", [line(v, 1)], locA))
+        .$transaction((tx) => reserveOrderInventory(tx, [line(v, 1)]))
         .then(() => "ok" as const)
         .catch(() => "refused" as const);
 
@@ -281,7 +304,7 @@ describe("reserveOrderInventory", () => {
 
     const attempt = () =>
       prisma
-        .$transaction((tx) => reserveOrderInventory(tx, "STANDARD", [line(v, 1)], locA))
+        .$transaction((tx) => reserveOrderInventory(tx, [line(v, 1)]))
         .then(() => "ok" as const)
         .catch(() => "refused" as const);
 
@@ -333,7 +356,7 @@ describe("bundle expansion", () => {
 
     // 3 bundles: 3 pots, 6 soil. Plus a standalone soil line of 2 -> 8 soil.
     const result = await prisma.$transaction((tx) =>
-      reserveOrderInventory(tx, "STANDARD", [line(bundle.id, 3), line(soil, 2)], locA),
+      reserveOrderInventory(tx, [line(bundle.id, 3), line(soil, 2)]),
     );
 
     expect((await stockOf(pot, locA)).reserved, "3 bundles x 1 pot").toBe(3);
@@ -355,8 +378,8 @@ describe("bundle expansion", () => {
 describe("captureOrderInventory", () => {
   test("sells reserved stock and is idempotent", async () => {
     const v = await makeVariant("capture", { [locA]: 10 });
-    await prisma.$transaction((tx) => reserveOrderInventory(tx, "STANDARD", [line(v, 3)], locA));
-    const orderId = await makeOrder([{ variantId: v, fulfilmentLocationId: locA, quantity: 3 }], "RESERVED");
+    await prisma.$transaction((tx) => reserveOrderInventory(tx, [line(v, 3)]));
+    const orderId = await makeOrder([{ variantId: v, outletId: locA, quantity: 3 }], "RESERVED");
 
     await captureOrderInventory(orderId);
     const once = await stockOf(v, locA);
@@ -373,8 +396,8 @@ describe("captureOrderInventory", () => {
 describe("releaseOrderInventory", () => {
   test("returns reserved stock to available and is idempotent", async () => {
     const v = await makeVariant("release", { [locA]: 10 });
-    await prisma.$transaction((tx) => reserveOrderInventory(tx, "STANDARD", [line(v, 4)], locA));
-    const orderId = await makeOrder([{ variantId: v, fulfilmentLocationId: locA, quantity: 4 }], "RESERVED");
+    await prisma.$transaction((tx) => reserveOrderInventory(tx, [line(v, 4)]));
+    const orderId = await makeOrder([{ variantId: v, outletId: locA, quantity: 4 }], "RESERVED");
 
     await releaseOrderInventory(orderId);
     const once = await stockOf(v, locA);
@@ -390,8 +413,8 @@ describe("releaseOrderInventory", () => {
     // A paid order being cancelled: the stock already left `reserved`, so it
     // has to come back straight into `available`.
     const v = await makeVariant("releasecaptured", { [locA]: 10 });
-    await prisma.$transaction((tx) => reserveOrderInventory(tx, "STANDARD", [line(v, 2)], locA));
-    const orderId = await makeOrder([{ variantId: v, fulfilmentLocationId: locA, quantity: 2 }], "RESERVED");
+    await prisma.$transaction((tx) => reserveOrderInventory(tx, [line(v, 2)]));
+    const orderId = await makeOrder([{ variantId: v, outletId: locA, quantity: 2 }], "RESERVED");
 
     await captureOrderInventory(orderId);
     expect((await stockOf(v, locA)).available).toBe(8);

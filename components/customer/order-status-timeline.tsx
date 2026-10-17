@@ -6,9 +6,6 @@ import {
   PackageCheck,
   Truck,
   Home,
-  ShoppingBag,
-  Hand,
-  Box,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -19,34 +16,20 @@ import {
 } from "@/lib/constants";
 
 /**
- * Both modes walk the same ORDER_PROGRESS_ORDER keys — only the wording and
- * the icon change. Deriving the steps from the shared constant is what stops
- * this component drifting away from what the admin side actually writes; the
- * previous hand-maintained QUICK list looked for PICKING/PACKING/READY, which
- * nothing ever set, so every Quick order rendered an empty timeline.
+ * The steps are derived from ORDER_PROGRESS_ORDER, the same constant the
+ * admin side writes, so this component cannot drift away from it.
  */
-const STEP_ICONS: Record<"STANDARD" | "QUICK", Record<string, LucideIcon>> = {
-  STANDARD: {
-    PENDING: Clock,
-    CONFIRMED: CheckCircle2,
-    PROCESSING: Package,
-    PACKED: PackageCheck,
-    OUT_FOR_DELIVERY: Truck,
-    DELIVERED: Home,
-  },
-  QUICK: {
-    PENDING: Clock,
-    CONFIRMED: CheckCircle2,
-    PROCESSING: Hand,
-    PACKED: ShoppingBag,
-    OUT_FOR_DELIVERY: Box,
-    DELIVERED: Home,
-  },
+const STEP_ICONS: Record<string, LucideIcon> = {
+  PENDING: Clock,
+  CONFIRMED: CheckCircle2,
+  PROCESSING: Package,
+  PACKED: PackageCheck,
+  OUT_FOR_DELIVERY: Truck,
+  DELIVERED: Home,
 };
 
 interface OrderStatusTimelineProps {
   currentStatus: string;
-  commerceMode: string;
   estimatedDeliveryAt?: string | null;
   /**
    * When each status was reached, oldest first. Orders placed before the
@@ -65,7 +48,6 @@ const timeFormatter = new Intl.DateTimeFormat("en-IN", {
 
 export function OrderStatusTimeline({
   currentStatus,
-  commerceMode,
   estimatedDeliveryAt,
   statusEvents = [],
 }: OrderStatusTimelineProps) {
@@ -76,12 +58,11 @@ export function OrderStatusTimeline({
     if (!reachedAt.has(event.status)) reachedAt.set(event.status, event.createdAt);
   }
 
-  const mode = commerceMode === "QUICK" ? "QUICK" : "STANDARD";
   const steps = ORDER_PROGRESS_ORDER.map((key) => ({
     key,
-    label: ORDER_STEP_LABELS[mode][key],
-    detail: ORDER_STEP_DETAILS[mode][key],
-    icon: STEP_ICONS[mode][key],
+    label: ORDER_STEP_LABELS[key],
+    detail: ORDER_STEP_DETAILS[key],
+    icon: STEP_ICONS[key],
   }));
 
   if (currentStatus === ORDER_STATUSES.CANCELLED) {

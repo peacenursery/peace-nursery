@@ -34,8 +34,7 @@ import type { CommerceContext, ConditionGroup } from "@/lib/commerce/types";
 
 function ctx(overrides: Partial<CommerceContext> = {}): CommerceContext {
   return {
-    cart: { items: [], subtotal: 100_000, totalQuantity: 2, commerceMode: "STANDARD" },
-    commerceMode: "STANDARD",
+    cart: { items: [], subtotal: 100_000, totalQuantity: 2 },
     dateTime: new Date("2026-09-13T12:00:00Z"),
     ...overrides,
   };
@@ -167,13 +166,13 @@ describe("evaluator: group structure", () => {
   });
 
   test("an unknown operator fails closed", () => {
-    const group = { operator: "XOR", rules: [{ field: "commerceMode", operator: "EQUALS", value: "STANDARD" }] };
+    const group = { operator: "XOR", rules: [{ field: "cart.totalQuantity", operator: "EQUALS", value: 2 }] };
     expect(evaluateConditions(group as unknown as ConditionGroup, ctx())).toBe(false);
   });
 
   test("AND requires every rule, OR requires one", () => {
-    const t = { field: "commerceMode", operator: "EQUALS", value: "STANDARD" };
-    const f = { field: "commerceMode", operator: "EQUALS", value: "QUICK" };
+    const t = { field: "cart.totalQuantity", operator: "EQUALS", value: 2 };
+    const f = { field: "cart.totalQuantity", operator: "EQUALS", value: 3 };
 
     expect(evaluateConditions({ operator: "AND", rules: [t, t] } as never, ctx())).toBe(true);
     expect(evaluateConditions({ operator: "AND", rules: [t, f] } as never, ctx())).toBe(false);
@@ -185,8 +184,8 @@ describe("evaluator: group structure", () => {
     // Pinned because the two readings differ once there is more than one rule,
     // and a rule author writing NOT[A, B] almost certainly means "neither".
     // The implementation is !every, so a mixed group is TRUE.
-    const t = { field: "commerceMode", operator: "EQUALS", value: "STANDARD" };
-    const f = { field: "commerceMode", operator: "EQUALS", value: "QUICK" };
+    const t = { field: "cart.totalQuantity", operator: "EQUALS", value: 2 };
+    const f = { field: "cart.totalQuantity", operator: "EQUALS", value: 3 };
 
     expect(evaluateConditions({ operator: "NOT", rules: [t] } as never, ctx())).toBe(false);
     expect(evaluateConditions({ operator: "NOT", rules: [f] } as never, ctx())).toBe(true);
@@ -198,7 +197,7 @@ describe("evaluator: group structure", () => {
     const group = {
       operator: "AND",
       rules: [
-        { field: "commerceMode", operator: "EQUALS", value: "STANDARD" },
+        { field: "cart.totalQuantity", operator: "EQUALS", value: 2 },
         {
           operator: "OR",
           rules: [
@@ -282,7 +281,7 @@ describe("evaluator: comparison operators", () => {
     // Non-array `expected` degrades to [0, 0]. Recorded so the behaviour is a
     // known quantity rather than a surprise.
     expect(evaluateConditions(cond("cart.subtotal", "BETWEEN", 100_000), base)).toBe(false);
-    const zero = ctx({ cart: { items: [], subtotal: 0, totalQuantity: 0, commerceMode: "STANDARD" } });
+    const zero = ctx({ cart: { items: [], subtotal: 0, totalQuantity: 0 } });
     expect(evaluateConditions(cond("cart.subtotal", "BETWEEN", "nonsense"), zero)).toBe(true);
   });
 

@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import Image from "next/image";
 import { EmptyState } from "@/components/customer/empty-state";
 import Link from "next/link";
-import { Check, Truck, Zap } from "lucide-react";
+import { Check } from "lucide-react";
 import { getCart } from "@/lib/actions/cart";
 import { calculateCartTotal } from "@/lib/actions/commerce";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,6 @@ const formatINR = (value: number) =>
   }).format(value);
 import { NatureAccent } from "@/components/shared/nature-accent";
 import { Reveal, Stagger, StaggerItem } from "@/components/customer/reveal";
-import { QUICK_COMMERCE_ENABLED } from "@/lib/constants";
 
 export const metadata = { title: "Cart" };
 
@@ -57,15 +56,18 @@ export default async function CartPage() {
     calculateCartTotal(),
     !hasPlanter && items.some(isPlantLine) ? getPlanterOffers(1) : Promise.resolve([]),
   ]);
+  // The engine's unit price is the visitor's city price; the variant's own
+  // price is only the national one.
+  const unitPrice = (item: (typeof items)[number]) =>
+    checkout?.items.find((line) => line.variantId === item.variantId)?.basePrice ??
+    Number(item.variant.price);
   const subtotal =
     checkout?.subtotal ??
     items.reduce(
-      (sum, item) => sum + Number(item.variant.price) * item.quantity,
+      (sum, item) => sum + unitPrice(item) * item.quantity,
       0
     );
 
-  const isQuick =
-    QUICK_COMMERCE_ENABLED && cart?.commerceMode === "QUICK";
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
   const freeDeliveryProgress =
@@ -94,23 +96,6 @@ export default async function CartPage() {
         {itemCount} {itemCount === 1 ? "thing" : "things"} on the way to you
       </h1>
 
-      {/* One cart, one mode — `cart.commerceMode` is a property of the cart,
-          not of a line. Stating which one is running is the honest version of
-          grouping lines by delivery speed, which the architecture cannot do. */}
-      <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-pn-sage-100 px-3.5 py-1.5 text-sm">
-        {isQuick ? (
-          <>
-            <Zap className="size-4 text-pn-green-700" aria-hidden />
-            This is a Quick order — everything in it comes from the local
-            nursery together.
-          </>
-        ) : (
-          <>
-            <Truck className="size-4 text-pn-green-700" aria-hidden />
-            This is a standard order — everything in it ships together.
-          </>
-        )}
-      </p>
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_22rem] lg:gap-12">
         <Stagger className="space-y-3" role="list">
@@ -157,7 +142,7 @@ export default async function CartPage() {
                         quantity={item.quantity}
                       />
                       <PriceDisplay
-                        price={Number(item.variant.price) * item.quantity}
+                        price={unitPrice(item) * item.quantity}
                       />
                     </div>
                   </div>

@@ -42,18 +42,16 @@ const RULE_VISIBILITIES = [
   "COUPON_REQUIRED",
 ] as const;
 
-const RULE_COMMERCE_MODES = ["STANDARD", "QUICK", "BOTH"] as const;
-
 const SCOPE_TYPES = [
   "PRODUCT",
   "VARIANT",
   "CATEGORY",
   "COLLECTION",
-  "SERVICE_ZONE",
+  "MARKET",
+  "OUTLET",
   "PINCODE",
   "CITY",
   "REGION",
-  "FULFILMENT_LOCATION",
 ] as const;
 
 const DAYS_OF_WEEK = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] as const;
@@ -211,9 +209,7 @@ export const createRuleSchema = z
     stackingStrategy: z
       .enum(STACKING_STRATEGIES, { message: "That stacking strategy is not valid" })
       .optional(),
-    commerceMode: z
-      .enum(RULE_COMMERCE_MODES, { message: "That commerce mode is not valid" })
-      .optional(),
+
     visibility: z
       .enum(RULE_VISIBILITIES, { message: "That visibility is not valid" })
       .optional(),
@@ -253,9 +249,7 @@ export const updateRuleSchema = z
     stackingStrategy: z
       .enum(STACKING_STRATEGIES, { message: "That stacking strategy is not valid" })
       .optional(),
-    commerceMode: z
-      .enum(RULE_COMMERCE_MODES, { message: "That commerce mode is not valid" })
-      .optional(),
+
     visibility: z
       .enum(RULE_VISIBILITIES, { message: "That visibility is not valid" })
       .optional(),
@@ -274,12 +268,8 @@ export const updateRuleSchema = z
 
 export const simulateCheckoutSchema = z
   .object({
-    commerceMode: z.enum(RULE_COMMERCE_MODES, {
-      message: "That commerce mode is not valid",
-    }),
     pincode: pincodeSchema.optional(),
     city: optionalTextSchema(100).optional(),
-    serviceZoneId: idSchema.optional(),
     couponCode: optionalTextSchema(40).optional(),
     items: z
       .array(
@@ -315,7 +305,7 @@ export const requestRuleApprovalSchema = z
 
 export const RULE_TYPE_VALUES = RULE_TYPES;
 export const RULE_STATUS_VALUES = RULE_STATUSES;
-export const RULE_COMMERCE_MODE_VALUES = RULE_COMMERCE_MODES;
+
 
 export function parseCreateRule(data: unknown) {
   return parseOrThrow(createRuleSchema, data);

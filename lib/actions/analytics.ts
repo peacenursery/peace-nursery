@@ -13,20 +13,16 @@ export async function getOrderAnalytics(days = 30) {
     where: { createdAt: { gte: startDate } },
     select: {
       status: true,
-      commerceMode: true,
       total: true,
       createdAt: true,
     },
   });
 
   const ordersByStatus: Record<string, number> = {};
-  const ordersByMode: Record<string, number> = {};
   const dailyMap: Record<string, { count: number; revenue: number }> = {};
 
   for (const order of orders) {
     ordersByStatus[order.status] = (ordersByStatus[order.status] ?? 0) + 1;
-    ordersByMode[order.commerceMode] =
-      (ordersByMode[order.commerceMode] ?? 0) + 1;
 
     const day = order.createdAt.toISOString().split("T")[0];
     if (!dailyMap[day]) dailyMap[day] = { count: 0, revenue: 0 };
@@ -38,7 +34,7 @@ export async function getOrderAnalytics(days = 30) {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, val]) => ({ date, count: val.count, revenue: val.revenue }));
 
-  return { ordersByStatus, ordersByMode, dailyOrders };
+  return { ordersByStatus, dailyOrders };
 }
 
 export async function getProductAnalytics(limit = 20) {
@@ -205,9 +201,7 @@ export async function getTrendingSearches(limit = 5): Promise<string[]> {
 }
 
 /**
- * How long orders actually take, split by commerce mode — the two promises
- * are different, so a single blended number would hide a Quick failure
- * behind Standard's longer clock.
+ * How long orders actually take.
  *
  * Measured from createdAt to deliveredAt. Only orders that reached DELIVERED
  * count: an order still in flight has no duration yet, and folding it in as
@@ -222,35 +216,29 @@ export async function getDeliverySlaAnalytics(days = 30) {
   const delivered = await prisma.order.findMany({
     where: { deliveredAt: { not: null, gte: startDate } },
     select: {
-      commerceMode: true,
       createdAt: true,
       deliveredAt: true,
       estimatedDeliveryAt: true,
     },
   });
 
-  const byMode = new Map<
-    string,
-    { count: number; totalMinutes: number; withPromise: number; onTime: number }
-  >();
+  if (delivered.length === 0) return [];
 
+  const v = { count: 0, totalMinutes: 0, withPromise: 0, onTime: 0 };
   for (const order of delivered) {
-    const minutes =
+    v.count += 1;
+    v.totalMinutes +=
       (order.deliveredAt!.getTime() - order.createdAt.getTime()) / 60000;
-    const entry =
-      byMode.get(order.commerceMode) ??
-      { count: 0, totalMinutes: 0, withPromise: 0, onTime: 0 };
-    entry.count += 1;
-    entry.totalMinutes += minutes;
     if (order.estimatedDeliveryAt) {
-      entry.withPromise += 1;
-      if (order.deliveredAt! <= order.estimatedDeliveryAt) entry.onTime += 1;
+      v.withPromise += 1;
+      if (order.deliveredAt! <= order.estimatedDeliveryAt) v.onTime += 1;
     }
-    byMode.set(order.commerceMode, entry);
   }
 
-  return [...byMode.entries()].map(([commerceMode, v]) => ({
-    commerceMode,
+  // ponytail: one row for now; Phase 3 splits this by outlet once orders
+  // have per-outlet deliveries.
+  return [{
+    label: "All deliveries",
     delivered: v.count,
     averageMinutes: v.count > 0 ? Math.round(v.totalMinutes / v.count) : 0,
     // Null, not 100%, when no delivered order carried a promise — there is
@@ -258,5 +246,5 @@ export async function getDeliverySlaAnalytics(days = 30) {
     onTimePercent:
       v.withPromise > 0 ? Math.round((v.onTime / v.withPromise) * 100) : null,
     measuredAgainstPromise: v.withPromise,
-  }));
+  }];
 }

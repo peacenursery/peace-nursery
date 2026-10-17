@@ -9,13 +9,6 @@ import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
   Table,
   TableBody,
   TableCell,
@@ -29,7 +22,6 @@ import { FlaskConical, Plus, Trash2 } from "lucide-react"
 import { ButtonSpinner } from "@/components/ui/loaders"
 import { toast } from "sonner"
 import Link from "next/link"
-import { QUICK_COMMERCE_ENABLED } from "@/lib/constants"
 import { PageHeader } from "@/components/admin/page-header";
 
 interface CartItem {
@@ -49,7 +41,6 @@ export default function SimulatorPage() {
   const [isPending, startTransition] = useTransition()
   const [result, setResult] = useState<CheckoutResult | null>(null)
 
-  const [commerceMode, setCommerceMode] = useState("STANDARD")
   const [pincode, setPincode] = useState("")
   const [city, setCity] = useState("")
   const [couponCode, setCouponCode] = useState("")
@@ -82,7 +73,6 @@ export default function SimulatorPage() {
     startTransition(async () => {
       try {
         const res = await simulateCheckout({
-          commerceMode,
           pincode: pincode || undefined,
           city: city || undefined,
           couponCode: couponCode || undefined,
@@ -117,20 +107,6 @@ export default function SimulatorPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="simMode">Commerce Mode</Label>
-                  <Select value={commerceMode} onValueChange={(val) => setCommerceMode(val ?? "STANDARD")}>
-                    <SelectTrigger className="w-full" id="simMode">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="STANDARD">Standard</SelectItem>
-                      {QUICK_COMMERCE_ENABLED && (
-                        <SelectItem value="QUICK">Quick</SelectItem>
-                      )}
-                    </SelectContent>
-                  </Select>
-                </div>
                 <div className="space-y-2">
                   <Label htmlFor="simCoupon">Coupon Code</Label>
                   <Input

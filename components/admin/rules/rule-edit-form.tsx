@@ -29,7 +29,6 @@ import {
 import { toast } from "sonner"
 import { Save, Rocket, X } from "lucide-react"
 import { ButtonSpinner } from "@/components/ui/loaders"
-import { QUICK_COMMERCE_ENABLED } from "@/lib/constants"
 
 const RULE_TYPES = [
   { value: "PRICE_RULE", label: "Pricing Rule" },
@@ -38,15 +37,6 @@ const RULE_TYPES = [
   { value: "COUPON_RULE", label: "Coupon Rule" },
 ]
 
-const COMMERCE_MODES = [
-  { value: "STANDARD", label: "Standard" },
-  ...(QUICK_COMMERCE_ENABLED
-    ? [
-        { value: "QUICK", label: "Quick" },
-        { value: "BOTH", label: "Both" },
-      ]
-    : [{ value: "BOTH", label: "Both" }]),
-]
 
 const VISIBILITY_OPTIONS = [
   { value: "VISIBLE", label: "Visible" },
@@ -75,11 +65,12 @@ const SCOPE_TYPES = [
   { value: "VARIANT", label: "Variant" },
   { value: "CATEGORY", label: "Category" },
   { value: "COLLECTION", label: "Collection" },
-  { value: "SERVICE_ZONE", label: "Service Zone" },
+  { value: "MARKET", label: "Market (city prices)" },
+  { value: "OUTLET", label: "Outlet (nearest local)" },
   { value: "PINCODE", label: "Pincode" },
   { value: "CITY", label: "City" },
   { value: "REGION", label: "Region" },
-  { value: "FULFILMENT_LOCATION", label: "Fulfilment Location" },
+
 ]
 
 const STACKING_STRATEGIES = [
@@ -100,7 +91,6 @@ interface RuleFormData {
   name: string
   type: string
   description: string
-  commerceMode: string
   visibility: string
   conditions: ConditionGroup
   action: RuleAction
@@ -138,7 +128,7 @@ export function RuleEditForm({
     name: initialData?.name ?? "",
     type: initialData?.type ?? "PRICE_RULE",
     description: initialData?.description ?? "",
-    commerceMode: initialData?.commerceMode ?? "BOTH",
+
     visibility: initialData?.visibility ?? "VISIBLE",
     conditions: initialData?.conditions ?? { operator: "AND", rules: [] },
     action: initialData?.action ?? { type: "PERCENT_DISCOUNT", value: 0 },
@@ -201,7 +191,7 @@ export function RuleEditForm({
           actions: form.action,
           priority: form.priority,
           stackingStrategy: form.stackingStrategy,
-          commerceMode: form.commerceMode,
+
           visibility: form.visibility,
           maximumDiscount: form.maximumDiscount || undefined,
           usageLimit: form.usageLimit || undefined,
@@ -289,19 +279,6 @@ export function RuleEditForm({
                 />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="commerceMode">Commerce Mode</Label>
-                  <Select value={form.commerceMode ?? ""} onValueChange={(v) => v && patch({ commerceMode: v })}>
-                    <SelectTrigger className="w-full" id="commerceMode">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {COMMERCE_MODES.map((m) => (
-                        <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
                 <div className="space-y-2">
                   <Label htmlFor="visibility">Visibility</Label>
                   <Select value={form.visibility} onValueChange={(v) => v && patch({ visibility: v })}>
