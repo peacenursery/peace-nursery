@@ -71,6 +71,9 @@ export async function routesIn(area: Area): Promise<Route[]> {
  * callers skip loudly rather than failing, because an empty catalogue is not a
  * regression.
  */
+const outletSlug = async () =>
+  (await prisma.outlet.findFirst({ where: { status: "ACTIVE" }, select: { slug: true } }))?.slug ?? null;
+
 export const paramResolvers: Record<string, () => Promise<string | null>> = {
   "/shop/[slug]": async () =>
     (await prisma.product.findFirst({ where: { status: "PUBLISHED" }, select: { slug: true } }))?.slug ?? null,
@@ -91,6 +94,16 @@ export const paramResolvers: Record<string, () => Promise<string | null>> = {
         select: { slug: true },
       })
     )?.slug ?? null,
+
+  // The outlet panel is rendered by 45-outlet.test.ts with members of a test
+  // outlet; these entries keep the drift guard honest. Two-segment routes
+  // can't be filled by concreteUrl, so they resolve to null and are skipped.
+  ...Object.fromEntries(
+    ["", "/orders", "/products", "/products/new", "/listings", "/stock", "/delivery", "/profile", "/team"].map(
+      (path) => [`/outlet/[slug]${path}`, outletSlug] as const,
+    ),
+  ),
+  "/outlet/[slug]/products/[id]": async () => null,
 
   "/admin/support/[id]": async () =>
     (await prisma.supportTicket.findFirst({ select: { id: true } }))?.id ?? null,
