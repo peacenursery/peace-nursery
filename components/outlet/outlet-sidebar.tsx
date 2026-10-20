@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Boxes,
+  ClipboardList,
   LayoutDashboard,
   Package,
   Store,
@@ -29,6 +30,7 @@ type Item = { title: string; path: string; icon: LucideIcon; permission?: string
 /** Each item names the permission it needs; the panel hides what a role cannot use. */
 const ITEMS: Item[] = [
   { title: "Today", path: "", icon: LayoutDashboard },
+  { title: "Orders", path: "/orders", icon: ClipboardList, permission: "outlet_order:read" },
   { title: "My products", path: "/products", icon: Package, permission: "outlet_product:create" },
   { title: "Platform listings", path: "/listings", icon: Tags, permission: "outlet_listing:update" },
   { title: "Stock", path: "/stock", icon: Boxes, permission: "outlet_stock:update" },

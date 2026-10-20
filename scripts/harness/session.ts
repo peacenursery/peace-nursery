@@ -221,3 +221,15 @@ export async function countNamespaceRows(): Promise<number> {
   ]);
   return users + products + coupons + variants + outlets;
 }
+
+/**
+ * A bare delivery for a fixture order, so OrderStockMovement rows (which
+ * always belong to one) can be written by hand. Cascades with the order.
+ */
+export async function makeDelivery(orderId: string, outletId: string): Promise<string> {
+  const delivery = await prisma.delivery.create({
+    data: { orderId, outletId, mode: "LOCAL", etaDaysMin: 1, etaDaysMax: 2 },
+    select: { id: true },
+  });
+  return delivery.id;
+}

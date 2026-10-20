@@ -108,6 +108,8 @@ async function main() {
     { resource: "order", action: "update" },
     { resource: "order", action: "cancel" },
     { resource: "order", action: "refund" },
+    // Give a delivery to another outlet, or one nobody could take (plan §6.5).
+    { resource: "order", action: "reassign" },
     // `coupon:read` backs every /admin/rules page and action.
     { resource: "coupon", action: "read" },
     { resource: "coupon", action: "create" },
@@ -142,6 +144,9 @@ async function main() {
     { resource: "outlet_stock", action: "update" },
     { resource: "outlet_delivery", action: "update" },
     { resource: "outlet_team", action: "manage" },
+    { resource: "outlet_order", action: "read" },
+    { resource: "outlet_order", action: "accept" },
+    { resource: "outlet_order", action: "update" },
   ];
 
   const permissions = await Promise.all(
@@ -180,11 +185,11 @@ async function main() {
       analytics: ["read"],
     },
     ORDER_MANAGER: {
-      order: ["read", "update", "cancel"], product: ["read"],
+      order: ["read", "update", "cancel", "reassign"], product: ["read"],
       inventory: ["read"], user: ["read"], outlet: ["read"], analytics: ["read"],
     },
     DELIVERY_MANAGER: {
-      order: ["read", "update"], outlet: ["read", "update"], analytics: ["read"],
+      order: ["read", "update", "reassign"], outlet: ["read", "update"], analytics: ["read"],
     },
     CUSTOMER_SUPPORT: {
       support: "*", order: ["read", "cancel"], user: ["read"],
@@ -211,16 +216,19 @@ async function main() {
     OUTLET_OWNER: {
       outlet_dashboard: "*", outlet_profile: "*", outlet_product: "*",
       outlet_listing: "*", outlet_stock: "*", outlet_delivery: "*",
-      outlet_team: "*",
+      outlet_team: "*", outlet_order: "*",
     },
     // Runs the outlet day to day; only the owner changes who works there.
     OUTLET_MANAGER: {
       outlet_dashboard: "*", outlet_profile: "*", outlet_product: "*",
       outlet_listing: "*", outlet_stock: "*", outlet_delivery: "*",
+      outlet_order: "*",
     },
-    OUTLET_STAFF: { outlet_dashboard: "*", outlet_stock: "*" },
+    // Staff pack and move orders along; accepting or turning one down is a
+    // manager's call.
+    OUTLET_STAFF: { outlet_dashboard: "*", outlet_stock: "*", outlet_order: ["read", "update"] },
     // Riders get their own app in Phase 4; until then they can see the panel.
-    RIDER: { outlet_dashboard: "*" },
+    RIDER: { outlet_dashboard: "*", outlet_order: ["read"] },
   };
 
   let mappingCount = 0;

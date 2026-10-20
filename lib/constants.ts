@@ -115,6 +115,59 @@ export const CHANGE_REQUEST_KINDS = {
 /** Outlet roles an owner may hand to someone else. Ownership is not handed out here. */
 export const ASSIGNABLE_OUTLET_ROLES = ["OUTLET_MANAGER", "OUTLET_STAFF", "RIDER"] as const;
 
+/** Delivery.status (docs/MARKETPLACE_PLAN.md §7). */
+export const DELIVERY_STATUSES = {
+  AWAITING_PAYMENT: "AWAITING_PAYMENT",
+  OFFERED: "OFFERED",
+  ACCEPTED: "ACCEPTED",
+  PREPARING: "PREPARING",
+  READY: "READY",
+  OUT_FOR_DELIVERY: "OUT_FOR_DELIVERY",
+  SHIPPED: "SHIPPED",
+  DELIVERED: "DELIVERED",
+  ON_HOLD: "ON_HOLD",
+  REJECTED: "REJECTED",
+  CANCELLED: "CANCELLED",
+} as const;
+
+/** What a delivery's own outlet can see and work on. */
+export const OPEN_DELIVERY_STATUSES = ["OFFERED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "SHIPPED"];
+
+/** Customer-facing words for a delivery's status. */
+export const DELIVERY_STATUS_LABELS: Record<string, string> = {
+  AWAITING_PAYMENT: "Awaiting payment",
+  OFFERED: "Confirming with the nursery",
+  ACCEPTED: "Confirmed",
+  PREPARING: "Being prepared",
+  READY: "Packed",
+  OUT_FOR_DELIVERY: "Out for delivery",
+  SHIPPED: "Shipped",
+  DELIVERED: "Delivered",
+  ON_HOLD: "Finding another nursery",
+  REJECTED: "Moved to another nursery",
+  CANCELLED: "Cancelled",
+};
+
+/**
+ * How long an outlet has to accept an offered delivery, and how long a
+ * delivery nobody could take waits for an operator before it is cancelled
+ * and refunded (plan §1.3). Owner-to-confirm.
+ *
+ * ponytail: plain hours, not business hours — an order placed at 11 pm
+ * lapses at 1 am. Count only opening hours once outlets publish them.
+ */
+export const DELIVERY_OFFER_HOURS = 2;
+
+/** Why an outlet turns an order down. Recorded on the delivery. */
+export const DELIVERY_REJECT_REASONS = [
+  "Out of stock",
+  "Plant not in good condition",
+  "Can't deliver on time",
+  "Closed that day",
+  "Other",
+] as const;
+export const DELIVERY_HOLD_HOURS = 24;
+
 export const SERVICE_AREA_MODES = {
   RADIUS: "RADIUS",
   MANUAL: "MANUAL",

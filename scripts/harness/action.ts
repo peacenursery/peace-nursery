@@ -80,8 +80,8 @@ export type ResolvedAction = { id: string; url: string };
  * The action is POSTed to a page that bundles it — `workers` lists exactly
  * those — because a page that does not import the action cannot resolve its id.
  */
-export function resolveAction(file: string, exportName: string): ResolvedAction {
-  const manifest = loadActions();
+export function resolveAction(file: string, exportName: string, fresh = false): ResolvedAction {
+  const manifest = loadActions(fresh);
   for (const [id, entry] of Object.entries(manifest)) {
     if (entry.filename === file && entry.exportedName === exportName) {
       const urls = Object.keys(entry.workers).map(workerToUrl);
@@ -115,6 +115,9 @@ export function resolveAction(file: string, exportName: string): ResolvedAction 
       return { id, url: reachable };
     }
   }
+  // The manifest grows as routes compile; a page a test rendered after the
+  // first read is only in a fresh copy.
+  if (!fresh) return resolveAction(file, exportName, true);
   throw new Error(
     `Action ${file}#${exportName} is not in the dev manifest (${Object.keys(manifest).length} known). ` +
       `The dev server compiles lazily — warm a route that imports it first.`,

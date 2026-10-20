@@ -4,7 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { requirePermission } from "@/lib/auth-guard";
-import { createNotification } from "@/lib/actions/in-app-notifications";
+import { createNotification } from "@/lib/notify";
 import { rateLimit, userKey } from "@/lib/rate-limit";
 import { TICKET_STATUSES } from "@/lib/constants";
 import { invalidateSupport } from "@/lib/cache/invalidate";

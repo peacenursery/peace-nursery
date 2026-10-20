@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import Image from "next/image";
 import { EmptyState } from "@/components/customer/empty-state";
 import Link from "next/link";
-import { Check } from "lucide-react";
+import { Check, CircleAlert, Truck } from "lucide-react";
 import { getCart } from "@/lib/actions/cart";
 import { calculateCartTotal } from "@/lib/actions/commerce";
 import { Button } from "@/components/ui/button";
@@ -70,6 +70,40 @@ export default async function CartPage() {
 
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
+  // With a pincode the cart shows the deliveries it will really arrive in
+  // (plan §6.3); a line nobody can send there is set apart and blocks
+  // checkout until it is removed.
+  const plan = checkout?.plan ?? null;
+  const reasonFor = new Map(plan?.unavailable.map((u) => [u.variantId, u.reason]) ?? []);
+  const sections: Array<{
+    key: string;
+    title: string | null;
+    detail?: string;
+    unavailable?: boolean;
+    items: typeof items;
+  }> =
+    plan && (plan.deliveries.length > 1 || plan.unavailable.length > 0)
+      ? [
+          ...plan.deliveries.map((d, i) => ({
+            key: d.key,
+            title: `Delivery ${i + 1} of ${plan.deliveries.length}${d.sellerName ? ` · Sold by ${d.sellerName}` : ""}`,
+            detail: `${d.arrival} · ${d.fee > 0 ? formatINR(d.fee) : "Free delivery"}`,
+            items: items.filter((item) => d.variantIds.includes(item.variantId)),
+          })),
+          ...(plan.unavailable.length > 0
+            ? [
+                {
+                  key: "unavailable",
+                  title: `Can't be delivered to ${plan.pincode}`,
+                  detail: "Remove these to check out",
+                  unavailable: true,
+                  items: items.filter((item) => reasonFor.has(item.variantId)),
+                },
+              ]
+            : []),
+        ]
+      : [{ key: "all", title: null, items }];
+
   const freeDeliveryProgress =
     checkout?.freeDeliveryThreshold != null &&
     checkout.amountToFreeDelivery != null &&
@@ -98,85 +132,117 @@ export default async function CartPage() {
 
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_22rem] lg:gap-12">
-        <Stagger className="space-y-3" role="list">
-          {items.map((item) => {
-            const product = item.variant.product;
-            const image = product.media[0];
-            const planter = isPlantLine(item)
-              ? matchPlanters(planters, inchesOf(item.variant.name))[0]
-              : undefined;
-
-            return (
-              <StaggerItem key={item.id} className="list-none" role="listitem">
-                <div className="pn-card pn-lift overflow-hidden">
-                <div className="flex gap-4 p-3">
-                  <div className="pn-arch relative size-24 shrink-0 overflow-hidden bg-pn-sage-100">
-                    {image ? (
-                      <Image
-                        src={image.url}
-                        alt=""
-                        fill
-                        className="object-cover"
-                        sizes="96px"
-                      />
+        <div className="space-y-8">
+          {sections.map((section) => (
+            <section key={section.key} aria-label={section.title ?? undefined}>
+              {section.title && (
+                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                  <h2 className="flex items-center gap-2 text-base">
+                    {section.unavailable ? (
+                      <CircleAlert className="size-4 text-destructive" aria-hidden />
                     ) : (
-                      <ImagePlaceholder label={`${product.name} photo`} compact />
+                      <Truck className="size-4 text-pn-green-700" aria-hidden />
                     )}
-                  </div>
-
-                  <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
-                    <div className="min-w-0">
-                      <Link
-                        href={`/shop/${product.slug}`}
-                        className="font-medium hover:underline"
-                      >
-                        {product.name}
-                      </Link>
-                      <p className="text-sm text-muted-foreground">
-                        {item.variant.name}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-end justify-between gap-3">
-                      <CartItemControls
-                        itemId={item.id}
-                        quantity={item.quantity}
-                      />
-                      <PriceDisplay
-                        price={unitPrice(item) * item.quantity}
-                      />
-                    </div>
-                  </div>
+                    {section.title}
+                  </h2>
+                  {section.detail && (
+                    <p className="text-sm text-muted-foreground">{section.detail}</p>
+                  )}
                 </div>
+              )}
+              <Stagger className="space-y-3" role="list">
+                {section.items.map((item) => {
+                  const product = item.variant.product;
+                  const image = product.media[0];
+                  const planter = isPlantLine(item)
+                    ? matchPlanters(planters, inchesOf(item.variant.name))[0]
+                    : undefined;
 
-                {planter && (
-                  <div className="flex flex-wrap items-center gap-3 border-t border-pn-green-100 bg-pn-green-50 px-4 py-3">
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-inset bg-pn-ivory text-pn-green-700">
-                      <PotTapered className="size-6" />
-                    </span>
-                    <p className="min-w-0 flex-1 text-sm">
-                      <span className="block font-semibold">Give it a planter</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {planter.name}, {planter.variant.name},{" "}
-                        <span className="pn-numeric">{formatINR(planter.variant.price)}</span>
-                        {item.quantity > 1 && ` each`}
-                      </span>
-                    </p>
-                    <AddToCartButton
-                      variantId={planter.variant.id}
-                      quantity={item.quantity}
-                      size="default"
-                      variant="outline"
-                      className="min-h-11 bg-pn-ivory"
-                    >
-                      Add {item.quantity > 1 ? `${item.quantity} planters` : "planter"}
-                    </AddToCartButton>
-                  </div>
-                )}
-                </div>
-              </StaggerItem>
-            );
-          })}
-        </Stagger>
+                  return (
+                    <StaggerItem key={item.id} className="list-none" role="listitem">
+                      <div className="pn-card pn-lift overflow-hidden">
+                      <div className="flex gap-4 p-3">
+                        <div className="pn-arch relative size-24 shrink-0 overflow-hidden bg-pn-sage-100">
+                          {image ? (
+                            <Image
+                              src={image.url}
+                              alt=""
+                              fill
+                              className="object-cover"
+                              sizes="96px"
+                            />
+                          ) : (
+                            <ImagePlaceholder label={`${product.name} photo`} compact />
+                          )}
+                        </div>
+
+                        <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
+                          <div className="min-w-0">
+                            <Link
+                              href={`/shop/${product.slug}`}
+                              className="font-medium hover:underline"
+                            >
+                              {product.name}
+                            </Link>
+                            <p className="text-sm text-muted-foreground">
+                              {item.variant.name}
+                            </p>
+                            {reasonFor.has(item.variantId) && (
+                              <p className="mt-1 text-sm text-destructive">
+                                {reasonFor.get(item.variantId)}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-end justify-between gap-3">
+                            <CartItemControls
+                              itemId={item.id}
+                              quantity={item.quantity}
+                            />
+                            <PriceDisplay
+                              price={unitPrice(item) * item.quantity}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      {planter && (
+                        <div className="flex flex-wrap items-center gap-3 border-t border-pn-green-100 bg-pn-green-50 px-4 py-3">
+                          <span className="flex size-10 shrink-0 items-center justify-center rounded-inset bg-pn-ivory text-pn-green-700">
+                            <PotTapered className="size-6" />
+                          </span>
+                          <p className="min-w-0 flex-1 text-sm">
+                            <span className="block font-semibold">Give it a planter</span>
+                            <span className="block text-xs text-muted-foreground">
+                              {planter.name}, {planter.variant.name},{" "}
+                              <span className="pn-numeric">{formatINR(planter.variant.price)}</span>
+                              {item.quantity > 1 && ` each`}
+                            </span>
+                          </p>
+                          <AddToCartButton
+                            variantId={planter.variant.id}
+                            quantity={item.quantity}
+                            size="default"
+                            variant="outline"
+                            className="min-h-11 bg-pn-ivory"
+                          >
+                            Add {item.quantity > 1 ? `${item.quantity} planters` : "planter"}
+                          </AddToCartButton>
+                        </div>
+                      )}
+                      </div>
+                    </StaggerItem>
+                  );
+                })}
+              </Stagger>
+            </section>
+          ))}
+          {plan && plan.deliveries.length > 1 && (
+            <p className="text-sm text-muted-foreground">
+              Your things come from {plan.deliveries.length} nurseries, so they
+              arrive separately. One payment covers all of it.
+            </p>
+          )}
+        </div>
 
         <aside className="pn-card h-fit p-6 lg:sticky lg:top-32">
           <h2 className="text-lg">Summary</h2>
@@ -279,6 +345,11 @@ export default async function CartPage() {
             lines={[ASSURANCES.healthy, ASSURANCES.care, ASSURANCES.payment]}
           />
 
+          {reasonFor.size > 0 ? (
+            <Button className="mt-5 w-full" size="lg" disabled>
+              Remove what can&apos;t be delivered to check out
+            </Button>
+          ) : (
           <Button className="mt-5 w-full" size="lg" asChild>
             <Link
               href={
@@ -293,6 +364,7 @@ export default async function CartPage() {
               </span>
             </Link>
           </Button>
+          )}
         </aside>
       </div>
     </Reveal>

@@ -153,11 +153,66 @@ export async function calculateCheckout(
   // threshold rewards how much of a cart the customer committed to, and
   // paying part of it with points should not push them back below the line
   // and cost them the free delivery they had a moment earlier.
-  const deliveryResult = await calculateDelivery(
-    { ...context, cart: { ...context.cart, subtotal: afterCouponSubtotal } },
-    afterCouponSubtotal,
-    deliveryRules
-  );
+  //
+  // With delivery groups, each delivery is measured on its own goods — the
+  // lines it carries, after item promotions, with its share of cart-level
+  // discounts and the coupon — against its own outlet's rules. One group
+  // measures exactly what the whole cart did.
+  const groups = context.deliveryGroups ?? [];
+  let groupResults: Array<{ key: string; result: Awaited<ReturnType<typeof calculateDelivery>> }> | null =
+    null;
+  if (groups.length > 0) {
+    const lineTotals = new Map(
+      pricingResult.items.map((item) => {
+        const promo = promotionResult.itemDiscounts
+          .filter((d) => d.variantId === item.variantId)
+          .reduce((sum, d) => sum + d.discount, 0);
+        return [item.variantId, clampNonNegative(item.effectivePrice * item.quantity - promo)];
+      })
+    );
+    const goods = [...lineTotals.values()].reduce((a, b) => a + b, 0);
+    const share = goods > 0 ? afterCouponSubtotal / goods : 0;
+    groupResults = await Promise.all(
+      groups.map(async (group) => {
+        const items = context.cart.items.filter((i) => group.variantIds.includes(i.variantId));
+        const groupSubtotal = Math.round(
+          group.variantIds.reduce((sum, id) => sum + (lineTotals.get(id) ?? 0), 0) * share
+        );
+        const result = await calculateDelivery(
+          {
+            ...context,
+            location: { ...context.location, outletId: group.outletId },
+            cart: {
+              items,
+              subtotal: groupSubtotal,
+              totalQuantity: items.reduce((sum, i) => sum + i.quantity, 0),
+            },
+          },
+          groupSubtotal,
+          deliveryRules
+        );
+        return { key: group.key, result };
+      })
+    );
+  }
+
+  const deliveryResult = groupResults
+    ? {
+        finalDeliveryFee: groupResults.reduce((sum, g) => sum + g.result.finalDeliveryFee, 0),
+        deliveryDiscount: groupResults.reduce((sum, g) => sum + g.result.deliveryDiscount, 0),
+        appliedRules: groupResults.flatMap((g) => g.result.appliedRules),
+        rejectedRules: groupResults.flatMap((g) => g.result.rejectedRules),
+        // A cart-wide "₹X more for free delivery" only makes sense for one delivery.
+        freeDeliveryThreshold:
+          groupResults.length === 1 ? groupResults[0].result.freeDeliveryThreshold : undefined,
+        amountToFreeDelivery:
+          groupResults.length === 1 ? groupResults[0].result.amountToFreeDelivery : undefined,
+      }
+    : await calculateDelivery(
+        { ...context, cart: { ...context.cart, subtotal: afterCouponSubtotal } },
+        afterCouponSubtotal,
+        deliveryRules
+      );
   allApplied.push(...deliveryResult.appliedRules);
   allRejected.push(...deliveryResult.rejectedRules);
 
@@ -165,6 +220,12 @@ export async function calculateCheckout(
   if (promotionResult.freeDelivery) {
     finalDeliveryFee = 0;
   }
+  const deliveries = groupResults?.map((g) => ({
+    key: g.key,
+    fee: promotionResult.freeDelivery ? 0 : g.result.finalDeliveryFee,
+    freeDeliveryThreshold: g.result.freeDeliveryThreshold,
+    amountToFreeDelivery: g.result.amountToFreeDelivery,
+  }));
 
   // Step 8: Tax (placeholder -- India typically inclusive or 0 for plants)
   const tax = 0;
@@ -214,6 +275,7 @@ export async function calculateCheckout(
     freeDelivery: finalDeliveryFee === 0,
     freeDeliveryThreshold: deliveryResult.freeDeliveryThreshold,
     amountToFreeDelivery: deliveryResult.amountToFreeDelivery,
+    deliveries,
     appliedRules: allApplied,
     rejectedRules: allRejected,
     couponCode,
@@ -242,6 +304,14 @@ export function checkoutResultToRupees(result: CheckoutResult): CheckoutResult {
     amountToFreeDelivery: result.amountToFreeDelivery
       ? toRupees(result.amountToFreeDelivery)
       : undefined,
+    deliveries: result.deliveries?.map((d) => ({
+      ...d,
+      fee: toRupees(d.fee),
+      freeDeliveryThreshold:
+        d.freeDeliveryThreshold !== undefined ? toRupees(d.freeDeliveryThreshold) : undefined,
+      amountToFreeDelivery:
+        d.amountToFreeDelivery !== undefined ? toRupees(d.amountToFreeDelivery) : undefined,
+    })),
     items: result.items.map((item) => ({
       ...item,
       basePrice: toRupees(item.basePrice),

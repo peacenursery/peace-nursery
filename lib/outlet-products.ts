@@ -11,6 +11,11 @@ export function isPast(date: Date): boolean {
   return date.getTime() < Date.now();
 }
 
+/** This moment, `days` ago. Kept out of render so pages stay pure. */
+export function daysAgo(days: number): Date {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+}
+
 /** The moment before which an unconfirmed count is stale. */
 export function staleStockCutoff(): Date {
   return new Date(Date.now() - STALE_STOCK_HOURS * 60 * 60 * 1000);

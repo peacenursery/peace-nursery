@@ -1,0 +1,148 @@
+export const dynamic = "force-dynamic";
+
+import { notFound } from "next/navigation";
+import { Clock } from "lucide-react";
+import { prisma } from "@/lib/prisma";
+import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
+import { expireDeliveryDeadlines } from "@/lib/deliveries";
+import { daysAgo } from "@/lib/outlet-products";
+import { DELIVERY_STATUS_LABELS, OPEN_DELIVERY_STATUSES, formatArrival } from "@/lib/constants";
+import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
+import { StatusPill } from "@/components/admin/status-pill";
+import { DeliveryActions } from "@/components/outlet/delivery-actions";
+
+const time = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  hour: "numeric",
+  minute: "2-digit",
+  day: "numeric",
+  month: "short",
+});
+
+/**
+ * The outlet's orders (plan §9.3): offers to answer before the deadline,
+ * then the ones being worked on. Customer contact shows only while the
+ * delivery is open — the outlet needs it to deliver, not afterwards.
+ */
+export default async function OutletOrdersPage(props: { params: Promise<{ slug: string }> }) {
+  const { slug } = await props.params;
+  const access = await requireOutletPage(slug);
+  if (!outletCan(access, "outlet_order", "read")) notFound();
+
+  // Lapsed offers move on before the page shows them as still waiting.
+  await expireDeliveryDeadlines().catch((error) => console.error("[orders] deadline sweep failed", error));
+
+  const weekAgo = daysAgo(7);
+  const deliveries = await prisma.delivery.findMany({
+    where: {
+      outletId: access.outlet.id,
+      OR: [
+        { status: { in: OPEN_DELIVERY_STATUSES } },
+        { status: "DELIVERED", deliveredAt: { gt: weekAgo } },
+      ],
+    },
+    include: {
+      items: { where: { cancelledAt: null }, select: { id: true, name: true, quantity: true } },
+      order: {
+        select: {
+          orderNumber: true,
+          createdAt: true,
+          notes: true,
+          address: {
+            select: { name: true, phone: true, addressLine1: true, addressLine2: true, city: true, pincode: true },
+          },
+        },
+      },
+    },
+    orderBy: [{ offerExpiresAt: "asc" }, { createdAt: "asc" }],
+  });
+
+  const offered = deliveries.filter((d) => d.status === "OFFERED");
+  const working = deliveries.filter((d) => d.status !== "OFFERED" && d.status !== "DELIVERED");
+  const done = deliveries.filter((d) => d.status === "DELIVERED");
+  const canAccept = outletCan(access, "outlet_order", "accept");
+  const canUpdate = outletCan(access, "outlet_order", "update");
+
+  const card = (d: (typeof deliveries)[number]) => {
+    const open = d.status !== "DELIVERED";
+    const a = d.order.address;
+    return (
+      <li key={d.id} className="space-y-3 p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="font-medium">
+              {d.order.orderNumber}
+              <span className="text-sm font-normal text-muted-foreground">
+                {" "}
+                · {d.mode === "COURIER" ? "Courier" : "Your riders"} · promised{" "}
+                {formatArrival(d.etaDaysMin, d.etaDaysMax, d.createdAt).replace(/^Arrives /, "")}
+              </span>
+            </p>
+            {d.status === "OFFERED" && d.offerExpiresAt && (
+              <p className="mt-1 flex items-center gap-1.5 text-sm text-pn-warning">
+                <Clock className="size-4" aria-hidden />
+                Answer by {time.format(d.offerExpiresAt)}, or it goes to another nursery
+              </p>
+            )}
+          </div>
+          <StatusPill status={d.status} label={DELIVERY_STATUS_LABELS[d.status]} />
+        </div>
+        <ul className="text-sm">
+          {d.items.map((i) => (
+            <li key={i.id}>
+              {i.quantity} × {i.name}
+            </li>
+          ))}
+        </ul>
+        {open && a && (
+          <p className="text-sm text-muted-foreground">
+            {a.name} · {a.phone} · {a.addressLine1}
+            {a.addressLine2 ? `, ${a.addressLine2}` : ""}, {a.city} {a.pincode}
+          </p>
+        )}
+        {d.trackingNumber && (
+          <p className="text-sm text-muted-foreground">
+            Tracking {d.trackingNumber}
+            {d.courierName ? ` (${d.courierName})` : ""}
+          </p>
+        )}
+        <DeliveryActions
+          slug={slug}
+          deliveryId={d.id}
+          status={d.status}
+          mode={d.mode}
+          canAccept={canAccept}
+          canUpdate={canUpdate}
+        />
+      </li>
+    );
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="Orders"
+        description="Accept each new order before its deadline. One you can't do goes to another nursery, so the customer still gets it."
+      />
+      <Panel title={`Waiting for you (${offered.length})`} bodyClassName="p-0">
+        {offered.length === 0 ? (
+          <EmptyRow message="No new orders" />
+        ) : (
+          <ul className="divide-y">{offered.map(card)}</ul>
+        )}
+      </Panel>
+      <Panel title={`In progress (${working.length})`} bodyClassName="p-0">
+        {working.length === 0 ? (
+          <EmptyRow message="Nothing in progress" />
+        ) : (
+          <ul className="divide-y">{working.map(card)}</ul>
+        )}
+      </Panel>
+      {done.length > 0 && (
+        <Panel title="Delivered this week" bodyClassName="p-0">
+          <ul className="divide-y">{done.map(card)}</ul>
+        </Panel>
+      )}
+    </>
+  );
+}

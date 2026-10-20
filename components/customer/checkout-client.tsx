@@ -18,6 +18,7 @@ import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import { Truck, Lock, PackageCheck } from "lucide-react";
 import { InlineLoader } from "@/components/ui/loaders";
 import { calculateCartTotalForAddress } from "@/lib/actions/commerce";
+import { toCheckoutData } from "@/lib/checkout-data";
 
 interface Address {
   id: string;
@@ -34,6 +35,7 @@ interface Address {
 
 interface CartItem {
   id: string;
+  variantId: string;
   quantity: number;
   variant: {
     name: string;
@@ -46,6 +48,16 @@ interface CartItem {
 }
 
 interface CheckoutData {
+  /** Unit price per variant, in the customer's city. */
+  unitPrices?: Record<string, number>;
+  deliveries?: Array<{
+    key: string;
+    sellerName: string | null;
+    arrival: string;
+    fee: number;
+    variantIds: string[];
+  }>;
+  unavailable?: Array<{ variantId: string; reason: string }>;
   subtotal: number;
   promotionDiscount: number;
   couponDiscount: number;
@@ -132,11 +144,42 @@ export function CheckoutClient({
     calculateCartTotalForAddress(selectedAddressId, couponCode, redeemPoints).then(
       (result) => {
         if (requestId.current !== id) return; // superseded by a newer selection
-        if (result) setQuote(result);
+        if (result) setQuote(toCheckoutData(result));
         setQuotedFor({ addressId: selectedAddressId, couponCode, redeemPoints });
       }
     );
   }, [selectedAddressId, couponCode, redeemPoints, quotedFor]);
+
+  const unavailable = new Map(quote.unavailable?.map((u) => [u.variantId, u.reason]) ?? []);
+  // One box per delivery once the address is known; lines nobody can send
+  // there come last and block paying.
+  const boxes =
+    quote.deliveries && quote.deliveries.length > 0
+      ? [
+          ...quote.deliveries.map((d, i, all) => ({
+            key: d.key,
+            title:
+              all.length > 1
+                ? `Delivery ${i + 1} of ${all.length}${d.sellerName ? ` · Sold by ${d.sellerName}` : ""}`
+                : d.sellerName
+                  ? `Sold by ${d.sellerName}`
+                  : null,
+            detail: `${d.arrival} · ${d.fee > 0 ? `₹${d.fee.toLocaleString("en-IN")} delivery` : "Free delivery"}`,
+            items: items.filter((item) => d.variantIds.includes(item.variantId)),
+          })),
+          ...(unavailable.size > 0
+            ? [
+                {
+                  key: "unavailable",
+                  title: "Can't be delivered to this address",
+                  detail: "Remove these from your cart to pay",
+                  items: items.filter((item) => unavailable.has(item.variantId)),
+                },
+              ]
+            : []),
+        ]
+      : [{ key: "all", title: null, detail: null, items }];
+  const unitPrice = (item: CartItem) => quote.unitPrices?.[item.variantId] ?? Number(item.variant.price);
 
   return (
     <div className="grid gap-10 lg:grid-cols-[1fr_24rem] lg:gap-12">
@@ -164,8 +207,19 @@ export function CheckoutClient({
             <PackageCheck className="size-5 text-pn-green-700" aria-hidden />
             What is in the box
           </h2>
-          <ul className="mt-4 space-y-3">
-            {items.map((item) => {
+          {boxes.map((box) => (
+          <div key={box.key} className="mt-4">
+          {box.title && (
+            <p className="mb-2 flex flex-wrap justify-between gap-x-3 text-sm">
+              <span className="font-medium">{box.title}</span>
+              <span className="text-muted-foreground">{box.detail}</span>
+            </p>
+          )}
+          {!box.title && box.detail && (
+            <p className="mb-2 text-sm text-muted-foreground">{box.detail}</p>
+          )}
+          <ul className="space-y-3">
+            {box.items.map((item) => {
               const product = item.variant.product;
               const image = product.media[0];
 
@@ -194,15 +248,18 @@ export function CheckoutClient({
                         {item.variant.name} · {item.quantity}
                         {item.quantity === 1 ? " unit" : " units"}
                       </p>
+                      {unavailable.has(item.variantId) && (
+                        <p className="text-sm text-destructive">{unavailable.get(item.variantId)}</p>
+                      )}
                     </div>
-                    <PriceDisplay
-                      price={Number(item.variant.price) * item.quantity}
-                    />
+                    <PriceDisplay price={unitPrice(item) * item.quantity} />
                   </div>
                 </li>
               );
             })}
           </ul>
+          </div>
+          ))}
         </section>
       </div>
 
@@ -325,8 +382,9 @@ export function CheckoutClient({
               redeemPoints={quote.pointsRedeemed}
               giftCardCode={giftCard?.code}
               total={quote.grandTotal}
-              disabled={requoting}
+              disabled={requoting || unavailable.size > 0}
               paymentMethod={paymentMethod}
+              onPriceChanged={() => setQuotedFor({ addressId: null, couponCode, redeemPoints })}
             />
 
             {paymentMethod === "COD" ? (

@@ -12,7 +12,15 @@ import {
 } from "@/lib/commerce";
 import type { CommerceContext, CartItemContext, CheckoutResult } from "@/lib/commerce";
 import { resolveCustomerLocation } from "@/lib/location";
-import { CART_ITEMS_INCLUDE, toCartItemContexts } from "@/lib/cart-context";
+import {
+  CART_ITEMS_INCLUDE,
+  cartRouteLines,
+  deliveryGroupsFor,
+  toCartItemContexts,
+} from "@/lib/cart-context";
+import { resolveCoverage } from "@/lib/coverage";
+import { route, type RoutePlan } from "@/lib/routing";
+import { PRODUCT_KINDS, formatArrival } from "@/lib/constants";
 import { marketPrices } from "@/lib/market-prices";
 import { evaluateUserSegments } from "@/lib/segments";
 import { rateLimit, userKey } from "@/lib/rate-limit";
@@ -31,11 +39,37 @@ import { parseOrThrow } from "@/lib/validation";
 const COUPON_ATTEMPT_LIMIT = 15;
 const COUPON_ATTEMPT_WINDOW_MS = 60_000;
 
+/** How the cart will arrive, for the cart and checkout to show (plan §6.3). */
+export type CartPlan = {
+  pincode: string;
+  deliveries: Array<{
+    key: string;
+    /** The outlet's name when it sells something here itself; null = Peace Nursery. */
+    sellerName: string | null;
+    arrival: string;
+    byCourier: boolean;
+    fee: number;
+    amountToFreeDelivery?: number;
+    variantIds: string[];
+  }>;
+  /** Lines nobody can send to this pincode. The order can't be placed with them. */
+  unavailable: Array<{ variantId: string; reason: string }>;
+};
+
+export type CartQuote = CheckoutResult & { plan: CartPlan | null };
+
+type Built = {
+  context: CommerceContext;
+  plan: RoutePlan | null;
+  pincode: string | null;
+  kindOf: Map<string, string>;
+};
+
 async function buildCommerceContext(
   couponCode?: string,
   addressId?: string,
   redeemPoints?: number
-): Promise<CommerceContext | null> {
+): Promise<Built | null> {
   const session = await auth();
   if (!session?.user?.id) return null;
 
@@ -47,31 +81,37 @@ async function buildCommerceContext(
   // actually be charged. Otherwise (cart page, or checkout before any
   // address is selected) fall back to the browsing cookie — there is no
   // destination yet, so the cookie's approximation is the best we have.
-  const resolveLocation = async () => {
+  const resolvePoint = async () => {
     if (addressId) {
       // Scope by userId, not just id — see the IDOR note in createOrder.
       const address = await prisma.address.findFirst({
         where: { id: addressId, userId },
       });
       return address
-        ? resolveLocationContext(
-            address.pincode,
-            address.latitude ?? undefined,
-            address.longitude ?? undefined
-          )
-        : undefined;
+        ? {
+            pincode: address.pincode,
+            lat: address.latitude ?? undefined,
+            lng: address.longitude ?? undefined,
+          }
+        : null;
     }
-    const resolved = await resolveCustomerLocation();
-    return resolved
-      ? resolveLocationContext(resolved.pincode, resolved.lat, resolved.lng)
-      : undefined;
+    return resolveCustomerLocation();
+  };
+  const resolveLocation = async () => {
+    const point = await resolvePoint();
+    if (!point) return { point: null, location: undefined, coverage: null };
+    const [location, coverage] = await Promise.all([
+      resolveLocationContext(point.pincode, point.lat, point.lng),
+      resolveCoverage(point.pincode, point.lat, point.lng),
+    ]);
+    return { point, location, coverage };
   };
 
   // The cart, the customer, their segments and the delivery location are four
   // independent reads. They were awaited one after another — roughly a dozen
   // queries in a single chain — which is what made /cart and /checkout slow.
   // Run together, the wall time is the slowest of them, not the sum.
-  const [cart, user, segments, location] = await Promise.all([
+  const [cart, user, segments, { point, location, coverage }] = await Promise.all([
     prisma.cart.findUnique({
       where: { userId },
       include: { items: { include: CART_ITEMS_INCLUDE } },
@@ -89,13 +129,16 @@ async function buildCommerceContext(
   if (!cart || cart.items.length === 0) return null;
 
   const cartItems = await toCartItemContexts(cart.items, location?.marketId);
+  // With a pincode the router splits the cart into the deliveries the order
+  // will really have, each with its own fee; without one there is one fee.
+  const plan = coverage ? await route(cartRouteLines(cart.items, cartItems), coverage) : null;
 
   const subtotal = cartItems.reduce(
     (sum, item) => sum + item.basePrice * item.quantity,
     0
   );
 
-  return {
+  const context: CommerceContext = {
     user: user
       ? {
           id: user.id,
@@ -114,23 +157,57 @@ async function buildCommerceContext(
     dateTime: new Date(),
     couponCode,
     redeemPoints,
+    ...(plan && plan.groups.length > 0 ? { deliveryGroups: deliveryGroupsFor(plan) } : {}),
+  };
+  return {
+    context,
+    plan,
+    pincode: point?.pincode ?? null,
+    kindOf: new Map(cart.items.map((i) => [i.variantId, i.variant.product.kind])),
+  };
+}
+
+/** The engine's result in rupees, with the deliveries described for people. */
+async function quote(built: Built): Promise<CartQuote> {
+  const result = checkoutResultToRupees(await calculateCheckout(built.context));
+  const { plan, pincode, kindOf } = built;
+  return {
+    ...result,
+    plan:
+      plan && pincode
+        ? {
+            pincode,
+            deliveries: plan.groups.map((g) => {
+              const fee = result.deliveries?.find((d) => d.key === g.outlet.id);
+              return {
+                key: g.outlet.id,
+                sellerName: g.variantIds.some((id) => kindOf.get(id) === PRODUCT_KINDS.OUTLET)
+                  ? g.outlet.name
+                  : null,
+                arrival: formatArrival(g.outlet.etaDaysMin, g.outlet.etaDaysMax),
+                byCourier: g.mode === "COURIER",
+                fee: fee?.fee ?? 0,
+                amountToFreeDelivery: fee?.amountToFreeDelivery,
+                variantIds: g.variantIds,
+              };
+            }),
+            unavailable: plan.unavailable.map((u) => ({ variantId: u.variantId, reason: u.reason })),
+          }
+        : null,
   };
 }
 
 export async function calculateCartTotal(
   couponCode?: string,
   redeemPoints?: number
-): Promise<CheckoutResult | null> {
+): Promise<CartQuote | null> {
   const parsed = parseOrThrow(cartTotalQuerySchema, { couponCode, redeemPoints });
-  const context = await buildCommerceContext(
+  const built = await buildCommerceContext(
     parsed.couponCode,
     undefined,
     parsed.redeemPoints
   );
-  if (!context) return null;
-
-  const result = await calculateCheckout(context);
-  return checkoutResultToRupees(result);
+  return built ? quote(built) : null;
 }
 
 /**
@@ -143,21 +220,18 @@ export async function calculateCartTotalForAddress(
   addressId: string,
   couponCode?: string,
   redeemPoints?: number
-): Promise<CheckoutResult | null> {
+): Promise<CartQuote | null> {
   const parsed = parseOrThrow(cartTotalForAddressSchema, {
     addressId,
     couponCode,
     redeemPoints,
   });
-  const context = await buildCommerceContext(
+  const built = await buildCommerceContext(
     parsed.couponCode,
     parsed.addressId,
     parsed.redeemPoints
   );
-  if (!context) return null;
-
-  const result = await calculateCheckout(context);
-  return checkoutResultToRupees(result);
+  return built ? quote(built) : null;
 }
 
 /**
@@ -169,7 +243,7 @@ export async function calculateCartTotalForAddress(
  * cannot be rotated the way an IP can — an attacker would need a fresh account
  * per bucket, which is a far higher bar than a fresh IP.
  */
-export async function applyCoupon(code: string): Promise<CheckoutResult | null> {
+export async function applyCoupon(code: string): Promise<CartQuote | null> {
   const session = await auth();
   if (!session?.user?.id) return null;
   const couponCode = parseApplyCoupon(code);
@@ -187,7 +261,7 @@ export async function applyCoupon(code: string): Promise<CheckoutResult | null> 
   return calculateCartTotal(couponCode);
 }
 
-export async function removeCoupon(): Promise<CheckoutResult | null> {
+export async function removeCoupon(): Promise<CartQuote | null> {
   return calculateCartTotal();
 }
 
@@ -195,8 +269,9 @@ export async function getEligibleCouponsForCart(): Promise<{
   eligible: Array<{ code: string; description: string; discount: number }>;
   ineligible: Array<{ code: string; reason: string }>;
 } | null> {
-  const context = await buildCommerceContext();
-  if (!context) return null;
+  const built = await buildCommerceContext();
+  if (!built) return null;
+  const { context } = built;
 
   const result = await getEligibleCouponsFromEngine(context, context.cart.subtotal);
 

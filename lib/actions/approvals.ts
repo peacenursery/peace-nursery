@@ -5,7 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requirePermission } from "@/lib/auth-guard";
 import { recordAudit } from "@/lib/audit";
-import { createNotification } from "@/lib/actions/in-app-notifications";
+import { createNotification } from "@/lib/notify";
 import { invalidateLocations, invalidateProducts } from "@/lib/cache/invalidate";
 import { cellsCoveringDisk, DEFAULT_H3_RESOLUTION } from "@/lib/h3";
 import { idSchema, optionalTextSchema } from "@/lib/validation";

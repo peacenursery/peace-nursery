@@ -26,6 +26,8 @@ interface CheckoutPaymentProps {
   disabled?: boolean;
   total: number;
   paymentMethod?: "ONLINE" | "COD";
+  /** The total moved under the customer: re-quote so they see the new one. */
+  onPriceChanged?: () => void;
 }
 
 function loadRazorpayScript(): Promise<void> {
@@ -57,6 +59,7 @@ export function CheckoutPayment({
   disabled,
   total,
   paymentMethod = "ONLINE",
+  onPriceChanged,
 }: CheckoutPaymentProps) {
   const cod = paymentMethod === "COD";
   const router = useRouter();
@@ -80,7 +83,16 @@ export function CheckoutPayment({
         ...(redeemPoints ? { redeemPoints } : {}),
         ...(giftCardCode ? { giftCardCode } : {}),
         ...(cod ? { paymentMethod } : {}),
+        expectedTotal: total,
       });
+
+      if ("error" in result) {
+        toast.error(result.error);
+        if (result.priceChanged) onPriceChanged?.();
+        else router.refresh();
+        setLoading(false);
+        return;
+      }
 
       // A gift card covered the whole bill, or it's cash on delivery: nothing
       // to charge now — the server already confirmed the order.

@@ -307,6 +307,10 @@ export async function sweepStaleReservations(limit = 25): Promise<number> {
 
   for (const order of stale) {
     await releaseOrderInventory(order.id);
+    await prisma.delivery.updateMany({
+      where: { orderId: order.id, status: "AWAITING_PAYMENT" },
+      data: { status: "CANCELLED", closeReason: "Reservation expired" },
+    });
     await prisma.order.update({
       where: { id: order.id },
       data: {

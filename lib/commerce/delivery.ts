@@ -78,12 +78,19 @@ export async function calculateDelivery(
   let freeDeliveryThreshold: number | undefined;
   let amountToFreeDelivery: number | undefined;
 
+  // `applied` is highest priority first. The first SET_DELIVERY_FEE decides
+  // the fee; a later one is a lower-priority default and must not undo it —
+  // letting the last one win is how the unscoped ₹99 courier fee used to
+  // override every outlet's own local fee.
+  let feeSet = false;
   for (const rule of applied) {
+    if (rule.action.type === "SET_DELIVERY_FEE" && feeSet) continue;
     allApplied.push(rule);
 
     switch (rule.action.type) {
       case "SET_DELIVERY_FEE":
         finalFee = toPaise(rule.action.value);
+        feeSet = true;
         break;
       case "ADD_DELIVERY_FEE":
         finalFee += toPaise(rule.action.value);

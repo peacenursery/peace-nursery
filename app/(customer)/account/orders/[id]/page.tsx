@@ -12,7 +12,7 @@ import { OrderStatusTimeline } from "@/components/customer/order-status-timeline
 import { OrderStatusBadge } from "@/components/customer/order-status-badge";
 import { CancelOrderDialog } from "@/components/customer/cancel-order-dialog";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
-import { ORDER_STATUSES } from "@/lib/constants";
+import { DELIVERY_STATUS_LABELS, ORDER_STATUSES, formatArrival } from "@/lib/constants";
 
 const PAYMENT_LABELS: Record<string, string> = {
   PENDING: "Awaiting payment",
@@ -71,6 +71,38 @@ export default async function OrderDetailPage(props: {
 
   const arrival = order.estimatedDeliveryAt ?? order.deliveredAt ?? null;
   const delivered = order.status === ORDER_STATUSES.DELIVERED;
+
+  // One box per delivery (plan §6.3). A rejected delivery is history, not a
+  // parcel: its lines either moved to the next one or were dropped, and the
+  // dropped ones are shown together as refunded.
+  const parcels = order.deliveries.filter((d) => d.status !== "REJECTED");
+  const parcelOf = new Set(parcels.map((d) => d.id));
+  const dropped = order.items.filter((i) => i.cancelledAt && !(i.deliveryId && parcelOf.has(i.deliveryId)));
+  const boxes = [
+    ...parcels.map((d, index) => {
+      const items = order.items.filter((i) => i.deliveryId === d.id);
+      const seller = items.some((i) => i.kind === "OUTLET") ? d.outlet?.name : null;
+      return {
+        key: d.id,
+        title: `${parcels.length > 1 ? `Delivery ${index + 1} of ${parcels.length}` : "Your delivery"}${seller ? ` · Sold by ${seller}` : ""}`,
+        status: DELIVERY_STATUS_LABELS[d.status] ?? d.status,
+        detail:
+          d.status === "DELIVERED" && d.deliveredAt
+            ? `Delivered ${d.deliveredAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
+            : d.status === "CANCELLED" || d.status === "AWAITING_PAYMENT"
+              ? null
+              : formatArrival(d.etaDaysMin, d.etaDaysMax, order.createdAt),
+        tracking: d.trackingNumber ? `${d.courierName ?? "Courier"} tracking ${d.trackingNumber}` : null,
+        items,
+      };
+    }),
+    ...(dropped.length > 0
+      ? [{ key: "dropped", title: "Couldn't be sent", status: "Refunded", detail: null, tracking: null, items: dropped }]
+      : []),
+  ];
+  const refunded = order.refunds
+    .filter((r) => r.status !== "FAILED")
+    .reduce((sum, r) => sum + Number(r.amount), 0);
 
   return (
     <div>
@@ -131,8 +163,21 @@ export default async function OrderDetailPage(props: {
           )}
 
           <Panel title={`Items in shipment (${order.items.length})`}>
+            <div className="space-y-5">
+            {boxes.map((box) => (
+            <div key={box.key}>
+            {(boxes.length > 1 || box.detail || box.tracking) && (
+              <div className="mb-2 text-sm">
+                <p className="font-medium">{box.title}</p>
+                <p className="text-muted-foreground">
+                  {box.status}
+                  {box.detail && ` · ${box.detail}`}
+                </p>
+                {box.tracking && <p className="text-muted-foreground">{box.tracking}</p>}
+              </div>
+            )}
             <ul className="space-y-3">
-              {order.items.map((item) => {
+              {box.items.map((item) => {
                 const media = item.variant.product.media[0];
                 return (
                   <li key={`ship-${item.id}`} className="flex items-center gap-3">
@@ -153,12 +198,16 @@ export default async function OrderDetailPage(props: {
                       <p className="truncate text-sm font-medium">{item.name}</p>
                       <p className="text-xs text-muted-foreground">
                         Qty {item.quantity}
+                        {item.cancelledAt && " · cancelled, refunded"}
                       </p>
                     </div>
                   </li>
                 );
               })}
             </ul>
+            </div>
+            ))}
+            </div>
 
             {/* Anchors to the full breakdown further down this same page —
                 totals, payment and delivery address all already live below. */}
@@ -306,6 +355,15 @@ export default async function OrderDetailPage(props: {
                 <PriceDisplay price={Number(order.total)} />
               </dd>
             </div>
+
+            {refunded > 0 && (
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Refunded to you</dt>
+                <dd className="text-pn-green-700">
+                  <PriceDisplay price={refunded} />
+                </dd>
+              </div>
+            )}
           </dl>
         </Panel>
 

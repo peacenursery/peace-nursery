@@ -6,6 +6,7 @@ import { toPaise, toRupees } from "@/lib/commerce/money";
 import { rateLimit, clientKey } from "@/lib/rate-limit";
 import { reversePointsForOrder } from "@/lib/loyalty";
 import { refundGiftCardForOrder } from "@/lib/gift-cards";
+import { cancelOrderDeliveries, offerDeliveries } from "@/lib/deliveries";
 
 /**
  * Razorpay delivers a modest number of events; anything far above this is not
@@ -89,11 +90,14 @@ export async function POST(request: NextRequest) {
       // inventoryStatus is still "RESERVED", so a webhook delivery that
       // races (or duplicates) the client-side verifyPayment call is safe.
       await captureOrderInventory(payment.orderId);
+      // Only deliveries still AWAITING_PAYMENT are offered, so a replayed
+      // capture (or one racing verifyPayment) offers each outlet once.
+      await offerDeliveries(payment.orderId);
       break;
     }
 
     case "payment.failed": {
-      await prisma.$transaction([
+      const [, cancelled] = await prisma.$transaction([
         prisma.payment.update({
           where: { id: payment.id },
           data: {
@@ -114,6 +118,9 @@ export async function POST(request: NextRequest) {
           },
         }),
       ]);
+      // Only when this event is what cancelled it: a failure arriving after
+      // a capture must not stop deliveries of a paid order.
+      if (cancelled.count > 0) await cancelOrderDeliveries(payment.orderId, "Payment failed");
       // Idempotent — no-op if already released by verifyPayment or a sweep.
       await releaseOrderInventory(payment.orderId);
       break;

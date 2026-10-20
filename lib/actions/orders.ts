@@ -8,8 +8,6 @@ import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { invalidateOrders } from "@/lib/cache/invalidate";
 import { ADMIN_ITEMS_PER_PAGE, ORDER_STATUSES } from "@/lib/constants";
 import { requirePermission } from "@/lib/auth-guard";
-import { createNotification } from "@/lib/actions/in-app-notifications";
-import { createAuditLog } from "@/lib/actions/audit";
 import {
   idSchema,
   parseOrThrow,
@@ -21,43 +19,15 @@ import {
   orderStatusSchema,
   parseCheckoutInput,
 } from "@/lib/validation/checkout";
-import {
-  awardPointsForOrder,
-  redeemPointsForOrder,
-  reversePointsForOrder,
-} from "@/lib/loyalty";
+import { redeemPointsForOrder } from "@/lib/loyalty";
 import {
   applicableGiftCardPaise,
   getGiftCardState,
-  refundGiftCardForOrder,
   spendGiftCardForOrder,
 } from "@/lib/gift-cards";
-import { sendOrderConfirmationEmail, sendOrderStatusEmail } from "@/lib/email";
+import { sendOrderConfirmationEmail } from "@/lib/email";
 import { evaluateUserSegments } from "@/lib/segments";
 
-/** Customer-facing wording for order states, so a notification reads like a
- *  sentence rather than an enum. */
-const ORDER_STATUS_LABELS: Record<string, string> = {
-  PENDING: "awaiting payment",
-  CONFIRMED: "confirmed",
-  PROCESSING: "being prepared",
-  PACKED: "packed and ready",
-  OUT_FOR_DELIVERY: "on its way",
-  DELIVERED: "delivered",
-  CANCELLED: "cancelled",
-  REFUNDED: "refunded",
-};
-
-/** Sentence fragments completing "order PN1234 …" in the status email. */
-const ORDER_STATUS_MESSAGES: Record<string, string> = {
-  CONFIRMED: "is confirmed and we're getting it ready.",
-  PROCESSING: "is being prepared for dispatch.",
-  PACKED: "is packed and waiting to go out.",
-  OUT_FOR_DELIVERY: "is on its way to you.",
-  DELIVERED: "has been delivered. We hope it settles in well.",
-  CANCELLED: "has been cancelled. Any payment will be refunded.",
-  REFUNDED: "has been refunded.",
-};
 import {
   calculateCheckout,
   decimalToPaise,
@@ -67,9 +37,11 @@ import {
 import type { CommerceContext } from "@/lib/commerce";
 import { CART_ITEMS_INCLUDE, toCartItemContexts } from "@/lib/cart-context";
 import { resolveCoverage } from "@/lib/coverage";
-import { candidateSources } from "@/lib/delivery-availability";
+import { cartRouteLines, deliveryGroupsFor } from "@/lib/cart-context";
+import { route } from "@/lib/routing";
+import { applyOrderStatus } from "@/lib/order-status";
+import { cancelOrderDeliveries, reserveForDelivery } from "@/lib/deliveries";
 import {
-  reserveOrderInventory,
   releaseOrderInventory,
   sweepStaleReservations,
 } from "@/lib/inventory-reservation";
@@ -190,6 +162,8 @@ export async function createOrder(raw: {
   redeemPoints?: number;
   /** Gift card code to put towards the bill. A tender, not a discount. */
   giftCardCode?: string;
+  /** The total the customer was shown, in rupees. */
+  expectedTotal?: number;
 }) {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
@@ -247,6 +221,14 @@ export async function createOrder(raw: {
 
   const cartItems = await toCartItemContexts(cart.items, location.marketId);
 
+  // Where each line comes from, decided once for the shipping address: the
+  // deliveries priced below are the deliveries created and reserved.
+  const plan = await route(cartRouteLines(cart.items, cartItems), coverage);
+  if (plan.unavailable.length > 0) {
+    const first = plan.unavailable[0];
+    throw new Error(`${first.productName}: ${first.reason}. Remove it from your cart to place the order.`);
+  }
+
   const rawSubtotal = cartItems.reduce(
     (sum, item) => sum + item.basePrice * item.quantity,
     0
@@ -271,9 +253,21 @@ export async function createOrder(raw: {
     dateTime: new Date(),
     couponCode: data.couponCode,
     redeemPoints: data.redeemPoints,
+    deliveryGroups: deliveryGroupsFor(plan),
   };
 
   const checkout = await calculateCheckout(context);
+
+  // Never charge a total the customer didn't see: a price, a fee or an offer
+  // that moved since checkout opened sends them back to look (plan E2).
+  if (
+    data.expectedTotal !== undefined &&
+    Math.round(data.expectedTotal * 100) !== checkout.grandTotal
+  ) {
+    throw new Error(
+      `PRICE_CHANGED: Your total is now ₹${(checkout.grandTotal / 100).toLocaleString("en-IN")}. Check it and place the order again.`
+    );
+  }
 
   // A gift card pays part of the bill; it does not change the bill. Resolve
   // it against the grand total AFTER every discount, and re-resolve it here
@@ -308,16 +302,6 @@ export async function createOrder(raw: {
   await sweep;
 
   const order = await prisma.$transaction(async (tx) => {
-    const reservation = await reserveOrderInventory(
-      tx,
-      cart.items.map((item) => ({
-        variantId: item.variantId,
-        quantity: item.quantity,
-        productName: item.variant.product.name,
-        sources: candidateSources(item.variant.product, coverage).map((o) => o.id),
-      }))
-    );
-
     const createdOrder = await tx.order.create({
       data: {
         orderNumber: generateOrderNumber(),
@@ -335,49 +319,13 @@ export async function createOrder(raw: {
         total: checkout.grandTotal / 100,
         couponCode: checkout.couponCode ?? null,
         inventoryStatus: "RESERVED",
-        items: {
-          create: cart.items.map((item) => {
-            const pricing = itemPricingMap.get(item.variantId);
-            // lineTotal is the engine's promotion-adjusted figure for this
-            // line; pricing.effectivePrice is only the PRICE_RULE result and
-            // does not carry item-level PROMOTION_RULE discounts. Multiplying
-            // effectivePrice by quantity therefore overstated the line
-            // whenever an item promotion fired, so the order's line items
-            // summed to more than its own subtotal minus promotionDiscount.
-            // Derive both fields from lineTotal so they always reconcile.
-            // The market price the engine started from, not the national
-            // one on the variant: it is what the customer saw and paid.
-            const unitPricePaise =
-              pricing?.basePrice ?? decimalToPaise(item.variant.price);
-            const lineTotalPaise = pricing
-              ? pricing.lineTotal
-              : unitPricePaise * item.quantity;
-            const effectiveUnitPaise = Math.round(lineTotalPaise / item.quantity);
-            return {
-              variantId: item.variantId,
-              name: `${item.variant.product.name} — ${item.variant.name}`,
-              sku: item.variant.sku,
-              price: unitPricePaise / 100,
-              effectivePrice: effectiveUnitPaise / 100,
-              unitDiscount: pricing ? pricing.discount / 100 : 0,
-              quantity: item.quantity,
-              total: lineTotalPaise / 100,
-              outletId: reservation.outletByOrderLine.get(item.variantId) ?? null,
-            };
-          }),
-        },
-        // What stock actually moved, which is not the same as what the
-        // customer bought once bundles exist. capture/release read these.
-        stockMovements: { create: reservation.movements },
         ruleSnapshots: {
           // rule.discountAmount is signed paise from the pricing engine
           // (lib/commerce/pricing.ts does effectivePrice -= discountAmount,
           // so a negative value is a surcharge). Store it as an unsigned
           // rupee magnitude plus an explicit isSurcharge flag rather than
           // persisting the raw sign, so the permanent audit record can't be
-          // misread the way a bare negative "discount" would be. Mirrors the
-          // explicit surcharge/discount direction introduced for the rule
-          // editor and simulator in commit 1b4df09.
+          // misread the way a bare negative "discount" would be.
           create: checkout.appliedRules.map((rule) => ({
             ruleId: rule.ruleId,
             ruleName: rule.ruleName,
@@ -391,8 +339,65 @@ export async function createOrder(raw: {
           })),
         },
       },
-      include: { items: true, ruleSnapshots: true },
     });
+
+    // One delivery per outlet the router chose, each reserving its own lines
+    // at its own outlet. No outlet sees it until it is paid for.
+    for (const group of plan.groups) {
+      const delivery = await tx.delivery.create({
+        data: {
+          orderId: createdOrder.id,
+          outletId: group.outlet.id,
+          mode: group.mode,
+          fee: (checkout.deliveries?.find((d) => d.key === group.outlet.id)?.fee ?? 0) / 100,
+          etaDaysMin: group.outlet.etaDaysMin,
+          etaDaysMax: group.outlet.etaDaysMax,
+        },
+      });
+      const lines = cart.items.filter((item) => group.variantIds.includes(item.variantId));
+      await tx.orderItem.createMany({
+        data: lines.map((item) => {
+          const pricing = itemPricingMap.get(item.variantId);
+          // lineTotal is the engine's promotion-adjusted figure for this
+          // line; pricing.effectivePrice is only the PRICE_RULE result and
+          // does not carry item-level PROMOTION_RULE discounts. Derive both
+          // fields from lineTotal so they always reconcile. The market price
+          // the engine started from, not the national one on the variant:
+          // it is what the customer saw and paid.
+          const unitPricePaise =
+            pricing?.basePrice ?? decimalToPaise(item.variant.price);
+          const lineTotalPaise = pricing
+            ? pricing.lineTotal
+            : unitPricePaise * item.quantity;
+          const effectiveUnitPaise = Math.round(lineTotalPaise / item.quantity);
+          return {
+            orderId: createdOrder.id,
+            variantId: item.variantId,
+            name: `${item.variant.product.name} — ${item.variant.name}`,
+            sku: item.variant.sku,
+            price: unitPricePaise / 100,
+            effectivePrice: effectiveUnitPaise / 100,
+            unitDiscount: pricing ? pricing.discount / 100 : 0,
+            quantity: item.quantity,
+            total: lineTotalPaise / 100,
+            outletId: group.outlet.id,
+            deliveryId: delivery.id,
+            kind: item.variant.product.kind,
+          };
+        }),
+      });
+      await reserveForDelivery(tx, {
+        orderId: createdOrder.id,
+        deliveryId: delivery.id,
+        outletId: group.outlet.id,
+        captured: false,
+        lines: lines.map((item) => ({
+          variantId: item.variantId,
+          quantity: item.quantity,
+          productName: item.variant.product.name,
+        })),
+      });
+    }
 
     if (checkout.couponCode) {
       await redeemCoupon(
@@ -429,7 +434,10 @@ export async function createOrder(raw: {
       );
     }
 
-    return createdOrder;
+    return tx.order.findUniqueOrThrow({
+      where: { id: createdOrder.id },
+      include: { items: true },
+    });
   });
 
   await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
@@ -472,94 +480,12 @@ export async function updateOrderStatus(id: string, status: string) {
   // is how PACKED/SHIPPED once leaked in and left the customer timeline
   // unable to locate the order's step.
   const nextStatus = parseOrThrow(orderStatusSchema, status);
-
-  const previous = await prisma.order.findUnique({
-    where: { id: orderId },
-    select: { status: true, deliveredAt: true },
-  });
-  if (!previous) throw new Error("Order not found");
-
-  const order = await prisma.order.update({
-    where: { id: orderId },
-    data: {
-      status: nextStatus,
-      // Stamp once. Re-entering DELIVERED (an operator correcting a status
-      // back and forth) must not move the delivery time.
-      ...(nextStatus === ORDER_STATUSES.DELIVERED && !previous.deliveredAt
-        ? { deliveredAt: new Date() }
-        : {}),
-      // Append-only history, which is what puts a real time beside each step
-      // of the customer's tracking timeline. Written only when the status
-      // actually changed, so re-saving the same status does not add a row.
-      ...(previous.status !== nextStatus
-        ? { statusEvents: { create: { status: nextStatus } } }
-        : {}),
-    },
-  });
-
-  // Points are earned on delivery, not on payment: a refunded or undelivered
-  // order should never have paid out. awardPointsForOrder is idempotent
-  // through a unique (orderId, reason) constraint, so re-marking an order
-  // DELIVERED cannot credit it twice.
-  if (nextStatus === ORDER_STATUSES.DELIVERED) {
-    await awardPointsForOrder(order.id);
-    // Cash on delivery: the rider collected it at the door.
-    await prisma.payment.updateMany({
-      where: { orderId: order.id, method: "COD", status: "PENDING" },
-      data: { status: "CAPTURED" },
-    });
-  }
-  // A refund takes back what the order earned and returns what it spent.
-  if (nextStatus === ORDER_STATUSES.REFUNDED) {
-    await reversePointsForOrder(order.id);
-    // Gift-card value goes back on the card, not to the payment method — it
-    // never came from the payment method in the first place.
-    await refundGiftCardForOrder(order.id);
-  }
-
-  // A status change is the operator action most worth being able to trace
-  // later — "who marked this delivered, and when" is the first question
-  // asked about a disputed order.
-  await createAuditLog({
-    action: "STATUS_CHANGED",
-    resource: "order",
-    resourceId: order.id,
-    oldData: { status: previous.status },
-    newData: { status: nextStatus },
-  });
-
-  // The customer, not the admin performing the change, is the recipient.
-  // createNotification swallows its own failures — a notification that fails
-  // to record must not undo a status change that already committed.
-  const statusLabel = ORDER_STATUS_LABELS[nextStatus] ?? nextStatus.toLowerCase();
-
-  await createNotification({
-    userId: order.userId,
-    type: "ORDER_UPDATE",
-    title: `Order ${order.orderNumber} is ${statusLabel}`,
-    message: `We'll keep you posted as it moves along.`,
-    link: `/account/orders/${order.id}`,
-  });
-
-  const recipient = await prisma.user.findUnique({
-    where: { id: order.userId },
-    select: { email: true, name: true },
-  });
-  if (recipient?.email) {
-    await sendOrderStatusEmail({
-      to: recipient.email,
-      customerName: recipient.name,
-      orderNumber: order.orderNumber,
-      orderId: order.id,
-      statusLabel,
-      message: ORDER_STATUS_MESSAGES[nextStatus] ?? `is now ${statusLabel}.`,
-    });
-  }
-
-  invalidateOrders(orderId);
+  const order = await applyOrderStatus(orderId, nextStatus);
+  // An operator cancelling by hand stops its deliveries too, or an outlet
+  // would go on preparing an order the customer was told is cancelled.
+  if (nextStatus === ORDER_STATUSES.CANCELLED) await cancelOrderDeliveries(orderId, "Cancelled by Peace Nursery");
   return order;
 }
-
 
 export async function getOrderCount() {
   await requirePermission("order", "read");
@@ -589,6 +515,24 @@ const loadOrderForCustomer = cache(async (id: string) => {
       },
       payments: true,
       returnRequests: true,
+      deliveries: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          status: true,
+          mode: true,
+          etaDaysMin: true,
+          etaDaysMax: true,
+          trackingNumber: true,
+          courierName: true,
+          deliveredAt: true,
+          outlet: { select: { name: true } },
+        },
+      },
+      refunds: {
+        where: { status: { in: ["PROCESSED", "PENDING", "FAILED"] } },
+        select: { id: true, amount: true, status: true },
+      },
       // Oldest first, so the timeline can take the FIRST time each status was
       // reached and a later correction cannot rewrite what the customer was
       // already told.
@@ -621,6 +565,8 @@ export async function cancelOrder(orderId: string, reason: string) {
     },
   });
 
+  // The outlets stop, the stock goes back, and a paid order is refunded.
+  await cancelOrderDeliveries(parsed.orderId, "You cancelled the order", session.user.id);
   // Idempotent: no-ops if this order's inventory was already released
   // (e.g. a stale-reservation sweep beat the customer to it).
   await releaseOrderInventory(parsed.orderId);

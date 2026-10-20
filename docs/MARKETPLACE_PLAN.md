@@ -182,9 +182,17 @@ outline below is the target, and later phases add to it):
   `courierExcludedPrefixes`) instead of a `NATIONWIDE` service area.
 - `Membership(userId, roleId, outletId?)` replaces `UserRole`; `Role.scope` is
   `PLATFORM` or `OUTLET`. Customers hold no role.
-- Not yet built (their phase adds them): `Delivery`, `Assignment`,
-  `ChangeRequest`, `CommissionPlan`, `LedgerEntry`, `Refund`, `CashCollection`,
-  `Setting`, outlet-owned categories, Razorpay linked-account fields.
+- **`Delivery` is also the assignment** (Phase 3). An outlet rejecting or
+  letting an offer lapse closes its row as `REJECTED` and the lines that can
+  travel move to a new delivery, so an order's REJECTED rows are the outlets
+  already tried. No separate `Assignment` table; one outlet per delivery
+  row makes "fulfilled twice" impossible by construction. `OrderItem` carries
+  `deliveryId`, `kind` and `cancelledAt`; `OrderStockMovement` belongs to a
+  delivery and is deleted when that delivery's stock is released.
+- **`Refund`** rows are written before the gateway is asked; a failure stays
+  `FAILED` on `/admin/deliveries` for an operator.
+- Not yet built (their phase adds them): `CommissionPlan`, `LedgerEntry`,
+  `CashCollection`, `Setting`, Razorpay linked-account fields.
 
 ### 4.1 Entities
 
@@ -661,7 +669,7 @@ committed on its own. PRD §17.3 scenarios become smoke tests in their phase.
 |---|---|---|---|
 | 1. Foundation ✅ | Fresh schema + seed (the §15 world), memberships + platform guards, Quick deleted, outlets + service areas admin, markets + city price book, size standards, pincode pill + gate + waitlist, outlet-product review (publish / reject), per-line reservation from reachable outlets | last plant (E1, at the reservation layer) | L |
 | 2. Outlet panel and admin control ✅ | `/outlet/apply`, the `/outlet/[slug]` panel (today, own products + store categories, platform listings with supply price, stock + confirm-all, delivery areas by request, own delivery fees, store profile, team), `/admin/approvals` (applications, outlet products, listings with size-band and margin check, area and product-edit requests), `/store/[slug]`, sign-in routing by membership, audit on every outlet write | outlet isolation (45-outlet) | L |
-| 3. Routing, checkout, orders | `route()`, reservation, delivery groups, online payment, offer → accept / reject / timeout → re-route / refund / hold, admin override, notifications + templates | last plant · outlet rejects · callback twice · price changes in cart | XL |
+| 3. Routing, checkout, orders ✅ | `route()`, reservation, delivery groups, online payment, offer → accept / reject / timeout → re-route / refund / hold, admin override, notifications + templates | last plant · outlet rejects · callback twice · price changes in cart | XL |
 | 4. Delivery | Rider PWA, OTP, proof, failed delivery, COD collect + deposit, courier AWB, COD switch | failed delivery and refund | L |
 | 5. Money | Route linked accounts, transfers on hold, release after window, reversals, ledger, COD netting, commission plans, earnings view, finance reports, CSV | settlement after commission and adjustments | L |
 | 6. After-sale and quality | Self-cancel, complaints with photos, replace / refund / partial, recoveries, scores, suspension, SMS | cancel after payment · partial fulfilment | L |
@@ -680,9 +688,33 @@ invited by email and join only when they accept, signed in with that address
 only members of an ACTIVE outlet may upload catalogue photos; stale stock
 is flagged but not yet excluded from routing (Phase 3).
 
-Phase 1 shortcuts, each with its owner phase: orders reserve each line at
-the first outlet that can fill it with no grouping shown to the customer
-(Phase 3 router); login routing for riders waits for their app (Phase 4).
+Phase 3 as built: `lib/routing.ts` (`route()`: outlet products pinned,
+platform lines ride along with an outlet already sending something, then
+greedy fewest deliveries in coverage order, partner margin guard) feeds the
+cart, checkout and `createOrder` alike; `calculateCheckout` prices one fee
+per delivery from that outlet's own rules (`context.deliveryGroups`).
+`lib/deliveries.ts` holds the lifecycle — offer on payment (idempotent, so a
+replayed capture offers once), accept, step through to `DELIVERED`, reject
+or lapse → outlet-product lines dropped and refunded, platform lines on
+`ON_HOLD` and re-offered to the next outlet, hold expiry → cancel and refund
+— with every transition a conditional update on the current status. The
+clock is `/api/cron/delivery-deadlines` (every 15 min) plus a best-effort
+sweep whenever an outlet or `/admin/deliveries` opens orders. Placing refuses
+a total the customer didn't see (E2). The order's status is derived from its
+deliveries, through one `applyOrderStatus` the admin dropdown also uses.
+Fixed on the way: the unscoped ₹99 courier fee was overriding every outlet's
+local fee (the highest-priority SET_DELIVERY_FEE now wins), and
+`createNotification` moved out of the server-action file (it let any client
+notify any user).
+
+Phase 3 shortcuts, each with its owner phase: deadlines are plain hours, not
+business hours, and routing preference is coverage order, not a weighted
+score (Phase 6, with the scores); stale stock still isn't excluded from
+routing (Phase 5, when partners hold stock); a reservation lost to a race
+asks the customer to try again instead of re-routing once; outlets mark
+`DELIVERED` themselves until rider OTP (Phase 4); notification templates
+are code, not editable rows; a gift-card-paid share of a partial refund is
+left to an operator. Login routing for riders waits for their app (Phase 4).
 
 Launch line: own outlets only, online payment → after Phase 3. With partner
 outlets → after Phase 5 (they can't be paid before). COD in a market → after

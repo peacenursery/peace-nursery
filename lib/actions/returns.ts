@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { requirePermission } from "@/lib/auth-guard";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
-import { createNotification } from "@/lib/actions/in-app-notifications";
+import { createNotification } from "@/lib/notify";
 import { createAuditLog } from "@/lib/actions/audit";
 import { invalidateReturns } from "@/lib/cache/invalidate";
 import { idSchema, parseOrThrow, safePageNumber, safeQueryString } from "@/lib/validation";

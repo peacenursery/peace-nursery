@@ -23,6 +23,7 @@ import {
   ScrollText,
   RotateCcw,
   LifeBuoy,
+  Truck,
 } from "lucide-react"
 import {
   Sidebar,
@@ -56,6 +57,7 @@ const navSections = [
     label: "COMMERCE",
     items: [
       { title: "Orders", href: "/admin/orders", icon: ShoppingBag },
+      { title: "Deliveries", href: "/admin/deliveries", icon: Truck },
       { title: "Rules & coupons", href: "/admin/rules", icon: Scale },
       { title: "Gift cards", href: "/admin/gift-cards", icon: Gift },
       { title: "Simulator", href: "/admin/rules/simulate", icon: FlaskConical },

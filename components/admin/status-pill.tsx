@@ -67,6 +67,17 @@ const STATUS_TONES: Record<string, { tone: StatusTone; icon?: LucideIcon }> = {
   CANCELLED: { tone: "danger" },
   REFUNDED: { tone: "warning", icon: RotateCcw },
 
+  // Deliveries
+  AWAITING_PAYMENT: { tone: "neutral", icon: Clock },
+  OFFERED: { tone: "warning", icon: Clock },
+  ACCEPTED: { tone: "info" },
+  PREPARING: { tone: "progress" },
+  READY: { tone: "progress" },
+  SHIPPED: { tone: "info", icon: Truck },
+  ON_HOLD: { tone: "danger", icon: Clock },
+  PROCESSED: { tone: "success" },
+  NONE_DUE: { tone: "neutral" },
+
   // Payments
   AUTHORIZED: { tone: "info" },
   CAPTURED: { tone: "success" },

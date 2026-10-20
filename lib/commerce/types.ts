@@ -149,6 +149,19 @@ export interface CommerceContext {
    * customer actually holds.
    */
   redeemPoints?: number;
+  /**
+   * The deliveries the router split the cart into. Each pays its own fee,
+   * from the outlet's own DELIVERY_RULEs (a courier delivery has no outlet,
+   * so the unscoped courier fee applies). Absent: one fee for the cart.
+   */
+  deliveryGroups?: DeliveryGroupContext[];
+}
+
+export interface DeliveryGroupContext {
+  key: string;
+  /** Unset for a courier delivery. */
+  outletId?: string;
+  variantIds: string[];
 }
 
 // ─── Rule with Relations ─────────────────────
@@ -226,6 +239,13 @@ export interface CouponResult {
   appliedRule?: AppliedRule;
 }
 
+export interface DeliveryQuote {
+  key: string;
+  fee: number;
+  freeDeliveryThreshold?: number;
+  amountToFreeDelivery?: number;
+}
+
 export interface CheckoutResult {
   currency: string;
   items: ItemPricingResult[];
@@ -247,6 +267,8 @@ export interface CheckoutResult {
   freeDelivery: boolean;
   freeDeliveryThreshold?: number;
   amountToFreeDelivery?: number;
+  /** One per context.deliveryGroups entry; deliveryFee is their sum. */
+  deliveries?: DeliveryQuote[];
   appliedRules: AppliedRule[];
   rejectedRules: RejectedRule[];
   couponCode?: string;

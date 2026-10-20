@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { createNotification } from "@/lib/actions/in-app-notifications";
+import { createNotification } from "@/lib/notify";
 
 /**
  * Watering reminders for My Plants.

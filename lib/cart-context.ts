@@ -1,7 +1,8 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { decimalToPaise } from "@/lib/commerce";
-import type { CartItemContext } from "@/lib/commerce";
+import type { CartItemContext, DeliveryGroupContext } from "@/lib/commerce";
+import type { RouteLine, RoutePlan } from "@/lib/routing";
 import { marketPrices } from "@/lib/market-prices";
 
 /** What every cart read includes, so the engine sees the same lines everywhere. */
@@ -46,5 +47,27 @@ export async function toCartItemContexts(
     sku: item.variant.sku,
     productName: item.variant.product.name,
     variantName: item.variant.name,
+  }));
+}
+
+/** Router lines for a cart, priced as the engine priced them. */
+export function cartRouteLines(items: CartRow[], contexts: CartItemContext[]): RouteLine[] {
+  return items.map((item) => ({
+    variantId: item.variantId,
+    quantity: item.quantity,
+    isBundle: item.variant.isBundle,
+    unitPrice: contexts.find((c) => c.variantId === item.variantId)?.basePrice ?? 0,
+    productName: item.variant.product.name,
+    product: item.variant.product,
+  }));
+}
+
+/** The engine's view of a route plan: one fee per delivery, keyed by outlet. */
+export function deliveryGroupsFor(plan: RoutePlan): DeliveryGroupContext[] {
+  return plan.groups.map((g) => ({
+    key: g.outlet.id,
+    // A courier delivery pays the courier fee, not the outlet's local one.
+    outletId: g.mode === "LOCAL" ? g.outlet.id : undefined,
+    variantIds: g.variantIds,
   }));
 }

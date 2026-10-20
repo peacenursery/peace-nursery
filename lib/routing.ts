@@ -1,0 +1,183 @@
+import "server-only";
+import { prisma } from "@/lib/prisma";
+import { bundleAvailability } from "@/lib/bundles";
+import type { Coverage, OutletRef } from "@/lib/coverage";
+import { candidateSources } from "@/lib/delivery-availability";
+import {
+  DELIVERY_RESTRICTIONS,
+  GATEWAY_FEE_RATE,
+  LISTING_STATUSES,
+  MIN_CONTRIBUTION_MARGIN_RUPEES,
+  OUTLET_TYPES,
+  PRODUCT_KINDS,
+} from "@/lib/constants";
+
+/**
+ * The router (docs/MARKETPLACE_PLAN.md §6): which outlet sends each line of
+ * a cart, grouped into as few deliveries as it can.
+ *
+ *   1. An outlet product goes with its own outlet.
+ *   2. A platform product rides along with an outlet already sending
+ *      something, when that outlet has it.
+ *   3. Otherwise the outlet that can send the most of what is left wins —
+ *      one that can send it all is simply the best case — nearest local
+ *      outlet first, couriers last. Repeat until nothing is left.
+ *   4. A line nobody can send is unavailable, with the reason.
+ *
+ * The cart, checkout and order placement all call this with the same
+ * coverage, so the deliveries the customer is shown are the ones placed.
+ *
+ * ponytail: preference is the coverage order (distance, then courier ETA),
+ * not the weighted score of plan §6.1 — there are no reliability or quality
+ * scores to weigh yet (Phase 6). Stale stock is not excluded either; that
+ * matters once partners hold stock (Phase 5).
+ */
+
+export type RouteLine = {
+  variantId: string;
+  quantity: number;
+  isBundle: boolean;
+  /** What the customer pays per unit, in paise — for the partner margin check. */
+  unitPrice: number;
+  productName: string;
+  product: { kind: string; ownerOutletId: string | null; deliveryRestriction: string };
+};
+
+export type DeliveryGroup = {
+  outlet: OutletRef;
+  mode: "LOCAL" | "COURIER";
+  variantIds: string[];
+};
+
+export type RoutePlan = {
+  groups: DeliveryGroup[];
+  unavailable: Array<{ variantId: string; productName: string; reason: string }>;
+};
+
+/** Is a partner's supply price still worth routing a platform line to? (plan §5) */
+function viable(unitPricePaise: number, supplyPrice: number | null): boolean {
+  if (supplyPrice === null) return true;
+  const price = unitPricePaise / 100;
+  return price - supplyPrice - price * GATEWAY_FEE_RATE >= MIN_CONTRIBUTION_MARGIN_RUPEES;
+}
+
+function unavailableReason(line: RouteLine, coverage: Coverage, hasSources: boolean): string {
+  if (hasSources) return "Out of stock near you";
+  if (line.product.kind === PRODUCT_KINDS.OUTLET) return `Its nursery doesn't deliver to ${coverage.pincode}`;
+  if (line.product.deliveryRestriction === DELIVERY_RESTRICTIONS.LOCAL_ONLY) {
+    return `Delivered locally only — not available at ${coverage.pincode}`;
+  }
+  return `Not available at ${coverage.pincode}`;
+}
+
+export async function route(
+  lines: RouteLine[],
+  coverage: Coverage,
+  /** Outlets already tried for these lines (a rejection or a lapsed offer). */
+  exclude: string[] = []
+): Promise<RoutePlan> {
+  const sourcesOf = new Map(
+    lines.map((l) => [
+      l.variantId,
+      candidateSources(l.product, coverage).filter((o) => !exclude.includes(o.id)),
+    ])
+  );
+  const outletIds = [...new Set([...sourcesOf.values()].flat().map((o) => o.id))];
+
+  const plainIds = lines.filter((l) => !l.isBundle).map((l) => l.variantId);
+  const stock = plainIds.length
+    ? await prisma.inventory.findMany({
+        where: {
+          variantId: { in: plainIds },
+          outletId: { in: outletIds },
+          listingStatus: LISTING_STATUSES.APPROVED,
+        },
+        select: {
+          variantId: true,
+          outletId: true,
+          available: true,
+          supplyPrice: true,
+          outlet: { select: { type: true } },
+        },
+      })
+    : [];
+
+  // Which outlets can fill each line on their own, in preference order.
+  const fillers = new Map<string, OutletRef[]>();
+  for (const line of lines) {
+    const can: OutletRef[] = [];
+    for (const outlet of sourcesOf.get(line.variantId)!) {
+      if (line.isBundle) {
+        if ((await bundleAvailability(line.variantId, outlet.id)) >= line.quantity) can.push(outlet);
+        continue;
+      }
+      const row = stock.find((s) => s.variantId === line.variantId && s.outletId === outlet.id);
+      if (!row || row.available < line.quantity) continue;
+      const partnerPlatformLine =
+        line.product.kind === PRODUCT_KINDS.PLATFORM && row.outlet.type === OUTLET_TYPES.PARTNER;
+      if (partnerPlatformLine && !viable(line.unitPrice, row.supplyPrice === null ? null : Number(row.supplyPrice))) {
+        continue;
+      }
+      can.push(outlet);
+    }
+    fillers.set(line.variantId, can);
+  }
+
+  const groups = new Map<string, DeliveryGroup>();
+  const add = (outlet: OutletRef, variantId: string) => {
+    const group = groups.get(outlet.id) ?? {
+      outlet,
+      mode: coverage.local.some((l) => l.id === outlet.id) ? "LOCAL" : "COURIER",
+      variantIds: [],
+    };
+    group.variantIds.push(variantId);
+    groups.set(outlet.id, group);
+  };
+
+  const unavailable: RoutePlan["unavailable"] = [];
+  let open: RouteLine[] = [];
+  for (const line of lines) {
+    const can = fillers.get(line.variantId)!;
+    if (can.length === 0) {
+      unavailable.push({
+        variantId: line.variantId,
+        productName: line.productName,
+        reason: unavailableReason(line, coverage, sourcesOf.get(line.variantId)!.length > 0),
+      });
+    } else if (line.product.kind === PRODUCT_KINDS.OUTLET) {
+      add(can[0], line.variantId);
+    } else {
+      open.push(line);
+    }
+  }
+
+  // Ride along with a delivery that is happening anyway.
+  open = open.filter((line) => {
+    const rider = fillers.get(line.variantId)!.find((o) => groups.has(o.id));
+    if (rider) add(rider, line.variantId);
+    return !rider;
+  });
+
+  // Fewest new deliveries: the outlet covering most of what is left, again
+  // and again. Ties go to the more preferred outlet (earlier in coverage).
+  const preference = [...coverage.local, ...coverage.courier];
+  while (open.length > 0) {
+    let best: OutletRef | null = null;
+    let bestCount = 0;
+    for (const outlet of preference) {
+      const count = open.filter((l) => fillers.get(l.variantId)!.some((o) => o.id === outlet.id)).length;
+      if (count > bestCount) {
+        best = outlet;
+        bestCount = count;
+      }
+    }
+    const chosen = best!;
+    open = open.filter((line) => {
+      const fits = fillers.get(line.variantId)!.some((o) => o.id === chosen.id);
+      if (fits) add(chosen, line.variantId);
+      return !fits;
+    });
+  }
+
+  return { groups: [...groups.values()], unavailable };
+}

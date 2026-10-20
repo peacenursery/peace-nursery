@@ -435,7 +435,9 @@ model BundleComponent {
 }
 
 /// What stock actually moved for an order, as opposed to what the customer
-/// bought.
+/// bought. Each row belongs to the delivery whose outlet holds the stock;
+/// releasing a delivery (rejected, re-routed, cancelled) gives its rows'
+/// stock back and deletes them, so whatever remains is still held.
 ///
 /// These differ the moment bundles exist: the customer buys one "Beginner
 /// Set", but the stock that moves is a pothos, a pot and a bag of soil. The
@@ -443,18 +445,20 @@ model BundleComponent {
 /// no Inventory row at all, so keying stock movements off OrderItem would
 /// silently match nothing and leak the components' stock forever.
 model OrderStockMovement {
-  id                   String   @id @default(cuid())
-  orderId              String
-  variantId String
-  outletId  String
-  quantity  Int
-  createdAt DateTime @default(now())
+  id         String   @id @default(cuid())
+  orderId    String
+  deliveryId String
+  variantId  String
+  outletId   String
+  quantity   Int
+  createdAt  DateTime @default(now())
 
-  order   Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  variant ProductVariant @relation(fields: [variantId], references: [id])
-  outlet  Outlet         @relation(fields: [outletId], references: [id])
+  order    Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  delivery Delivery       @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  variant  ProductVariant @relation(fields: [variantId], references: [id])
+  outlet   Outlet         @relation(fields: [outletId], references: [id])
 
-  @@unique([orderId, variantId, outletId])
+  @@unique([deliveryId, variantId])
   @@index([orderId])
 }
 
@@ -562,6 +566,7 @@ model Outlet {
   stockMovements OrderStockMovement[]
   changeRequests ChangeRequest[]
   invites        OutletInvite[]
+  deliveries     Delivery[]
 
   @@index([status, type])
 }
@@ -843,6 +848,73 @@ model Order {
   giftCardTransactions GiftCardTransaction[]
   stockMovements OrderStockMovement[]
   statusEvents   OrderStatusEvent[]
+  deliveries     Delivery[]
+  refunds        Refund[]
+}
+
+/// One parcel of an order: the lines one outlet sends, with its own fee,
+/// promise and status (docs/MARKETPLACE_PLAN.md §6). A delivery is also the
+/// assignment — when an outlet rejects or lets the offer lapse, the row is
+/// closed as REJECTED and the lines that can travel move to a new delivery,
+/// so an order's REJECTED rows are the outlets already tried.
+model Delivery {
+  id             String    @id @default(cuid())
+  orderId        String
+  /// Null only while ON_HOLD: nobody could take the lines.
+  outletId       String?
+  /// LOCAL (the outlet's own riders) or COURIER.
+  mode           String
+  /// AWAITING_PAYMENT, OFFERED, ACCEPTED, PREPARING, READY,
+  /// OUT_FOR_DELIVERY, SHIPPED, DELIVERED, ON_HOLD, REJECTED, CANCELLED
+  status         String    @default("AWAITING_PAYMENT")
+  /// What the customer paid for this delivery. Moves with the lines on a
+  /// re-route — the bill never changes because an outlet said no.
+  fee            Decimal   @default(0) @db.Decimal(10, 2)
+  etaDaysMin     Int
+  etaDaysMax     Int
+  offerExpiresAt DateTime?
+  holdExpiresAt  DateTime?
+  /// Why it was rejected (outlet's reason, "No answer in time") or cancelled.
+  closeReason    String?
+  closedBy       String?
+  trackingNumber String?
+  courierName    String?
+  acceptedAt     DateTime?
+  deliveredAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  order          Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  outlet         Outlet?              @relation(fields: [outletId], references: [id])
+  items          OrderItem[]
+  stockMovements OrderStockMovement[]
+
+  @@index([orderId])
+  @@index([outletId, status])
+  @@index([status, offerExpiresAt])
+}
+
+/// Money going back to a customer for part or all of an order. Written
+/// before the gateway is asked, so a failed call leaves a PENDING row an
+/// operator can retry instead of a refund nobody remembers was owed.
+model Refund {
+  id              String   @id @default(cuid())
+  orderId         String
+  deliveryId      String?
+  amount          Decimal  @db.Decimal(10, 2)
+  reason          String
+  /// PENDING, PROCESSED (gateway accepted it), FAILED, NONE_DUE (nothing was
+  /// collected online — cash on delivery not yet paid, say).
+  status          String   @default("PENDING")
+  gatewayRefundId String?
+  error           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([status])
 }
 
 // ─────────────────────────────────────────────
@@ -935,12 +1007,20 @@ model OrderItem {
   unitDiscount   Decimal @default(0) @db.Decimal(10, 2)
   quantity       Int
   total          Decimal @db.Decimal(10, 2)
-  /// The outlet this line ships from. Null for a bundle whose components
-  /// came from more than one outlet; OrderStockMovement is the stock ledger.
+  /// The outlet this line ships from, kept in step with its delivery.
   outletId       String?
+  deliveryId     String?
+  /// PLATFORM or OUTLET, as sold: decides whether a rejected line can move.
+  kind           String  @default("PLATFORM")
+  /// Set when the line is dropped (its outlet couldn't fulfil it, or the
+  /// customer cancelled); its share of the bill is refunded.
+  cancelledAt    DateTime?
 
-  order   Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  variant ProductVariant @relation(fields: [variantId], references: [id])
+  order    Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant  ProductVariant @relation(fields: [variantId], references: [id])
+  delivery Delivery?      @relation(fields: [deliveryId], references: [id])
+
+  @@index([deliveryId])
 }
 
 model Payment {

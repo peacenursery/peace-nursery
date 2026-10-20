@@ -16,7 +16,7 @@
 
 import { test, expect, describe, beforeAll, afterAll } from "bun:test";
 import { pnFetch, bodyOf, fileIp } from "../harness/net";
-import { makeActor, destroyActor, type Actor } from "../harness/session";
+import { makeActor, destroyActor, type Actor, makeDelivery } from "../harness/session";
 import { testId } from "../harness/env";
 import { prisma } from "@/lib/prisma";
 import { RESERVATION_TIMEOUT_MINUTES } from "@/lib/constants";
@@ -97,7 +97,13 @@ describe("/api/cron/release-reservations", () => {
     });
     staleOrderId = staleOrder.id;
     await prisma.orderStockMovement.create({
-      data: { orderId: staleOrderId, variantId: staleVariantId, outletId: locationId, quantity: 4 },
+      data: {
+        orderId: staleOrderId,
+        deliveryId: await makeDelivery(staleOrderId, locationId),
+        variantId: staleVariantId,
+        outletId: locationId,
+        quantity: 4,
+      },
     });
 
     // Recent: well inside the window — must NOT be released.
@@ -119,7 +125,13 @@ describe("/api/cron/release-reservations", () => {
     });
     recentOrderId = recentOrder.id;
     await prisma.orderStockMovement.create({
-      data: { orderId: recentOrderId, variantId: recentVariantId, outletId: locationId, quantity: 2 },
+      data: {
+        orderId: recentOrderId,
+        deliveryId: await makeDelivery(recentOrderId, locationId),
+        variantId: recentVariantId,
+        outletId: locationId,
+        quantity: 2,
+      },
     });
   }, 60_000);
 

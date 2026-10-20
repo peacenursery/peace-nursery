@@ -20,7 +20,7 @@
 import crypto from "crypto";
 import { test, expect, describe, beforeAll, afterAll } from "bun:test";
 import { pnPostJson, bodyOf, fileIp } from "../harness/net";
-import { makeActor, destroyActor, type Actor } from "../harness/session";
+import { makeActor, destroyActor, type Actor, makeDelivery } from "../harness/session";
 import { testId } from "../harness/env";
 import { prisma } from "@/lib/prisma";
 import { toPaise } from "@/lib/commerce/money";
@@ -147,7 +147,13 @@ async function makeOrder(opts: {
   });
 
   await prisma.orderStockMovement.create({
-    data: { orderId: order.id, variantId, outletId: locationId, quantity: opts.quantity },
+    data: {
+      orderId: order.id,
+      deliveryId: await makeDelivery(order.id, locationId),
+      variantId,
+      outletId: locationId,
+      quantity: opts.quantity,
+    },
   });
 
   const razorpayOrderId = testId("rzp_order");

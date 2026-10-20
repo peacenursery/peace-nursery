@@ -27,7 +27,8 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
   const staleBefore = staleStockCutoff();
   const base = `/outlet/${slug}`;
 
-  const [products, listings, stockLines, stale, low, requests, areas, rejected] = await Promise.all([
+  const [offers, products, listings, stockLines, stale, low, requests, areas, rejected] = await Promise.all([
+    prisma.delivery.count({ where: { outletId, status: "OFFERED" } }),
     prisma.product.groupBy({
       by: ["status"],
       where: { ownerOutletId: outletId, kind: "OUTLET" },
@@ -89,6 +90,7 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
       )}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Orders to accept" value={offers} href={`${base}/orders`} warn />
         <Stat label="Products live" value={count(products, "PUBLISHED", "status")} href={`${base}/products`} />
         <Stat label="Products in review" value={count(products, "PENDING_REVIEW", "status")} href={`${base}/products`} />
         <Stat label="Listings approved" value={count(listings, "APPROVED", "listingStatus")} href={`${base}/listings`} />
@@ -114,9 +116,6 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
         </Panel>
       )}
 
-      <p className="text-sm text-muted-foreground">
-        Customer orders will show up here, with a countdown to accept them.
-      </p>
     </>
   );
 }

@@ -168,6 +168,7 @@ Each customer has one private Broadcast channel, `support:<auth uid>`; an RLS po
 | Verify peacenursery.in at resend.com/domains; set `EMAIL_FROM` (noreply@) and `EMAIL_REPLY_TO` (support@); ensure Spaceship delivers support@ | Order emails bounce or reply into an empty noreply inbox |
 | Two Maps keys — server IP-restricted (Geocoding), browser referrer-restricted (Places) | Current key is **rejected as invalid**. H3 fallback matching and Places autocomplete stay dormant |
 | Schedule the reservation cron (`CRON_SECRET`-gated) | Abandoned checkouts hold stock indefinitely |
+| Schedule `/api/cron/delivery-deadlines` every 15 min | Unanswered offers and on-hold deliveries only move when someone opens their orders page |
 | VAPID keys in each environment (`bunx web-push generate-vapid-keys`) | Push logs `[PUSH:dry-run]` and the opt-in button hides |
 
 ---
@@ -177,9 +178,9 @@ Each customer has one private Broadcast channel, `support:<auth uid>`; an RLS po
 - **Rate limiting is in-process.** Resets on deploy, doesn't coordinate across instances. Proportionate now; not a security boundary.
 - **No guest checkout.** Every order needs an account (any sign-in method).
 - **Phone-only accounts get no order emails.** `User.email` is optional; order emails are skipped when it is null. There is no SMS order notification.
-- **No fulfilment/shipment model.** `Order.status` plus a free-text delivery assignee. No tracking numbers, no split shipments.
+- **Deliveries have no rider flow yet.** Each order travels as one `Delivery` per outlet (plan §6); the outlet accepts and moves it to `DELIVERED` itself. Rider app, OTP and proof of delivery are Phase 4.
 - **The admin delivery-area map has never been run by a human** — built and compiling, but it needs a session nobody has yet.
-- **Orders don't show delivery groups yet.** Each line reserves at the first reachable outlet with stock, so one order can quietly draw from two outlets. The Phase 3 router groups and shows them.
+- **Outlet deadlines need the cron.** Offers lapse and holds expire through `/api/cron/delivery-deadlines` (every 15 min in `vercel.json`, which needs a paid Vercel plan) or whenever an outlet or `/admin/deliveries` opens its orders.
 - **No admin screen has ever been rendered by a human.** Same cause: zero role assignments, so `/admin` cannot be opened. The whole admin redesign and the permission model are covered by the type checker, the linter and the production build only. Granting the first admin is the highest-value thing anyone can do here.
 - **No product photography exists.** `ProductMedia` has zero rows. Until 7 September 2026 it could not have had any: the uploader was rendered nowhere and `next/image` had no `remotePatterns` entry for the R2 host. Both are fixed, so this is now simply work nobody has done rather than something the software prevents.
 - **Roughly the last 25 commits before 6 September had no independent review**, and everything since — the frontend redesign, the admin redesign, and the permission model — was written and self-verified by the same agent. The money and auth paths deserve a second opinion before real customers.

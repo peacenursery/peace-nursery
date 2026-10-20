@@ -7,10 +7,18 @@ import { createRazorpayOrder, verifyPaymentSignature, razorpay } from "@/lib/raz
 import { toPaise } from "@/lib/commerce";
 import type { Payments } from "razorpay/dist/types/payments";
 import { captureOrderInventory, releaseOrderInventory } from "@/lib/inventory-reservation";
-import { createNotification } from "@/lib/actions/in-app-notifications";
+import { offerDeliveries } from "@/lib/deliveries";
+import { createNotification } from "@/lib/notify";
 import { invalidateOrders } from "@/lib/cache/invalidate";
 import { parseCheckoutInput, parseVerifyPayment } from "@/lib/validation/checkout";
 import { COD_ENABLED } from "@/lib/constants";
+
+/**
+ * Why the order couldn't be placed, in words for the customer. Returned, not
+ * thrown: a thrown message is replaced by a generic one in production, and
+ * "your total changed" or "the Areca just sold out" is the whole point.
+ */
+export type PaymentInitFailure = { error: string; priceChanged?: boolean };
 
 export interface PaymentInitResult {
   /** True when no Razorpay charge is needed now: a gift card covered the
@@ -34,19 +42,30 @@ export async function initiatePayment(raw: {
   redeemPoints?: number;
   giftCardCode?: string;
   paymentMethod?: "ONLINE" | "COD";
-}): Promise<PaymentInitResult> {
+  expectedTotal?: number;
+}): Promise<PaymentInitResult | PaymentInitFailure> {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
   const data = parseCheckoutInput(raw);
   const cod = data.paymentMethod === "COD";
   if (cod && !COD_ENABLED) throw new Error("Cash on delivery is not available");
 
-  const order = await createOrder({
-    addressId: data.addressId,
-    ...(data.couponCode ? { couponCode: data.couponCode } : {}),
-    ...(data.redeemPoints ? { redeemPoints: data.redeemPoints } : {}),
-    ...(data.giftCardCode ? { giftCardCode: data.giftCardCode } : {}),
-  });
+  let order: Awaited<ReturnType<typeof createOrder>>;
+  try {
+    order = await createOrder({
+      addressId: data.addressId,
+      ...(data.couponCode ? { couponCode: data.couponCode } : {}),
+      ...(data.redeemPoints ? { redeemPoints: data.redeemPoints } : {}),
+      ...(data.giftCardCode ? { giftCardCode: data.giftCardCode } : {}),
+      ...(data.expectedTotal !== undefined ? { expectedTotal: data.expectedTotal } : {}),
+    });
+  } catch (error) {
+    // Only our own messages are for the customer; a database or library
+    // error stays a generic failure.
+    if (!(error instanceof Error) || error.constructor !== Error) throw error;
+    const priceChanged = error.message.startsWith("PRICE_CHANGED: ");
+    return { error: error.message.replace(/^PRICE_CHANGED: /, ""), priceChanged };
+  }
 
   // What Razorpay is actually asked for: the total, less anything already
   // settled by gift card. `order.total` stays the full price of the order —
@@ -77,6 +96,7 @@ export async function initiatePayment(raw: {
       data: { status: "CONFIRMED" },
     });
     await captureOrderInventory(order.id);
+    await offerDeliveries(order.id);
 
     await createNotification({
       userId: session.user.id,
@@ -276,6 +296,8 @@ export async function verifyPayment(raw: {
   // fire for this same payment; only the first to see inventoryStatus
   // "RESERVED" decrements `reserved`.
   await captureOrderInventory(payment.orderId);
+  // Idempotent too: only deliveries still AWAITING_PAYMENT are offered.
+  await offerDeliveries(payment.orderId);
 
   await createNotification({
     userId: payment.order.userId,

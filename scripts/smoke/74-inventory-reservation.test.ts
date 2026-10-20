@@ -27,7 +27,7 @@ import {
   releaseOrderInventory,
   type ReservationLineItem,
 } from "@/lib/inventory-reservation";
-import { makeActor, destroyActor, type Actor } from "../harness/session";
+import { makeActor, destroyActor, type Actor, makeDelivery } from "../harness/session";
 import { testId, NS } from "../harness/env";
 
 let actor: Actor;
@@ -107,11 +107,17 @@ async function makeOrder(
       total: 100,
       status: "PENDING",
       inventoryStatus,
-      stockMovements: { create: movements },
     },
     select: { id: true },
   });
   created.orderIds.push(order.id);
+  const deliveries = new Map<string, string>();
+  for (const outletId of new Set(movements.map((m) => m.outletId))) {
+    deliveries.set(outletId, await makeDelivery(order.id, outletId));
+  }
+  await prisma.orderStockMovement.createMany({
+    data: movements.map((m) => ({ ...m, orderId: order.id, deliveryId: deliveries.get(m.outletId)! })),
+  });
   return order.id;
 }
 

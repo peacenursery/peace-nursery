@@ -69,6 +69,8 @@ export const checkoutInputSchema = z
     redeemPoints: redeemPointsSchema.optional(),
     giftCardCode: optionalGiftCardCodeSchema.optional(),
     paymentMethod: z.enum(["ONLINE", "COD"]).optional(),
+    /** The total (rupees) the customer was shown. Placing refuses if it moved. */
+    expectedTotal: z.number().finite().nonnegative().max(10_000_000).optional(),
   })
   .strip();
 

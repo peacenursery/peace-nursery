@@ -6,6 +6,7 @@ import { getCart } from "@/lib/actions/cart";
 import { calculateCartTotal, calculateCartTotalForAddress } from "@/lib/actions/commerce";
 import { getCurrentUser } from "@/lib/actions/users";
 import { CheckoutClient } from "@/components/customer/checkout-client";
+import { toCheckoutData } from "@/lib/checkout-data";
 
 export const metadata = { title: "Checkout" };
 
@@ -59,6 +60,7 @@ export default async function CheckoutPage({
 
   const serializedItems = items.map((item) => ({
     id: item.id,
+    variantId: item.variantId,
     quantity: item.quantity,
     variant: {
       name: item.variant.name,
@@ -70,19 +72,7 @@ export default async function CheckoutPage({
     },
   }));
 
-  const checkoutData = {
-    subtotal,
-    promotionDiscount: checkout?.promotionDiscount ?? 0,
-    couponDiscount: checkout?.couponDiscount ?? 0,
-    pointsRedeemed: checkout?.pointsRedeemed ?? 0,
-    pointsDiscount: checkout?.pointsDiscount ?? 0,
-    maxRedeemablePoints: checkout?.maxRedeemablePoints ?? 0,
-    pointsBalance: checkout?.pointsBalance ?? 0,
-    deliveryFee: checkout?.deliveryFee ?? 0,
-    freeDelivery: checkout?.freeDelivery ?? false,
-    grandTotal: checkout?.grandTotal ?? subtotal,
-    couponCode: checkout?.couponCode,
-  };
+  const checkoutData = toCheckoutData(checkout, subtotal);
 
   return (
     // Guide §15: checkout is the calmest page on the site. No promotions, no
