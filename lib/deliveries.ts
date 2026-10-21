@@ -735,14 +735,19 @@ export async function cancelDelivery(
  * Cancel every delivery of an order that hasn't left. The order itself is
  * moved by the caller; refunds follow only when the order was paid.
  */
-export async function cancelOrderDeliveries(orderId: string, reason: string, actorId: string | null = null) {
+export async function cancelOrderDeliveries(
+  orderId: string,
+  reason: string,
+  actorId: string | null = null,
+  from?: string[]
+) {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     select: { deliveries: { select: { id: true } }, payments: { select: { status: true, method: true } } },
   });
   if (!order) return;
   const paid = order.payments.some((p) => p.status === "CAPTURED" || p.method === "COD");
-  for (const d of order.deliveries) await cancelDelivery(d.id, reason, actorId, paid);
+  for (const d of order.deliveries) await cancelDelivery(d.id, reason, actorId, paid, from);
 }
 
 /**

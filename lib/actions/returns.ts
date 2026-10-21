@@ -72,19 +72,30 @@ export async function createReturnRequest(raw: {
         );
       }
     }
-    const open = await prisma.returnRequest.count({ where: { deliveryId: data.deliveryId, status: "PENDING" } });
-    if (open > 0) throw new Error("There's already a report open for this delivery. We'll get back to you on it.");
-
-    const returnRequest = await prisma.returnRequest.create({
-      data: {
-        orderId: data.orderId,
-        deliveryId: data.deliveryId,
-        itemIds: data.itemIds,
-        type: data.type,
-        reason: data.reason,
-        description: data.description ?? undefined,
-        images: data.images,
-      },
+    // Locked on the delivery row so two quick submits can't both pass the checks.
+    const returnRequest = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Delivery" WHERE id = ${data.deliveryId} FOR UPDATE`;
+      const earlier = await tx.returnRequest.findMany({
+        where: { deliveryId: data.deliveryId, OR: [{ status: "PENDING" }, { resolution: { not: "REJECT" } }] },
+        select: { status: true, itemIds: true },
+      });
+      if (earlier.some((r) => r.status === "PENDING")) {
+        throw new Error("There's already a report open for this delivery. We'll get back to you on it.");
+      }
+      if (earlier.some((r) => r.itemIds.some((id) => data.itemIds.includes(id)))) {
+        throw new Error("We've already sorted a problem with one of these items");
+      }
+      return tx.returnRequest.create({
+        data: {
+          orderId: data.orderId,
+          deliveryId: data.deliveryId,
+          itemIds: data.itemIds,
+          type: data.type,
+          reason: data.reason,
+          description: data.description ?? undefined,
+          images: data.images,
+        },
+      });
     });
 
     // The outlet sees it on its orders page; tell whoever works them.
@@ -192,6 +203,15 @@ export async function resolveComplaint(input: {
   if (c.status !== "PENDING") throw new Error("This one has already been decided");
   if (data.resolution !== "REJECT" && (!c.delivery || c.itemIds.length === 0)) {
     throw new Error("This request predates delivery-level complaints: settle it by hand and reject it here");
+  }
+
+  // Lines are compensated once: a complaint that predates the creation check
+  // (or slipped past it) can still only be rejected.
+  if (data.resolution !== "REJECT") {
+    const upheld = await prisma.returnRequest.count({
+      where: { id: { not: c.id }, deliveryId: c.deliveryId, resolution: { not: "REJECT" }, itemIds: { hasSome: c.itemIds } },
+    });
+    if (upheld > 0) throw new Error("These items were already replaced or refunded on an earlier complaint: reject this one");
   }
 
   const value = c.delivery ? linesValuePaise(c.order, c.order.items, c.itemIds) : 0;

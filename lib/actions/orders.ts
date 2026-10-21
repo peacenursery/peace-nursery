@@ -571,18 +571,24 @@ export async function cancelOrder(orderId: string, reason: string) {
     throw new Error("Part of this order is already being packed, so it can't be cancelled whole any more");
   }
 
-  const updated = await prisma.order.update({
-    where: { id: parsed.orderId },
-    data: {
-      status: "CANCELLED",
-      cancelledAt: new Date(),
-      cancellationReason: parsed.reason,
-      statusEvents: { create: { status: "CANCELLED" } },
-    },
+  // The outlets stop, the stock goes back, and a paid order is refunded —
+  // each delivery only while it's still cancellable, since an outlet may
+  // start packing between the check above and here.
+  await cancelOrderDeliveries(parsed.orderId, "You cancelled the order", session.user.id, SELF_CANCELLABLE_DELIVERY_STATUSES);
+  const stillOpen = await prisma.delivery.count({
+    where: { orderId: parsed.orderId, status: { notIn: [...closed, "DELIVERED"] } },
   });
+  if (stillOpen > 0) {
+    invalidateOrders(parsed.orderId);
+    throw new Error("A nursery started packing part of it just now. The rest is cancelled and refunded.");
+  }
 
-  // The outlets stop, the stock goes back, and a paid order is refunded.
-  await cancelOrderDeliveries(parsed.orderId, "You cancelled the order", session.user.id);
+  const won = await prisma.order.updateMany({
+    where: { id: parsed.orderId, status: { notIn: ["CANCELLED", "REFUNDED", "DELIVERED"] } },
+    data: { status: "CANCELLED", cancelledAt: new Date(), cancellationReason: parsed.reason },
+  });
+  if (won.count > 0) await prisma.orderStatusEvent.create({ data: { orderId: parsed.orderId, status: "CANCELLED" } });
+  const updated = await prisma.order.findUniqueOrThrow({ where: { id: parsed.orderId } });
   // Idempotent: no-ops if this order's inventory was already released
   // (e.g. a stale-reservation sweep beat the customer to it).
   await releaseOrderInventory(parsed.orderId);

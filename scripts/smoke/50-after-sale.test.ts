@@ -335,6 +335,16 @@ describe("partial fulfilment", () => {
 
       const twice = await callAction(RETURNS, "resolveComplaint", [{ id: complaintId, resolution: "REFUND", outletAtFault: false, notes: "x" }], as(admin));
       expect(twice.error?.message).toContain("already been decided");
+
+      // The same plant can't be compensated a second time.
+      const plantLine = (await prisma.orderItem.findFirstOrThrow({ where: { orderId, variantId: plant } })).id;
+      const repeat = await callAction(
+        RETURNS,
+        "createReturnRequest",
+        [{ orderId, deliveryId: atA, itemIds: [plantLine], type: "REFUND", reason: "Damaged", images: ["returns/pntest.jpg"] }],
+        onOrder(customer, orderId, "/return")
+      );
+      expect((repeat.value as { error?: string }).error).toContain("already sorted");
     }, 60_000);
   });
 });
