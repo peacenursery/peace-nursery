@@ -6,6 +6,7 @@ import { getCart } from "@/lib/actions/cart";
 import { calculateCartTotal, calculateCartTotalForAddress } from "@/lib/actions/commerce";
 import { getCurrentUser } from "@/lib/actions/users";
 import { CheckoutClient } from "@/components/customer/checkout-client";
+import { TrackOnMount } from "@/components/customer/track";
 import { toCheckoutData } from "@/lib/checkout-data";
 
 export const metadata = { title: "Checkout" };
@@ -78,6 +79,7 @@ export default async function CheckoutPage({
     // Guide §15: checkout is the calmest page on the site. No promotions, no
     // cross-sell, no banner — just the three things being confirmed.
     <section className="pn-section-tight">
+      <TrackOnMount name="BEGIN_CHECKOUT" />
       <div className="pn-container">
         <h1>
           Secure checkout

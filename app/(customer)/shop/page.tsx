@@ -57,6 +57,7 @@ const FILTER_KEYS = [
   "waterNeed",
   "environment",
   "petSafe",
+  "seller",
 ] as const;
 
 async function ProductGrid({
@@ -74,7 +75,16 @@ async function ProductGrid({
     // it to customers immediately.
     status: "PUBLISHED",
     // Only what this pincode can actually receive (§9.1 of the plan).
-    available: catalogueWhere(visitor.coverage),
+    // "Sold by" narrows to one nearby partner's own products; an outlet that
+    // doesn't deliver here matches nothing.
+    available: str(searchParams.seller)
+      ? {
+          AND: [
+            catalogueWhere(visitor.coverage),
+            { ownerOutletId: visitor.coverage.local.find((o) => o.slug === searchParams.seller)?.id ?? "none" },
+          ],
+        }
+      : catalogueWhere(visitor.coverage),
     category: str(searchParams.category),
     collection: str(searchParams.collection),
     search: str(searchParams.search),
@@ -228,6 +238,8 @@ export default async function ShopPage(props: {
   // while the grid is filtered down to one plant.
   const anyFilter = FILTER_KEYS.some((key) => Boolean(str(searchParams[key])));
 
+  const sellers = visitor.coverage.local.filter((o) => o.type === "PARTNER").map(({ slug, name }) => ({ slug, name }));
+
   // An empty collection is a dead end, so it is not offered as a filter.
   const filterCollections = collections
     .filter((c) => c._count.products > 0)
@@ -277,6 +289,7 @@ export default async function ShopPage(props: {
               searchParams={searchParams}
               categories={categories}
               collections={filterCollections}
+              sellers={sellers}
             />
           </div>
         </details>
@@ -286,6 +299,7 @@ export default async function ShopPage(props: {
             searchParams={searchParams}
             categories={categories}
             collections={filterCollections}
+            sellers={sellers}
           />
         </div>
 

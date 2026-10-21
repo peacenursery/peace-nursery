@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { hasPermission } from "@/lib/auth-guard";
-import { deliveredLines, reportRange } from "@/lib/finance-report";
+import { reportLines, reportRange } from "@/lib/finance-report";
 
 /**
  * Every line delivered in a date range as CSV (plan §8.6), for the
@@ -14,7 +14,11 @@ export async function GET(request: NextRequest) {
   }
   const params = request.nextUrl.searchParams;
   const range = reportRange(params.get("from") ?? undefined, params.get("to") ?? undefined);
-  const lines = await deliveredLines(range.start, range.end);
+  const lines = await reportLines(range.start, range.end, {
+    outlet: params.get("outlet") ?? undefined,
+    market: params.get("market") ?? undefined,
+    category: params.get("category") ?? undefined,
+  });
 
   const money = (paise: number | null) => (paise === null ? "" : (paise / 100).toFixed(2));
   const rows = [

@@ -37,7 +37,7 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const store = await loadStore(slug);
   // Before the shell streams, so an unknown store answers a real 404.
   if (!store) notFound();
-  return { title: store.name, description: store.about ?? undefined };
+  return { title: store.name, description: store.about ?? undefined, alternates: { canonical: `/store/${slug}` } };
 }
 
 /**

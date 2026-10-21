@@ -752,3 +752,6 @@ export function isHighRiskRule(input: {
   }
   return false;
 }
+
+/** Funnel events the storefront may send (app/api/events). Purchases come from paid orders. */
+export const ANALYTICS_EVENTS = ["VIEW_ITEM", "ADD_TO_CART", "BEGIN_CHECKOUT"] as const;

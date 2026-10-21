@@ -6,6 +6,7 @@ import {
   getCouponAnalytics,
   getSearchAnalytics,
   getDeliverySlaAnalytics,
+  getFunnel,
 } from "@/lib/actions/analytics";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -43,12 +44,14 @@ export default async function AnalyticsPage() {
     couponAnalytics,
     searchAnalytics,
     deliverySla,
+    funnel,
   ] = await Promise.all([
     getOrderAnalytics(30),
     getProductAnalytics(10),
     getCouponAnalytics(),
     getSearchAnalytics(30, 10),
     getDeliverySlaAnalytics(30),
+    getFunnel(30),
   ]);
 
   const coupons = [...couponAnalytics].sort(
@@ -113,6 +116,27 @@ export default async function AnalyticsPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Shopping funnel, 30 days</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ol className="grid gap-4 sm:grid-cols-4">
+            {funnel.map((f, i) => (
+              <li key={f.step}>
+                <p className="text-sm text-muted-foreground">{f.step}</p>
+                <p className="text-2xl font-semibold tabular-nums">{f.count.toLocaleString("en-IN")}</p>
+                {i > 0 && funnel[i - 1].count > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    {Math.round((f.count / funnel[i - 1].count) * 100)}% of the step before
+                  </p>
+                )}
+              </li>
+            ))}
+          </ol>
+        </CardContent>
+      </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Orders by Status */}

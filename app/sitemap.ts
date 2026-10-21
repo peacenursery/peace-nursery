@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/prisma";
 import { SITE_URL } from "@/lib/constants";
+import { servedMarkets } from "@/lib/served-markets";
 
 /**
  * Next.js serves this at /sitemap.xml automatically.
@@ -17,7 +18,7 @@ import { SITE_URL } from "@/lib/constants";
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [products, categories, collections] = await Promise.all([
+  const [products, categories, collections, stores, cities] = await Promise.all([
     prisma.product.findMany({
       where: { status: "PUBLISHED" },
       select: { slug: true, updatedAt: true },
@@ -31,6 +32,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       where: { isActive: true },
       select: { slug: true, updatedAt: true },
     }),
+    // Same rule as /store/[slug]: live partner stores only.
+    prisma.outlet.findMany({
+      where: { type: "PARTNER", status: "ACTIVE" },
+      select: { slug: true, updatedAt: true },
+    }),
+    // Cities an outlet really delivers to (PRD §13: no pages for places we don't serve).
+    servedMarkets(),
   ]);
 
   const staticRoutes: MetadataRoute.Sitemap = [
@@ -95,6 +103,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: c.updatedAt,
       changeFrequency: "weekly" as const,
       priority: 0.6,
+    })),
+    ...stores.map((o) => ({
+      url: `${SITE_URL}/store/${o.slug}`,
+      lastModified: o.updatedAt,
+      changeFrequency: "weekly" as const,
+      priority: 0.6,
+    })),
+    ...cities.map((m) => ({
+      url: `${SITE_URL}/delivery/${m.slug}`,
+      lastModified: m.updatedAt,
+      changeFrequency: "weekly" as const,
+      priority: 0.7,
     })),
     ...collections.map((c) => ({
       url: `${SITE_URL}/shop?collection=${c.slug}`,

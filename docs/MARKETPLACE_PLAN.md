@@ -674,7 +674,7 @@ committed on its own. PRD §17.3 scenarios become smoke tests in their phase.
 | 4. Delivery ✅ | Rider PWA, OTP, proof, failed delivery, COD collect + deposit, courier AWB, COD switch | failed delivery and refund | L |
 | 5. Money ✅ | Route linked accounts, transfers on hold, release after window, reversals, ledger, COD netting, commission plans, earnings view, finance reports, CSV | settlement after commission and adjustments | L |
 | 6. After-sale and quality ✅ | Self-cancel, complaints with photos, replace / refund / partial, recoveries, scores, suspension, SMS | cancel after payment · partial fulfilment | L |
-| 7. Reports, SEO, polish | Dashboard metrics, filters, location and store landing pages (served areas only), sitemap, analytics events | — | M |
+| 7. Reports, SEO, polish ✅ | Dashboard metrics, filters, location and store landing pages (served areas only), sitemap, analytics events | — | M |
 
 Before any real customer: an independent review of `lib/commerce/`, payments,
 orders, routing and `lib/auth-guard.ts` — all written and self-checked by one
@@ -823,7 +823,31 @@ text); routing still prefers coverage order, not the quality score; a
 replacement nobody can send expires off hold refunding ₹0, so the operator
 refunds the complaint instead; notification templates are still code;
 support chat stays off (`SUPPORT_CHAT_ENABLED`) until someone staffs it, and
-complaints are the outlet-visible channel meanwhile.
+complaints are the outlet-visible channel meanwhile. A line is compensated
+once: a new complaint on items with an upheld one is refused, complaint
+creation locks the delivery row, and a whole-order cancel only cancels
+deliveries still cancellable, marking the order cancelled only if all were.
+
+Phase 7 as built: `/admin` opens on the work queue (orders today, deliveries
+waiting on an outlet, on hold, accepted but not out, open complaints, refunds
+pending or needing a person) and the last 30 days delivered: gross order
+value, partner payables, estimated contribution, owed to partners now, sales
+by outlet and orders by city (`lib/ops-metrics.ts`). The finance report and
+its CSV filter by outlet, city (market pincodes) and top-level category.
+`/delivery/[city]` exists only for a market an outlet covers with its own
+riders (`lib/served-markets.ts`; courier-only cities get no page), lists the
+nurseries and what that city can order at its prices; the sitemap adds those
+and live partner stores, which now carry a canonical. The shop gains "Sold
+by" for partners delivering to the visitor. Funnel events (product view, add
+to cart, checkout started) are anonymous beacons to `/api/events` into
+`AnalyticsEvent`; orders placed come from the orders; `/admin/analytics`
+shows the funnel.
+
+Phase 7 shortcuts: no price filter in the shop (the grid's price filter reads
+base variant prices, not city prices; add when market prices move into the
+query); contribution is before gateway fees and own-outlet costs; no
+third-party analytics (add GA4 or similar behind a consent banner when
+marketing asks); report sums run in memory (`deliveredLines`).
 
 Launch line: own outlets only, online payment → after Phase 3. With partner
 outlets → after Phase 5 (they can't be paid before). COD in a market → after

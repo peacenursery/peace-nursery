@@ -23,6 +23,10 @@ import {
 import { StatusPill } from "@/components/admin/status-pill"
 import { orderStatusLabel } from "@/lib/constants"
 import { can } from "@/lib/auth-guard"
+import { demandByMarket, moneySplit, opsCounts } from "@/lib/ops-metrics"
+import { byOutlet, deliveredLines, reportRange } from "@/lib/finance-report"
+
+const rupees = (paise: number) => formatCurrency(paise / 100)
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-IN", {
@@ -42,10 +46,16 @@ export default async function AdminDashboardPage() {
     can("order", "read"),
   ])
 
-  const [stats, recentOrders] = await Promise.all([
+  const month = reportRange()
+  const [stats, recentOrders, ops, lines, demand] = await Promise.all([
     canSeeAnalytics ? getDashboardStats() : null,
     canSeeOrders ? getRecentOrders() : null,
+    canSeeOrders ? opsCounts() : null,
+    canSeeAnalytics ? deliveredLines(month.start, month.end) : null,
+    canSeeAnalytics ? demandByMarket(30) : null,
   ])
+  const money = lines ? moneySplit(lines) : null
+  const partners = lines ? byOutlet(lines) : []
 
   if (!stats && !recentOrders) {
     return (
@@ -66,13 +76,99 @@ export default async function AdminDashboardPage() {
     <>
       <PageHeader
         title="Dashboard"
-        description="Everything at a glance. Figures are lifetime totals."
+        description="What needs doing now, and how the last 30 days went."
       />
+
+      {ops && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatTile label="Orders today" value={ops.ordersToday} hint={`${ops.deliveredToday} delivered, ${ops.cancelledToday} cancelled today`} />
+          <StatTile
+            label="Waiting on outlets"
+            value={ops.offered}
+            hint={`${ops.toDispatch} accepted, not yet out`}
+          />
+          <StatTile
+            label="No outlet found"
+            value={ops.onHold}
+            hint="On hold, needs reassigning"
+            tone={ops.onHold > 0 ? "warning" : "default"}
+          />
+          <StatTile
+            label="Open complaints"
+            value={ops.complaints}
+            hint={`Refunds: ${ops.refundsPending} pending, ${ops.refundsFailed} need a person`}
+            tone={ops.complaints + ops.refundsFailed > 0 ? "warning" : "default"}
+          />
+        </div>
+      )}
+
+      {money && (
+        <Panel title="Delivered, last 30 days">
+          <dl className="grid gap-4 text-sm sm:grid-cols-4">
+            <div>
+              <dt className="text-muted-foreground">Gross order value</dt>
+              <dd className="text-lg font-semibold tabular-nums">{rupees(money.gross)}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Partner payables</dt>
+              <dd className="text-lg font-semibold tabular-nums">{rupees(money.partnerPayable)}</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Est. contribution</dt>
+              <dd className="text-lg font-semibold tabular-nums">{rupees(money.contribution)}</dd>
+              <p className="text-xs text-muted-foreground">Before gateway fees and own-outlet costs</p>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Owed to partners now</dt>
+              <dd className="text-lg font-semibold tabular-nums">{ops ? rupees(ops.owedToPartnersPaise) : "—"}</dd>
+            </div>
+          </dl>
+        </Panel>
+      )}
+
+      {lines && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Panel title="By outlet, 30 days" bodyClassName="p-0">
+            {partners.length === 0 ? (
+              <EmptyRow message="Nothing delivered yet" />
+            ) : (
+              <Table>
+                <TableBody>
+                  {partners.map((o) => (
+                    <TableRow key={o.outlet}>
+                      <TableCell>{o.outlet}</TableCell>
+                      <TableCell className="text-muted-foreground">{o.type === "PARTNER" ? "Partner" : "Own"}</TableCell>
+                      <TableCell className="text-right tabular-nums">{rupees(o.sales)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </Panel>
+          <Panel title="Demand by city, 30 days" bodyClassName="p-0">
+            {!demand || demand.length === 0 ? (
+              <EmptyRow message="No orders yet" />
+            ) : (
+              <Table>
+                <TableBody>
+                  {demand.map((d) => (
+                    <TableRow key={d.area}>
+                      <TableCell>{d.area}</TableCell>
+                      <TableCell className="text-right tabular-nums">{d.orders} orders</TableCell>
+                      <TableCell className="text-right tabular-nums">{rupees(d.valuePaise)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </Panel>
+        </div>
+      )}
 
       {stats && (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatTile
-          label="Revenue"
+          label="Revenue, all time"
           value={formatCurrency(stats.totalRevenue)}
           icon={<IndianRupee className="size-4" aria-hidden />}
         />

@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { TrackOnMount } from "@/components/customer/track";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { IconPlantHouse } from "@/components/shared/icons";
@@ -305,6 +306,7 @@ export default async function ProductPage(
 
               </div>
 
+              <TrackOnMount name="VIEW_ITEM" productId={product.id} />
               <ProductActions
                 productId={product.id}
                 productName={product.name}

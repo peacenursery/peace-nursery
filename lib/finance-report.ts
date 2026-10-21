@@ -52,7 +52,7 @@ export async function deliveredLines(start: Date, end: Date) {
         select: {
           product: {
             select: {
-              categories: { where: { category: { ownerOutletId: null } }, select: { category: { select: { name: true } } }, take: 1 },
+              categories: { where: { category: { ownerOutletId: null } }, select: { category: { select: { name: true, parent: { select: { name: true } } } } }, take: 1 },
             },
           },
         },
@@ -69,7 +69,8 @@ export async function deliveredLines(start: Date, end: Date) {
     outletId: r.delivery!.outlet?.id ?? "",
     outlet: r.delivery!.outlet?.name ?? "",
     outletType: r.delivery!.outlet?.type ?? "",
-    category: r.variant.product.categories[0]?.category.name ?? "",
+    // Top-level platform category, the level commission is set at.
+    category: r.variant.product.categories[0]?.category.parent?.name ?? r.variant.product.categories[0]?.category.name ?? "",
     sku: r.sku,
     name: r.name,
     kind: r.kind,
@@ -99,4 +100,25 @@ export function byOutlet(lines: ReportLine[]) {
     out.set(l.outletId, row);
   }
   return [...out.values()].sort((a, b) => b.sales - a.sales);
+}
+
+export type ReportFilters = { outlet?: string; market?: string; category?: string };
+
+/**
+ * The delivered lines for a report, narrowed by outlet id, market slug (its
+ * pincodes) and platform category name (PRD §18 filters). Unknown values
+ * narrow to nothing rather than being ignored.
+ */
+export async function reportLines(start: Date, end: Date, f: ReportFilters) {
+  const [lines, market] = await Promise.all([
+    deliveredLines(start, end),
+    f.market ? prisma.market.findUnique({ where: { slug: f.market }, select: { pincodes: true } }) : null,
+  ]);
+  const pins = f.market ? new Set(market?.pincodes ?? []) : null;
+  return lines.filter(
+    (l) =>
+      (!f.outlet || l.outletId === f.outlet) &&
+      (!pins || pins.has(l.pincode)) &&
+      (!f.category || l.category === f.category)
+  );
 }

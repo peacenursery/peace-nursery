@@ -123,10 +123,13 @@ export function ShopFilters({
   searchParams,
   categories,
   collections,
+  sellers = [],
 }: {
   searchParams: SearchParams;
   categories: { id: string; name: string; slug: string }[];
   collections: { id: string; name: string; slug: string }[];
+  /** Partner nurseries delivering to the visitor's pincode. */
+  sellers?: { slug: string; name: string }[];
 }) {
   const petSafeOn = searchParams.petSafe === "true";
 
@@ -146,6 +149,15 @@ export function ShopFilters({
           title="Collection"
           paramKey="collection"
           options={collections.map((c) => ({ value: c.slug, label: c.name }))}
+          searchParams={searchParams}
+        />
+      )}
+
+      {sellers.length > 0 && (
+        <Group
+          title="Sold by"
+          paramKey="seller"
+          options={sellers.map((s) => ({ value: s.slug, label: s.name }))}
           searchParams={searchParams}
         />
       )}

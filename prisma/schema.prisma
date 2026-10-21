@@ -1569,3 +1569,14 @@ model NotificationPreference {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
+
+/// Storefront funnel events (app/api/events): anonymous counts only.
+model AnalyticsEvent {
+  id        String   @id @default(cuid())
+  /// VIEW_ITEM, ADD_TO_CART, BEGIN_CHECKOUT
+  name      String
+  productId String?
+  createdAt DateTime @default(now())
+
+  @@index([name, createdAt])
+}

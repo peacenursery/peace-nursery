@@ -38,7 +38,11 @@ A plant commerce platform from Hazaribagh, Jharkhand.
   photos decided at `/admin/returns` (replace / refund / partial / reject,
   partner charge-back), outlet quality score and auto-suspension, SMS via
   MSG91.
-- **Still to build:** reports and SEO — `docs/MARKETPLACE_PLAN.md` §12.
+- **Reports and SEO (Phase 7):** ops dashboard at `/admin`, finance report
+  filters, `/delivery/[city]` pages for served cities only, sitemap with
+  stores and cities, shop "Sold by", funnel events at `/admin/analytics`.
+- **All plan phases built.** Before real customers: the independent review
+  in `docs/MARKETPLACE_PLAN.md` §12 and the owner tasks in §14.
 
 ---
 

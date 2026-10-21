@@ -63,6 +63,7 @@ const ADMIN_GUARDED: Array<[string, string, unknown[]]> = [
   ["lib/actions/analytics.ts", "getCouponAnalytics", NONE],
   ["lib/actions/analytics.ts", "getRevenueByDay", NONE],
   ["lib/actions/analytics.ts", "getSearchAnalytics", NONE],
+  ["lib/actions/analytics.ts", "getFunnel", NONE],
   // getTrendingSearches is deliberately NOT here — see the block at the end.
   ["lib/actions/analytics.ts", "getDeliverySlaAnalytics", NONE],
 

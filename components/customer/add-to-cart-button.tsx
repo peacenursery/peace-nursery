@@ -6,6 +6,7 @@ import { ShoppingBag } from "lucide-react";
 import { addToCart } from "@/lib/actions/cart";
 import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
+import { track } from "@/components/customer/track";
 
 export function AddToCartButton({
   variantId,
@@ -50,6 +51,7 @@ export function AddToCartButton({
             );
             return;
           }
+          track("ADD_TO_CART");
           // Adding from a sticky bar can happen with the cart icon off screen,
           // so the confirmation has to be said out loud rather than implied by
           // a badge the shopper cannot see.

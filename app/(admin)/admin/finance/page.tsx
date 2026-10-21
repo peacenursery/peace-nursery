@@ -4,7 +4,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { can, requirePermissionOrRedirect } from "@/lib/auth-guard";
 import { ledgerSummary } from "@/lib/settlement";
-import { byOutlet, deliveredLines, reportRange } from "@/lib/finance-report";
+import { byOutlet, reportLines, reportRange } from "@/lib/finance-report";
 import { DEFAULT_COMMISSION_PERCENT, LEDGER_KIND_LABELS } from "@/lib/constants";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { Input } from "@/components/ui/input";
@@ -25,7 +25,9 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
   const params = (await props.searchParams) ?? {};
   const range = reportRange(params.from as string | undefined, params.to as string | undefined);
 
-  const [partners, categories, recent, lines] = await Promise.all([
+  const str = (k: string) => (typeof params[k] === "string" ? (params[k] as string).slice(0, 100) : "");
+  const filters = { outlet: str("outlet"), market: str("market"), category: str("category") };
+  const [partners, categories, recent, lines, outlets, markets] = await Promise.all([
     prisma.outlet.findMany({
       where: { type: "PARTNER", status: { in: ["ACTIVE", "SUSPENDED", "APPLIED"] } },
       select: { id: true, name: true, status: true, codEnabled: true, razorpayAccountId: true },
@@ -41,11 +43,14 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
       orderBy: { createdAt: "desc" },
       take: 30,
     }),
-    deliveredLines(range.start, range.end),
+    reportLines(range.start, range.end, filters),
+    prisma.outlet.findMany({ where: { status: { not: "APPLIED" } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.market.findMany({ select: { slug: true, name: true }, orderBy: { sortOrder: "asc" } }),
   ]);
   const summaries = new Map(await Promise.all(partners.map(async (p) => [p.id, await ledgerSummary(p.id)] as const)));
   const report = byOutlet(lines);
-  const csv = `/api/admin/finance/export?from=${range.from}&to=${range.to}`;
+  const csv = `/api/admin/finance/export?${new URLSearchParams({ from: range.from, to: range.to, ...filters })}`;
+  const select = "h-8 rounded-md border bg-transparent px-2 text-sm";
 
   return (
     <>
@@ -117,6 +122,30 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
           <form className="flex flex-wrap items-center gap-2">
             <Input type="date" name="from" defaultValue={range.from} aria-label="From" className="h-8 w-36" />
             <Input type="date" name="to" defaultValue={range.to} aria-label="To" className="h-8 w-36" />
+            <select name="outlet" defaultValue={filters.outlet} aria-label="Outlet" className={select}>
+              <option value="">All outlets</option>
+              {outlets.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+            <select name="market" defaultValue={filters.market} aria-label="City" className={select}>
+              <option value="">All cities</option>
+              {markets.map((m) => (
+                <option key={m.slug} value={m.slug}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+            <select name="category" defaultValue={filters.category} aria-label="Category" className={select}>
+              <option value="">All categories</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.name}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
             <Button type="submit" size="sm" variant="outline">
               Show
             </Button>

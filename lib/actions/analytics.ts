@@ -248,3 +248,26 @@ export async function getDeliverySlaAnalytics(days = 30) {
     measuredAgainstPromise: v.withPromise,
   }];
 }
+
+/**
+ * The storefront funnel (PRD §13): product views → cart additions →
+ * checkouts started (beacons from app/api/events) → orders placed, which
+ * are counted from the orders themselves: paid online, or cash on delivery.
+ */
+export async function getFunnel(days = 30) {
+  await requirePermission("analytics", "read");
+  const since = new Date(Date.now() - days * 86_400_000);
+  const [events, purchases] = await Promise.all([
+    prisma.analyticsEvent.groupBy({ by: ["name"], where: { createdAt: { gte: since } }, _count: true }),
+    prisma.order.count({
+      where: { createdAt: { gte: since }, payments: { some: { OR: [{ status: "CAPTURED" }, { method: "COD" }] } } },
+    }),
+  ]);
+  const n = (name: string) => events.find((e) => e.name === name)?._count ?? 0;
+  return [
+    { step: "Viewed a product", count: n("VIEW_ITEM") },
+    { step: "Added to cart", count: n("ADD_TO_CART") },
+    { step: "Started checkout", count: n("BEGIN_CHECKOUT") },
+    { step: "Placed an order", count: purchases },
+  ];
+}
