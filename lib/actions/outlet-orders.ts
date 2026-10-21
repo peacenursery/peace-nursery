@@ -6,8 +6,16 @@ import { prisma } from "@/lib/prisma";
 import { requireOutlet } from "@/lib/outlet-guard";
 import { recordAudit } from "@/lib/audit";
 import { idSchema, optionalTextSchema, parseOrThrow, textSchema } from "@/lib/validation";
-import { acceptDelivery, advanceDelivery, rejectDelivery } from "@/lib/deliveries";
-import { DELIVERY_REJECT_REASONS, DELIVERY_STATUSES } from "@/lib/constants";
+import {
+  acceptDelivery,
+  advanceDelivery,
+  assignRider,
+  confirmCashDeposit,
+  failDelivery,
+  rejectDelivery,
+  returnFailedDelivery,
+} from "@/lib/deliveries";
+import { DELIVERY_FAIL_REASONS, DELIVERY_REJECT_REASONS, DELIVERY_STATUSES } from "@/lib/constants";
 
 /**
  * An outlet working its orders (docs/MARKETPLACE_PLAN.md §9.3). As with the
@@ -71,10 +79,7 @@ const advanceSchema = z.object({
   courierName: optionalTextSchema(60).optional(),
 });
 
-/**
- * ponytail: the outlet marks DELIVERED itself until riders confirm with the
- * customer's OTP (Phase 4).
- */
+/** One step on. DELIVERED here is for courier deliveries only (lib/deliveries.ts). */
 export async function advanceOutletDelivery(
   slug: string,
   input: { deliveryId: string; to: string; trackingNumber?: string; courierName?: string }
@@ -96,4 +101,48 @@ export async function advanceOutletDelivery(
     newData: { status: data.to },
   });
   refresh(slug);
+}
+
+export async function assignOutletRider(slug: string, input: { deliveryId: string; riderId: string }) {
+  const access = await requireOutlet(slug, "outlet_order", "update");
+  const deliveryId = parseOrThrow(idSchema, input.deliveryId);
+  const riderId = parseOrThrow(z.string().min(1).max(64), input.riderId);
+  await assignRider(deliveryId, access.outlet.id, riderId);
+  await recordAudit({ action: "DELIVERY_RIDER", resource: "delivery", resourceId: deliveryId, newData: { riderId } });
+  refresh(slug);
+}
+
+const failSchema = z.object({
+  deliveryId: idSchema,
+  reason: z.enum(DELIVERY_FAIL_REASONS),
+  note: optionalTextSchema(300).optional(),
+});
+
+/** The courier sent it back, or the rider phoned in a failed drop. */
+export async function failOutletDelivery(slug: string, input: { deliveryId: string; reason: string; note?: string }) {
+  const access = await requireOutlet(slug, "outlet_order", "update");
+  const data = parseOrThrow(failSchema, input);
+  const reason = data.note ? `${data.reason}: ${data.note}` : data.reason;
+  await failDelivery(data.deliveryId, { outletId: access.outlet.id }, reason);
+  await recordAudit({ action: "DELIVERY_FAILED", resource: "delivery", resourceId: data.deliveryId, newData: { reason } });
+  refresh(slug);
+}
+
+/** Taking a failed delivery back refunds the customer, so it's a manager's call. */
+export async function returnOutletDelivery(slug: string, deliveryId: string) {
+  const access = await requireOutlet(slug, "outlet_order", "accept");
+  const id = parseOrThrow(idSchema, deliveryId);
+  await returnFailedDelivery(id, access.outlet.id, access.userId);
+  await recordAudit({ action: "DELIVERY_RETURNED", resource: "delivery", resourceId: id });
+  refresh(slug);
+}
+
+/** A manager counted a rider's cash in. Money, so the same managers who accept orders. */
+export async function confirmRiderCash(slug: string, riderId: string) {
+  const access = await requireOutlet(slug, "outlet_order", "accept");
+  const id = parseOrThrow(z.string().min(1).max(64), riderId);
+  const count = await confirmCashDeposit(access.outlet.id, id, access.userId);
+  await recordAudit({ action: "COD_DEPOSIT_CONFIRMED", resource: "cash_collection", resourceId: id, newData: { count } });
+  refresh(slug);
+  return count;
 }

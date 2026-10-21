@@ -120,6 +120,9 @@ export async function destroyActor(actor: Pick<Actor, "userId">): Promise<void> 
     await prisma.order.deleteMany({ where: { id: { in: orderIds } } });
   }
 
+  // Cash a test rider collected on someone else's order would block the
+  // user delete (it is money, so Restrict on purpose).
+  await prisma.cashCollection.deleteMany({ where: { riderId: actor.userId } });
   await prisma.user.deleteMany({ where: { id: actor.userId } });
   // Not found is fine: sweepNamespace may be cleaning up after a run that
   // never got as far as creating the auth user.
@@ -194,6 +197,8 @@ export async function sweepNamespace(): Promise<{
   const outlets = await prisma.outlet.deleteMany({
     where: { name: { startsWith: NS } },
   });
+  await prisma.market.deleteMany({ where: { name: { startsWith: NS } } });
+  await prisma.commerceRule.deleteMany({ where: { slug: { startsWith: NS } } });
 
   return {
     users: users.length,
@@ -212,14 +217,16 @@ export async function sweepNamespace(): Promise<{
  * and going uncounted is exactly how one goes unnoticed.
  */
 export async function countNamespaceRows(): Promise<number> {
-  const [users, products, coupons, variants, outlets] = await Promise.all([
+  const [users, products, coupons, variants, outlets, markets, rules] = await Promise.all([
     prisma.user.count({ where: { email: { startsWith: NS } } }),
     prisma.product.count({ where: { slug: { startsWith: NS } } }),
     prisma.couponCode.count({ where: { code: { startsWith: NS.toUpperCase() } } }),
     prisma.productVariant.count({ where: { sku: { startsWith: NS.toUpperCase() } } }),
     prisma.outlet.count({ where: { name: { startsWith: NS } } }),
+    prisma.market.count({ where: { name: { startsWith: NS } } }),
+    prisma.commerceRule.count({ where: { slug: { startsWith: NS } } }),
   ]);
-  return users + products + coupons + variants + outlets;
+  return users + products + coupons + variants + outlets + markets + rules;
 }
 
 /**

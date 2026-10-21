@@ -38,7 +38,7 @@ export default async function DeliveriesPage() {
     },
   } as const;
 
-  const [held, offered, live, refunds] = await Promise.all([
+  const [held, offered, live, refunds, cash] = await Promise.all([
     prisma.delivery.findMany({ where: { status: "ON_HOLD" }, include, orderBy: { holdExpiresAt: "asc" } }),
     prisma.delivery.findMany({ where: { status: "OFFERED" }, include, orderBy: { offerExpiresAt: "asc" } }),
     prisma.delivery.findMany({
@@ -52,7 +52,18 @@ export default async function DeliveriesPage() {
       include: { order: { select: { orderNumber: true } } },
       orderBy: { createdAt: "asc" },
     }),
+    prisma.cashCollection.groupBy({
+      by: ["outletId"],
+      where: { mode: "CASH", depositedAt: null },
+      _sum: { amount: true },
+      _min: { createdAt: true },
+    }),
   ]);
+  const cashOutlets = new Map(
+    (
+      await prisma.outlet.findMany({ where: { id: { in: cash.map((c) => c.outletId) } }, select: { id: true, name: true } })
+    ).map((o) => [o.id, o.name])
+  );
 
   // Who could take each delivery that may move: outlets reaching its address.
   const movable = [...held, ...offered, ...live.filter((d) => ["ACCEPTED", "PREPARING", "READY"].includes(d.status))];
@@ -133,8 +144,30 @@ export default async function DeliveriesPage() {
       </Panel>
 
       <Panel title={`On their way (${live.length})`} bodyClassName="p-0">
-        {live.length === 0 ? <EmptyRow message="Nothing in progress" /> : <ul className="divide-y">{live.map((d) => row(d))}</ul>}
+        {live.length === 0 ? <EmptyRow message="Nothing in progress" /> : <ul className="divide-y">{live.map((d) => row(d, d.status === "DELIVERY_FAILED" ? `Attempt failed: ${d.failReason}` : undefined))}</ul>}
       </Panel>
+
+      {cash.length > 0 && (
+        <Panel
+          title="Cash on delivery not handed in"
+          description="Collected by riders and not yet confirmed by their outlet."
+          bodyClassName="p-0"
+        >
+          <ul className="divide-y">
+            {cash.map((c) => (
+              <li key={c.outletId} className="flex flex-wrap justify-between gap-3 p-4 text-sm">
+                <span className="font-medium">{cashOutlets.get(c.outletId) ?? c.outletId}</span>
+                <span>
+                  ₹{Number(c._sum.amount ?? 0).toLocaleString("en-IN")}
+                  {c._min.createdAt && (
+                    <span className="text-muted-foreground"> · oldest {time.format(c._min.createdAt)}</span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
 
       {refunds.length > 0 && (
         <Panel

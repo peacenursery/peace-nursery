@@ -42,6 +42,8 @@ model User {
   plants                 UserPlant[]
   pointsLedger           PointsLedger[]
   giftCardTransactions   GiftCardTransaction[]
+  riderDeliveries        Delivery[]             @relation("RiderDeliveries")
+  cashCollections        CashCollection[]       @relation("RiderCash")
 }
 
 // ─────────────────────────────────────────────
@@ -547,6 +549,8 @@ model Outlet {
   operatingHours String?
   /// Days between accepting an order and it leaving the outlet.
   prepDays       Int      @default(0)
+  /// The outlet takes cash on delivery (its market must allow it too).
+  codEnabled     Boolean  @default(false)
 
   /// Courier reach (OWN outlets only): every valid pincode except those
   /// starting with one of courierExcludedPrefixes (islands, say).
@@ -567,6 +571,7 @@ model Outlet {
   changeRequests ChangeRequest[]
   invites        OutletInvite[]
   deliveries     Delivery[]
+  cashCollections CashCollection[]
 
   @@index([status, type])
 }
@@ -644,6 +649,8 @@ model Market {
   slug      String   @unique
   pincodes  String[]
   isActive  Boolean  @default(true)
+  /// Cash on delivery offered in this market (plan D5).
+  codEnabled Boolean @default(false)
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -877,21 +884,62 @@ model Delivery {
   /// Why it was rejected (outlet's reason, "No answer in time") or cancelled.
   closeReason    String?
   closedBy       String?
+  /// The courier's AWB, for COURIER deliveries.
   trackingNumber String?
   courierName    String?
   acceptedAt     DateTime?
   deliveredAt    DateTime?
+  /// The outlet's rider taking it out (LOCAL deliveries).
+  riderId        String?
+  /// Four digits the customer reads out at the door. Made when the delivery
+  /// leaves the outlet, shown only to the customer, never sent in a message.
+  otp            String?
+  otpTries       Int       @default(0)
+  /// Storage key of the doorstep photo when the OTP couldn't be used, and why.
+  proofPhoto     String?
+  proofNote      String?
+  /// Why the last attempt failed (DELIVERY_FAILED), and how many attempts so far.
+  failReason     String?
+  attempts       Int       @default(0)
+  /// Razorpay payment link for cash on delivery paid by UPI at the door.
+  codLinkId      String?
+  codLinkUrl     String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
   order          Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
   outlet         Outlet?              @relation(fields: [outletId], references: [id])
+  rider          User?                @relation("RiderDeliveries", fields: [riderId], references: [id])
   items          OrderItem[]
   stockMovements OrderStockMovement[]
+  cashCollection CashCollection?
 
   @@index([orderId])
   @@index([outletId, status])
   @@index([status, offerExpiresAt])
+  @@index([riderId, status])
+}
+
+/// Cash on delivery taken at the door. CASH stays with the rider until the
+/// outlet confirms it was handed in; UPI went straight to Razorpay.
+model CashCollection {
+  id          String    @id @default(cuid())
+  deliveryId  String    @unique
+  outletId    String
+  riderId     String
+  amount      Decimal   @db.Decimal(10, 2)
+  /// CASH or UPI
+  mode        String
+  depositedAt DateTime?
+  confirmedBy String?
+  createdAt   DateTime  @default(now())
+
+  delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  outlet   Outlet   @relation(fields: [outletId], references: [id])
+  rider    User     @relation("RiderCash", fields: [riderId], references: [id])
+
+  @@index([outletId, depositedAt])
+  @@index([riderId, depositedAt])
 }
 
 /// Money going back to a customer for part or all of an order. Written

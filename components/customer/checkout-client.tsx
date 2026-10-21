@@ -7,7 +7,6 @@ import { AddressSelector } from "@/components/customer/address-selector";
 import { CheckoutPayment } from "@/components/customer/checkout-payment";
 import { PointsRedeem } from "@/components/customer/points-redeem";
 import { ChoiceGroup } from "@/components/customer/choice-group";
-import { COD_ENABLED } from "@/lib/constants";
 import {
   GiftCardInput,
   type AppliedGiftCard,
@@ -58,6 +57,7 @@ interface CheckoutData {
     variantIds: string[];
   }>;
   unavailable?: Array<{ variantId: string; reason: string }>;
+  codAvailable?: boolean;
   subtotal: number;
   promotionDiscount: number;
   couponDiscount: number;
@@ -112,7 +112,10 @@ export function CheckoutClient({
   // server re-resolves it against the live ledger on every quote, so this
   // number can never grant more than they hold.
   const [redeemPoints, setRedeemPoints] = useState(0);
-  const [paymentMethod, setPaymentMethod] = useState<"ONLINE" | "COD">("ONLINE");
+  const [chosenMethod, setPaymentMethod] = useState<"ONLINE" | "COD">("ONLINE");
+  // Cash on delivery depends on the address and the cart; a choice the new
+  // quote no longer allows falls back to paying online.
+  const paymentMethod = quote.codAvailable ? chosenMethod : "ONLINE";
 
   // A gift card pays part of the bill rather than changing it, so it never
   // triggers a re-quote — the total is the same either way. It only changes
@@ -364,7 +367,7 @@ export function CheckoutClient({
           />
 
           <div className="mt-5">
-            {COD_ENABLED && (
+            {quote.codAvailable && (
               <ChoiceGroup
                 className="mb-4"
                 label="Pay with"

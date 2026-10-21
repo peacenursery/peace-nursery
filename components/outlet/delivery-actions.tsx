@@ -16,9 +16,12 @@ import {
 import {
   acceptOutletDelivery,
   advanceOutletDelivery,
+  assignOutletRider,
+  failOutletDelivery,
   rejectOutletDelivery,
+  returnOutletDelivery,
 } from "@/lib/actions/outlet-orders";
-import { DELIVERY_REJECT_REASONS } from "@/lib/constants";
+import { DELIVERY_FAIL_REASONS, DELIVERY_REJECT_REASONS } from "@/lib/constants";
 
 const STEP_LABELS: Record<string, string> = {
   PREPARING: "Start preparing",
@@ -29,6 +32,7 @@ const STEP_LABELS: Record<string, string> = {
 };
 
 const REASONS = Object.fromEntries(DELIVERY_REJECT_REASONS.map((r) => [r, r]));
+const FAIL_REASONS = Object.fromEntries(DELIVERY_FAIL_REASONS.map((r) => [r, r]));
 
 /** What an outlet can do with one of its deliveries right now. */
 export function DeliveryActions({
@@ -38,6 +42,8 @@ export function DeliveryActions({
   mode,
   canAccept,
   canUpdate,
+  riders,
+  riderId,
 }: {
   slug: string;
   deliveryId: string;
@@ -45,6 +51,8 @@ export function DeliveryActions({
   mode: string;
   canAccept: boolean;
   canUpdate: boolean;
+  riders: Array<{ id: string; label: string }>;
+  riderId: string | null;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState(false);
@@ -52,6 +60,8 @@ export function DeliveryActions({
   const [note, setNote] = useState("");
   const [tracking, setTracking] = useState("");
   const [courier, setCourier] = useState("");
+  const [failing, setFailing] = useState(false);
+  const [failReason, setFailReason] = useState<string>(DELIVERY_FAIL_REASONS[0]);
   const [, startTransition] = useTransition();
   const router = useRouter();
 
@@ -129,6 +139,10 @@ export function DeliveryActions({
     );
   }
 
+  if (!canUpdate) return null;
+
+  // A rider's drop is closed by the rider with the customer's OTP; the
+  // outlet only hears when it couldn't be handed over.
   const next =
     status === "ACCEPTED"
       ? "PREPARING"
@@ -138,12 +152,78 @@ export function DeliveryActions({
           ? mode === "COURIER"
             ? "SHIPPED"
             : "OUT_FOR_DELIVERY"
-          : status === "OUT_FOR_DELIVERY" || status === "SHIPPED"
+          : status === "SHIPPED"
             ? "DELIVERED"
-            : null;
-  if (!next || !canUpdate) return null;
+            : status === "DELIVERY_FAILED"
+              ? "READY"
+              : null;
+  const canPickRider = mode === "LOCAL" && ["ACCEPTED", "PREPARING", "READY", "DELIVERY_FAILED"].includes(status);
+  const canFail = status === "OUT_FOR_DELIVERY" || status === "SHIPPED";
+
+  if (failing) {
+    return (
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run("fail", () => failOutletDelivery(slug, { deliveryId, reason: failReason }), "Marked as not delivered");
+          setFailing(false);
+        }}
+      >
+        <Select items={FAIL_REASONS} value={failReason} onValueChange={(v) => v && setFailReason(v)}>
+          <SelectTrigger aria-label="Why" className="w-60">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {DELIVERY_FAIL_REASONS.map((r) => (
+              <SelectItem key={r} value={r}>
+                {r}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button type="submit" variant="destructive" disabled={busy !== null}>
+          <ButtonSpinner pending={busy === "fail"} />
+          Couldn&apos;t deliver
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => setFailing(false)}>
+          Back
+        </Button>
+      </form>
+    );
+  }
 
   return (
+    <div className="space-y-2">
+    {canPickRider && (
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        {riders.length === 0 ? (
+          <span className="text-muted-foreground">Invite a rider from Team to send this out.</span>
+        ) : (
+          <Select
+            items={Object.fromEntries(riders.map((r) => [r.id, r.label]))}
+            value={riderId ?? ""}
+            onValueChange={(v) =>
+              v && v !== riderId && run("rider", () => assignOutletRider(slug, { deliveryId, riderId: v }), "Rider set")
+            }
+          >
+            <SelectTrigger aria-label="Rider" className="w-56">
+              <SelectValue placeholder="Choose the rider" />
+            </SelectTrigger>
+            <SelectContent>
+              {riders.map((r) => (
+                <SelectItem key={r.id} value={r.id}>
+                  {r.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </div>
+    )}
+    {(next || canFail || status === "DELIVERY_FAILED") && (
+    <div className="flex flex-wrap items-end gap-2">
+    {next && (
     <form
       className="flex flex-wrap items-end gap-2"
       onSubmit={(e) => {
@@ -163,8 +243,8 @@ export function DeliveryActions({
       {next === "SHIPPED" && (
         <>
           <Input
-            aria-label="Tracking number"
-            placeholder="Tracking number"
+            aria-label="AWB number"
+            placeholder="AWB number"
             className="w-48"
             value={tracking}
             onChange={(e) => setTracking(e.target.value)}
@@ -181,8 +261,29 @@ export function DeliveryActions({
       )}
       <Button type="submit" disabled={busy !== null}>
         <ButtonSpinner pending={busy === next} />
-        {STEP_LABELS[next]}
+        {status === "DELIVERY_FAILED" ? "Send it again" : STEP_LABELS[next]}
       </Button>
     </form>
+    )}
+    {canFail && (
+      <Button variant="outline" disabled={busy !== null} onClick={() => setFailing(true)}>
+        {mode === "COURIER" ? "Courier sent it back" : "Couldn't deliver"}
+      </Button>
+    )}
+    {status === "DELIVERY_FAILED" && canAccept && (
+      <Button
+        variant="outline"
+        disabled={busy !== null}
+        onClick={() =>
+          run("return", () => returnOutletDelivery(slug, deliveryId), "Taken back. The customer is refunded.")
+        }
+      >
+        <ButtonSpinner pending={busy === "return"} />
+        Take it back and refund
+      </Button>
+    )}
+    </div>
+    )}
+    </div>
   );
 }

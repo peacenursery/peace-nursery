@@ -18,8 +18,8 @@ import {
   deliveryGroupsFor,
   toCartItemContexts,
 } from "@/lib/cart-context";
-import { resolveCoverage } from "@/lib/coverage";
-import { route, type RoutePlan } from "@/lib/routing";
+import { resolveCoverage, type Coverage } from "@/lib/coverage";
+import { codAllowed, route, type RoutePlan } from "@/lib/routing";
 import { PRODUCT_KINDS, formatArrival } from "@/lib/constants";
 import { marketPrices } from "@/lib/market-prices";
 import { evaluateUserSegments } from "@/lib/segments";
@@ -54,6 +54,8 @@ export type CartPlan = {
   }>;
   /** Lines nobody can send to this pincode. The order can't be placed with them. */
   unavailable: Array<{ variantId: string; reason: string }>;
+  /** Cash on delivery can be chosen for this cart and address. */
+  codAvailable: boolean;
 };
 
 export type CartQuote = CheckoutResult & { plan: CartPlan | null };
@@ -61,6 +63,7 @@ export type CartQuote = CheckoutResult & { plan: CartPlan | null };
 type Built = {
   context: CommerceContext;
   plan: RoutePlan | null;
+  coverage: Coverage | null;
   pincode: string | null;
   kindOf: Map<string, string>;
 };
@@ -162,6 +165,7 @@ async function buildCommerceContext(
   return {
     context,
     plan,
+    coverage,
     pincode: point?.pincode ?? null,
     kindOf: new Map(cart.items.map((i) => [i.variantId, i.variant.product.kind])),
   };
@@ -170,7 +174,7 @@ async function buildCommerceContext(
 /** The engine's result in rupees, with the deliveries described for people. */
 async function quote(built: Built): Promise<CartQuote> {
   const result = checkoutResultToRupees(await calculateCheckout(built.context));
-  const { plan, pincode, kindOf } = built;
+  const { plan, coverage, pincode, kindOf } = built;
   return {
     ...result,
     plan:
@@ -192,6 +196,7 @@ async function quote(built: Built): Promise<CartQuote> {
               };
             }),
             unavailable: plan.unavailable.map((u) => ({ variantId: u.variantId, reason: u.reason })),
+            codAvailable: !!coverage && codAllowed(coverage, plan, result.grandTotal),
           }
         : null,
   };

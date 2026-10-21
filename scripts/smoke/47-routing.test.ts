@@ -41,6 +41,7 @@ const ruleIds: string[] = [];
 let A = { id: "", slug: "" };
 let B = { id: "", slug: "" };
 let addressId = "";
+let marketId = "";
 const v = { p1: "", p2: "", o3: "", p5: "" };
 
 async function makeOutlet(label: string, type: "OWN" | "PARTNER", eta: [number, number], fee: number) {
@@ -51,6 +52,7 @@ async function makeOutlet(label: string, type: "OWN" | "PARTNER", eta: [number, 
       slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
       type,
       status: "ACTIVE",
+      codEnabled: true,
       addressLine1: "1 Test Row",
       city: "Testpur",
       state: "Jharkhand",
@@ -172,6 +174,11 @@ beforeAll(async () => {
     makeActor("routecustomer"),
     makeActor("routeadmin", "SUPER_ADMIN"),
   ]);
+  // Cash on delivery needs the market to offer it (plan D5).
+  const marketName = testId("route-market").toLowerCase();
+  marketId = (
+    await prisma.market.create({ data: { name: marketName, slug: marketName, pincodes: [PIN], codEnabled: true } })
+  ).id;
   A = await makeOutlet("route-a", "OWN", [1, 2], 40);
   B = await makeOutlet("route-b", "PARTNER", [2, 3], 30);
   await join(ownerA, A.id, "OUTLET_OWNER");
@@ -211,6 +218,7 @@ afterAll(async () => {
   await prisma.commerceRule.deleteMany({ where: { id: { in: ruleIds } } });
   await prisma.product.deleteMany({ where: { id: { in: productIds } } });
   await prisma.outlet.deleteMany({ where: { id: { in: outletIds } } });
+  if (marketId) await prisma.market.delete({ where: { id: marketId } });
 }, 60_000);
 
 const line = (variantId: string, kind: "PLATFORM" | "OUTLET", unitPrice: number, quantity = 1) => ({

@@ -686,6 +686,19 @@ export async function setDeliveryFees(slug: string, input: z.input<typeof feeSch
   return { ok: true };
 }
 
+/**
+ * Whether this outlet's riders take cash on delivery. Its own call, no
+ * approval; COD still needs the market switched on too (lib/routing.ts).
+ */
+export async function setOutletCod(slug: string, enabled: boolean) {
+  const access = await requireOutlet(slug, "outlet_delivery", "update");
+  const codEnabled = guardInput(z.boolean(), enabled);
+  await prisma.outlet.update({ where: { id: access.outlet.id }, data: { codEnabled } });
+  await recordAudit({ action: "UPDATED", resource: "outlet_cod", resourceId: access.outlet.id, newData: { codEnabled } });
+  invalidateLocations();
+  refresh(slug);
+}
+
 // ─── Team ───────────────────────────────────────
 
 const INVITE_DAYS = 14;

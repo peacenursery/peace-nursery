@@ -670,7 +670,7 @@ committed on its own. PRD §17.3 scenarios become smoke tests in their phase.
 | 1. Foundation ✅ | Fresh schema + seed (the §15 world), memberships + platform guards, Quick deleted, outlets + service areas admin, markets + city price book, size standards, pincode pill + gate + waitlist, outlet-product review (publish / reject), per-line reservation from reachable outlets | last plant (E1, at the reservation layer) | L |
 | 2. Outlet panel and admin control ✅ | `/outlet/apply`, the `/outlet/[slug]` panel (today, own products + store categories, platform listings with supply price, stock + confirm-all, delivery areas by request, own delivery fees, store profile, team), `/admin/approvals` (applications, outlet products, listings with size-band and margin check, area and product-edit requests), `/store/[slug]`, sign-in routing by membership, audit on every outlet write | outlet isolation (45-outlet) | L |
 | 3. Routing, checkout, orders ✅ | `route()`, reservation, delivery groups, online payment, offer → accept / reject / timeout → re-route / refund / hold, admin override, notifications + templates | last plant · outlet rejects · callback twice · price changes in cart | XL |
-| 4. Delivery | Rider PWA, OTP, proof, failed delivery, COD collect + deposit, courier AWB, COD switch | failed delivery and refund | L |
+| 4. Delivery ✅ | Rider PWA, OTP, proof, failed delivery, COD collect + deposit, courier AWB, COD switch | failed delivery and refund | L |
 | 5. Money | Route linked accounts, transfers on hold, release after window, reversals, ledger, COD netting, commission plans, earnings view, finance reports, CSV | settlement after commission and adjustments | L |
 | 6. After-sale and quality | Self-cancel, complaints with photos, replace / refund / partial, recoveries, scores, suspension, SMS | cancel after payment · partial fulfilment | L |
 | 7. Reports, SEO, polish | Dashboard metrics, filters, location and store landing pages (served areas only), sitemap, analytics events | — | M |
@@ -711,10 +711,38 @@ Phase 3 shortcuts, each with its owner phase: deadlines are plain hours, not
 business hours, and routing preference is coverage order, not a weighted
 score (Phase 6, with the scores); stale stock still isn't excluded from
 routing (Phase 5, when partners hold stock); a reservation lost to a race
-asks the customer to try again instead of re-routing once; outlets mark
-`DELIVERED` themselves until rider OTP (Phase 4); notification templates
+asks the customer to try again instead of re-routing once; notification templates
 are code, not editable rows; a gift-card-paid share of a partial refund is
 left to an operator. Login routing for riders waits for their app (Phase 4).
+
+Phase 4 as built: a rider is any outlet member whose role has
+`outlet_rider:deliver` (the RIDER role has only that; owners and managers
+too). The outlet picks the rider on a LOCAL delivery; leaving the outlet
+(READY → OUT_FOR_DELIVERY, by the rider in `/rider` or by the outlet) makes
+a fresh 4-digit OTP shown only on the customer's order page, never in a
+message. Only the assigned rider closes it: the OTP (5 wrong tries, then
+photo only) or a doorstep photo in the private `proofs/` folder with a
+reason, plus the cash on COD. Each delivery collects its own lines and fee;
+the order's last open delivery collects what's left. CASH is a
+`CashCollection` with the rider until a manager confirms it in the orders
+page; UPI is a Razorpay payment link, checked as paid before the drop can
+close. Failed attempts (rider, or the outlet for a courier RTO) go to
+`DELIVERY_FAILED`; the outlet sends it again (new attempt, new OTP) or takes
+it back, which cancels, restocks and refunds through `cancelDelivery`. The
+order status holds still while an attempt has failed. Courier deliveries
+need the AWB to ship, and the outlet marks them delivered. COD is offered
+only when the market and every delivering outlet allow it, no delivery goes
+by courier, and the total is at most ₹3,000 (`codAllowed` in
+`lib/routing.ts`, checked by the quote and `createOrder`). `/rider` is
+installable (`public/rider.webmanifest`); a rider-only account lands there
+after sign-in. The admin deliveries page shows failed attempts and cash not
+yet handed in.
+
+Phase 4 shortcuts: the UPI link is polled when the rider closes the drop
+(no `payment_link.paid` webhook), and the gateway payment id isn't stored
+for later refunds (Phase 5/6); cash not handed in isn't netted or used to
+switch COD off yet (Phase 5); the rider app has no offline mode or service
+worker of its own; a taken-back delivery refunds its fee too.
 
 Launch line: own outlets only, online payment → after Phase 3. With partner
 outlets → after Phase 5 (they can't be paid before). COD in a market → after

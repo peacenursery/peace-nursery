@@ -9,6 +9,7 @@ export function toCheckoutData(quote: CartQuote | null, fallbackSubtotal = 0) {
     unitPrices: Object.fromEntries(quote?.items.map((i) => [i.variantId, i.basePrice]) ?? []),
     deliveries: quote?.plan?.deliveries ?? [],
     unavailable: quote?.plan?.unavailable ?? [],
+    codAvailable: quote?.plan?.codAvailable ?? false,
     subtotal: quote?.subtotal ?? fallbackSubtotal,
     promotionDiscount: quote?.promotionDiscount ?? 0,
     couponDiscount: quote?.couponDiscount ?? 0,

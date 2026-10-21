@@ -26,6 +26,8 @@ const marketInputSchema = z
       )
       .pipe(z.array(pincodeSchema).min(1, "A market needs at least one pincode")),
     isActive: z.boolean(),
+    /** Cash on delivery here. Left out = unchanged. */
+    codEnabled: z.boolean().optional(),
   })
   .strip();
 
@@ -65,7 +67,12 @@ export async function saveMarket(id: string | null, data: MarketInput) {
     action: id ? "UPDATED" : "CREATED",
     resource: "market",
     resourceId: market.id,
-    newData: { name: market.name, pincodes: market.pincodes.length, isActive: market.isActive },
+    newData: {
+      name: market.name,
+      pincodes: market.pincodes.length,
+      isActive: market.isActive,
+      codEnabled: market.codEnabled,
+    },
   });
 
   invalidateLocations();

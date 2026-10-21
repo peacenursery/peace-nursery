@@ -133,3 +133,22 @@ export async function canUploadOutletMedia(userId: string): Promise<boolean> {
   });
   return count > 0;
 }
+
+const RIDER_ROLE = {
+  scope: "OUTLET",
+  rolePermissions: { some: { permission: { resource: "outlet_rider", action: "deliver" } } },
+} as const;
+
+/** Does this user deliver for this outlet (a role there with outlet_rider:deliver)? */
+export async function isRiderAt(userId: string, outletId: string): Promise<boolean> {
+  return (await prisma.membership.count({ where: { userId, outletId, role: RIDER_ROLE } })) > 0;
+}
+
+/** The people who can take an outlet's deliveries out, for the rider picker. */
+export async function outletRiders(outletId: string) {
+  const members = await prisma.membership.findMany({
+    where: { outletId, role: RIDER_ROLE },
+    select: { user: { select: { id: true, name: true, email: true, phone: true } } },
+  });
+  return [...new Map(members.map((m) => [m.user.id, m.user])).values()];
+}

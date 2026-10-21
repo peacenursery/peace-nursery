@@ -49,6 +49,7 @@ export default async function MarketsPage() {
                   <TableCell className="text-right">{market._count.prices}</TableCell>
                   <TableCell>
                     <StatusPill status={market.isActive ? "ACTIVE" : "PAUSED"} />
+                    {market.codEnabled && <span className="ml-2 text-xs text-muted-foreground">COD</span>}
                   </TableCell>
                   <TableCell>
                     <MarketDialog market={market} />

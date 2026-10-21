@@ -1,5 +1,7 @@
 import "server-only";
+import { randomInt, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { razorpay } from "@/lib/razorpay";
 import type { Prisma } from "@/generated/prisma/client";
 import { resolveCoverage, type Coverage, type OutletRef } from "@/lib/coverage";
 import { reserveOrderInventory } from "@/lib/inventory-reservation";
@@ -9,9 +11,11 @@ import { createNotification } from "@/lib/notify";
 import { issueRefund, linesValuePaise } from "@/lib/refunds";
 import { toPaise } from "@/lib/commerce/money";
 import { invalidateOrders } from "@/lib/cache/invalidate";
+import { isRiderAt } from "@/lib/outlet-guard";
 import {
   DELIVERY_HOLD_HOURS,
   DELIVERY_OFFER_HOURS,
+  DELIVERY_OTP_MAX_TRIES,
   DELIVERY_STATUSES as S,
   ORDER_STATUSES,
   PRODUCT_KINDS,
@@ -24,7 +28,11 @@ import {
  * call these after their own guards.
  *
  *   AWAITING_PAYMENT ─paid─▶ OFFERED ─accept─▶ ACCEPTED → PREPARING → READY
- *       → OUT_FOR_DELIVERY (own riders) | SHIPPED (courier) → DELIVERED
+ *       → OUT_FOR_DELIVERY (rider; DELIVERED only with the customer's OTP
+ *         or a doorstep photo, and the cash if it's COD)
+ *       | SHIPPED (courier, AWB) → DELIVERED
+ *   OUT_FOR_DELIVERY | SHIPPED ─couldn't hand over─▶ DELIVERY_FAILED
+ *       → READY (try again) | CANCELLED (back at the outlet, refunded)
  *
  *   OFFERED ─reject / no answer─▶ REJECTED: outlet-product lines are dropped
  *   and refunded (nobody else sells them); platform lines move to an ON_HOLD
@@ -39,13 +47,17 @@ type Tx = Prisma.TransactionClient;
 
 const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
 
-/** The way forward from each status an outlet works through. */
+/**
+ * The way forward from each status an outlet works through. A rider's
+ * delivery is closed by completeDelivery, never from here: the outlet can't
+ * mark its own riders' drops delivered.
+ */
 const NEXT: Record<string, string[]> = {
   [S.ACCEPTED]: [S.PREPARING],
   [S.PREPARING]: [S.READY],
   [S.READY]: [S.OUT_FOR_DELIVERY, S.SHIPPED],
-  [S.OUT_FOR_DELIVERY]: [S.DELIVERED],
   [S.SHIPPED]: [S.DELIVERED],
+  [S.DELIVERY_FAILED]: [S.READY],
 };
 
 const LINE_INCLUDE = {
@@ -171,6 +183,9 @@ export async function syncOrderStatus(orderId: string) {
 
   const live = order.deliveries.map((d) => d.status).filter((s) => s !== S.REJECTED && s !== S.CANCELLED);
   const any = (...statuses: string[]) => live.some((s) => statuses.includes(s));
+  // A failed attempt is about to be retried or taken back; moving the order
+  // backwards meanwhile would only send the customer a confusing email.
+  if (any(S.DELIVERY_FAILED)) return;
   const next =
     live.length === 0
       ? ORDER_STATUSES.CANCELLED
@@ -232,23 +247,67 @@ export async function advanceDelivery(
 ) {
   const delivery = await prisma.delivery.findFirst({
     where: { id: deliveryId, outletId },
-    select: { status: true, mode: true },
+    select: { status: true, mode: true, riderId: true },
   });
   if (!delivery) throw new Error("Order not found");
   if (!NEXT[delivery.status]?.includes(to)) throw new Error("That step isn't next for this order");
   if (to === S.SHIPPED && delivery.mode !== "COURIER") throw new Error("Only courier orders are shipped");
   if (to === S.OUT_FOR_DELIVERY && delivery.mode === "COURIER") throw new Error("Courier orders are shipped, with a tracking number");
-  if (to === S.SHIPPED && !tracking?.trackingNumber) throw new Error("Add the courier's tracking number");
+  if (to === S.SHIPPED && !tracking?.trackingNumber) throw new Error("Add the courier's AWB number");
+  if (to === S.OUT_FOR_DELIVERY) return dispatch(deliveryId, { outletId });
 
   const won = await prisma.delivery.updateMany({
     where: { id: deliveryId, outletId, status: delivery.status },
     data: {
       status: to,
       ...(to === S.DELIVERED ? { deliveredAt: new Date() } : {}),
-      ...(to === S.SHIPPED ? { trackingNumber: tracking!.trackingNumber, courierName: tracking!.courierName } : {}),
+      ...(to === S.SHIPPED
+        ? { trackingNumber: tracking!.trackingNumber, courierName: tracking!.courierName, attempts: { increment: 1 } }
+        : {}),
+      ...(to === S.READY ? { failReason: null } : {}),
     },
   });
   if (won.count === 0) throw new Error("Someone else just updated this order");
+  if (to === S.SHIPPED) {
+    const d = await prisma.delivery.findUniqueOrThrow({ where: { id: deliveryId }, select: { orderId: true } });
+    await notifyCustomer(
+      d.orderId,
+      "Your plants are with the courier",
+      `AWB ${tracking!.trackingNumber}${tracking!.courierName ? ` (${tracking!.courierName})` : ""}. Track it on your order page.`
+    );
+  }
+  await afterChange(deliveryId);
+}
+
+/**
+ * A rider's delivery leaves the outlet: a fresh OTP for this attempt, and
+ * the customer is told it's on the way. The OTP itself is never put in a
+ * message — the customer reads it on their order page (plan §9.5).
+ */
+async function dispatch(deliveryId: string, scope: { outletId: string } | { riderId: string }) {
+  const won = await prisma.delivery.updateMany({
+    where: { id: deliveryId, ...scope, status: S.READY, mode: "LOCAL", riderId: { not: null } },
+    data: {
+      status: S.OUT_FOR_DELIVERY,
+      otp: String(randomInt(0, 10_000)).padStart(4, "0"),
+      otpTries: 0,
+      failReason: null,
+      attempts: { increment: 1 },
+    },
+  });
+  if (won.count === 0) {
+    const d = await prisma.delivery.findFirst({ where: { id: deliveryId, ...scope }, select: { riderId: true } });
+    throw new Error(d && !d.riderId ? "Choose the rider taking it first" : "Someone else just updated this order");
+  }
+  const d = await prisma.delivery.findUniqueOrThrow({
+    where: { id: deliveryId },
+    select: { orderId: true, rider: { select: { name: true } } },
+  });
+  await notifyCustomer(
+    d.orderId,
+    "Out for delivery today",
+    `${d.rider?.name ?? "Our rider"} is bringing your plants. Keep the delivery OTP from your order page ready.`
+  );
   await afterChange(deliveryId);
 }
 
@@ -517,15 +576,18 @@ async function rejectDeliveryForOverride(deliveryId: string, actorId: string): P
 }
 
 /**
- * Cancel a delivery that hasn't left: give its stock back, drop its lines
- * and — for a paid order — refund them and its fee.
+ * Cancel a delivery that hasn't left (or came back after a failed attempt):
+ * give its stock back, drop its lines and — for a paid order — refund them
+ * and its fee.
  */
 export async function cancelDelivery(deliveryId: string, reason: string, actorId: string | null, refund = true) {
   const closed = await prisma.$transaction(async (tx) => {
     const won = await tx.delivery.updateMany({
       where: {
         id: deliveryId,
-        status: { in: [S.AWAITING_PAYMENT, S.OFFERED, S.ACCEPTED, S.PREPARING, S.READY, S.ON_HOLD] },
+        status: {
+          in: [S.AWAITING_PAYMENT, S.OFFERED, S.ACCEPTED, S.PREPARING, S.READY, S.ON_HOLD, S.DELIVERY_FAILED],
+        },
       },
       data: { status: S.CANCELLED, closeReason: reason, closedBy: actorId },
     });
@@ -600,4 +662,258 @@ export async function expireDeliveryDeadlines(limit = 25) {
   for (const d of lapsed) await rejectDelivery(d.id, "No answer in time", null);
   for (const d of stale) await cancelDelivery(d.id, "No nursery could send it in time", null);
   return { lapsed: lapsed.length, cancelled: stale.length };
+}
+
+// ── Riders (plan §9.4) ─────────────────────────────────────────────────
+
+/** Before it leaves, the outlet picks who takes it (or changes its mind). */
+export async function assignRider(deliveryId: string, outletId: string, riderId: string) {
+  if (!(await isRiderAt(riderId, outletId))) throw new Error("That person doesn't deliver for this outlet");
+  const won = await prisma.delivery.updateMany({
+    where: {
+      id: deliveryId,
+      outletId,
+      mode: "LOCAL",
+      status: { in: [S.ACCEPTED, S.PREPARING, S.READY, S.DELIVERY_FAILED] },
+    },
+    data: { riderId },
+  });
+  if (won.count === 0) throw new Error("A rider can't be chosen for this order now");
+}
+
+/** The rider picked it up and is on the way. */
+export async function startDelivery(deliveryId: string, riderId: string) {
+  await dispatch(deliveryId, { riderId });
+}
+
+/**
+ * Cash still to collect at this door, in paise. A delivery collects its own
+ * lines and fee; the order's last open delivery collects whatever is left,
+ * so rounding never leaves a paisa owed. Refunds of dropped lines have
+ * already come off the COD amount (lib/refunds.ts).
+ */
+export async function codDuePaise(deliveryId: string): Promise<number> {
+  const delivery = await prisma.delivery.findUnique({
+    where: { id: deliveryId },
+    select: {
+      id: true,
+      fee: true,
+      items: { where: { cancelledAt: null }, select: { id: true } },
+      order: {
+        select: {
+          total: true,
+          deliveryFee: true,
+          items: { select: { id: true, total: true } },
+          payments: { where: { method: "COD", status: "PENDING" }, select: { amount: true } },
+          deliveries: {
+            select: { id: true, status: true, cashCollection: { select: { amount: true } } },
+          },
+        },
+      },
+    },
+  });
+  const cod = delivery?.order.payments[0];
+  if (!delivery || !cod) return 0;
+
+  const collected = delivery.order.deliveries.reduce(
+    (sum, d) => sum + toPaise(Number(d.cashCollection?.amount ?? 0)),
+    0
+  );
+  const left = Math.max(0, toPaise(Number(cod.amount)) - collected);
+  const closed: string[] = [S.DELIVERED, S.CANCELLED, S.REJECTED];
+  const othersOpen = delivery.order.deliveries.some((d) => d.id !== delivery.id && !closed.includes(d.status));
+  if (!othersOpen) return left;
+  const own =
+    linesValuePaise(delivery.order, delivery.order.items, delivery.items.map((i) => i.id)) +
+    toPaise(Number(delivery.fee));
+  return Math.min(own, left);
+}
+
+/**
+ * COD by UPI: a Razorpay payment link for what's due, texted and emailed to
+ * the customer and shown to the rider. The same link is reused while the
+ * amount stands.
+ */
+export async function createCodPaymentLink(deliveryId: string, riderId: string) {
+  const delivery = await prisma.delivery.findFirst({
+    where: { id: deliveryId, riderId, status: S.OUT_FOR_DELIVERY },
+    select: {
+      id: true,
+      attempts: true,
+      codLinkId: true,
+      codLinkUrl: true,
+      order: {
+        select: {
+          orderNumber: true,
+          user: { select: { email: true } },
+          address: { select: { name: true, phone: true } },
+        },
+      },
+    },
+  });
+  if (!delivery) throw new Error("This delivery isn't with you any more");
+  const due = await codDuePaise(deliveryId);
+  if (due <= 0) throw new Error("Nothing to collect on this one");
+
+  if (delivery.codLinkId && delivery.codLinkUrl) {
+    const existing = await razorpay.paymentLink.fetch(delivery.codLinkId);
+    if (Number(existing.amount) === due && ["created", "paid"].includes(existing.status)) return delivery.codLinkUrl;
+  }
+  const link = await razorpay.paymentLink.create({
+    amount: due,
+    currency: "INR",
+    description: `Peace Nursery order ${delivery.order.orderNumber}`,
+    reference_id: `${deliveryId}-${delivery.attempts}-${Date.now()}`.slice(0, 40),
+    customer: {
+      name: delivery.order.address?.name ?? undefined,
+      contact: delivery.order.address?.phone ?? undefined,
+      email: delivery.order.user.email ?? undefined,
+    },
+    notify: { sms: true, email: !!delivery.order.user.email },
+    notes: { deliveryId },
+  });
+  await prisma.delivery.update({
+    where: { id: deliveryId },
+    data: { codLinkId: link.id, codLinkUrl: link.short_url },
+  });
+  return link.short_url;
+}
+
+function otpMatches(given: string, expected: string) {
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/**
+ * Handed over. Needs the customer's OTP — or, when that can't work, a
+ * doorstep photo and why — and, on cash on delivery, the money: cash in the
+ * rider's hand, or the UPI link paid.
+ */
+export async function completeDelivery(input: {
+  deliveryId: string;
+  riderId: string;
+  otp?: string;
+  proof?: { photo: string; note: string };
+  cod?: "CASH" | "UPI";
+}) {
+  const delivery = await prisma.delivery.findFirst({
+    where: { id: input.deliveryId, riderId: input.riderId, status: S.OUT_FOR_DELIVERY },
+    select: { id: true, otp: true, otpTries: true, outletId: true, codLinkId: true },
+  });
+  if (!delivery) throw new Error("This delivery isn't with you any more");
+
+  if (input.otp !== undefined) {
+    if (delivery.otpTries >= DELIVERY_OTP_MAX_TRIES) {
+      throw new Error("Too many wrong OTPs. Hand it over with a photo instead.");
+    }
+    if (!delivery.otp || !otpMatches(input.otp, delivery.otp)) {
+      // A conditional increment, so parallel guesses can't share one try.
+      await prisma.delivery.updateMany({
+        where: { id: delivery.id, otpTries: delivery.otpTries },
+        data: { otpTries: { increment: 1 } },
+      });
+      const left = DELIVERY_OTP_MAX_TRIES - delivery.otpTries - 1;
+      throw new Error(left > 0 ? `That OTP isn't right. ${left} tries left.` : "That OTP isn't right. Use a photo instead.");
+    }
+  } else if (!input.proof?.photo.startsWith("proofs/") || !input.proof.note.trim()) {
+    throw new Error("Enter the customer's OTP, or add a photo and say why");
+  }
+
+  const due = await codDuePaise(delivery.id);
+  if (due > 0 && !input.cod) throw new Error(`Collect ₹${(due / 100).toLocaleString("en-IN")} first`);
+  if (due > 0 && input.cod === "UPI") {
+    const link = delivery.codLinkId ? await razorpay.paymentLink.fetch(delivery.codLinkId) : null;
+    if (!link || link.status !== "paid" || Number(link.amount_paid) < due) {
+      throw new Error("The UPI payment hasn't come through yet");
+    }
+  }
+
+  await prisma.$transaction(async (tx) => {
+    const won = await tx.delivery.updateMany({
+      where: { id: delivery.id, riderId: input.riderId, status: S.OUT_FOR_DELIVERY },
+      data: {
+        status: S.DELIVERED,
+        deliveredAt: new Date(),
+        otp: null,
+        ...(input.otp === undefined && input.proof
+          ? { proofPhoto: input.proof.photo, proofNote: input.proof.note }
+          : {}),
+      },
+    });
+    if (won.count === 0) throw new Error("Someone else just updated this order");
+    if (due > 0) {
+      await tx.cashCollection.create({
+        data: {
+          deliveryId: delivery.id,
+          outletId: delivery.outletId!,
+          riderId: input.riderId,
+          amount: due / 100,
+          mode: input.cod!,
+          // UPI went straight to Razorpay: nothing to hand in.
+          ...(input.cod === "UPI" ? { depositedAt: new Date(), confirmedBy: "razorpay" } : {}),
+        },
+      });
+    }
+  });
+  await afterChange(delivery.id);
+}
+
+/**
+ * Couldn't hand it over: the rider (or, for a courier, the outlet) says why.
+ * The outlet then sends it again or takes it back.
+ */
+export async function failDelivery(
+  deliveryId: string,
+  scope: { riderId: string } | { outletId: string },
+  reason: string
+) {
+  const won = await prisma.delivery.updateMany({
+    where: { id: deliveryId, ...scope, status: { in: [S.OUT_FOR_DELIVERY, S.SHIPPED] } },
+    data: { status: S.DELIVERY_FAILED, failReason: reason, otp: null },
+  });
+  if (won.count === 0) throw new Error("This delivery isn't on the road any more");
+  const d = await prisma.delivery.findUniqueOrThrow({
+    where: { id: deliveryId },
+    select: {
+      orderId: true,
+      outletId: true,
+      order: { select: { orderNumber: true } },
+      outlet: { select: { slug: true } },
+    },
+  });
+  if (d.outletId && d.outlet) {
+    await notifyOutletTeam(
+      d.outletId,
+      `Delivery failed: ${d.order.orderNumber}`,
+      `${reason}. Send it again or take it back.`,
+      `/outlet/${d.outlet.slug}/orders`
+    );
+  }
+  await notifyCustomer(d.orderId, "We couldn't deliver your plants", `${reason}. The nursery will be in touch to try again.`);
+  await afterChange(deliveryId);
+}
+
+/** It came back to the outlet for good: stock back, customer refunded. */
+export async function returnFailedDelivery(deliveryId: string, outletId: string, actorId: string) {
+  const d = await prisma.delivery.findFirst({
+    where: { id: deliveryId, outletId, status: S.DELIVERY_FAILED },
+    select: { failReason: true },
+  });
+  if (!d) throw new Error("Only a failed delivery can be taken back");
+  const done = await cancelDelivery(
+    deliveryId,
+    `Returned to the nursery (${d.failReason ?? "delivery failed"})`,
+    actorId
+  );
+  if (!done) throw new Error("Someone else just updated this order");
+}
+
+/** The outlet counted a rider's cash in. Returns how many drops it covered. */
+export async function confirmCashDeposit(outletId: string, riderId: string, actorId: string) {
+  const { count } = await prisma.cashCollection.updateMany({
+    where: { outletId, riderId, mode: "CASH", depositedAt: null },
+    data: { depositedAt: new Date(), confirmedBy: actorId },
+  });
+  return count;
 }

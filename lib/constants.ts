@@ -40,8 +40,12 @@ export const ADMIN_ITEMS_PER_PAGE = 20;
  */
 export const SUPPORT_CHAT_ENABLED = false;
 
-/** Cash on delivery at checkout. Collected by the rider; marked paid on DELIVERED. */
-export const COD_ENABLED = true;
+/**
+ * Cash on delivery: offered only when the market and every delivering outlet
+ * allow it, no delivery goes by courier, and the order is at most this much
+ * (plan §1.3). Collected by the rider, per delivery.
+ */
+export const COD_MAX_ORDER_RUPEES = 3000;
 
 /**
  * Public support contact. NEXT_PUBLIC_ so client UI (footer, contact form) can
@@ -125,13 +129,23 @@ export const DELIVERY_STATUSES = {
   OUT_FOR_DELIVERY: "OUT_FOR_DELIVERY",
   SHIPPED: "SHIPPED",
   DELIVERED: "DELIVERED",
+  /** Couldn't be handed over; the outlet retries or takes it back. */
+  DELIVERY_FAILED: "DELIVERY_FAILED",
   ON_HOLD: "ON_HOLD",
   REJECTED: "REJECTED",
   CANCELLED: "CANCELLED",
 } as const;
 
 /** What a delivery's own outlet can see and work on. */
-export const OPEN_DELIVERY_STATUSES = ["OFFERED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "SHIPPED"];
+export const OPEN_DELIVERY_STATUSES = [
+  "OFFERED",
+  "ACCEPTED",
+  "PREPARING",
+  "READY",
+  "OUT_FOR_DELIVERY",
+  "SHIPPED",
+  "DELIVERY_FAILED",
+];
 
 /** Customer-facing words for a delivery's status. */
 export const DELIVERY_STATUS_LABELS: Record<string, string> = {
@@ -143,6 +157,7 @@ export const DELIVERY_STATUS_LABELS: Record<string, string> = {
   OUT_FOR_DELIVERY: "Out for delivery",
   SHIPPED: "Shipped",
   DELIVERED: "Delivered",
+  DELIVERY_FAILED: "Delivery attempt failed",
   ON_HOLD: "Finding another nursery",
   REJECTED: "Moved to another nursery",
   CANCELLED: "Cancelled",
@@ -167,6 +182,27 @@ export const DELIVERY_REJECT_REASONS = [
   "Other",
 ] as const;
 export const DELIVERY_HOLD_HOURS = 24;
+
+/** Why a rider (or the courier) couldn't hand a delivery over. */
+export const DELIVERY_FAIL_REASONS = [
+  "Customer not reachable",
+  "Customer not at home",
+  "Wrong or incomplete address",
+  "Customer refused the order",
+  "Couldn't collect payment",
+  "Other",
+] as const;
+
+/** Wrong OTPs before the rider must use the photo fallback instead. */
+export const DELIVERY_OTP_MAX_TRIES = 5;
+
+/** Why a rider hands over with a photo instead of the OTP. */
+export const DELIVERY_PROOF_REASONS = [
+  "Customer can't find the OTP",
+  "Left with family or security",
+  "Too many wrong OTPs",
+  "Other",
+] as const;
 
 export const SERVICE_AREA_MODES = {
   RADIUS: "RADIUS",
@@ -273,6 +309,8 @@ export const MEDIA_FOLDERS = {
   REVIEWS: "reviews",
   RETURNS: "returns",
   SUPPORT: "support",
+  /** Doorstep photos when a delivery is handed over without the OTP. */
+  PROOFS: "proofs",
 } as const;
 
 /**
@@ -303,6 +341,7 @@ export const CUSTOMER_MEDIA_FOLDERS: readonly string[] = [
   MEDIA_FOLDERS.RETURNS,
   MEDIA_FOLDERS.SUPPORT,
   MEDIA_FOLDERS.AVATARS,
+  MEDIA_FOLDERS.PROOFS,
 ];
 
 /** How long a presigned read URL stays valid. Long enough to load a page,

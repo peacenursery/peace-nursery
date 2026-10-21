@@ -92,12 +92,27 @@ export default async function OrderDetailPage(props: {
             : d.status === "CANCELLED" || d.status === "AWAITING_PAYMENT"
               ? null
               : formatArrival(d.etaDaysMin, d.etaDaysMax, order.createdAt),
-        tracking: d.trackingNumber ? `${d.courierName ?? "Courier"} tracking ${d.trackingNumber}` : null,
+        tracking: d.trackingNumber ? `${d.courierName ?? "Courier"} AWB ${d.trackingNumber}` : null,
+        otp: d.status === "OUT_FOR_DELIVERY" ? d.otp : null,
+        rider: d.status === "OUT_FOR_DELIVERY" ? d.rider : null,
+        failed: d.status === "DELIVERY_FAILED" ? d.failReason : null,
         items,
       };
     }),
     ...(dropped.length > 0
-      ? [{ key: "dropped", title: "Couldn't be sent", status: "Refunded", detail: null, tracking: null, items: dropped }]
+      ? [
+          {
+            key: "dropped",
+            title: "Couldn't be sent",
+            status: "Refunded",
+            detail: null,
+            tracking: null,
+            otp: null,
+            rider: null,
+            failed: null,
+            items: dropped,
+          },
+        ]
       : []),
   ];
   const refunded = order.refunds
@@ -166,7 +181,7 @@ export default async function OrderDetailPage(props: {
             <div className="space-y-5">
             {boxes.map((box) => (
             <div key={box.key}>
-            {(boxes.length > 1 || box.detail || box.tracking) && (
+            {(boxes.length > 1 || box.detail || box.tracking || box.otp) && (
               <div className="mb-2 text-sm">
                 <p className="font-medium">{box.title}</p>
                 <p className="text-muted-foreground">
@@ -174,6 +189,23 @@ export default async function OrderDetailPage(props: {
                   {box.detail && ` · ${box.detail}`}
                 </p>
                 {box.tracking && <p className="text-muted-foreground">{box.tracking}</p>}
+                {box.failed && <p className="text-pn-warning">{box.failed}. The nursery will try again.</p>}
+                {box.otp && (
+                  <div className="mt-2 rounded-lg bg-pn-sage-100 p-3">
+                    <p className="text-muted-foreground">Delivery OTP. Tell it to the rider at your door, not on a call.</p>
+                    <p className="font-display text-3xl font-semibold tracking-[0.3em]">{box.otp}</p>
+                    {box.rider && (
+                      <p className="mt-1">
+                        {box.rider.name ?? "Your rider"}
+                        {box.rider.phone && (
+                          <a className="ml-2 text-primary underline" href={`tel:${box.rider.phone}`}>
+                            Call
+                          </a>
+                        )}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
             <ul className="space-y-3">

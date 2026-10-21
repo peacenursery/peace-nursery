@@ -3,13 +3,14 @@ export const dynamic = "force-dynamic";
 import { notFound } from "next/navigation";
 import { Clock } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
+import { outletCan, outletRiders, requireOutletPage } from "@/lib/outlet-guard";
 import { expireDeliveryDeadlines } from "@/lib/deliveries";
 import { daysAgo } from "@/lib/outlet-products";
 import { DELIVERY_STATUS_LABELS, OPEN_DELIVERY_STATUSES, formatArrival } from "@/lib/constants";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/admin/status-pill";
 import { DeliveryActions } from "@/components/outlet/delivery-actions";
+import { ConfirmCashButton } from "@/components/outlet/confirm-cash-button";
 
 const time = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
@@ -33,6 +34,17 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
   await expireDeliveryDeadlines().catch((error) => console.error("[orders] deadline sweep failed", error));
 
   const weekAgo = daysAgo(7);
+  const [riders, cash] = await Promise.all([
+    outletRiders(access.outlet.id),
+    prisma.cashCollection.groupBy({
+      by: ["riderId"],
+      where: { outletId: access.outlet.id, mode: "CASH", depositedAt: null },
+      _sum: { amount: true },
+      _count: true,
+    }),
+  ]);
+  const riderOptions = riders.map((r) => ({ id: r.id, label: r.name ?? r.email ?? r.phone ?? "Rider" }));
+  const riderName = (id: string | null) => riderOptions.find((r) => r.id === id)?.label ?? null;
   const deliveries = await prisma.delivery.findMany({
     where: {
       outletId: access.outlet.id,
@@ -102,9 +114,20 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
         )}
         {d.trackingNumber && (
           <p className="text-sm text-muted-foreground">
-            Tracking {d.trackingNumber}
+            AWB {d.trackingNumber}
             {d.courierName ? ` (${d.courierName})` : ""}
           </p>
+        )}
+        {d.riderId && d.mode === "LOCAL" && (
+          <p className="text-sm text-muted-foreground">Rider: {riderName(d.riderId) ?? "no longer on your team"}</p>
+        )}
+        {d.status === "DELIVERY_FAILED" && (
+          <p className="text-sm text-pn-warning">
+            Attempt {d.attempts} failed: {d.failReason}. Send it again, or take it back and the customer is refunded.
+          </p>
+        )}
+        {d.status === "DELIVERED" && d.proofNote && (
+          <p className="text-sm text-muted-foreground">Handed over without OTP: {d.proofNote}</p>
         )}
         <DeliveryActions
           slug={slug}
@@ -113,6 +136,8 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
           mode={d.mode}
           canAccept={canAccept}
           canUpdate={canUpdate}
+          riders={riderOptions}
+          riderId={d.riderId}
         />
       </li>
     );
@@ -138,6 +163,25 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
           <ul className="divide-y">{working.map(card)}</ul>
         )}
       </Panel>
+      {cash.length > 0 && (
+        <Panel
+          title="Cash with riders"
+          description="Cash on delivery your riders have collected and not yet handed in. Confirm once you've counted it."
+          bodyClassName="p-0"
+        >
+          <ul className="divide-y">
+            {cash.map((c) => (
+              <li key={c.riderId} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+                <span>
+                  <span className="font-medium">{riderName(c.riderId) ?? "Former rider"}</span> · ₹
+                  {Number(c._sum.amount ?? 0).toLocaleString("en-IN")} from {c._count} drop{c._count === 1 ? "" : "s"}
+                </span>
+                {canAccept && <ConfirmCashButton slug={slug} riderId={c.riderId} />}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
       {done.length > 0 && (
         <Panel title="Delivered this week" bodyClassName="p-0">
           <ul className="divide-y">{done.map(card)}</ul>

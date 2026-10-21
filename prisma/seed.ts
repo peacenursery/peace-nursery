@@ -147,6 +147,7 @@ async function main() {
     { resource: "outlet_order", action: "read" },
     { resource: "outlet_order", action: "accept" },
     { resource: "outlet_order", action: "update" },
+    { resource: "outlet_rider", action: "deliver" },
   ];
 
   const permissions = await Promise.all(
@@ -216,30 +217,35 @@ async function main() {
     OUTLET_OWNER: {
       outlet_dashboard: "*", outlet_profile: "*", outlet_product: "*",
       outlet_listing: "*", outlet_stock: "*", outlet_delivery: "*",
-      outlet_team: "*", outlet_order: "*",
+      outlet_team: "*", outlet_order: "*", outlet_rider: "*",
     },
     // Runs the outlet day to day; only the owner changes who works there.
     OUTLET_MANAGER: {
       outlet_dashboard: "*", outlet_profile: "*", outlet_product: "*",
       outlet_listing: "*", outlet_stock: "*", outlet_delivery: "*",
-      outlet_order: "*",
+      outlet_order: "*", outlet_rider: "*",
     },
     // Staff pack and move orders along; accepting or turning one down is a
     // manager's call.
     OUTLET_STAFF: { outlet_dashboard: "*", outlet_stock: "*", outlet_order: ["read", "update"] },
-    // Riders get their own app in Phase 4; until then they can see the panel.
-    RIDER: { outlet_dashboard: "*", outlet_order: ["read"] },
+    // Riders work from /rider and see only the deliveries given to them.
+    RIDER: { outlet_rider: ["deliver"] },
   };
 
   let mappingCount = 0;
   for (const role of roles) {
     const grants = ROLE_PERMISSIONS[role.slug] ?? {};
+    const isGranted = (perm: (typeof permissions)[number]) => {
+      const allowed = grants[perm.resource];
+      return allowed === "*" || (Array.isArray(allowed) && allowed.includes(perm.action));
+    };
+    // A reseed also takes away what a role no longer has.
+    await prisma.rolePermission.deleteMany({
+      where: { roleId: role.id, permissionId: { in: permissions.filter((p) => !isGranted(p)).map((p) => p.id) } },
+    });
 
     for (const perm of permissions) {
-      const allowed = grants[perm.resource];
-      const granted =
-        allowed === "*" || (Array.isArray(allowed) && allowed.includes(perm.action));
-      if (!granted) continue;
+      if (!isGranted(perm)) continue;
 
       await prisma.rolePermission.upsert({
         where: {
@@ -370,6 +376,7 @@ async function main() {
     latitude: 23.9925,
     longitude: 85.3637,
     operatingHours: "9:00 AM - 7:00 PM",
+    codEnabled: true,
     courierEnabled: true,
     courierEtaDaysMin: 4,
     courierEtaDaysMax: 6,
@@ -390,6 +397,7 @@ async function main() {
     latitude: 23.3441,
     longitude: 85.3096,
     operatingHours: "9:00 AM - 7:00 PM",
+    codEnabled: true,
   });
   const greenLeaf = await outlet({
     id: "green-leaf",

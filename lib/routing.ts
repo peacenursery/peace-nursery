@@ -4,6 +4,7 @@ import { bundleAvailability } from "@/lib/bundles";
 import type { Coverage, OutletRef } from "@/lib/coverage";
 import { candidateSources } from "@/lib/delivery-availability";
 import {
+  COD_MAX_ORDER_RUPEES,
   DELIVERY_RESTRICTIONS,
   GATEWAY_FEE_RATE,
   LISTING_STATUSES,
@@ -53,6 +54,21 @@ export type RoutePlan = {
   groups: DeliveryGroup[];
   unavailable: Array<{ variantId: string; productName: string; reason: string }>;
 };
+
+/**
+ * May this order be paid in cash at the door? Only when the market offers
+ * it, every delivery goes with a local outlet's riders who take cash (no
+ * courier collects for us), and the total is under the COD cap.
+ */
+export function codAllowed(coverage: Coverage, plan: RoutePlan, totalRupees: number): boolean {
+  return (
+    !!coverage.market?.codEnabled &&
+    plan.groups.length > 0 &&
+    plan.unavailable.length === 0 &&
+    totalRupees <= COD_MAX_ORDER_RUPEES &&
+    plan.groups.every((g) => g.mode === "LOCAL" && g.outlet.codEnabled === true)
+  );
+}
 
 /** Is a partner's supply price still worth routing a platform line to? (plan §5) */
 function viable(unitPricePaise: number, supplyPrice: number | null): boolean {

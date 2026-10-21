@@ -38,7 +38,7 @@ import type { CommerceContext } from "@/lib/commerce";
 import { CART_ITEMS_INCLUDE, toCartItemContexts } from "@/lib/cart-context";
 import { resolveCoverage } from "@/lib/coverage";
 import { cartRouteLines, deliveryGroupsFor } from "@/lib/cart-context";
-import { route } from "@/lib/routing";
+import { codAllowed, route } from "@/lib/routing";
 import { applyOrderStatus } from "@/lib/order-status";
 import { cancelOrderDeliveries, reserveForDelivery } from "@/lib/deliveries";
 import {
@@ -164,6 +164,7 @@ export async function createOrder(raw: {
   giftCardCode?: string;
   /** The total the customer was shown, in rupees. */
   expectedTotal?: number;
+  paymentMethod?: "ONLINE" | "COD";
 }) {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
@@ -267,6 +268,9 @@ export async function createOrder(raw: {
     throw new Error(
       `PRICE_CHANGED: Your total is now ₹${(checkout.grandTotal / 100).toLocaleString("en-IN")}. Check it and place the order again.`
     );
+  }
+  if (data.paymentMethod === "COD" && !codAllowed(coverage, plan, checkout.grandTotal / 100)) {
+    throw new Error("Cash on delivery isn't available for this order. Pay online instead.");
   }
 
   // A gift card pays part of the bill; it does not change the bill. Resolve
@@ -526,7 +530,12 @@ const loadOrderForCustomer = cache(async (id: string) => {
           trackingNumber: true,
           courierName: true,
           deliveredAt: true,
+          failReason: true,
+          // The customer's own OTP for a drop on the road; the page shows it
+          // only while the rider is on the way.
+          otp: true,
           outlet: { select: { name: true } },
+          rider: { select: { name: true, phone: true } },
         },
       },
       refunds: {

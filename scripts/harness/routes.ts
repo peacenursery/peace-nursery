@@ -39,6 +39,8 @@ function areaOf(url: string): Area {
   if (url.startsWith("/admin")) return "admin";
   // The outlet panel: covered by 45-outlet.test.ts with outlet-member actors.
   if (url.startsWith("/outlet")) return "outlet";
+  // The rider app: outlet staff too, covered by 48-delivery.test.ts.
+  if (url.startsWith("/rider")) return "outlet";
   if (url.startsWith("/account")) return "account";
   if (AUTH_REQUIRED_OUTSIDE_PREFIXES.has(url)) return "account";
   return "public";

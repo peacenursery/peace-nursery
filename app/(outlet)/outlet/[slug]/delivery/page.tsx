@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/admin/status-pill";
-import { AreaRequestForm, DeliveryFeesForm } from "@/components/outlet/delivery-forms";
+import { AreaRequestForm, CodSwitch, DeliveryFeesForm } from "@/components/outlet/delivery-forms";
 
 type AreaPayload = { name?: string };
 
@@ -15,7 +15,7 @@ export default async function OutletDeliveryPage(props: { params: Promise<{ slug
   if (!outletCan(access, "outlet_delivery", "update")) notFound();
   const outletId = access.outlet.id;
 
-  const [areas, requests, rules] = await Promise.all([
+  const [areas, requests, rules, outlet] = await Promise.all([
     prisma.serviceArea.findMany({ where: { outletId }, orderBy: { createdAt: "asc" } }),
     prisma.changeRequest.findMany({
       where: { outletId, kind: "SERVICE_AREA" },
@@ -30,6 +30,7 @@ export default async function OutletDeliveryPage(props: { params: Promise<{ slug
       },
       select: { actions: true, conditions: true },
     }),
+    prisma.outlet.findUniqueOrThrow({ where: { id: outletId }, select: { codEnabled: true } }),
   ]);
 
   const feeRule = rules.find((r) => (r.actions as { type?: string })?.type === "SET_DELIVERY_FEE");
@@ -48,6 +49,14 @@ export default async function OutletDeliveryPage(props: { params: Promise<{ slug
 
       <Panel title="Delivery fee" bodyClassName="p-5">
         <DeliveryFeesForm slug={slug} fee={fee} freeAbove={freeAbove} />
+      </Panel>
+
+      <Panel
+        title="Cash on delivery"
+        description="Offered to customers only where Peace Nursery runs COD in your city, on orders up to ₹3,000. Your riders hand the cash in to you."
+        bodyClassName="p-5"
+      >
+        <CodSwitch slug={slug} enabled={outlet.codEnabled} />
       </Panel>
 
       <Panel title="Your delivery areas" bodyClassName="p-0">

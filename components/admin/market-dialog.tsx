@@ -20,7 +20,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { saveMarket } from "@/lib/actions/markets";
 
-type Market = { id: string; name: string; slug: string; pincodes: string[]; isActive: boolean };
+type Market = {
+  id: string;
+  name: string;
+  slug: string;
+  pincodes: string[];
+  isActive: boolean;
+  codEnabled: boolean;
+};
 
 /** Add a pricing market (a city and its pincodes), or edit one. */
 export function MarketDialog({ market }: { market?: Market }) {
@@ -29,6 +36,7 @@ export function MarketDialog({ market }: { market?: Market }) {
   const [slug, setSlug] = useState("");
   const [pincodes, setPincodes] = useState("");
   const [isActive, setIsActive] = useState(true);
+  const [codEnabled, setCodEnabled] = useState(false);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
 
@@ -39,6 +47,7 @@ export function MarketDialog({ market }: { market?: Market }) {
       setSlug(market?.slug ?? "");
       setPincodes(market?.pincodes.join(", ") ?? "");
       setIsActive(market?.isActive ?? true);
+      setCodEnabled(market?.codEnabled ?? false);
     }
     setOpen(next);
   }
@@ -52,6 +61,7 @@ export function MarketDialog({ market }: { market?: Market }) {
           slug: slug || name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""),
           pincodes: pincodes.split(/[\s,]+/).filter(Boolean),
           isActive,
+          codEnabled,
         });
         toast.success(market ? "Market updated" : "Market added");
         setOpen(false);
@@ -109,6 +119,10 @@ export function MarketDialog({ market }: { market?: Market }) {
           <label className="flex items-center gap-2.5 text-sm">
             <Checkbox checked={isActive} onCheckedChange={(checked: boolean) => setIsActive(checked)} />
             Prices apply
+          </label>
+          <label className="flex items-center gap-2.5 text-sm">
+            <Checkbox checked={codEnabled} onCheckedChange={(checked: boolean) => setCodEnabled(checked)} />
+            Cash on delivery (where the outlet takes it too)
           </label>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setOpen(false)}>

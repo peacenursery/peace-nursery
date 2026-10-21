@@ -75,6 +75,7 @@ const STATUS_TONES: Record<string, { tone: StatusTone; icon?: LucideIcon }> = {
   READY: { tone: "progress" },
   SHIPPED: { tone: "info", icon: Truck },
   ON_HOLD: { tone: "danger", icon: Clock },
+  DELIVERY_FAILED: { tone: "danger" },
   PROCESSED: { tone: "success" },
   NONE_DUE: { tone: "neutral" },
 

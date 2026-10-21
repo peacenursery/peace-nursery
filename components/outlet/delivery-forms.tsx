@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
-import { requestAreaChange, setDeliveryFees } from "@/lib/actions/outlet";
+import { Checkbox } from "@/components/ui/checkbox";
+import { requestAreaChange, setDeliveryFees, setOutletCod } from "@/lib/actions/outlet";
 
 /**
  * Ask for a new delivery area or a change to one. It takes effect once the
@@ -122,5 +123,31 @@ export function DeliveryFeesForm({ slug, fee, freeAbove }: { slug: string; fee: 
         Save fees
       </Button>
     </form>
+  );
+}
+
+/** Whether this outlet's riders take cash on delivery. */
+export function CodSwitch({ slug, enabled }: { slug: string; enabled: boolean }) {
+  const [pending, startTransition] = useTransition();
+  const router = useRouter();
+  return (
+    <label className="flex items-center gap-2.5 text-sm">
+      <Checkbox
+        checked={enabled}
+        disabled={pending}
+        onCheckedChange={(checked: boolean) =>
+          startTransition(async () => {
+            try {
+              await setOutletCod(slug, checked);
+              toast.success(checked ? "Cash on delivery on" : "Cash on delivery off");
+              router.refresh();
+            } catch (error) {
+              toast.error(error instanceof Error ? error.message : "Could not save");
+            }
+          })
+        }
+      />
+      Riders collect cash or UPI at the door
+    </label>
   );
 }

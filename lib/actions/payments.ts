@@ -11,7 +11,6 @@ import { offerDeliveries } from "@/lib/deliveries";
 import { createNotification } from "@/lib/notify";
 import { invalidateOrders } from "@/lib/cache/invalidate";
 import { parseCheckoutInput, parseVerifyPayment } from "@/lib/validation/checkout";
-import { COD_ENABLED } from "@/lib/constants";
 
 /**
  * Why the order couldn't be placed, in words for the customer. Returned, not
@@ -48,7 +47,6 @@ export async function initiatePayment(raw: {
   if (!session?.user?.id) throw new Error("Not authenticated");
   const data = parseCheckoutInput(raw);
   const cod = data.paymentMethod === "COD";
-  if (cod && !COD_ENABLED) throw new Error("Cash on delivery is not available");
 
   let order: Awaited<ReturnType<typeof createOrder>>;
   try {
@@ -58,6 +56,7 @@ export async function initiatePayment(raw: {
       ...(data.redeemPoints ? { redeemPoints: data.redeemPoints } : {}),
       ...(data.giftCardCode ? { giftCardCode: data.giftCardCode } : {}),
       ...(data.expectedTotal !== undefined ? { expectedTotal: data.expectedTotal } : {}),
+      ...(cod ? { paymentMethod: "COD" as const } : {}),
     });
   } catch (error) {
     // Only our own messages are for the customer; a database or library

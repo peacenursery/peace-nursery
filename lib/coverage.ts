@@ -23,12 +23,14 @@ export type OutletRef = {
   type: string;
   etaDaysMin: number;
   etaDaysMax: number;
+  /** Takes cash on delivery (local outlets only; never set for courier). */
+  codEnabled?: boolean;
 };
 
 export type Coverage = {
   pincode: string;
   /** The pricing market, or null for the national price. */
-  market: { id: string; name: string } | null;
+  market: { id: string; name: string; codEnabled: boolean } | null;
   /** Outlets delivering locally, nearest first. */
   local: OutletRef[];
   /** Own outlets that ship here by courier, fastest first. */
@@ -77,7 +79,7 @@ export const resolveCoverage = cache(async function resolveCoverage(
     prisma.market.findFirst({
       where: { isActive: true, pincodes: { has: pincode } },
       orderBy: { sortOrder: "asc" },
-      select: { id: true, name: true },
+      select: { id: true, name: true, codEnabled: true },
     }),
     // Every area that might cover this point: by pincode, by H3 cell, or —
     // for areas whose coverage has not been generated yet — by radius below.
@@ -92,7 +94,16 @@ export const resolveCoverage = cache(async function resolveCoverage(
       },
       include: {
         outlet: {
-          select: { id: true, slug: true, name: true, type: true, latitude: true, longitude: true, prepDays: true },
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            type: true,
+            latitude: true,
+            longitude: true,
+            prepDays: true,
+            codEnabled: true,
+          },
         },
       },
     }),
@@ -129,6 +140,7 @@ export const resolveCoverage = cache(async function resolveCoverage(
       type: o.type,
       etaDaysMin: area.etaDaysMin + o.prepDays,
       etaDaysMax: area.etaDaysMax + o.prepDays,
+      codEnabled: o.codEnabled,
     };
     const distance =
       point && o.latitude !== null && o.longitude !== null
