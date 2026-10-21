@@ -134,7 +134,7 @@ export async function canUploadOutletMedia(userId: string): Promise<boolean> {
   return count > 0;
 }
 
-const RIDER_ROLE = {
+export const RIDER_ROLE = {
   scope: "OUTLET",
   rolePermissions: { some: { permission: { resource: "outlet_rider", action: "deliver" } } },
 } as const;

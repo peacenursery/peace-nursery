@@ -12,6 +12,7 @@ import { issueRefund, linesValuePaise } from "@/lib/refunds";
 import { toPaise } from "@/lib/commerce/money";
 import { invalidateOrders } from "@/lib/cache/invalidate";
 import { isRiderAt } from "@/lib/outlet-guard";
+import { settleDelivery } from "@/lib/settlement";
 import {
   DELIVERY_HOLD_HOURS,
   DELIVERY_OFFER_HOURS,
@@ -255,6 +256,10 @@ export async function advanceDelivery(
   if (to === S.OUT_FOR_DELIVERY && delivery.mode === "COURIER") throw new Error("Courier orders are shipped, with a tracking number");
   if (to === S.SHIPPED && !tracking?.trackingNumber) throw new Error("Add the courier's AWB number");
   if (to === S.OUT_FOR_DELIVERY) return dispatch(deliveryId, { outletId });
+  // Cash on delivery is only ever collected by a rider (completeDelivery).
+  if (to === S.DELIVERED && (await codDuePaise(deliveryId)) > 0) {
+    throw new Error("Cash on delivery is still due; only a rider can collect it");
+  }
 
   const won = await prisma.delivery.updateMany({
     where: { id: deliveryId, outletId, status: delivery.status },
@@ -277,6 +282,12 @@ export async function advanceDelivery(
     );
   }
   await afterChange(deliveryId);
+  if (to === S.DELIVERED) await settle(deliveryId);
+}
+
+/** Book a partner's earning. Never fails the handover: the daily run pays out what this missed. */
+async function settle(deliveryId: string) {
+  await settleDelivery(deliveryId).catch((error) => console.error("[deliveries] settlement failed", deliveryId, error));
 }
 
 /**
@@ -472,6 +483,11 @@ async function offerHeldLines(holdId: string, outlet: OutletRef, mode: "LOCAL" |
       },
     });
     if (hold.status !== S.ON_HOLD) throw new Error("No longer on hold");
+    // Cash still due at the door: only an outlet whose riders take COD.
+    const codPending = await tx.payment.count({ where: { orderId: hold.orderId, method: "COD", status: "PENDING" } });
+    if (codPending > 0 && (mode !== "LOCAL" || !outlet.codEnabled)) {
+      throw new Error(`${outlet.name} can't collect cash on delivery`);
+    }
 
     const all = lines.length === hold.items.length;
     const offer = {
@@ -799,20 +815,19 @@ export async function completeDelivery(input: {
 }) {
   const delivery = await prisma.delivery.findFirst({
     where: { id: input.deliveryId, riderId: input.riderId, status: S.OUT_FOR_DELIVERY },
-    select: { id: true, otp: true, otpTries: true, outletId: true, codLinkId: true },
+    select: { id: true, orderId: true, otp: true, otpTries: true, outletId: true, codLinkId: true },
   });
   if (!delivery) throw new Error("This delivery isn't with you any more");
 
   if (input.otp !== undefined) {
-    if (delivery.otpTries >= DELIVERY_OTP_MAX_TRIES) {
-      throw new Error("Too many wrong OTPs. Hand it over with a photo instead.");
-    }
+    // Spend the try before comparing, atomically, so parallel guesses can't
+    // get past the limit.
+    const tried = await prisma.delivery.updateMany({
+      where: { id: delivery.id, otpTries: { lt: DELIVERY_OTP_MAX_TRIES } },
+      data: { otpTries: { increment: 1 } },
+    });
+    if (tried.count === 0) throw new Error("Too many wrong OTPs. Hand it over with a photo instead.");
     if (!delivery.otp || !otpMatches(input.otp, delivery.otp)) {
-      // A conditional increment, so parallel guesses can't share one try.
-      await prisma.delivery.updateMany({
-        where: { id: delivery.id, otpTries: delivery.otpTries },
-        data: { otpTries: { increment: 1 } },
-      });
       const left = DELIVERY_OTP_MAX_TRIES - delivery.otpTries - 1;
       throw new Error(left > 0 ? `That OTP isn't right. ${left} tries left.` : "That OTP isn't right. Use a photo instead.");
     }
@@ -822,11 +837,13 @@ export async function completeDelivery(input: {
 
   const due = await codDuePaise(delivery.id);
   if (due > 0 && !input.cod) throw new Error(`Collect ₹${(due / 100).toLocaleString("en-IN")} first`);
+  let upiPaymentId: string | undefined;
   if (due > 0 && input.cod === "UPI") {
     const link = delivery.codLinkId ? await razorpay.paymentLink.fetch(delivery.codLinkId) : null;
     if (!link || link.status !== "paid" || Number(link.amount_paid) < due) {
       throw new Error("The UPI payment hasn't come through yet");
     }
+    upiPaymentId = (link as { payments?: Array<{ payment_id: string }> | null }).payments?.[0]?.payment_id;
   }
 
   await prisma.$transaction(async (tx) => {
@@ -851,12 +868,24 @@ export async function completeDelivery(input: {
           amount: due / 100,
           mode: input.cod!,
           // UPI went straight to Razorpay: nothing to hand in.
-          ...(input.cod === "UPI" ? { depositedAt: new Date(), confirmedBy: "razorpay" } : {}),
+          ...(input.cod === "UPI"
+            ? { depositedAt: new Date(), confirmedBy: "razorpay", gatewayPaymentId: upiPaymentId }
+            : {}),
         },
       });
     }
   });
+  if (input.otp === undefined) {
+    // No OTP was used: the customer hears about it, so a drop that never
+    // happened is reported rather than taken on the rider's word.
+    await notifyCustomer(
+      delivery.orderId,
+      "Delivered without your OTP",
+      `The rider left it with a photo: ${input.proof!.note}. Not with you? Tell us from this order.`
+    );
+  }
   await afterChange(delivery.id);
+  await settle(delivery.id);
 }
 
 /**

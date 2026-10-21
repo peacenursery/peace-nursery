@@ -4,6 +4,7 @@ import { MapPin, Phone, Store } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { codDuePaise } from "@/lib/deliveries";
+import { RIDER_ROLE } from "@/lib/outlet-guard";
 import { daysAgo } from "@/lib/outlet-products";
 import { DELIVERY_STATUS_LABELS } from "@/lib/constants";
 import { EmptyRow, Panel } from "@/components/admin/page-header";
@@ -29,7 +30,12 @@ export default async function RiderPage() {
 
   const [run, history, cash] = await Promise.all([
     prisma.delivery.findMany({
-      where: { riderId, status: { in: ["READY", "OUT_FOR_DELIVERY", "DELIVERY_FAILED"] } },
+      // Only while they still ride for that outlet: a removed rider loses the addresses.
+      where: {
+        riderId,
+        status: { in: ["READY", "OUT_FOR_DELIVERY", "DELIVERY_FAILED"] },
+        outlet: { memberships: { some: { userId: riderId, role: RIDER_ROLE } } },
+      },
       include: {
         outlet: { select: { name: true, phone: true, addressLine1: true, city: true, pincode: true, latitude: true, longitude: true } },
         items: { where: { cancelledAt: null }, select: { id: true, name: true, quantity: true } },

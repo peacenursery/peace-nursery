@@ -126,7 +126,7 @@ describe("outlet pages", () => {
     expect(r.kind === "redirect" && r.to.includes("/auth/login"), explain(r)).toBe(true);
   });
 
-  for (const path of ["", "/products", "/products/new", "/listings", "/stock", "/delivery", "/profile", "/team"]) {
+  for (const path of ["", "/products", "/products/new", "/listings", "/stock", "/delivery", "/profile", "/team", "/earnings"]) {
     test(`owner renders ${path || "/"}`, async () => {
       const r = await renderCheck(`/outlet/${A.slug}${path}`, { cookie: ownerA.cookie, ip: IP });
       expect(r.kind, explain(r)).toBe("ok");
@@ -136,6 +136,7 @@ describe("outlet pages", () => {
   test("staff can count stock but not manage the team or products", async () => {
     expect((await renderCheck(`/outlet/${A.slug}/stock`, { cookie: staffA.cookie, ip: IP })).kind).toBe("ok");
     expect((await renderCheck(`/outlet/${A.slug}/team`, { cookie: staffA.cookie, ip: IP })).kind).toBe("not-found");
+    expect((await renderCheck(`/outlet/${A.slug}/earnings`, { cookie: staffA.cookie, ip: IP })).kind).toBe("not-found");
     expect(
       (await renderCheck(`/outlet/${A.slug}/products/new`, { cookie: staffA.cookie, ip: IP })).kind
     ).toBe("not-found");

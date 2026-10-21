@@ -344,7 +344,8 @@ Outlet product, Green Leaf's Bonsai at ₹1,200, 12% commission:
 | GST 18% on commission | −25.92 |
 | Gateway 2% (passed through) | −24 |
 | TCS 1% (on net taxable value, if applicable) | −12 |
-| **Transferred to Green Leaf** | **994.08** |
+| TDS 0.1% (194-O, if applicable) | −1.20 |
+| **Transferred to Green Leaf** | **992.88** |
 | **Peace Nursery keeps** | **144** (+ GST it remits) |
 
 Delivery fee belongs to whoever delivers (outlet's own fee slabs) and is
@@ -671,7 +672,7 @@ committed on its own. PRD §17.3 scenarios become smoke tests in their phase.
 | 2. Outlet panel and admin control ✅ | `/outlet/apply`, the `/outlet/[slug]` panel (today, own products + store categories, platform listings with supply price, stock + confirm-all, delivery areas by request, own delivery fees, store profile, team), `/admin/approvals` (applications, outlet products, listings with size-band and margin check, area and product-edit requests), `/store/[slug]`, sign-in routing by membership, audit on every outlet write | outlet isolation (45-outlet) | L |
 | 3. Routing, checkout, orders ✅ | `route()`, reservation, delivery groups, online payment, offer → accept / reject / timeout → re-route / refund / hold, admin override, notifications + templates | last plant · outlet rejects · callback twice · price changes in cart | XL |
 | 4. Delivery ✅ | Rider PWA, OTP, proof, failed delivery, COD collect + deposit, courier AWB, COD switch | failed delivery and refund | L |
-| 5. Money | Route linked accounts, transfers on hold, release after window, reversals, ledger, COD netting, commission plans, earnings view, finance reports, CSV | settlement after commission and adjustments | L |
+| 5. Money ✅ | Route linked accounts, transfers on hold, release after window, reversals, ledger, COD netting, commission plans, earnings view, finance reports, CSV | settlement after commission and adjustments | L |
 | 6. After-sale and quality | Self-cancel, complaints with photos, replace / refund / partial, recoveries, scores, suspension, SMS | cancel after payment · partial fulfilment | L |
 | 7. Reports, SEO, polish | Dashboard metrics, filters, location and store landing pages (served areas only), sitemap, analytics events | — | M |
 
@@ -743,6 +744,46 @@ Phase 4 shortcuts: the UPI link is polled when the rider closes the drop
 for later refunds (Phase 5/6); cash not handed in isn't netted or used to
 switch COD off yet (Phase 5); the rider app has no offline mode or service
 worker of its own; a taken-back delivery refunds its fee too.
+
+Phase 5 as built: money with partners lives in `lib/settlement.ts` and an
+append-only `OutletLedgerEntry` (paise, signed; the balance is the sum).
+A partner delivery earns once, when DELIVERED (`settleDelivery`, called by
+`completeDelivery` and the courier DELIVERED step): §8.2's formula with the
+line's price as sold, the supply price from its `Inventory` row, the
+commission from its platform category (`Category.commissionRate`, default
+12%), GST 18% on commission, TCS 1% and TDS 0.1% on outlet lines, and the
+2% gateway share on its own lines and fee unless paid in cash. Supply price
+and commission are frozen onto `OrderItem` then. A partner rider's cash is a
+`COD_CASH` debit. `payOut` then sends a positive balance as a Route transfer
+out of the customer's payment (or the UPI-at-door payment, now stored on
+`CashCollection.gatewayPaymentId`), on hold until 48 h (all plants) or 7
+days after delivery; Razorpay releases it itself. The TRANSFER row is written
+under a lock on the outlet before the gateway call and deleted if refused.
+`recoverFromOutlet` debits a partner and reverses transfers still on hold
+(Phase 6 will call it from complaints); admins can adjust a balance with a
+reason. `/api/cron/settlements` (daily) retries payouts and switches COD off
+for a partner still owing cash after 14 days. `/admin/finance` (new
+`finance:read/update`, held by SUPER_ADMIN, FINANCE_MANAGER and, read-only,
+ADMIN) shows balances, the Route account per partner, commission per
+category, a date-range report by outlet and a CSV of every delivered line;
+`/outlet/[slug]/earnings` (`outlet_earnings:read`, owner and manager) shows
+on hold / released / owed and the statement. A partner can't be made ACTIVE
+without its `razorpayAccountId`. Partner stock not confirmed in 72 h is no
+longer routed to (`confirmedAt` now defaults to the row's creation).
+Fixed on the way (security review of Phase 4): an OTP try is spent before
+the comparison, atomically; a COD order can't be re-routed to an outlet that
+can't collect cash or to a courier, and a delivery with cash still due can't
+be marked delivered from the outlet panel; a photo handover tells the
+customer; `/rider` hides deliveries from outlets the rider has left.
+
+Phase 5 shortcuts: earnings move to the outlet when delivered, not at
+capture as §8.3 first said — nothing before delivery needs reversing, and the
+hold still covers the return window. A payment's room is shared by every
+outlet on a split order, so one partner can use it up and the other waits
+for its next payout. "On hold / released" is read from our ledger's
+`releaseAt`, not from Razorpay's settlement webhooks. A COD-only partner
+with a positive balance (rare: platform-funded discounts) waits for its
+next online order. Reports total in memory.
 
 Launch line: own outlets only, online payment → after Phase 3. With partner
 outlets → after Phase 5 (they can't be paid before). COD in a market → after

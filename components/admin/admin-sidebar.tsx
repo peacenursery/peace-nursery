@@ -24,6 +24,7 @@ import {
   RotateCcw,
   LifeBuoy,
   Truck,
+  Wallet,
 } from "lucide-react"
 import {
   Sidebar,
@@ -92,6 +93,7 @@ const navSections = [
     label: "ANALYTICS",
     items: [
       { title: "Analytics", href: "/admin/analytics", icon: BarChart3 },
+      { title: "Finance", href: "/admin/finance", icon: Wallet },
     ],
   },
   {

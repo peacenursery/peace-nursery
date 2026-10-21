@@ -110,6 +110,39 @@ export const MIN_CONTRIBUTION_MARGIN_RUPEES = 20;
 /** Razorpay's standard fee, used to estimate margins before a payment exists. */
 export const GATEWAY_FEE_RATE = 0.02;
 
+/**
+ * What a partner delivery owes the outlet (plan §8.2). Rates are
+ * owner-to-confirm and the tax ones CA-to-confirm (§8.6).
+ */
+export const DEFAULT_COMMISSION_PERCENT = 12;
+export const GST_ON_COMMISSION_RATE = 0.18;
+/** GST TCS (s.52) and income-tax TDS (194-O), on outlet-product lines only. */
+export const TCS_RATE = 0.01;
+export const TDS_RATE = 0.001;
+/** Route transfers stay on hold this long after delivery: the return window. */
+export const RETURN_WINDOW_HOURS = { PLANT: 48, OTHER: 7 * 24 } as const;
+/** Cash an outlet still owes after this many days switches its COD off. */
+export const COD_DEBT_DAYS = 14;
+
+/** OutletLedgerEntry.kind */
+export const LEDGER_KINDS = {
+  EARNING: "EARNING",
+  COD_CASH: "COD_CASH",
+  TRANSFER: "TRANSFER",
+  REVERSAL: "REVERSAL",
+  RECOVERY: "RECOVERY",
+  ADJUSTMENT: "ADJUSTMENT",
+} as const;
+
+export const LEDGER_KIND_LABELS: Record<string, string> = {
+  EARNING: "Order delivered",
+  COD_CASH: "Cash your rider collected",
+  TRANSFER: "Paid to your bank",
+  REVERSAL: "Payment pulled back",
+  RECOVERY: "Recovered for a complaint",
+  ADJUSTMENT: "Adjustment",
+};
+
 /** What an outlet can ask the platform to change (ChangeRequest.kind). */
 export const CHANGE_REQUEST_KINDS = {
   SERVICE_AREA: "SERVICE_AREA",

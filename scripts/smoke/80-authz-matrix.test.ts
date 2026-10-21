@@ -154,6 +154,11 @@ const ADMIN_GUARDED: Array<[string, string, unknown[]]> = [
 
   ["lib/actions/search-discovery.ts", "getSearchDiscoveryConfig", NONE],
   ["lib/actions/search-discovery.ts", "saveSearchDiscovery", EMPTY],
+
+  ["lib/actions/finance.ts", "setOutletRouteAccount", [{ outletId: BOGUS_ID, accountId: null }]],
+  ["lib/actions/finance.ts", "setCategoryCommission", [{ categoryId: BOGUS_ID, percent: 5 }]],
+  ["lib/actions/finance.ts", "adjustOutletBalance", [{ outletId: BOGUS_ID, amount: 100, note: "x" }]],
+  ["lib/actions/finance.ts", "payOutletNow", ID],
 ];
 
 /** Actions that need a signed-in customer. Anonymous must not get data back. */

@@ -194,11 +194,14 @@ export async function sweepNamespace(): Promise<{
   // through the outlet. Areas, stock, categories, requests and memberships
   // cascade with the outlet itself.
   await prisma.product.deleteMany({ where: { ownerOutlet: { name: { startsWith: NS } } } });
+  // The ledger is money, so Restrict on the outlet: cleared by hand.
+  await prisma.outletLedgerEntry.deleteMany({ where: { outlet: { name: { startsWith: NS } } } });
   const outlets = await prisma.outlet.deleteMany({
     where: { name: { startsWith: NS } },
   });
   await prisma.market.deleteMany({ where: { name: { startsWith: NS } } });
   await prisma.commerceRule.deleteMany({ where: { slug: { startsWith: NS } } });
+  await prisma.category.deleteMany({ where: { slug: { startsWith: NS } } });
 
   return {
     users: users.length,
@@ -217,7 +220,7 @@ export async function sweepNamespace(): Promise<{
  * and going uncounted is exactly how one goes unnoticed.
  */
 export async function countNamespaceRows(): Promise<number> {
-  const [users, products, coupons, variants, outlets, markets, rules] = await Promise.all([
+  const [users, products, coupons, variants, outlets, markets, rules, categories] = await Promise.all([
     prisma.user.count({ where: { email: { startsWith: NS } } }),
     prisma.product.count({ where: { slug: { startsWith: NS } } }),
     prisma.couponCode.count({ where: { code: { startsWith: NS.toUpperCase() } } }),
@@ -225,8 +228,9 @@ export async function countNamespaceRows(): Promise<number> {
     prisma.outlet.count({ where: { name: { startsWith: NS } } }),
     prisma.market.count({ where: { name: { startsWith: NS } } }),
     prisma.commerceRule.count({ where: { slug: { startsWith: NS } } }),
+    prisma.category.count({ where: { slug: { startsWith: NS } } }),
   ]);
-  return users + products + coupons + variants + outlets + markets + rules;
+  return users + products + coupons + variants + outlets + markets + rules + categories;
 }
 
 /**

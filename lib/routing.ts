@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { bundleAvailability } from "@/lib/bundles";
 import type { Coverage, OutletRef } from "@/lib/coverage";
 import { candidateSources } from "@/lib/delivery-availability";
+import { staleStockCutoff } from "@/lib/outlet-products";
 import {
   COD_MAX_ORDER_RUPEES,
   DELIVERY_RESTRICTIONS,
@@ -107,6 +108,8 @@ export async function route(
           variantId: { in: plainIds },
           outletId: { in: outletIds },
           listingStatus: LISTING_STATUSES.APPROVED,
+          // A partner's count nobody confirmed lately isn't trusted (PRD §5.1 rule 10).
+          OR: [{ outlet: { type: OUTLET_TYPES.OWN } }, { confirmedAt: { gte: staleStockCutoff() } }],
         },
         select: {
           variantId: true,

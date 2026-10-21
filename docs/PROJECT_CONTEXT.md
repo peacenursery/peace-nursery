@@ -30,7 +30,11 @@ A plant commerce platform from Hazaribagh, Jharkhand.
 - **Orders and delivery (Phases 3–4):** the router splits a cart into one
   delivery per outlet; outlets accept or reject at `/outlet/[slug]/orders`;
   riders deliver from `/rider` with the customer's OTP and collect COD.
-- **Still to build:** Razorpay Route, ledger, settlements —
+- **Partner money (Phase 5):** each partner delivery books its earning
+  in `OutletLedgerEntry` when delivered and is paid by Razorpay Route on
+  hold until the return window closes (`lib/settlement.ts`); admins run it
+  from `/admin/finance`, partners read `/outlet/[slug]/earnings`.
+- **Still to build:** after-sale and quality, reports and SEO —
   `docs/MARKETPLACE_PLAN.md` §12.
 
 ---
@@ -172,6 +176,7 @@ Each customer has one private Broadcast channel, `support:<auth uid>`; an RLS po
 | Two Maps keys — server IP-restricted (Geocoding), browser referrer-restricted (Places) | Current key is **rejected as invalid**. H3 fallback matching and Places autocomplete stay dormant |
 | Schedule the reservation cron (`CRON_SECRET`-gated) | Abandoned checkouts hold stock indefinitely |
 | Schedule `/api/cron/delivery-deadlines` every 15 min | Unanswered offers and on-hold deliveries only move when someone opens their orders page |
+| Enable Razorpay Route on the account; create each partner's linked account (KYC) and paste its `acc_…` id in `/admin/finance`; schedule `/api/cron/settlements` daily | Partners can't be activated or paid; a refused transfer waits until someone presses "Pay now"; old COD debt never switches COD off |
 | VAPID keys in each environment (`bunx web-push generate-vapid-keys`) | Push logs `[PUSH:dry-run]` and the opt-in button hides |
 
 ---
@@ -181,7 +186,7 @@ Each customer has one private Broadcast channel, `support:<auth uid>`; an RLS po
 - **Rate limiting is in-process.** Resets on deploy, doesn't coordinate across instances. Proportionate now; not a security boundary.
 - **No guest checkout.** Every order needs an account (any sign-in method).
 - **Phone-only accounts get no order emails.** `User.email` is optional; order emails are skipped when it is null. There is no SMS order notification.
-- **Riders and COD (Phase 4).** Each order travels as one `Delivery` per outlet (plan §6). A LOCAL delivery is closed only by its assigned rider in `/rider`, with the customer's OTP or a doorstep photo, and the cash on COD; courier deliveries ship with an AWB and the outlet marks them delivered. COD needs the market and every outlet to allow it (≤ ₹3,000, no courier). UPI-at-door links are polled, not webhooked; rider cash isn't netted against outlet payouts until Phase 5.
+- **Riders and COD (Phase 4).** Each order travels as one `Delivery` per outlet (plan §6). A LOCAL delivery is closed only by its assigned rider in `/rider`, with the customer's OTP or a doorstep photo, and the cash on COD; courier deliveries ship with an AWB and the outlet marks them delivered. COD needs the market and every outlet to allow it (≤ ₹3,000, no courier). UPI-at-door links are polled, not webhooked. A partner rider's cash is a ledger debit netted from the outlet's next payout (Phase 5).
 - **The admin delivery-area map has never been run by a human** — built and compiling, but it needs a session nobody has yet.
 - **Outlet deadlines need the cron.** Offers lapse and holds expire through `/api/cron/delivery-deadlines` (every 15 min in `vercel.json`, which needs a paid Vercel plan) or whenever an outlet or `/admin/deliveries` opens its orders.
 - **No admin screen has ever been rendered by a human.** Same cause: zero role assignments, so `/admin` cannot be opened. The whole admin redesign and the permission model are covered by the type checker, the linter and the production build only. Granting the first admin is the highest-value thing anyone can do here.

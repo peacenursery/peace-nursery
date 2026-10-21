@@ -163,9 +163,14 @@ export type OutletInput = {
   courierExcludedPrefixes: string[];
 };
 
+/** Plan §8.3: a partner can't sell before it can be paid. */
+const PARTNER_NEEDS_ACCOUNT =
+  "Add the partner's Razorpay linked account (Finance) before making it active";
+
 export async function createOutlet(data: OutletInput) {
   await requirePermission("outlet", "create");
   const fields = guardInput(outletInputSchema, data ?? {});
+  if (fields.type === "PARTNER" && fields.status === "ACTIVE") throw new Error(PARTNER_NEEDS_ACCOUNT);
 
   const outlet = await prisma.outlet.create({ data: fields });
 
@@ -197,6 +202,9 @@ export async function updateOutlet(id: string, data: OutletInput) {
   // authority as creating an outlet, not as editing one.
   if (existing.type !== fields.type || existing.courierEnabled !== fields.courierEnabled) {
     await requirePermission("outlet", "create");
+  }
+  if (fields.type === "PARTNER" && fields.status === "ACTIVE" && existing.status !== "ACTIVE" && !existing.razorpayAccountId) {
+    throw new Error(PARTNER_NEEDS_ACCOUNT);
   }
 
   const outlet = await prisma.outlet.update({ where: { id: outletId }, data: fields });

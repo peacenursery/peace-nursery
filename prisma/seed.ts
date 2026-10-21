@@ -134,6 +134,9 @@ async function main() {
     { resource: "analytics", action: "read" },
     { resource: "settings", action: "read" },
     { resource: "settings", action: "update" },
+    // Money with partner outlets: ledger, payouts, commission (plan §8).
+    { resource: "finance", action: "read" },
+    { resource: "finance", action: "update" },
     // Outlet-scoped: only ever checked against a membership AT the outlet in
     // question (lib/outlet-guard.ts), never platform-wide.
     { resource: "outlet_dashboard", action: "read" },
@@ -148,6 +151,7 @@ async function main() {
     { resource: "outlet_order", action: "accept" },
     { resource: "outlet_order", action: "update" },
     { resource: "outlet_rider", action: "deliver" },
+    { resource: "outlet_earnings", action: "read" },
   ];
 
   const permissions = await Promise.all(
@@ -170,12 +174,12 @@ async function main() {
     SUPER_ADMIN: {
       product: "*", category: "*", inventory: "*", order: "*", coupon: "*",
       user: "*", outlet: "*", price: "*", support: "*", analytics: "*",
-      settings: "*", content: "*",
+      settings: "*", content: "*", finance: "*",
     },
     ADMIN: {
       product: "*", category: "*", inventory: "*", order: "*", coupon: "*",
       user: ["read", "update"], outlet: "*", price: "*", support: "*",
-      analytics: "*", settings: ["read"], content: "*",
+      analytics: "*", settings: ["read"], content: "*", finance: ["read"],
     },
     CATALOGUE_MANAGER: {
       product: "*", category: "*", inventory: ["read"], price: "*",
@@ -208,7 +212,7 @@ async function main() {
     // and in the two admin roles above it — nowhere else.
     FINANCE_MANAGER: {
       order: ["read", "refund"], coupon: ["read"], price: ["read"],
-      analytics: "*", settings: ["read"],
+      analytics: "*", settings: ["read"], finance: "*",
     },
     ANALYST: {
       analytics: "*", product: ["read"], order: ["read"], inventory: ["read"],
@@ -217,13 +221,13 @@ async function main() {
     OUTLET_OWNER: {
       outlet_dashboard: "*", outlet_profile: "*", outlet_product: "*",
       outlet_listing: "*", outlet_stock: "*", outlet_delivery: "*",
-      outlet_team: "*", outlet_order: "*", outlet_rider: "*",
+      outlet_team: "*", outlet_order: "*", outlet_rider: "*", outlet_earnings: "*",
     },
     // Runs the outlet day to day; only the owner changes who works there.
     OUTLET_MANAGER: {
       outlet_dashboard: "*", outlet_profile: "*", outlet_product: "*",
       outlet_listing: "*", outlet_stock: "*", outlet_delivery: "*",
-      outlet_order: "*", outlet_rider: "*",
+      outlet_order: "*", outlet_rider: "*", outlet_earnings: "*",
     },
     // Staff pack and move orders along; accepting or turning one down is a
     // manager's call.
