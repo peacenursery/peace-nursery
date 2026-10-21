@@ -18,7 +18,7 @@ export function istMidnight(now = Date.now()): Date {
  */
 export async function opsCounts() {
   const today = istMidnight();
-  const [ordersToday, offered, onHold, toDispatch, deliveredToday, cancelledToday, complaints, refunds, balances] =
+  const [ordersToday, offered, onHold, toDispatch, deliveredToday, cancelledToday, complaints, refunds] =
     await Promise.all([
       prisma.order.count({ where: { createdAt: { gte: today } } }),
       prisma.delivery.count({ where: { status: D.OFFERED } }),
@@ -29,7 +29,6 @@ export async function opsCounts() {
       prisma.returnRequest.count({ where: { status: "PENDING" } }),
       // PENDING is waiting on the gateway; FAILED needs a person (cash to pay back by hand, say).
       prisma.refund.groupBy({ by: ["status"], where: { status: { in: ["PENDING", "FAILED"] } }, _count: true }),
-      prisma.outletLedgerEntry.groupBy({ by: ["outletId"], _sum: { amount: true } }),
     ]);
   return {
     ordersToday,
@@ -41,8 +40,13 @@ export async function opsCounts() {
     complaints,
     refundsPending: refunds.find((r) => r.status === "PENDING")?._count ?? 0,
     refundsFailed: refunds.find((r) => r.status === "FAILED")?._count ?? 0,
-    owedToPartnersPaise: balances.reduce((s, b) => s + Math.max(0, b._sum.amount ?? 0), 0),
   };
+}
+
+/** What Peace Nursery owes partner outlets right now: every positive ledger balance. */
+export async function owedToPartnersPaise() {
+  const balances = await prisma.outletLedgerEntry.groupBy({ by: ["outletId"], _sum: { amount: true } });
+  return balances.reduce((s, b) => s + Math.max(0, b._sum.amount ?? 0), 0);
 }
 
 /**

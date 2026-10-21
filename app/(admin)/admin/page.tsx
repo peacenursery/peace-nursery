@@ -23,7 +23,7 @@ import {
 import { StatusPill } from "@/components/admin/status-pill"
 import { orderStatusLabel } from "@/lib/constants"
 import { can } from "@/lib/auth-guard"
-import { demandByMarket, moneySplit, opsCounts } from "@/lib/ops-metrics"
+import { demandByMarket, moneySplit, opsCounts, owedToPartnersPaise } from "@/lib/ops-metrics"
 import { byOutlet, deliveredLines, reportRange } from "@/lib/finance-report"
 
 const rupees = (paise: number) => formatCurrency(paise / 100)
@@ -41,18 +41,21 @@ export default async function AdminDashboardPage() {
   // permissions — so each panel is fetched only if the viewer may read it.
   // Fetching unconditionally would throw a CATALOGUE_MANAGER into an error
   // boundary the moment they signed in.
-  const [canSeeAnalytics, canSeeOrders] = await Promise.all([
+  const [canSeeAnalytics, canSeeOrders, canSeeFinance] = await Promise.all([
     can("analytics", "read"),
     can("order", "read"),
+    can("finance", "read"),
   ])
 
   const month = reportRange()
-  const [stats, recentOrders, ops, lines, demand] = await Promise.all([
+  // Partner payables and margins are finance data, not analytics.
+  const [stats, recentOrders, ops, lines, demand, owed] = await Promise.all([
     canSeeAnalytics ? getDashboardStats() : null,
     canSeeOrders ? getRecentOrders() : null,
     canSeeOrders ? opsCounts() : null,
-    canSeeAnalytics ? deliveredLines(month.start, month.end) : null,
+    canSeeFinance ? deliveredLines(month.start, month.end) : null,
     canSeeAnalytics ? demandByMarket(30) : null,
+    canSeeFinance ? owedToPartnersPaise() : null,
   ])
   const money = lines ? moneySplit(lines) : null
   const partners = lines ? byOutlet(lines) : []
@@ -120,14 +123,15 @@ export default async function AdminDashboardPage() {
             </div>
             <div>
               <dt className="text-muted-foreground">Owed to partners now</dt>
-              <dd className="text-lg font-semibold tabular-nums">{ops ? rupees(ops.owedToPartnersPaise) : "—"}</dd>
+              <dd className="text-lg font-semibold tabular-nums">{owed === null ? "—" : rupees(owed)}</dd>
             </div>
           </dl>
         </Panel>
       )}
 
-      {lines && (
+      {(lines || demand) && (
         <div className="grid gap-4 lg:grid-cols-2">
+          {lines && (
           <Panel title="By outlet, 30 days" bodyClassName="p-0">
             {partners.length === 0 ? (
               <EmptyRow message="Nothing delivered yet" />
@@ -145,6 +149,8 @@ export default async function AdminDashboardPage() {
               </Table>
             )}
           </Panel>
+          )}
+          {demand && (
           <Panel title="Demand by city, 30 days" bodyClassName="p-0">
             {!demand || demand.length === 0 ? (
               <EmptyRow message="No orders yet" />
@@ -162,6 +168,7 @@ export default async function AdminDashboardPage() {
               </Table>
             )}
           </Panel>
+          )}
         </div>
       )}
 

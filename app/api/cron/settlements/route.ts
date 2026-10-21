@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runSettlements } from "@/lib/settlement";
+import { prisma } from "@/lib/prisma";
+import { ANALYTICS_RETENTION_DAYS } from "@/lib/constants";
 
 /**
  * Daily money run (plan §8.3, §8.4): pays partners any balance a delivery's
@@ -20,7 +22,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const result = await runSettlements();
-  return NextResponse.json({ ok: true, ...result });
+  // Funnel events are only read for recent windows; the daily run trims them.
+  const pruned = await prisma.analyticsEvent.deleteMany({
+    where: { createdAt: { lt: new Date(Date.now() - ANALYTICS_RETENTION_DAYS * 86_400_000) } },
+  });
+  return NextResponse.json({ ok: true, ...result, eventsPruned: pruned.count });
 }
 
 export async function GET(request: NextRequest) {

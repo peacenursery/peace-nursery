@@ -121,6 +121,8 @@ describe("funnel events", () => {
     expect(await prisma.analyticsEvent.count({ where: { name: "VIEW_ITEM" } })).toBe(before + 1);
     expect((await pnPostJson("/api/events", { name: "DROP_TABLE" }, { ip: IP })).status).toBe(400);
     expect((await pnPostJson("/api/events", "not json", { ip: IP })).status).toBe(400);
+    const crossSite = await pnPostJson("/api/events", { name: "VIEW_ITEM" }, { ip: IP, headers: { "sec-fetch-site": "cross-site" } });
+    expect(crossSite.status).toBe(403);
   }, 30_000);
 });
 

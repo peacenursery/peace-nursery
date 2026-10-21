@@ -11,8 +11,14 @@ import { ANALYTICS_EVENTS } from "@/lib/constants";
  * are all the funnel needs.
  */
 export async function POST(request: NextRequest) {
-  // A page view or two a second is a fast shopper; more is a script.
-  if (!rateLimit(`events:${await clientKey()}`, 120, 60_000)) return new NextResponse(null, { status: 429 });
+  // Beacons come from our own pages; a browser on another site says so.
+  const site = request.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin") return new NextResponse(null, { status: 403 });
+  // A page view or two a second is a fast shopper; more is a script. The
+  // global ceiling holds when the per-client key is spread over many IPs.
+  if (!rateLimit(`events:${await clientKey()}`, 120, 60_000) || !rateLimit("events:all", 3000, 60_000)) {
+    return new NextResponse(null, { status: 429 });
+  }
 
   const body = (await request.json().catch(() => null)) as { name?: unknown; productId?: unknown } | null;
   const name = body?.name;
