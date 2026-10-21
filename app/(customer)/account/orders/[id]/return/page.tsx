@@ -19,6 +19,7 @@ export async function generateMetadata(props: {
 
 export default async function ReturnPage(props: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ delivery?: string }>;
 }) {
   const session = await auth();
   if (!session?.user) redirect("/auth/login");
@@ -28,9 +29,14 @@ export default async function ReturnPage(props: {
 
   if (!order) notFound();
 
-  if (order.status !== "DELIVERED") {
-    redirect(`/account/orders/${id}`);
-  }
+  // One parcel at a time: the one asked for, else the only delivered one.
+  const { delivery: wanted } = await props.searchParams;
+  const delivered = order.deliveries.filter((d) => d.status === "DELIVERED");
+  const delivery = delivered.find((d) => d.id === wanted) ?? (delivered.length === 1 ? delivered[0] : null);
+  if (!delivery) redirect(`/account/orders/${id}`);
+  const items = order.items
+    .filter((i) => i.deliveryId === delivery.id && !i.cancelledAt)
+    .map((i) => ({ id: i.id, name: i.name, quantity: i.quantity }));
 
   return (
     <div className="max-w-xl">
@@ -44,10 +50,11 @@ export default async function ReturnPage(props: {
       <p className="pn-eyebrow text-pn-green-700">Order {order.orderNumber}</p>
       <h1 className="mt-3">Tell us what went wrong</h1>
       <p className="mt-3 text-muted-foreground">
-        Photographs help — the more we can see, the faster we can put it right.
+        Live plants can be reported up to 48 hours after delivery, everything else up to 7 days. A photo of
+        the problem is what lets us put it right quickly.
       </p>
 
-      <ReturnRequestForm orderId={order.id} />
+      <ReturnRequestForm orderId={order.id} deliveryId={delivery.id} items={items} />
     </div>
   );
 }

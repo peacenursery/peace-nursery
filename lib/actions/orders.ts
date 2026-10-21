@@ -6,7 +6,7 @@ import { cache } from "react";
 import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { invalidateOrders } from "@/lib/cache/invalidate";
-import { ADMIN_ITEMS_PER_PAGE, ORDER_STATUSES } from "@/lib/constants";
+import { ADMIN_ITEMS_PER_PAGE, ORDER_STATUSES, SELF_CANCELLABLE_DELIVERY_STATUSES } from "@/lib/constants";
 import { requirePermission } from "@/lib/auth-guard";
 import {
   idSchema,
@@ -40,7 +40,7 @@ import { resolveCoverage } from "@/lib/coverage";
 import { cartRouteLines, deliveryGroupsFor } from "@/lib/cart-context";
 import { codAllowed, route } from "@/lib/routing";
 import { applyOrderStatus } from "@/lib/order-status";
-import { cancelOrderDeliveries, reserveForDelivery } from "@/lib/deliveries";
+import { cancelDelivery, cancelOrderDeliveries, reserveForDelivery } from "@/lib/deliveries";
 import {
   releaseOrderInventory,
   sweepStaleReservations,
@@ -557,11 +557,18 @@ export async function cancelOrder(orderId: string, reason: string) {
 
   const order = await prisma.order.findFirst({
     where: { id: parsed.orderId, userId: session.user.id },
+    include: { deliveries: { select: { status: true } } },
   });
 
   if (!order) throw new Error("Order not found");
-  if (!["PENDING", "CONFIRMED"].includes(order.status)) {
-    throw new Error("Order cannot be cancelled at this stage");
+  // Until every outlet that still has a part of it starts packing (plan §9.1).
+  const closed = ["CANCELLED", "REJECTED"];
+  const open = order.deliveries.filter((d) => !closed.includes(d.status));
+  if (
+    ["CANCELLED", "REFUNDED", "DELIVERED"].includes(order.status) ||
+    open.some((d) => !SELF_CANCELLABLE_DELIVERY_STATUSES.includes(d.status))
+  ) {
+    throw new Error("Part of this order is already being packed, so it can't be cancelled whole any more");
   }
 
   const updated = await prisma.order.update({
@@ -582,6 +589,30 @@ export async function cancelOrder(orderId: string, reason: string) {
 
   invalidateOrders(parsed.orderId);
   return updated;
+}
+
+/**
+ * Cancel one delivery of an order (a split order's other parcels carry on)
+ * until its outlet starts packing it. A paid one is refunded its lines and fee.
+ */
+export async function cancelMyDelivery(orderId: string, deliveryId: string, reason: string) {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error("Not authenticated");
+  const parsed = parseOrThrow(cancelOrderSchema, { orderId, reason });
+  const id = parseOrThrow(idSchema, deliveryId);
+
+  const delivery = await prisma.delivery.findFirst({
+    where: { id, orderId: parsed.orderId, order: { userId: session.user.id } },
+    select: { status: true, order: { select: { payments: { select: { status: true, method: true } } } } },
+  });
+  if (!delivery) throw new Error("Order not found");
+  if (!SELF_CANCELLABLE_DELIVERY_STATUSES.includes(delivery.status)) {
+    throw new Error("The nursery has started packing this one, so it can't be cancelled");
+  }
+  const paid = delivery.order.payments.some((p) => p.status === "CAPTURED" || p.method === "COD");
+  const done = await cancelDelivery(id, `You cancelled it (${parsed.reason})`, session.user.id, paid, SELF_CANCELLABLE_DELIVERY_STATUSES);
+  if (!done) throw new Error("The nursery has started packing this one, so it can't be cancelled");
+  invalidateOrders(parsed.orderId);
 }
 
 export async function getRecentOrders(limit = 5) {

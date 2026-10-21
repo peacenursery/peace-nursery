@@ -123,7 +123,7 @@ const ADMIN_GUARDED: Array<[string, string, unknown[]]> = [
   ["lib/actions/users.ts", "getCustomerCount", NONE],
 
   ["lib/actions/returns.ts", "getReturnRequests", EMPTY],
-  ["lib/actions/returns.ts", "updateReturnRequestStatus", [BOGUS_ID, "APPROVED"]],
+  ["lib/actions/returns.ts", "resolveComplaint", [{ id: BOGUS_ID, resolution: "REJECT", outletAtFault: false, notes: "probe" }]],
 
   ["lib/actions/reviews.ts", "getPendingReviews", NONE],
   ["lib/actions/reviews.ts", "moderateReview", [BOGUS_ID, "APPROVED"]],
@@ -216,6 +216,7 @@ const SESSION_REQUIRED: Array<[string, string, unknown[]]> = [
   ["lib/actions/orders.ts", "getUserOrders", NONE],
   ["lib/actions/orders.ts", "getOrderByIdForCustomer", ID],
   ["lib/actions/orders.ts", "cancelOrder", [BOGUS_ID, "probe"]],
+  ["lib/actions/orders.ts", "cancelMyDelivery", [BOGUS_ID, BOGUS_ID, "probe"]],
 
   ["lib/actions/payments.ts", "initiatePayment", ID],
   ["lib/actions/payments.ts", "verifyPayment", [{ razorpay_order_id: BOGUS_ID, razorpay_payment_id: BOGUS_ID, razorpay_signature: "deadbeef" }]],

@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createReturnRequest } from "@/lib/actions/returns";
 import { ImageUpload } from "@/components/customer/image-upload";
-import { MEDIA_FOLDERS } from "@/lib/constants";
+import { COMPLAINT_REASONS, MEDIA_FOLDERS } from "@/lib/constants";
 import { ChoiceGroup } from "@/components/customer/choice-group";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -14,24 +14,19 @@ import { toast } from "sonner";
 import { ButtonSpinner } from "@/components/ui/loaders";
 
 const REQUEST_TYPES = [
-  { value: "REPLACEMENT", label: "Replacement", hint: "We send a fresh one in its place" },
+  { value: "REPLACEMENT", label: "Replacement", hint: "We send a fresh one, free" },
   { value: "REFUND", label: "Refund", hint: "You get your money back" },
-  { value: "RETURN", label: "Return", hint: "You send the item back to us" },
-];
-
-const REASONS = [
-  "Damaged",
-  "Dead on arrival",
-  "Wrong product",
-  "Missing product",
-  "Quality issue",
 ];
 
 interface ReturnRequestFormProps {
   orderId: string;
+  deliveryId: string;
+  items: Array<{ id: string; name: string; quantity: number }>;
 }
 
-export function ReturnRequestForm({ orderId }: ReturnRequestFormProps) {
+/** Report a problem with one delivered parcel: which items, what, photos. */
+export function ReturnRequestForm({ orderId, deliveryId, items }: ReturnRequestFormProps) {
+  const [itemIds, setItemIds] = useState<string[]>(items.length === 1 ? [items[0].id] : []);
   const [type, setType] = useState("");
   const [reason, setReason] = useState("");
   const [description, setDescription] = useState("");
@@ -42,14 +37,16 @@ export function ReturnRequestForm({ orderId }: ReturnRequestFormProps) {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
-    if (!type || !reason) {
-      toast.error("Please fill in all required fields");
+    if (!type || !reason || itemIds.length === 0 || images.length === 0) {
+      toast.error("Pick the items, what went wrong, and add a photo");
       return;
     }
 
     startTransition(async () => {
       const result = await createReturnRequest({
         orderId,
+        deliveryId,
+        itemIds,
         type,
         reason,
         description: description || undefined,
@@ -57,7 +54,7 @@ export function ReturnRequestForm({ orderId }: ReturnRequestFormProps) {
       });
 
       if (result.success) {
-        toast.success("Return request submitted successfully");
+        toast.success("Reported. We'll look at the photos and get back to you.");
         router.push(`/account/orders/${orderId}`);
       } else {
         toast.error(result.error ?? "Something went wrong");
@@ -69,6 +66,22 @@ export function ReturnRequestForm({ orderId }: ReturnRequestFormProps) {
     <Card className="mt-6">
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-5">
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Which items? *</legend>
+            {items.map((item) => (
+              <label key={item.id} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={itemIds.includes(item.id)}
+                  onChange={(e) =>
+                    setItemIds((ids) => (e.target.checked ? [...ids, item.id] : ids.filter((id) => id !== item.id)))
+                  }
+                />
+                {item.quantity} × {item.name}
+              </label>
+            ))}
+          </fieldset>
+
           <ChoiceGroup
             label="What would you like? *"
             layout="cards"
@@ -79,7 +92,7 @@ export function ReturnRequestForm({ orderId }: ReturnRequestFormProps) {
 
           <ChoiceGroup
             label="What went wrong? *"
-            options={REASONS.map((r) => ({ value: r, label: r }))}
+            options={COMPLAINT_REASONS.map((r) => ({ value: r, label: r }))}
             value={reason}
             onChange={setReason}
           />
@@ -95,25 +108,25 @@ export function ReturnRequestForm({ orderId }: ReturnRequestFormProps) {
           </div>
 
           <div className="space-y-2">
-            <Label>Photos</Label>
+            <Label>Photos *</Label>
             <ImageUpload
               folder={MEDIA_FOLDERS.RETURNS}
               value={images}
               onChange={setImages}
               max={6}
               label="Add photos"
-              hint="Photos speed this up a lot"
+              hint="At least one, showing the problem"
             />
           </div>
 
           <Button
             type="submit"
-            disabled={isPending || !type || !reason}
+            disabled={isPending || !type || !reason || itemIds.length === 0 || images.length === 0}
             aria-busy={isPending}
             className="w-full"
           >
             <ButtonSpinner pending={isPending} />
-            {isPending ? "Submitting…" : "Submit Request"}
+            {isPending ? "Sending…" : "Report the problem"}
           </Button>
         </form>
       </CardContent>

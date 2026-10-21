@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { getOutlets } from "@/lib/actions/inventory";
+import { qualityScore } from "@/lib/quality";
 import { requirePermissionOrRedirect } from "@/lib/auth-guard";
 import {
   Table,
@@ -18,6 +19,7 @@ import { OutletFormDialog } from "@/components/admin/outlet-form-dialog";
 export default async function OutletsPage() {
   await requirePermissionOrRedirect("outlet", "read");
   const outlets = await getOutlets();
+  const quality = new Map(await Promise.all(outlets.map(async (o) => [o.id, await qualityScore(o.id)] as const)));
 
   return (
     <>
@@ -42,6 +44,7 @@ export default async function OutletsPage() {
                   <TableHead>Delivers</TableHead>
                   <TableHead className="text-right">Stock lines</TableHead>
                   <TableHead className="text-right">Own products</TableHead>
+                  <TableHead className="text-right">Quality, 60 days</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -70,6 +73,16 @@ export default async function OutletsPage() {
                     </TableCell>
                     <TableCell className="text-right">{outlet._count.inventory}</TableCell>
                     <TableCell className="text-right">{outlet._count.products}</TableCell>
+                    <TableCell className="text-right text-sm">
+                      {(() => {
+                        const q = quality.get(outlet.id)!;
+                        return q.score === null ? (
+                          <span className="text-muted-foreground">{q.delivered} delivered</span>
+                        ) : (
+                          <span title={`${q.upheld} upheld of ${q.delivered}`}>{Math.round(q.score * 100)}%</span>
+                        );
+                      })()}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

@@ -11,6 +11,7 @@ import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/admin/status-pill";
 import { DeliveryActions } from "@/components/outlet/delivery-actions";
 import { ConfirmCashButton } from "@/components/outlet/confirm-cash-button";
+import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
 
 const time = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
@@ -34,8 +35,28 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
   await expireDeliveryDeadlines().catch((error) => console.error("[orders] deadline sweep failed", error));
 
   const weekAgo = daysAgo(7);
-  const [riders, cash] = await Promise.all([
+  const [riders, complaints, cash] = await Promise.all([
     outletRiders(access.outlet.id),
+    // Complaints on this outlet's deliveries (plan §10): the customer's
+    // photos and what was decided, nothing about the customer themselves.
+    prisma.returnRequest.findMany({
+      where: { delivery: { outletId: access.outlet.id }, createdAt: { gt: daysAgo(60) } },
+      select: {
+        id: true,
+        reason: true,
+        description: true,
+        images: true,
+        itemIds: true,
+        status: true,
+        resolution: true,
+        outletAtFault: true,
+        adminNotes: true,
+        createdAt: true,
+        order: { select: { orderNumber: true, items: { select: { id: true, name: true, quantity: true } } } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+    }),
     prisma.cashCollection.groupBy({
       by: ["riderId"],
       where: { outletId: access.outlet.id, mode: "CASH", depositedAt: null },
@@ -185,6 +206,41 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
       {done.length > 0 && (
         <Panel title="Delivered this week" bodyClassName="p-0">
           <ul className="divide-y">{done.map(card)}</ul>
+        </Panel>
+      )}
+      {complaints.length > 0 && (
+        <Panel
+          title="Complaints"
+          description="What customers reported about your deliveries, last 60 days. Upheld ones you were at fault for count against your quality score."
+          bodyClassName="p-0"
+        >
+          <ul className="divide-y">
+            {complaints.map((c) => (
+              <li key={c.id} className="space-y-1 p-4 text-sm">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <p className="font-medium">
+                    {c.order.orderNumber} · {c.reason}
+                  </p>
+                  <StatusPill status={c.status} />
+                </div>
+                <p className="text-muted-foreground">
+                  {c.order.items
+                    .filter((i) => c.itemIds.includes(i.id))
+                    .map((i) => `${i.quantity} × ${i.name}`)
+                    .join(", ")}
+                </p>
+                {c.description && <p>{c.description}</p>}
+                {c.images.length > 0 && <PrivateImageGallery keys={c.images} alt="Customer's photo" size={56} />}
+                {c.resolution && (
+                  <p className="text-muted-foreground">
+                    Decided: {c.resolution.toLowerCase()}
+                    {c.outletAtFault ? ", your outlet at fault" : ""}
+                    {c.adminNotes ? `. ${c.adminNotes}` : ""}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
         </Panel>
       )}
     </>

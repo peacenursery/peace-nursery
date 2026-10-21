@@ -3,6 +3,8 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { AlertTriangle, Clock } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { qualityScore } from "@/lib/quality";
+import { QUALITY_MIN_DELIVERIES, QUALITY_WINDOW_DAYS } from "@/lib/constants";
 import { requireOutletPage } from "@/lib/outlet-guard";
 import { staleStockCutoff } from "@/lib/outlet-products";
 import { PageHeader, Panel } from "@/components/admin/page-header";
@@ -27,7 +29,7 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
   const staleBefore = staleStockCutoff();
   const base = `/outlet/${slug}`;
 
-  const [offers, products, listings, stockLines, stale, low, requests, areas, rejected] = await Promise.all([
+  const [offers, products, listings, stockLines, stale, low, requests, areas, rejected, quality] = await Promise.all([
     prisma.delivery.count({ where: { outletId, status: "OFFERED" } }),
     prisma.product.groupBy({
       by: ["status"],
@@ -54,6 +56,7 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
       select: { id: true, name: true, reviewNote: true },
       take: 5,
     }),
+    qualityScore(outletId),
   ]);
 
   const count = (rows: { _count: { _all: number } }[], key: string, field: "status" | "listingStatus") =>
@@ -74,6 +77,15 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
               delivery area — none of it reaches customers until you&apos;re approved.
             </p>
           </div>
+        </div>
+      )}
+      {access.outlet.status === "SUSPENDED" && (
+        <div className="pn-card flex gap-3 p-5 text-sm">
+          <AlertTriangle className="mt-0.5 size-5 shrink-0 text-pn-danger" aria-hidden />
+          <p>
+            Your store is paused: customers can&apos;t see it and no new orders come in. Orders you already
+            accepted carry on. Talk to Peace Nursery to reopen.
+          </p>
         </div>
       )}
       {access.outlet.status === "ACTIVE" && areas === 0 && (
@@ -100,6 +112,14 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
         <Stat label="Low stock" value={low} href={`${base}/stock`} warn />
         <Stat label="Requests waiting" value={requests} href={`${base}/delivery`} />
       </div>
+
+      <p className="text-sm text-muted-foreground">
+        Quality, last {QUALITY_WINDOW_DAYS} days:{" "}
+        {quality.score === null
+          ? `scored once you've delivered ${QUALITY_MIN_DELIVERIES} orders (${quality.delivered} so far)`
+          : `${Math.round(quality.score * 100)}% (${quality.upheld} upheld complaint${quality.upheld === 1 ? "" : "s"} in ${quality.delivered} deliveries)`}
+        .
+      </p>
 
       {rejected.length > 0 && (
         <Panel title="Sent back by the catalogue team">

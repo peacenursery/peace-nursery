@@ -59,6 +59,22 @@ export async function issueRefund(input: {
     return prisma.refund.create({ data: { ...base, status: "NONE_DUE" } });
   }
 
+  // Cash on delivery already collected: UPI at the door went through
+  // Razorpay and goes back the same way; notes in hand go back by hand.
+  if (payments.some((p) => p.method === "COD")) {
+    const collected = await prisma.cashCollection.findMany({
+      where: { delivery: { orderId: input.orderId } },
+      select: { mode: true, gatewayPaymentId: true, amount: true },
+    });
+    const upi = collected.find((c) => c.mode === "UPI" && c.gatewayPaymentId);
+    if (!upi) {
+      return prisma.refund.create({
+        data: { ...base, status: "FAILED", error: "Paid in cash at the door — pay it back by UPI or bank transfer by hand" },
+      });
+    }
+    return gatewayRefund(input.orderId, upi.gatewayPaymentId!, toPaise(Number(upi.amount)), base);
+  }
+
   const online = payments.find(
     (p) => p.razorpayPaymentId && ["CAPTURED", "PARTIALLY_REFUNDED"].includes(p.status)
   );
@@ -71,11 +87,22 @@ export async function issueRefund(input: {
     });
   }
 
+  return gatewayRefund(input.orderId, online.razorpayPaymentId, toPaise(Number(online.amount)), base);
+}
+
+/** Refund through Razorpay, capped at what's left of the payment after earlier refunds. */
+async function gatewayRefund(
+  orderId: string,
+  paymentId: string,
+  paidPaise: number,
+  base: { orderId: string; deliveryId?: string; amount: number; reason: string }
+) {
+  const input = { amountPaise: Math.round(base.amount * 100), reason: base.reason };
   const already = await prisma.refund.aggregate({
-    where: { orderId: input.orderId, status: { in: ["PENDING", "PROCESSED"] } },
+    where: { orderId, status: { in: ["PENDING", "PROCESSED"] } },
     _sum: { amount: true },
   });
-  const refundable = toPaise(Number(online.amount)) - toPaise(Number(already._sum.amount ?? 0));
+  const refundable = paidPaise - toPaise(Number(already._sum.amount ?? 0));
   const amountPaise = Math.min(input.amountPaise, Math.max(0, refundable));
   if (amountPaise <= 0) return prisma.refund.create({ data: { ...base, status: "NONE_DUE" } });
 
@@ -83,7 +110,7 @@ export async function issueRefund(input: {
     data: { ...base, amount: amountPaise / 100, status: "PENDING" },
   });
   try {
-    const result = await razorpay.payments.refund(online.razorpayPaymentId, {
+    const result = await razorpay.payments.refund(paymentId, {
       amount: amountPaise,
       notes: { refundId: refund.id, reason: input.reason.slice(0, 200) },
     });

@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { getReturnRequests } from "@/lib/actions/returns";
+import { linesValuePaise } from "@/lib/refunds";
 import {
   Table,
   TableBody,
@@ -25,8 +26,15 @@ import {
  */
 const TYPE_LABELS: Record<string, string> = {
   RETURN: "Return",
-  REPLACEMENT: "Replacement",
-  REFUND: "Refund",
+  REPLACEMENT: "Wants a replacement",
+  REFUND: "Wants a refund",
+};
+
+const RESOLUTION_LABELS: Record<string, string> = {
+  REPLACE: "Replacement sent",
+  REFUND: "Refunded",
+  PARTIAL: "Part refunded",
+  REJECT: "Rejected",
 };
 
 const STATUS_FILTERS = [
@@ -46,8 +54,8 @@ export default async function ReturnsPage(props: PageProps<"/admin/returns">) {
   return (
     <>
       <PageHeader
-        title="Returns and refunds"
-        description="Photographs come from the customer's own upload and are signed for viewing here."
+        title="Complaints"
+        description="Problems customers reported with a delivered parcel, inside the return window, with photos. The outlet sees them too. Marking the outlet at fault counts against its quality score, and a partner is charged back."
       />
 
       <Panel bodyClassName="p-0">
@@ -94,6 +102,9 @@ export default async function ReturnsPage(props: PageProps<"/admin/returns">) {
                       </TableCell>
                       <TableCell className="text-sm">
                         {req.order?.user?.name ?? "—"}
+                        {req.delivery?.outlet && (
+                          <span className="block text-xs text-muted-foreground">from {req.delivery.outlet.name}</span>
+                        )}
                       </TableCell>
                       <TableCell>
                         <StatusPill
@@ -104,6 +115,15 @@ export default async function ReturnsPage(props: PageProps<"/admin/returns">) {
                       </TableCell>
                       <TableCell className="max-w-64 text-sm text-muted-foreground">
                         <span className="block truncate">{req.reason}</span>
+                        {req.itemIds.length > 0 && (
+                          <span className="block text-xs">
+                            {req.order.items
+                              .filter((i) => req.itemIds.includes(i.id))
+                              .map((i) => `${i.quantity} × ${i.name}`)
+                              .join(", ")}
+                          </span>
+                        )}
+                        {req.description && <span className="block text-xs">{req.description}</span>}
                         {/* The evidence is the whole point of a damage claim —
                             an agent should not have to open another screen. */}
                         {req.images.length > 0 && (
@@ -118,6 +138,14 @@ export default async function ReturnsPage(props: PageProps<"/admin/returns">) {
                       </TableCell>
                       <TableCell>
                         <StatusPill status={req.status} />
+                        {req.resolution && (
+                          <span className="mt-1 block text-xs text-muted-foreground">
+                            {RESOLUTION_LABELS[req.resolution]}
+                            {req.refundAmount && ` ₹${Number(req.refundAmount).toLocaleString("en-IN")}`}
+                            {req.outletAtFault && " · outlet at fault"}
+                            {req.recoveredAmount && ` · ₹${Number(req.recoveredAmount).toLocaleString("en-IN")} charged back`}
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
                         {req.createdAt.toLocaleDateString("en-IN")}
@@ -126,6 +154,8 @@ export default async function ReturnsPage(props: PageProps<"/admin/returns">) {
                         <ReturnActions
                           requestId={req.id}
                           currentStatus={req.status}
+                          valueRupees={linesValuePaise(req.order, req.order.items, req.itemIds) / 100}
+                          partner={req.delivery?.outlet?.type === "PARTNER"}
                         />
                       </TableCell>
                     </TableRow>

@@ -197,14 +197,38 @@ export const DELIVERY_STATUS_LABELS: Record<string, string> = {
 };
 
 /**
- * How long an outlet has to accept an offered delivery, and how long a
- * delivery nobody could take waits for an operator before it is cancelled
- * and refunded (plan §1.3). Owner-to-confirm.
+ * How long an outlet has to accept an offered delivery — in business hours
+ * (BUSINESS_HOURS_IST, every day), so an order placed at 11 pm lapses at
+ * 11 am, not 1 am — and how long a delivery nobody could take waits for an
+ * operator before it is cancelled and refunded (plain hours; plan §1.3).
+ * Owner-to-confirm.
  *
- * ponytail: plain hours, not business hours — an order placed at 11 pm
- * lapses at 1 am. Count only opening hours once outlets publish them.
+ * ponytail: one opening window for every outlet; read each outlet's own
+ * hours once they're structured rather than free text.
  */
 export const DELIVERY_OFFER_HOURS = 2;
+export const BUSINESS_HOURS_IST = { open: 9, close: 19 } as const;
+
+/**
+ * Outlet quality (plan §10): 1 − upheld quality complaints ÷ deliveries over
+ * the last QUALITY_WINDOW_DAYS. Scored only from QUALITY_MIN_DELIVERIES up;
+ * below ALERT the platform is told, below SUSPEND a partner is suspended.
+ * Owner-to-confirm.
+ */
+export const QUALITY_WINDOW_DAYS = 60;
+export const QUALITY_MIN_DELIVERIES = 10;
+export const QUALITY_ALERT_SCORE = 0.95;
+export const QUALITY_SUSPEND_SCORE = 0.85;
+
+/** What support can decide on a complaint (ReturnRequest.resolution). */
+export const COMPLAINT_RESOLUTIONS = ["REPLACE", "REFUND", "PARTIAL", "REJECT"] as const;
+export const COMPLAINT_REASONS = [
+  "Damaged",
+  "Dead or wilting on arrival",
+  "Wrong item",
+  "Missing item",
+  "Not as described",
+] as const;
 
 /** Why an outlet turns an order down. Recorded on the delivery. */
 export const DELIVERY_REJECT_REASONS = [
@@ -215,6 +239,9 @@ export const DELIVERY_REJECT_REASONS = [
   "Other",
 ] as const;
 export const DELIVERY_HOLD_HOURS = 24;
+
+/** A customer can cancel a delivery themselves until the outlet starts packing it (plan §9.1). */
+export const SELF_CANCELLABLE_DELIVERY_STATUSES: string[] = ["AWAITING_PAYMENT", "OFFERED", "ACCEPTED", "ON_HOLD"];
 
 /** Why a rider (or the courier) couldn't hand a delivery over. */
 export const DELIVERY_FAIL_REASONS = [

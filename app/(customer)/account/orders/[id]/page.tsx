@@ -12,7 +12,14 @@ import { OrderStatusTimeline } from "@/components/customer/order-status-timeline
 import { OrderStatusBadge } from "@/components/customer/order-status-badge";
 import { CancelOrderDialog } from "@/components/customer/cancel-order-dialog";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
-import { DELIVERY_STATUS_LABELS, ORDER_STATUSES, formatArrival } from "@/lib/constants";
+import {
+  DELIVERY_STATUS_LABELS,
+  ORDER_STATUSES,
+  RETURN_WINDOW_HOURS,
+  SELF_CANCELLABLE_DELIVERY_STATUSES,
+  formatArrival,
+} from "@/lib/constants";
+import { isPast } from "@/lib/outlet-products";
 
 const PAYMENT_LABELS: Record<string, string> = {
   PENDING: "Awaiting payment",
@@ -57,10 +64,20 @@ export default async function OrderDetailPage(props: {
 
   if (!order) notFound();
 
-  const canCancel = [ORDER_STATUSES.PENDING, ORDER_STATUSES.CONFIRMED].includes(
-    order.status as (typeof ORDER_STATUSES)["PENDING" | "CONFIRMED"]
-  );
-  const canReturn = order.status === ORDER_STATUSES.DELIVERED;
+  // Self-cancel until an outlet starts packing (plan §9.1): the whole order
+  // while every live delivery is still that early, else one delivery at a time.
+  const live = order.deliveries.filter((d) => !["CANCELLED", "REJECTED"].includes(d.status));
+  const canCancel =
+    live.length > 0 &&
+    ![ORDER_STATUSES.CANCELLED, ORDER_STATUSES.REFUNDED].includes(order.status as "CANCELLED") &&
+    live.every((d) => SELF_CANCELLABLE_DELIVERY_STATUSES.includes(d.status));
+  const openComplaint = new Set(order.returnRequests.filter((r) => r.status === "PENDING").map((r) => r.deliveryId));
+  // The longest window (7 days); the plants-only 48 hours is checked on submit.
+  const reportable = (d: (typeof order.deliveries)[number]) =>
+    d.status === "DELIVERED" &&
+    !!d.deliveredAt &&
+    !openComplaint.has(d.id) &&
+    !isPast(new Date(d.deliveredAt.getTime() + RETURN_WINDOW_HOURS.OTHER * 60 * 60 * 1000));
   const createdAt = new Date(order.createdAt).toLocaleDateString("en-IN", {
     year: "numeric",
     month: "long",
@@ -96,6 +113,9 @@ export default async function OrderDetailPage(props: {
         otp: d.status === "OUT_FOR_DELIVERY" ? d.otp : null,
         rider: d.status === "OUT_FOR_DELIVERY" ? d.rider : null,
         failed: d.status === "DELIVERY_FAILED" ? d.failReason : null,
+        cancelId: !canCancel && SELF_CANCELLABLE_DELIVERY_STATUSES.includes(d.status) ? d.id : null,
+        reportId: reportable(d) ? d.id : null,
+        complaintOpen: openComplaint.has(d.id),
         items,
       };
     }),
@@ -110,6 +130,9 @@ export default async function OrderDetailPage(props: {
             otp: null,
             rider: null,
             failed: null,
+            cancelId: null,
+            reportId: null,
+            complaintOpen: false,
             items: dropped,
           },
         ]
@@ -181,7 +204,7 @@ export default async function OrderDetailPage(props: {
             <div className="space-y-5">
             {boxes.map((box) => (
             <div key={box.key}>
-            {(boxes.length > 1 || box.detail || box.tracking || box.otp) && (
+            {(boxes.length > 1 || box.detail || box.tracking || box.otp || box.failed) && (
               <div className="mb-2 text-sm">
                 <p className="font-medium">{box.title}</p>
                 <p className="text-muted-foreground">
@@ -237,6 +260,23 @@ export default async function OrderDetailPage(props: {
                 );
               })}
             </ul>
+            {(box.cancelId || box.reportId || box.complaintOpen) && (
+              <div className="mt-2 flex flex-wrap gap-3 text-sm">
+                {box.cancelId && (
+                  <CancelOrderDialog
+                    orderId={order.id}
+                    deliveryId={box.cancelId}
+                    trigger={<button type="button" className="text-pn-danger underline">Cancel this delivery</button>}
+                  />
+                )}
+                {box.reportId && (
+                  <Link className="text-primary underline" href={`/account/orders/${order.id}/return?delivery=${box.reportId}`}>
+                    Something is wrong with it
+                  </Link>
+                )}
+                {box.complaintOpen && <span className="text-muted-foreground">Problem reported, we&apos;re looking at it</span>}
+              </div>
+            )}
             </div>
             ))}
             </div>
@@ -427,26 +467,17 @@ export default async function OrderDetailPage(props: {
         )}
       </div>
 
-      {(canCancel || canReturn) && (
+      {canCancel && (
         <div className="mt-8 flex flex-wrap gap-3">
-          {canCancel && (
-            <CancelOrderDialog
-              orderId={order.id}
-              trigger={
-                <Button variant="destructive" size="lg">
-                  Cancel this order
-                </Button>
-              }
-            />
-          )}
-          {canReturn && (
-            <Button variant="outline" size="lg" asChild>
-              <Link href={`/account/orders/${order.id}/return`}>
+          <CancelOrderDialog
+            orderId={order.id}
+            trigger={
+              <Button variant="destructive" size="lg">
                 <AlertTriangle data-icon="inline-start" />
-                Something is wrong with it
-              </Link>
-            </Button>
-          )}
+                Cancel this order
+              </Button>
+            }
+          />
         </div>
       )}
     </div>

@@ -673,7 +673,7 @@ committed on its own. PRD §17.3 scenarios become smoke tests in their phase.
 | 3. Routing, checkout, orders ✅ | `route()`, reservation, delivery groups, online payment, offer → accept / reject / timeout → re-route / refund / hold, admin override, notifications + templates | last plant · outlet rejects · callback twice · price changes in cart | XL |
 | 4. Delivery ✅ | Rider PWA, OTP, proof, failed delivery, COD collect + deposit, courier AWB, COD switch | failed delivery and refund | L |
 | 5. Money ✅ | Route linked accounts, transfers on hold, release after window, reversals, ledger, COD netting, commission plans, earnings view, finance reports, CSV | settlement after commission and adjustments | L |
-| 6. After-sale and quality | Self-cancel, complaints with photos, replace / refund / partial, recoveries, scores, suspension, SMS | cancel after payment · partial fulfilment | L |
+| 6. After-sale and quality ✅ | Self-cancel, complaints with photos, replace / refund / partial, recoveries, scores, suspension, SMS | cancel after payment · partial fulfilment | L |
 | 7. Reports, SEO, polish | Dashboard metrics, filters, location and store landing pages (served areas only), sitemap, analytics events | — | M |
 
 Before any real customer: an independent review of `lib/commerce/`, payments,
@@ -784,6 +784,46 @@ for its next payout. "On hold / released" is read from our ledger's
 `releaseAt`, not from Razorpay's settlement webhooks. A COD-only partner
 with a positive balance (rare: platform-funded discounts) waits for its
 next online order. Reports total in memory.
+
+Phase 5 follow-up (security review): a partner's supply price is frozen onto
+the line when its delivery is offered (`freezeSupply`), from the APPROVED
+listing, so a later edit can't change an order already on its way; a Route
+transfer whose outcome is unknown (timeout, 5xx) keeps its ledger row with no
+transfer id ("sending" in `/admin/finance`) for someone to check in Razorpay,
+and only a clear 4xx refusal frees the balance. Courier deliveries settle on
+the outlet's word, which is safe only because courier is own-outlets only.
+
+Phase 6 as built: a customer cancels the whole order while every live
+delivery is still AWAITING_PAYMENT / OFFERED / ACCEPTED / ON_HOLD, else one
+delivery at a time (`cancelMyDelivery`), refunded its lines and fee if paid.
+A complaint (`ReturnRequest`, now per delivery and lines) needs at least one
+photo from our `returns/` upload and must land inside the window — 48 h after
+delivery for a plant, 7 days otherwise — with one open per delivery; the
+outlet's team is told and sees it, photos included, on its orders page.
+Support decides at `/admin/returns` (`resolveComplaint`, `order:refund`,
+claimed with a conditional update): REPLACE sends the same lines again at ₹0
+as a new delivery routed the normal way (`replaceLines`), REFUND gives back
+the lines' share of what was paid, PARTIAL an amount up to that, REJECT
+nothing; refunds above ₹2,000 ask again in the browser. "Outlet at fault"
+charges a partner back (`recoverFromOutlet`, by default what the customer
+got, or the lines' value for a replacement) and counts as a quality strike.
+Collected COD is refunded through the UPI-at-door payment when there is one;
+cash is recorded FAILED "pay it back by hand" for the deliveries page.
+Quality = 1 − upheld strikes ÷ deliveries over 60 days, scored from 10
+deliveries; under 95% the staff who can suspend are told, under 85% a partner
+is suspended at once (routing and its products stop; open deliveries carry
+on). The score shows on the outlet's Today page and `/admin/outlets`. Offer
+deadlines count opening hours (9 to 7 IST, every day). SMS goes through
+MSG91's Flow API with one DLT template per event (dispatched, delivered,
+failed, cancelled), dry-run without keys, every attempt in `MessageLog`
+with the phone masked; the OTP is never texted.
+
+Phase 6 shortcuts: one opening window for every outlet (their hours are free
+text); routing still prefers coverage order, not the quality score; a
+replacement nobody can send expires off hold refunding ₹0, so the operator
+refunds the complaint instead; notification templates are still code;
+support chat stays off (`SUPPORT_CHAT_ENABLED`) until someone staffs it, and
+complaints are the outlet-visible channel meanwhile.
 
 Launch line: own outlets only, online payment → after Phase 3. With partner
 outlets → after Phase 5 (they can't be paid before). COD in a market → after

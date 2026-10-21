@@ -7,7 +7,7 @@ import {
   stripNullBytes,
   textSchema,
 } from "@/lib/validation";
-import { ORDER_STATUSES } from "@/lib/constants";
+import { COMPLAINT_REASONS, COMPLAINT_RESOLUTIONS, MEDIA_FOLDERS, ORDER_STATUSES } from "@/lib/constants";
 
 /**
  * Checkout / payment / order-mutation schemas shared by orders, payments,
@@ -95,30 +95,34 @@ export const cancelOrderSchema = z
   })
   .strip();
 
-const RETURN_TYPES = ["RETURN", "REPLACEMENT", "REFUND"] as const;
-const RETURN_STATUSES = ["PENDING", "APPROVED", "REJECTED", "COMPLETED"] as const;
+const RETURN_TYPES = ["REPLACEMENT", "REFUND"] as const;
 
+/** A complaint about a delivered parcel (plan §10): which lines, why, and photos. */
 export const createReturnRequestSchema = z
   .object({
     orderId: idSchema,
-    orderItemId: idSchema.optional(),
-    type: z.enum(RETURN_TYPES, { message: "That return type is not valid" }),
-    reason: textSchema(500, "Reason"),
+    deliveryId: idSchema,
+    itemIds: z.array(idSchema).min(1, "Pick what was wrong").max(50),
+    type: z.enum(RETURN_TYPES, { message: "Choose a replacement or a refund" }),
+    reason: z.enum(COMPLAINT_REASONS, { message: "Choose what went wrong" }),
     description: optionalTextSchema(2_000).optional(),
     images: z
-      .array(textSchema(500, "Image key"))
-      .max(10, "Too many images")
-      .optional(),
+      .array(textSchema(500, "Image key").refine((k) => k.startsWith(`${MEDIA_FOLDERS.RETURNS}/`), "Upload the photos here"))
+      .min(1, "Add at least one photo")
+      .max(6, "Up to six photos"),
   })
   .strip();
 
-export const updateReturnStatusSchema = z
+export const resolveComplaintSchema = z
   .object({
     id: idSchema,
-    status: z.enum(RETURN_STATUSES, {
-      message: "That return status is not valid",
-    }),
-    adminNotes: optionalTextSchema(2_000).optional(),
+    resolution: z.enum(COMPLAINT_RESOLUTIONS, { message: "Choose a decision" }),
+    /** Rupees, for PARTIAL. */
+    amount: z.number().positive().max(1_000_000).optional(),
+    outletAtFault: z.boolean(),
+    /** Rupees to take back from a partner; defaults to what the customer got. */
+    recover: z.number().min(0).max(1_000_000).optional(),
+    notes: textSchema(2_000, "Note for the customer"),
   })
   .strip();
 

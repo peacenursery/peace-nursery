@@ -13,7 +13,10 @@ import { toPaise } from "@/lib/commerce/money";
 import { invalidateOrders } from "@/lib/cache/invalidate";
 import { isRiderAt } from "@/lib/outlet-guard";
 import { settleDelivery } from "@/lib/settlement";
+import { addBusinessHours } from "@/lib/datetime";
+import { sendSms, type SmsEvent } from "@/lib/sms";
 import {
+  BUSINESS_HOURS_IST,
   DELIVERY_HOLD_HOURS,
   DELIVERY_OFFER_HOURS,
   DELIVERY_OTP_MAX_TRIES,
@@ -47,6 +50,8 @@ import {
 type Tx = Prisma.TransactionClient;
 
 const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
+const offerDeadline = () =>
+  addBusinessHours(new Date(), DELIVERY_OFFER_HOURS, BUSINESS_HOURS_IST.open, BUSINESS_HOURS_IST.close);
 
 /**
  * The way forward from each status an outlet works through. A rider's
@@ -106,8 +111,12 @@ async function notifyOutletTeam(outletId: string, title: string, message: string
   }
 }
 
-async function notifyCustomer(orderId: string, title: string, message: string) {
-  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { userId: true } });
+/** In-app (and push); with `sms`, a text too — the order number is always var1. */
+async function notifyCustomer(orderId: string, title: string, message: string, sms?: { event: SmsEvent; vars: string[] }) {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { userId: true, orderNumber: true, address: { select: { phone: true } }, user: { select: { phone: true } } },
+  });
   if (!order) return;
   await createNotification({
     userId: order.userId,
@@ -116,6 +125,7 @@ async function notifyCustomer(orderId: string, title: string, message: string) {
     message,
     link: `/account/orders/${orderId}`,
   });
+  if (sms) await sendSms(order.address?.phone ?? order.user.phone, sms.event, [order.orderNumber, ...sms.vars]);
 }
 
 /**
@@ -149,6 +159,27 @@ export async function reserveForDelivery(
   await tx.orderStockMovement.createMany({
     data: movements.map((m) => ({ ...m, orderId: input.orderId, deliveryId: input.deliveryId })),
   });
+}
+
+/**
+ * Fix the supply price a partner is paid for a delivery's platform lines
+ * when it is offered, from the APPROVED listing — so a price edited later
+ * never changes what an order already on its way pays out (plan §8.2).
+ */
+async function freezeSupply(tx: Tx | typeof prisma, deliveryId: string, outletId: string) {
+  const lines = await tx.orderItem.findMany({
+    where: { deliveryId, cancelledAt: null, kind: PRODUCT_KINDS.PLATFORM },
+    select: { id: true, variantId: true },
+  });
+  if (lines.length === 0) return;
+  const listings = await tx.inventory.findMany({
+    where: { outletId, variantId: { in: lines.map((l) => l.variantId) }, listingStatus: "APPROVED" },
+    select: { variantId: true, supplyPrice: true },
+  });
+  for (const l of lines) {
+    const supplyPrice = listings.find((i) => i.variantId === l.variantId)?.supplyPrice ?? null;
+    await tx.orderItem.update({ where: { id: l.id }, data: { supplyPrice } });
+  }
 }
 
 /** Give back what a delivery holds, by how far the order's stock got. */
@@ -211,9 +242,10 @@ export async function offerDeliveries(orderId: string) {
   for (const d of waiting) {
     const won = await prisma.delivery.updateMany({
       where: { id: d.id, status: S.AWAITING_PAYMENT },
-      data: { status: S.OFFERED, offerExpiresAt: hoursFromNow(DELIVERY_OFFER_HOURS) },
+      data: { status: S.OFFERED, offerExpiresAt: offerDeadline() },
     });
     if (won.count === 0 || !d.outletId) continue;
+    await freezeSupply(prisma, d.id, d.outletId);
     await announceOffer(d.outletId, d.order.orderNumber);
   }
 }
@@ -224,7 +256,7 @@ async function announceOffer(outletId: string, orderNumber: string) {
   await notifyOutletTeam(
     outletId,
     `New order ${orderNumber}`,
-    `Accept it within ${DELIVERY_OFFER_HOURS} hours or it goes to another nursery.`,
+    `Accept it within ${DELIVERY_OFFER_HOURS} opening hours or it goes to another nursery.`,
     `/outlet/${outlet.slug}/orders`
   );
 }
@@ -285,8 +317,16 @@ export async function advanceDelivery(
   if (to === S.DELIVERED) await settle(deliveryId);
 }
 
-/** Book a partner's earning. Never fails the handover: the daily run pays out what this missed. */
+/**
+ * After a handover: text the customer, and book a partner's earning. Never
+ * fails the handover: the daily run pays out what this missed.
+ */
 async function settle(deliveryId: string) {
+  const d = await prisma.delivery.findUnique({
+    where: { id: deliveryId },
+    select: { order: { select: { orderNumber: true, address: { select: { phone: true } }, user: { select: { phone: true } } } } },
+  });
+  if (d) await sendSms(d.order.address?.phone ?? d.order.user.phone, "DELIVERED", [d.order.orderNumber]);
   await settleDelivery(deliveryId).catch((error) => console.error("[deliveries] settlement failed", deliveryId, error));
 }
 
@@ -317,7 +357,8 @@ async function dispatch(deliveryId: string, scope: { outletId: string } | { ride
   await notifyCustomer(
     d.orderId,
     "Out for delivery today",
-    `${d.rider?.name ?? "Our rider"} is bringing your plants. Keep the delivery OTP from your order page ready.`
+    `${d.rider?.name ?? "Our rider"} is bringing your plants. Keep the delivery OTP from your order page ready.`,
+    { event: "DISPATCHED", vars: [d.rider?.name ?? "Our rider"] }
   );
   await afterChange(deliveryId);
 }
@@ -469,6 +510,51 @@ async function rerouteHeld(holdId: string, exclude: string[], previousEtaMax: nu
 }
 
 /**
+ * A complaint upheld as a replacement (plan §10): the same items again, free,
+ * as a new delivery routed the normal way — the original outlet first only
+ * if the router picks it. Copies of the lines at zero price wait on hold
+ * while the router finds them an outlet; if none can, they stay on hold for
+ * an operator like any other. Returns the new delivery's id.
+ *
+ * ponytail: a replacement nobody can send expires off hold like a normal
+ * one, "refunding" ₹0; the operator then refunds the complaint instead.
+ */
+export async function replaceLines(orderId: string, itemIds: string[]) {
+  const originals = await prisma.orderItem.findMany({
+    where: { id: { in: itemIds }, orderId, cancelledAt: null },
+  });
+  if (originals.length === 0) throw new Error("Nothing to replace");
+  const hold = await prisma.delivery.create({
+    data: {
+      orderId,
+      mode: "LOCAL",
+      status: S.ON_HOLD,
+      fee: 0,
+      etaDaysMin: 0,
+      etaDaysMax: 0,
+      holdExpiresAt: hoursFromNow(DELIVERY_HOLD_HOURS),
+      items: {
+        create: originals.map((i) => ({
+          orderId,
+          variantId: i.variantId,
+          name: i.name,
+          sku: i.sku,
+          kind: i.kind,
+          quantity: i.quantity,
+          price: 0,
+          effectivePrice: 0,
+          total: 0,
+          replacesItemId: i.id,
+        })),
+      },
+    },
+  });
+  await rerouteHeld(hold.id, [], Number.MAX_SAFE_INTEGER);
+  await afterChange(hold.id);
+  return hold.id;
+}
+
+/**
  * Hand some (or all) of an ON_HOLD delivery's lines to one outlet: take its
  * stock, and offer it. All lines → the hold delivery itself becomes the
  * offer (keeping its fee); some → they move to a new delivery.
@@ -496,7 +582,7 @@ async function offerHeldLines(holdId: string, outlet: OutletRef, mode: "LOCAL" |
       status: S.OFFERED,
       etaDaysMin: outlet.etaDaysMin,
       etaDaysMax: outlet.etaDaysMax,
-      offerExpiresAt: hoursFromNow(DELIVERY_OFFER_HOURS),
+      offerExpiresAt: offerDeadline(),
       holdExpiresAt: null,
     };
     const target = all
@@ -514,6 +600,7 @@ async function offerHeldLines(holdId: string, outlet: OutletRef, mode: "LOCAL" |
       captured: hold.order.inventoryStatus === "CAPTURED",
       lines: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity, productName: l.name })),
     });
+    await freezeSupply(tx, target.id, outlet.id);
     return hold.order;
   });
   await announceOffer(outlet.id, order.orderNumber);
@@ -596,15 +683,16 @@ async function rejectDeliveryForOverride(deliveryId: string, actorId: string): P
  * give its stock back, drop its lines and — for a paid order — refund them
  * and its fee.
  */
-export async function cancelDelivery(deliveryId: string, reason: string, actorId: string | null, refund = true) {
+export async function cancelDelivery(
+  deliveryId: string,
+  reason: string,
+  actorId: string | null,
+  refund = true,
+  from: string[] = [S.AWAITING_PAYMENT, S.OFFERED, S.ACCEPTED, S.PREPARING, S.READY, S.ON_HOLD, S.DELIVERY_FAILED]
+) {
   const closed = await prisma.$transaction(async (tx) => {
     const won = await tx.delivery.updateMany({
-      where: {
-        id: deliveryId,
-        status: {
-          in: [S.AWAITING_PAYMENT, S.OFFERED, S.ACCEPTED, S.PREPARING, S.READY, S.ON_HOLD, S.DELIVERY_FAILED],
-        },
-      },
+      where: { id: deliveryId, status: { in: from } },
       data: { status: S.CANCELLED, closeReason: reason, closedBy: actorId },
     });
     if (won.count === 0) return null;
@@ -635,7 +723,8 @@ export async function cancelDelivery(deliveryId: string, reason: string, actorId
     await notifyCustomer(
       closed.orderId,
       `${closed.items.map((i) => i.variant.product.name).join(", ")} cancelled`,
-      `${reason}. ₹${(amountPaise / 100).toLocaleString("en-IN")} is on its way back to you.`
+      `${reason}. ₹${(amountPaise / 100).toLocaleString("en-IN")} is on its way back to you.`,
+      { event: "CANCELLED", vars: [(amountPaise / 100).toLocaleString("en-IN")] }
     );
   }
   await afterChange(deliveryId);
@@ -919,7 +1008,10 @@ export async function failDelivery(
       `/outlet/${d.outlet.slug}/orders`
     );
   }
-  await notifyCustomer(d.orderId, "We couldn't deliver your plants", `${reason}. The nursery will be in touch to try again.`);
+  await notifyCustomer(d.orderId, "We couldn't deliver your plants", `${reason}. The nursery will be in touch to try again.`, {
+    event: "FAILED",
+    vars: [reason],
+  });
   await afterChange(deliveryId);
 }
 

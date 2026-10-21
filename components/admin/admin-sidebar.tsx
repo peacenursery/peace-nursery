@@ -77,7 +77,7 @@ const navSections = [
     items: [
       { title: "Customers", href: "/admin/customers", icon: Users },
       { title: "Reviews", href: "/admin/reviews", icon: Star },
-      { title: "Returns", href: "/admin/returns", icon: RotateCcw },
+      { title: "Complaints", href: "/admin/returns", icon: RotateCcw },
       ...(SUPPORT_CHAT_ENABLED
         ? [{ title: "Support", href: "/admin/support", icon: LifeBuoy }]
         : []),

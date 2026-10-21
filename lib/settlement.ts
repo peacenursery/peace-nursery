@@ -100,7 +100,7 @@ export async function settleDelivery(deliveryId: string) {
           kind: true,
           price: true,
           quantity: true,
-          variantId: true,
+          supplyPrice: true,
           variant: {
             select: {
               product: {
@@ -120,12 +120,9 @@ export async function settleDelivery(deliveryId: string) {
   if (!d?.outletId || d.status !== DELIVERY_STATUSES.DELIVERED || d.outlet?.type !== OUTLET_TYPES.PARTNER) return;
   const outletId = d.outletId;
 
-  const supply = await prisma.inventory.findMany({
-    where: { outletId, variantId: { in: d.items.map((i) => i.variantId) } },
-    select: { variantId: true, supplyPrice: true },
-  });
+  // Supply prices were frozen when the delivery was offered (lib/deliveries.ts freezeSupply).
   const lines: EarningLine[] = d.items.map((i) => {
-    const sp = supply.find((s) => s.variantId === i.variantId)?.supplyPrice;
+    const sp = i.supplyPrice;
     const rate = i.variant.product.categories.find((c) => c.category.commissionRate !== null)?.category.commissionRate;
     return {
       kind: i.kind,
@@ -158,10 +155,7 @@ export async function settleDelivery(deliveryId: string) {
         const line = result.lines[n];
         await tx.orderItem.update({
           where: { id: item.id },
-          data: {
-            supplyPrice: line.supplyPaise === null ? null : line.supplyPaise / 100,
-            commission: line.commission === null ? null : line.commission / 100,
-          },
+          data: { commission: line.commission === null ? null : line.commission / 100 },
         });
       }
     });
@@ -266,8 +260,9 @@ export async function payOut(outletId: string): Promise<number> {
     if (row === "done") break;
     if (!row) continue;
 
+    const onHold = releaseAt.getTime() > Date.now();
+    let transferId: string | undefined;
     try {
-      const onHold = releaseAt.getTime() > Date.now();
       const result = await razorpay.payments.transfer(source.id, {
         transfers: [
           {
@@ -280,16 +275,24 @@ export async function payOut(outletId: string): Promise<number> {
           },
         ],
       });
-      await prisma.outletLedgerEntry.update({
-        where: { id: row.id },
-        data: { transferId: result.items[0]?.id ?? "unknown" },
-      });
-      sent += -row.amount;
+      transferId = result?.items?.[0]?.id;
     } catch (error) {
-      await prisma.outletLedgerEntry.delete({ where: { id: row.id } });
-      console.error("[settlement] Route transfer failed", outletId, row.id, describe(error));
+      // Only a clear refusal frees the balance. A timeout or 5xx may have
+      // gone through: the row stays, unsent-looking, for someone to check in
+      // Razorpay (by notes.ledgerId) rather than risk paying twice.
+      const status = (error as { statusCode?: number })?.statusCode;
+      if (status && status >= 400 && status < 500) {
+        await prisma.outletLedgerEntry.delete({ where: { id: row.id } });
+      }
+      console.error("[settlement] Route transfer failed", outletId, row.id, status, describe(error));
       break;
     }
+    if (transferId) {
+      await prisma.outletLedgerEntry.update({ where: { id: row.id }, data: { transferId } });
+    } else {
+      console.error("[settlement] Route transfer returned no id; check Razorpay for ledgerId", row.id);
+    }
+    sent += -row.amount;
   }
   return sent;
 }

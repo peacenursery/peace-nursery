@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { cancelOrder } from "@/lib/actions/orders";
+import { cancelMyDelivery, cancelOrder } from "@/lib/actions/orders";
 import {
   Dialog,
   DialogTrigger,
@@ -29,11 +29,14 @@ const CANCEL_REASONS = [
 
 interface CancelOrderDialogProps {
   orderId: string;
+  /** Cancel just this delivery of a split order. */
+  deliveryId?: string;
   trigger: React.ReactNode;
 }
 
 export function CancelOrderDialog({
   orderId,
+  deliveryId,
   trigger,
 }: CancelOrderDialogProps) {
   const [open, setOpen] = useState(false);
@@ -52,12 +55,13 @@ export function CancelOrderDialog({
 
     startTransition(async () => {
       try {
-        await cancelOrder(orderId, fullReason);
-        toast.success("Order cancelled successfully");
+        if (deliveryId) await cancelMyDelivery(orderId, deliveryId, fullReason);
+        else await cancelOrder(orderId, fullReason);
+        toast.success(deliveryId ? "Delivery cancelled" : "Order cancelled");
         setOpen(false);
         router.refresh();
-      } catch {
-        toast.error("Failed to cancel order. Please try again.");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Couldn't cancel. Please try again.");
       }
     });
   }
@@ -67,10 +71,11 @@ export function CancelOrderDialog({
       <DialogTrigger render={<>{trigger}</>} />
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Cancel Order</DialogTitle>
+          <DialogTitle>{deliveryId ? "Cancel this delivery" : "Cancel order"}</DialogTitle>
           <DialogDescription>
-            Are you sure you want to cancel this order? This action cannot be
-            undone.
+            {deliveryId
+              ? "Only this parcel is cancelled; the rest of your order carries on. Anything you paid for it comes back to you."
+              : "Anything you paid comes back to you. This can't be undone."}
           </DialogDescription>
         </DialogHeader>
 
@@ -108,7 +113,7 @@ export function CancelOrderDialog({
             aria-busy={isPending}
           >
             <ButtonSpinner pending={isPending} />
-            {isPending ? "Cancelling…" : "Cancel Order"}
+            {isPending ? "Cancelling…" : deliveryId ? "Cancel delivery" : "Cancel order"}
           </Button>
         </DialogFooter>
       </DialogContent>
