@@ -63,7 +63,7 @@ export default async function WishlistPage() {
                         src={media.url}
                         alt={product.name}
                         fill
-                        className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                        className="object-cover duration-500"
                         sizes="(max-width: 768px) 50vw, 33vw"
                       />
                     ) : (

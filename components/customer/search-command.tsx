@@ -308,7 +308,7 @@ export function SearchCommand({
                                 src={product.image}
                                 alt=""
                                 fill
-                                className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                                className="object-cover duration-500"
                                 sizes="140px"
                               />
                             ) : (

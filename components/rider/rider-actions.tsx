@@ -166,7 +166,7 @@ export function RiderActions({
           autoComplete="one-time-code"
           pattern="\d{4}"
           maxLength={4}
-          className="text-center text-2xl tracking-[0.5em]"
+          className="text-center text-2xl tracking-[0.5em] placeholder:text-base placeholder:tracking-normal"
           value={otp}
           onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
           required

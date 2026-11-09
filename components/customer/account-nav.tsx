@@ -97,7 +97,7 @@ export function AccountNav({
                       "flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-sm transition-[color,background-color,transform] duration-200",
                       active
                         ? "bg-pn-green-50 font-medium text-primary"
-                        : "text-pn-neutral-700 hover:translate-x-0.5 hover:bg-pn-sage-100"
+                        : "text-pn-neutral-700  hover:bg-pn-sage-100"
                     )}
                   >
                     <Icon className="size-4 shrink-0" aria-hidden />

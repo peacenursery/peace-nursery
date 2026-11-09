@@ -32,9 +32,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       where: { isActive: true },
       select: { slug: true, updatedAt: true },
     }),
-    // Same rule as /store/[slug]: live partner stores only.
+    // Same rule as /store/[slug]: every live store, own or partner.
     prisma.outlet.findMany({
-      where: { type: "PARTNER", status: "ACTIVE" },
+      where: { status: "ACTIVE" },
       select: { slug: true, updatedAt: true },
     }),
     // Cities an outlet really delivers to (PRD §13: no pages for places we don't serve).
@@ -52,6 +52,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // Editorial and tool pages. They change about as often as the brand does,
     // hence "monthly" — but they are the pages a search for "plant nursery
     // Hazaribagh" should be able to land on.
+    { url: `${SITE_URL}/stores`, lastModified: new Date(), changeFrequency: "weekly", priority: 0.6 },
     {
       url: `${SITE_URL}/our-story`,
       lastModified: new Date(),

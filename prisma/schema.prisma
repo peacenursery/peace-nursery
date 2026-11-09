@@ -579,6 +579,7 @@ model Outlet {
   deliveries     Delivery[]
   cashCollections CashCollection[]
   ledger         OutletLedgerEntry[]
+  supportTickets SupportTicket[]
 
   @@index([status, type])
 }
@@ -923,6 +924,7 @@ model Delivery {
   cashCollection CashCollection?
   ledger         OutletLedgerEntry[]
   complaints     ReturnRequest[]
+  messages       DeliveryMessage[]
 
   @@index([orderId])
   @@index([outletId, status])
@@ -1479,6 +1481,9 @@ model SupportTicket {
   id         String    @id @default(cuid())
   userId     String
   orderId    String? // set when a customer opens a ticket from an order
+  /// Set when an outlet's team writes to Peace Nursery; any member of that
+  /// outlet can read and answer it. Null = a customer's ticket.
+  outletId   String?
   subject    String
   status     String    @default("OPEN") // OPEN, ASSIGNED, IN_PROGRESS, WAITING_CUSTOMER, RESOLVED, CLOSED
   assignedTo String? // admin user id
@@ -1488,10 +1493,29 @@ model SupportTicket {
 
   user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   order    Order?          @relation(fields: [orderId], references: [id])
+  outlet   Outlet?         @relation(fields: [outletId], references: [id], onDelete: Cascade)
   messages SupportMessage[]
 
   @@index([userId, status])
   @@index([status, updatedAt])
+  @@index([outletId, updatedAt])
+}
+
+/// Customer ↔ rider chat for one delivery ("I'm at the gate"). Writable only
+/// while the delivery is with its rider; read-only afterwards, kept for
+/// disputes.
+model DeliveryMessage {
+  id         String    @id @default(cuid())
+  deliveryId String
+  senderId   String
+  fromRider  Boolean
+  body       String
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  @@index([deliveryId, createdAt])
 }
 
 model SupportMessage {

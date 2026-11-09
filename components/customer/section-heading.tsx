@@ -51,7 +51,7 @@ export function SectionHeading({
     >
       <span className="pn-underline-accent pb-0.5">{action.label}</span>
       <ArrowRight
-        className="size-4 transition-transform group-hover:translate-x-0.5"
+        className="size-4"
         aria-hidden
       />
     </Link>

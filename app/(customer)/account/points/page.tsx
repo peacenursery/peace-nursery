@@ -47,7 +47,6 @@ export default async function PointsPage() {
 
         <div className="pn-band-pine relative flex items-center gap-5 overflow-hidden rounded-panel p-6">
           {/* The one Marigold moment on this page. */}
-          <span aria-hidden className="pn-sun -top-10 -right-6 size-32" />
           <span className="relative flex size-12 shrink-0 items-center justify-center rounded-inset bg-white/10">
             <Sparkles className="size-6 text-pn-marigold" aria-hidden />
           </span>

@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Home, Leaf, Search, ShoppingBag, User } from "lucide-react";
+import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
+import { CartBadge } from "@/components/customer/cart-badge";
 
 /**
  * One-thumb bottom navigation (Guide §25/§26). Phone only — from md up the
@@ -50,14 +52,7 @@ export function MobileNav({ cartCount }: { cartCount: number }) {
                     strokeWidth={active ? 2.25 : 1.75}
                     aria-hidden
                   />
-                  {href === "/cart" && cartCount > 0 && (
-                    <span
-                      aria-hidden
-                      className="absolute -top-1.5 -right-2 flex size-4 items-center justify-center rounded-full bg-pn-marigold text-[10px] font-semibold text-pn-charcoal"
-                    >
-                      {cartCount > 9 ? "9+" : cartCount}
-                    </span>
-                  )}
+                  {href === "/cart" && <CartBadge count={cartCount} className="-top-1.5 -right-2" />}
                 </span>
                 {label}
                 {href === "/cart" && cartCount > 0 && (
@@ -65,10 +60,13 @@ export function MobileNav({ cartCount }: { cartCount: number }) {
                     , {cartCount} {cartCount === 1 ? "item" : "items"}
                   </span>
                 )}
-                {/* The active marker is a shape, not just a colour. */}
+                {/* The active marker is a shape, not just a colour. It slides to
+                    the new tab rather than blinking between them. */}
                 {active && (
-                  <span
+                  <motion.span
+                    layoutId="pn-mobile-nav-active"
                     aria-hidden
+                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
                     className="absolute inset-x-5 top-0 h-0.5 rounded-full bg-primary"
                   />
                 )}

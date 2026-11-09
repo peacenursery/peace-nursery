@@ -80,6 +80,18 @@ export async function nationalCoverage(): Promise<Coverage> {
 }
 
 /** Prisma filter for every product grid: published and buyable here. */
+/** Everything one outlet sells right now: its own products plus platform stock it holds. */
+export function outletCatalogueWhere(outletId: string): Prisma.ProductWhereInput {
+  const at = sellableAt([outletId]);
+  return {
+    status: PRODUCT_STATUSES.PUBLISHED,
+    OR: [
+      { kind: PRODUCT_KINDS.OUTLET, ownerOutletId: outletId, variants: { some: at } },
+      { kind: PRODUCT_KINDS.PLATFORM, variants: { some: at } },
+    ],
+  };
+}
+
 export function catalogueWhere(coverage: Coverage): Prisma.ProductWhereInput {
   const localIds = coverage.local.map((o) => o.id);
   const courierIds = coverage.courier.map((o) => o.id);

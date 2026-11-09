@@ -36,6 +36,7 @@ export default async function TicketPage(props: PageProps<"/admin/support/[id]">
       <PageHeader
         title={ticket.subject}
         description={[
+          ticket.outlet ? `${ticket.outlet.name} (outlet)` : null,
           ticket.user.name ?? ticket.user.email,
           ticket.order?.orderNumber,
         ]
@@ -77,6 +78,7 @@ export default async function TicketPage(props: PageProps<"/admin/support/[id]">
           ticketId={ticket.id}
           status={ticket.status}
           messages={ticket.messages}
+          otherLabel={ticket.outlet ? ticket.outlet.name : "Customer"}
         />
       </Panel>
     </>

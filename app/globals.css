@@ -502,6 +502,35 @@
     color-scheme: dark;
   }
 
+  /* Slim sage pill scrollbars. WebKit pseudos for Chromium/Safari (they
+     allow the rounded, inset thumb); Firefox gets the standard properties —
+     set only there, since Chromium ignores the pseudos once they are set. */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in oklch, var(--pn-sage-500) 55%, transparent);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--pn-green-600);
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  @supports (-moz-appearance: none) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in oklch, var(--pn-sage-500) 60%, transparent) transparent;
+    }
+  }
+
   body {
     min-width: 320px;
     min-height: 100vh;
@@ -768,10 +797,10 @@
 
 /* --- Shape ------------------------------------------------------------- */
 
-/* Greenhouse glazing / seed-packet arch. Used for every image well so a
-   product tile reads as designed even before real photography exists. */
+/* Every image well: a plain rounded rectangle. (Was an arch; dropped for a
+   cleaner look — the photo is the point, not its frame.) */
 .pn-arch {
-  border-radius: var(--pn-arch-radius);
+  border-radius: var(--pn-r-card);
   overflow: hidden;
 }
 
@@ -967,39 +996,6 @@
   animation-delay: var(--pn-delay, 0ms);
 }
 
-/* Calm Canopy leaf sway — slow, organic, one authored motion language. */
-@keyframes pn-leaf-sway {
-  0%,
-  100% {
-    transform: rotate(-1.4deg) translate3d(0, 0, 0);
-  }
-  50% {
-    transform: rotate(1.6deg) translate3d(0, 0.35%, 0);
-  }
-}
-
-@keyframes pn-leaf-sway-slow {
-  0%,
-  100% {
-    transform: rotate(1.1deg) translate3d(0, 0, 0);
-  }
-  50% {
-    transform: rotate(-1.3deg) translate3d(0, -0.4%, 0);
-  }
-}
-
-.pn-leaf-sway {
-  transform-origin: top center;
-  will-change: transform;
-  animation: pn-leaf-sway 9s var(--pn-ease) infinite;
-}
-
-.pn-leaf-sway-slow {
-  transform-origin: 40% 0%;
-  will-change: transform;
-  animation: pn-leaf-sway-slow 13s var(--pn-ease) infinite;
-}
-
 /* Soft green wash used under nature-led bands. */
 .pn-canopy-haze {
   background:
@@ -1037,7 +1033,7 @@
 }
 
 .pn-lift:hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
   box-shadow: var(--pn-shadow-md);
 }
 

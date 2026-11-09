@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Check, ChevronRight } from "lucide-react";
 import { IconPottedPlant } from "@/components/shared/icons";
-import { NatureAccent } from "@/components/shared/nature-accent";
 import type { HomeContent } from "@/lib/home-content";
 
 /** Pot sizing, explained rather than filtered. Copy comes from home content. */
@@ -17,11 +16,6 @@ export function SizeGuide({ content }: { content: HomeContent["sizes"] }) {
 
   return (
     <section className="pn-band-pine pn-section relative isolate overflow-x-clip">
-      <NatureAccent
-        name="fern-frond"
-        width={160}
-        className="pn-leaf-sway -top-4 right-4 -z-10 hidden opacity-50 lg:block"
-      />
       <div className="pn-container grid items-center gap-10 md:grid-cols-2 md:gap-14">
         <div>
           <span className="pn-accent-rule" aria-hidden />
@@ -37,10 +31,10 @@ export function SizeGuide({ content }: { content: HomeContent["sizes"] }) {
                     type="button"
                     onClick={() => setSelected(size.id)}
                     aria-pressed={isActive}
-                    className={`flex w-full items-center gap-4 rounded-card px-5 py-4 text-left transition-[background-color,transform] duration-200 active:scale-[0.99] ${
+                    className={`flex w-full items-center gap-4 rounded-card px-5 py-4 text-left transition-[background-color,transform] duration-200  ${
                       isActive
                         ? "bg-pn-neutral-0/15 ring-1 ring-pn-neutral-0/40"
-                        : "bg-pn-neutral-0/5 hover:translate-x-0.5 hover:bg-pn-neutral-0/10"
+                        : "bg-pn-neutral-0/5  hover:bg-pn-neutral-0/10"
                     }`}
                   >
                     <span className="min-w-0 flex-1">

@@ -104,6 +104,11 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
                         )}
                       </TableCell>
                       <TableCell className="text-sm">
+                        {ticket.outlet && (
+                          <span className="mr-1.5 rounded-full bg-pn-sage-100 px-2 py-0.5 text-xs font-medium text-pn-green-700">
+                            {ticket.outlet.name}
+                          </span>
+                        )}
                         {ticket.user.name ?? ticket.user.email}
                       </TableCell>
                       <TableCell className="font-mono text-xs">

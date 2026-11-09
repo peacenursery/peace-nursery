@@ -303,7 +303,7 @@ export function ProductActions({
       <div
         aria-hidden={!showStickyBar}
         className={cn(
-          "fixed inset-x-0 bottom-0 z-30 hidden border-t border-border bg-pn-ivory/95 backdrop-blur-sm transition-transform duration-200 md:block",
+          "fixed inset-x-0 bottom-0 z-30 hidden border-t border-border bg-pn-ivory/95 backdrop-blur-sm  duration-200 md:block",
           showStickyBar ? "translate-y-0" : "translate-y-full"
         )}
       >
@@ -391,17 +391,19 @@ function SizeCards({
                   }
                 }}
                 className={cn(
-                  "relative flex min-h-16 w-full items-center gap-3 rounded-inset border py-2.5 pr-7 pl-3 text-left transition-[border-color,background-color,transform] duration-200 active:scale-[0.98]",
+                  "relative flex min-h-16 w-full items-center gap-3 rounded-inset border py-2.5 pr-7 pl-3 text-left transition-colors",
                   active
                     ? "border-primary bg-pn-green-50"
                     : "border-border bg-pn-ivory hover:border-pn-sage-400"
                 )}
               >
-                <span className="flex size-10 shrink-0 items-end justify-center rounded-full bg-pn-sage-100 pb-1.5 text-pn-green-700">
+                {/* The icon goes on phones: two cards to a row leaves room for
+                    the size name or the drawing, and the name matters. */}
+                <span className="hidden size-10 shrink-0 items-end justify-center rounded-full bg-pn-sage-100 pb-1.5 text-pn-green-700 sm:flex">
                   <IconPottedPlant style={{ width: iconSize, height: iconSize }} />
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold">
+                  <span className="block text-sm font-semibold sm:truncate">
                     {title}
                     {detail && (
                       <span className="font-normal text-muted-foreground"> {detail}</span>
@@ -470,7 +472,7 @@ function OptionCard({
         }
       }}
       className={cn(
-        "relative flex flex-col items-start gap-1 rounded-card border bg-pn-ivory px-3.5 pt-4 pb-3 text-left transition-[border-color,box-shadow,transform] duration-200 active:scale-[0.98]",
+        "relative flex flex-col items-start gap-1 rounded-card border bg-pn-ivory px-3.5 pt-4 pb-3 text-left transition-[border-color,box-shadow,transform] duration-200 ",
         checked
           ? "border-primary shadow-pn-sm"
           : "border-transparent hover:border-pn-sage-400"

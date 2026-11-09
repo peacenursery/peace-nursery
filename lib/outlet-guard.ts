@@ -86,6 +86,25 @@ export async function requireOutlet(
 }
 
 /**
+ * Any member of the outlet except a rider (riders have their own app). For
+ * things every team member may do, like writing to Peace Nursery support.
+ */
+export async function requireOutletMember(slug: string): Promise<OutletAccess> {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error("Unauthorized: sign-in required");
+  if (typeof slug !== "string" || !/^[a-z0-9-]{1,80}$/.test(slug)) throw new Error("Unauthorized: outlet not found");
+  const access = await loadAccess(session.user.id, slug);
+  if (!access) throw new Error("Unauthorized: outlet not found");
+  if (await isRiderOnly(session.user.id, access.outlet.id)) throw new Error("Unauthorized: riders use the rider app");
+  return access;
+}
+
+async function isRiderOnly(userId: string, outletId: string) {
+  const roles = await prisma.membership.findMany({ where: { userId, outletId }, select: { role: { select: { slug: true } } } });
+  return roles.every((r) => r.role.slug === "RIDER");
+}
+
+/**
  * Guard for outlet pages: bounces the signed-out to login, and answers 404
  * for an outlet the visitor does not belong to.
  */

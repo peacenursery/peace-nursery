@@ -72,7 +72,7 @@ export function ChoiceGroup({
                 }
               }}
               className={cn(
-                "relative border text-left text-sm transition-[border-color,background-color,transform] duration-200 active:scale-[0.98]",
+                "relative border text-left text-sm transition-[border-color,background-color,transform] duration-200 ",
                 layout === "cards"
                   ? "flex min-h-16 flex-col justify-center rounded-inset py-2.5 pr-8 pl-3"
                   : "inline-flex min-h-11 items-center gap-1.5 rounded-full px-4",

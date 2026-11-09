@@ -336,38 +336,48 @@ export default async function ProductPage(
                 <CareChips product={product} />
               </div>
 
-              <SizeBands variants={activeVariants} isPlant={isPlant} />
-
               <PincodeChecker
                 productId={product.id}
                 initialPincode={visitor.pincode ?? undefined}
               />
 
               {product.ownerOutlet && <SellerDetails seller={product.ownerOutlet} />}
+            </div>
+          </div>
 
-              <ProductCarePanel product={product} />
-
-              <WateringTestCard />
-
+          {/* The buy column stops at the delivery check; the reading — what
+              it is, how to keep it alive, the specs — gets the full width
+              below instead of a long single column beside the photo. */}
+          <div className="mt-14 grid grid-cols-1 gap-10 border-t border-foreground/10 pt-10 md:grid-cols-[3fr_2fr] md:gap-14">
+            <div className="space-y-8">
               {product.description && (
                 <section>
-                  <h2 className="text-base font-semibold">About this plant</h2>
-                  <p className="mt-3 pn-prose text-sm whitespace-pre-line text-muted-foreground">
+                  <h2 className="text-lg font-semibold">
+                    About this {isPlant ? "plant" : "product"}
+                  </h2>
+                  <p className="mt-3 pn-prose whitespace-pre-line text-muted-foreground">
                     {product.description}
                   </p>
                 </section>
               )}
 
+              <SizeBands variants={activeVariants} isPlant={isPlant} />
+
               {product.careGuide && (
                 <section>
-                  <h2 className="text-base font-semibold">Full care guide</h2>
-                  <p className="mt-3 pn-prose text-sm whitespace-pre-line text-muted-foreground">
+                  <h2 className="text-lg font-semibold">Care guide</h2>
+                  <p className="mt-3 pn-prose whitespace-pre-line text-muted-foreground">
                     {product.careGuide}
                   </p>
                 </section>
               )}
 
               <ProductSpecs product={product} />
+            </div>
+
+            <div className="space-y-6">
+              <ProductCarePanel product={product} />
+              {isPlant && <WateringTestCard />}
             </div>
           </div>
         </div>
@@ -419,7 +429,7 @@ function SizeBands({
   if (!isPlant || banded.length === 0) return null;
   return (
     <section className="text-sm">
-      <h2 className="text-base font-semibold">Sizes</h2>
+      <h2 className="text-lg font-semibold">Sizes</h2>
       <ul className="mt-2 space-y-1 text-muted-foreground">
         {banded.map((v) => (
           <li key={v.id}>

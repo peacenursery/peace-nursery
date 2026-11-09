@@ -7,6 +7,7 @@ import { DeliveryPromise } from "@/components/customer/delivery-promise";
 import { NotificationBell } from "@/components/customer/notification-bell";
 import { SearchCommand } from "@/components/customer/search-command";
 import { PromoMarquee } from "@/components/customer/promo-marquee";
+import { CartBadge } from "@/components/customer/cart-badge";
 import type { Session } from "@/lib/auth";
 
 type Notifications = React.ComponentProps<typeof NotificationBell>;
@@ -91,14 +92,7 @@ export function SiteHeader({
             <Button variant="ghost" size="icon-lg" asChild>
               <Link href="/cart" className="relative pn-icon-pop" aria-label={cartLabel(cartCount)}>
                 <ShoppingBag />
-                {cartCount > 0 && (
-                  <span
-                    aria-hidden
-                    className="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-pn-marigold text-[10px] font-semibold text-pn-charcoal"
-                  >
-                    {cartCount > 9 ? "9+" : cartCount}
-                  </span>
-                )}
+                <CartBadge count={cartCount} className="top-1 right-1" />
               </Link>
             </Button>
 
@@ -122,14 +116,12 @@ export function SiteHeader({
                 </Avatar>
               </Link>
             ) : (
-              <Button
-                variant="ghost"
-                size="icon-lg"
-                className="hidden md:inline-flex"
-                asChild
-              >
-                <Link href="/auth/login" aria-label="Sign in">
+              // A labelled button, not a bare arrow: signing in is the one
+              // action a new visitor needs, and an icon alone doesn't say it.
+              <Button size="sm" className="ml-1.5 rounded-full px-4" asChild>
+                <Link href="/auth/login">
                   <LogIn />
+                  Sign in
                 </Link>
               </Button>
             )}

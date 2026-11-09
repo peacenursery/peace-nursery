@@ -9,6 +9,7 @@ import { rateLimit, userKey } from "@/lib/rate-limit";
 import { TICKET_STATUSES } from "@/lib/constants";
 import { invalidateSupport } from "@/lib/cache/invalidate";
 import { nudgeSupport } from "@/lib/realtime";
+import { requireOutletMember } from "@/lib/outlet-guard";
 import { idSchema, parseOrThrow, textSchema } from "@/lib/validation";
 
 const ticketStatusSchema = z.enum(TICKET_STATUSES, {
@@ -36,6 +37,10 @@ const createTicketSchema = z
  * message data, so every read and write a customer or agent performs still
  * goes through these actions, scoped by session.
  */
+
+function ticketLink(t: { id: string; outlet?: { slug: string } | null }) {
+  return t.outlet ? `/outlet/${t.outlet.slug}/support/${t.id}` : `/account/support/${t.id}`;
+}
 
 const MESSAGE_LIMIT = 20;
 const MESSAGE_WINDOW_MS = 60_000;
@@ -100,7 +105,8 @@ export async function getMyTickets() {
   if (!session?.user?.id) return [];
 
   return prisma.supportTicket.findMany({
-    where: { userId: session.user.id },
+    // Outlet conversations live in the outlet panel, not the shopper's widget.
+    where: { userId: session.user.id, outletId: null },
     include: {
       messages: { orderBy: { createdAt: "asc" } },
       order: { select: { orderNumber: true } },
@@ -130,11 +136,12 @@ export async function getTicket(ticketId: string) {
   }
 
   const ticket = await prisma.supportTicket.findFirst({
-    where: isStaff ? { id: ticketId } : { id: ticketId, userId: session.user.id },
+    where: isStaff ? { id: ticketId } : { id: ticketId, userId: session.user.id, outletId: null },
     include: {
       messages: { orderBy: { createdAt: "asc" } },
       user: { select: { name: true, email: true } },
       order: { select: { orderNumber: true } },
+      outlet: { select: { name: true, slug: true } },
     },
   });
   if (!ticket) return null;
@@ -176,9 +183,19 @@ export async function sendTicketMessage(input: {
     isStaff = false;
   }
 
-  // A customer may only post into their own ticket; staff into any.
+  // A customer may only post into their own ticket, an outlet member into
+  // their outlet's; staff into any.
   const ticket = await prisma.supportTicket.findFirst({
-    where: isStaff ? { id: ticketId } : { id: ticketId, userId: senderId },
+    where: isStaff
+      ? { id: ticketId }
+      : {
+          id: ticketId,
+          OR: [
+            { userId: senderId, outletId: null },
+            { outlet: { memberships: { some: { userId: senderId, role: { scope: "OUTLET", slug: { not: "RIDER" } } } } } },
+          ],
+        },
+    include: { outlet: { select: { slug: true } } },
   });
   if (!ticket) throw new Error("Conversation not found");
   if (ticket.status === "CLOSED") throw new Error("This conversation is closed");
@@ -215,7 +232,7 @@ export async function sendTicketMessage(input: {
       type: "SYSTEM",
       title: "Support replied to your message",
       message: body.slice(0, 120),
-      link: `/account/support/${ticket.id}`,
+      link: ticketLink(ticket),
     });
     await nudgeSupport(ticket.userId);
   }
@@ -233,7 +250,7 @@ export async function getUnreadSupportCount(): Promise<number> {
     where: {
       isStaff: true,
       readByUser: false,
-      ticket: { userId: session.user.id },
+      ticket: { userId: session.user.id, outletId: null },
     },
   });
 }
@@ -248,6 +265,7 @@ export async function getSupportQueue(status?: string) {
     include: {
       user: { select: { name: true, email: true } },
       order: { select: { orderNumber: true } },
+      outlet: { select: { name: true } },
       _count: { select: { messages: true } },
       messages: {
         where: { isStaff: false, readByStaff: false },
@@ -269,6 +287,7 @@ export async function updateTicketStatus(ticketId: string, status: string) {
       status: nextStatus,
       closedAt: nextStatus === "CLOSED" ? new Date() : null,
     },
+    include: { outlet: { select: { slug: true } } },
   });
 
   await createNotification({
@@ -276,7 +295,7 @@ export async function updateTicketStatus(ticketId: string, status: string) {
     type: "SYSTEM",
     title: `Your support request is ${nextStatus.replace(/_/g, " ").toLowerCase()}`,
     message: ticket.subject,
-    link: `/account/support/${ticket.id}`,
+    link: ticketLink(ticket),
   });
   await nudgeSupport(ticket.userId);
 
@@ -330,5 +349,55 @@ export async function assignTicket(ticketId: string, adminUserId: string | null)
   });
 
   invalidateSupport(id);
+  return ticket;
+}
+
+// ─── Outlet ↔ Peace Nursery ──────────────────
+//
+// An outlet's team writes to the platform through the same queue. The
+// ticket belongs to the outlet, so any member (riders aside) can read and
+// answer it; staff see it in /admin/support tagged with the outlet's name.
+
+export async function createOutletTicket(slug: string, input: { subject: string; message: string }) {
+  const access = await requireOutletMember(slug);
+  const fields = parseOrThrow(createTicketSchema.pick({ subject: true, message: true }), input);
+  const ticket = await prisma.supportTicket.create({
+    data: {
+      userId: access.userId,
+      outletId: access.outlet.id,
+      subject: fields.subject,
+      status: "OPEN",
+      messages: { create: { senderId: access.userId, body: fields.message, images: [], readByUser: true } },
+    },
+  });
+  invalidateSupport(ticket.id);
+  return ticket.id;
+}
+
+export async function getOutletTickets(slug: string) {
+  const access = await requireOutletMember(slug);
+  return prisma.supportTicket.findMany({
+    where: { outletId: access.outlet.id },
+    include: {
+      user: { select: { name: true } },
+      messages: { where: { isStaff: true, readByUser: false }, select: { id: true } },
+      _count: { select: { messages: true } },
+    },
+    orderBy: { updatedAt: "desc" },
+  });
+}
+
+export async function getOutletTicket(slug: string, ticketId: string) {
+  const access = await requireOutletMember(slug);
+  const id = parseOrThrow(idSchema, ticketId);
+  const ticket = await prisma.supportTicket.findFirst({
+    where: { id, outletId: access.outlet.id },
+    include: { messages: { orderBy: { createdAt: "asc" } }, user: { select: { name: true } } },
+  });
+  if (!ticket) return null;
+  await prisma.supportMessage.updateMany({
+    where: { ticketId: id, isStaff: true, readByUser: false },
+    data: { readByUser: true },
+  });
   return ticket;
 }

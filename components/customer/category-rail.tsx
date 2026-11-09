@@ -76,9 +76,9 @@ export function CategoryRail({
             >
               <IllustrationDisc
                 tone={tone}
-                className="transition-transform duration-300 ease-out group-hover:-translate-y-1.5 group-hover:scale-105 group-active:scale-95"
+                className=""
               >
-                <Art className="size-14 transition-transform duration-300 group-hover:rotate-3" />
+                <Art className="size-14 duration-300" />
               </IllustrationDisc>
               <span className="text-center text-xs leading-snug font-medium text-balance transition-colors group-hover:text-pn-botanical-green">
                 {label}
