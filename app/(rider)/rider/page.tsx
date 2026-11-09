@@ -234,7 +234,8 @@ export default async function RiderPage() {
                 </p>
               )}
 
-              {a && (
+              {/* Customer details only once there's something to pick up: the outlet can still re-assign while packing. */}
+              {a && !packing && (
                 <div className="space-y-1.5 text-sm">
                   <p className="flex gap-2">
                     <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -258,16 +259,14 @@ export default async function RiderPage() {
                       <Navigation className="size-3.5" aria-hidden />
                       Directions
                     </a>
-                    {!packing && (
-                      <DeliveryChat
-                        deliveryId={d.id}
-                        userId={riderId}
-                        as="rider"
-                        label="Chat"
-                        unread={unread[d.id] ?? 0}
-                        className="min-h-9"
-                      />
-                    )}
+                    <DeliveryChat
+                      deliveryId={d.id}
+                      userId={riderId}
+                      as="rider"
+                      label="Chat"
+                      unread={unread[d.id] ?? 0}
+                      className="min-h-9"
+                    />
                   </div>
                   {d.order.notes && <p className="pl-6 text-muted-foreground">Note: {d.order.notes}</p>}
                 </div>
