@@ -20,6 +20,7 @@ import { getProducts } from "@/lib/actions/products";
 import { getRatingsForProducts } from "@/lib/actions/reviews";
 import { outletCatalogueWhere, visitorCatalogue } from "@/lib/delivery-availability";
 import { qualityScore } from "@/lib/quality";
+import { hourLabel } from "@/lib/datetime";
 import { QUALITY_MIN_DELIVERIES, QUALITY_WINDOW_DAYS } from "@/lib/constants";
 import { ProductCard } from "@/components/customer/product-card";
 import { EmptyState } from "@/components/customer/empty-state";
@@ -46,7 +47,8 @@ async function loadStore(slug: string) {
       gstin: true,
       email: true,
       phone: true,
-      operatingHours: true,
+      openHour: true,
+      closeHour: true,
       prepDays: true,
       codEnabled: true,
       courierEnabled: true,
@@ -350,11 +352,9 @@ export default async function StorePage(props: { params: Promise<{ slug: string 
               <Fact icon={MapPin} label="Delivers to">
                 {store.serviceAreas.map((a) => a.name).join(", ") || "Nearby areas"}
               </Fact>
-              {store.operatingHours && (
-                <Fact icon={Clock} label="Open">
-                  {store.operatingHours}
-                </Fact>
-              )}
+              <Fact icon={Clock} label="Open">
+                {hourLabel(store.openHour)} to {hourLabel(store.closeHour)}, every day
+              </Fact>
               <Fact icon={PackageCheck} label="Packing time">
                 {store.prepDays === 0 ? "Packed the same day" : `${store.prepDays} day${store.prepDays === 1 ? "" : "s"} to prepare`}
               </Fact>

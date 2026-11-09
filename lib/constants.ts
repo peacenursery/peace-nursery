@@ -38,7 +38,7 @@ export const ADMIN_ITEMS_PER_PAGE = 20;
  *
  * Deferred past first launch; switched on in Phase 6 of docs/MARKETPLACE_PLAN.md.
  */
-export const SUPPORT_CHAT_ENABLED = false;
+export const SUPPORT_CHAT_ENABLED = true;
 
 /**
  * Cash on delivery: offered only when the market and every delivering outlet
@@ -203,8 +203,8 @@ export const DELIVERY_STATUS_LABELS: Record<string, string> = {
  * operator before it is cancelled and refunded (plain hours; plan §1.3).
  * Owner-to-confirm.
  *
- * ponytail: one opening window for every outlet; read each outlet's own
- * hours once they're structured rather than free text.
+ * Each outlet's own Outlet.openHour..closeHour count; BUSINESS_HOURS_IST is
+ * the fallback for a delivery with no outlet.
  */
 export const DELIVERY_OFFER_HOURS = 2;
 export const BUSINESS_HOURS_IST = { open: 9, close: 19 } as const;

@@ -550,6 +550,9 @@ model Outlet {
   latitude       Float?
   longitude      Float?
   operatingHours String?
+  /// Opening hours, IST, every day: offer deadlines count only these hours.
+  openHour       Int      @default(9)
+  closeHour      Int      @default(19)
   /// Days between accepting an order and it leaving the outlet.
   prepDays       Int      @default(0)
   /// The outlet takes cash on delivery (its market must allow it too).

@@ -818,12 +818,18 @@ MSG91's Flow API with one DLT template per event (dispatched, delivered,
 failed, cancelled), dry-run without keys, every attempt in `MessageLog`
 with the phone masked; the OTP is never texted.
 
-Phase 6 shortcuts: one opening window for every outlet (their hours are free
-text); routing still prefers coverage order, not the quality score; a
+Phase 6 shortcuts: ~~one opening window for every outlet~~ (done: each
+outlet sets `openHour`/`closeHour`, offer deadlines count them); ~~routing
+ignores the quality score~~ (done: an outlet below QUALITY_ALERT_SCORE drops
+behind healthy ones in its group, `lib/routing.ts`); a
 replacement nobody can send expires off hold refunding ₹0, so the operator
 refunds the complaint instead; notification templates are still code;
 support chat stays off (`SUPPORT_CHAT_ENABLED`) until someone staffs it, and
-complaints are the outlet-visible channel meanwhile. A line is compensated
+complaints are the outlet-visible channel meanwhile. Support chat is now on
+(9 Nov 2026), outlets have their own Support line to Peace Nursery, and
+customer ↔ rider chat runs per delivery. Templates stay in code: SMS wording
+is fixed by DLT registration, so only email and in-app text could move, and
+nobody non-technical edits them yet. A line is compensated
 once: a new complaint on items with an upheld one is refused, complaint
 creation locks the delivery row, and a whole-order cancel only cancels
 deliveries still cancellable, marking the order cancelled only if all were.
@@ -843,9 +849,8 @@ to cart, checkout started) are anonymous beacons to `/api/events` into
 `AnalyticsEvent`; orders placed come from the orders; `/admin/analytics`
 shows the funnel.
 
-Phase 7 shortcuts: no price filter in the shop (the grid's price filter reads
-base variant prices, not city prices; add when market prices move into the
-query); contribution is before gateway fees and own-outlet costs; no
+Phase 7 shortcuts: ~~no price filter in the shop~~ (done: price bands match
+the live market price, else the national price); contribution is before gateway fees and own-outlet costs; no
 third-party analytics (add GA4 or similar behind a consent banner when
 marketing asks); report sums run in memory (`deliveredLines`).
 
@@ -933,8 +938,8 @@ Still-open items from `REMAINING_FEATURES.md`, placed in phases:
 |---|---|
 | ~~Delete dead code: `quoteGiftCard`, `getProductReviews`, `getLowStockItems`, `getLowStockCount`; stale doc refs in `schema.prisma` comments~~ done | 1 |
 | Structured care attributes (light, soil, pet-safe) as real columns — never regex `careGuide` | 2 (catalogue rework) |
-| Support chat (`SUPPORT_CHAT_ENABLED`) on, tickets visible to the outlet | 6 |
-| Soft 404 on unknown product slugs (check slug in `proxy.ts`) | 7 |
+| ~~Support chat (`SUPPORT_CHAT_ENABLED`) on, tickets visible to the outlet~~ done | 6 |
+| ~~Soft 404 on unknown product slugs~~ done: `notFound()` in `generateMetadata` returns a real 404 | 7 |
 | Product photography (`ProductMedia` empty; `docs/Master_Prompt_To_Generate_Assets.md` is the brief) | Owner, any time |
 | Reverse (white-ink) logo asset for Forest Pine backgrounds | Owner, any time |
 | Grant the first admin (`scripts/grant-admin.ts`) and render every admin screen once | Right after Phase 1 |

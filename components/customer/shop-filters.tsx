@@ -39,6 +39,14 @@ function isActive(searchParams: SearchParams, key: string, value: string) {
   return searchParams[key] === value;
 }
 
+/** Rupees, at the visitor's city price. */
+const PRICE_BANDS = [
+  { value: "0-299", label: "Under ₹300" },
+  { value: "300-599", label: "₹300 to ₹599" },
+  { value: "600-999", label: "₹600 to ₹999" },
+  { value: "1000-", label: "₹1,000 and up" },
+] as const;
+
 /** One filter group. Radio semantics: these narrow, they do not combine. */
 function Group({
   title,
@@ -161,6 +169,8 @@ export function ShopFilters({
           searchParams={searchParams}
         />
       )}
+
+      <Group title="Price" paramKey="price" options={PRICE_BANDS} searchParams={searchParams} />
 
       <Group
         title="Difficulty"

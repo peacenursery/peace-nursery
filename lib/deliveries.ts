@@ -50,8 +50,18 @@ import {
 type Tx = Prisma.TransactionClient;
 
 const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
-const offerDeadline = () =>
-  addBusinessHours(new Date(), DELIVERY_OFFER_HOURS, BUSINESS_HOURS_IST.open, BUSINESS_HOURS_IST.close);
+/** DELIVERY_OFFER_HOURS of the outlet's own opening time from now. */
+async function offerDeadline(db: Tx | typeof prisma, outletId: string | null) {
+  const o = outletId
+    ? await db.outlet.findUnique({ where: { id: outletId }, select: { openHour: true, closeHour: true } })
+    : null;
+  return addBusinessHours(
+    new Date(),
+    DELIVERY_OFFER_HOURS,
+    o?.openHour ?? BUSINESS_HOURS_IST.open,
+    o?.closeHour ?? BUSINESS_HOURS_IST.close
+  );
+}
 
 /**
  * The way forward from each status an outlet works through. A rider's
@@ -242,7 +252,7 @@ export async function offerDeliveries(orderId: string) {
   for (const d of waiting) {
     const won = await prisma.delivery.updateMany({
       where: { id: d.id, status: S.AWAITING_PAYMENT },
-      data: { status: S.OFFERED, offerExpiresAt: offerDeadline() },
+      data: { status: S.OFFERED, offerExpiresAt: await offerDeadline(prisma, d.outletId) },
     });
     if (won.count === 0 || !d.outletId) continue;
     await freezeSupply(prisma, d.id, d.outletId);
@@ -582,7 +592,7 @@ async function offerHeldLines(holdId: string, outlet: OutletRef, mode: "LOCAL" |
       status: S.OFFERED,
       etaDaysMin: outlet.etaDaysMin,
       etaDaysMax: outlet.etaDaysMax,
-      offerExpiresAt: offerDeadline(),
+      offerExpiresAt: await offerDeadline(tx, outlet.id),
       holdExpiresAt: null,
     };
     const target = all

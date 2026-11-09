@@ -58,7 +58,14 @@ const FILTER_KEYS = [
   "environment",
   "petSafe",
   "seller",
+  "price",
 ] as const;
+
+/** `?price=300-599` → rupees; a hand-edited value is ignored. */
+function priceRange(v: string | undefined) {
+  const m = v?.match(/^(\d+)-(\d*)$/);
+  return m ? { minPrice: Number(m[1]) || undefined, maxPrice: m[2] ? Number(m[2]) : undefined } : {};
+}
 
 async function ProductGrid({
   searchParams,
@@ -97,6 +104,8 @@ async function ProductGrid({
     waterNeed: asAttribute(WATER_VALUES, searchParams.waterNeed),
     environment: asAttribute(ENVIRONMENT_VALUES, searchParams.environment),
     petSafe: searchParams.petSafe === "true" ? true : undefined,
+    ...priceRange(str(searchParams.price)),
+    marketId: visitor.coverage.market?.id,
     page,
     limit: ITEMS_PER_PAGE,
   });
