@@ -4,6 +4,8 @@ import { z } from "zod";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { landingFor } from "@/lib/auth-guard";
+import { prisma } from "@/lib/prisma";
+import { verifyFirebasePhoneToken } from "@/lib/phone-otp";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { SITE_URL, safeNext } from "@/lib/constants";
 import { emailSchema, parseOrError, stripNullBytes } from "@/lib/validation";
@@ -38,13 +40,15 @@ const identifierSchema = z
       const email = emailSchema.safeParse(s);
       if (email.success) return { email: email.data };
     } else {
-      // Bare 10-digit Indian mobiles get +91; anything with a + is taken as
-      // already international. Spaces, dashes and brackets are dropped.
+      // Indian mobiles only, with or without +91 / 91 / 0 in front: codes go
+      // out on WhatsApp or Indian SMS, and refusing other countries shuts out
+      // SMS-pumping to premium international numbers. Spaces, dashes and
+      // brackets are dropped.
       const digits = s.replace(/[\s\-()]/g, "");
-      if (/^[6-9]\d{9}$/.test(digits)) return { phone: `+91${digits}` };
-      if (/^\+\d{10,15}$/.test(digits)) return { phone: digits };
+      const match = /^(?:\+?91|0)?([6-9]\d{9})$/.exec(digits);
+      if (match) return { phone: `+91${match[1]}` };
     }
-    ctx.addIssue({ code: "custom", message: "Enter a valid email or 10-digit mobile number" });
+    ctx.addIssue({ code: "custom", message: "Enter a valid email or 10-digit Indian mobile number" });
     return z.NEVER;
   });
 
@@ -114,6 +118,44 @@ export async function verifyCode(
       ? { email: id.data.email, token: token.data, type: "email" }
       : { phone: id.data.phone, token: token.data, type: "sms" }
   );
+  if (error) return { ok: false, error: friendly(error.message) };
+  redirect(await landingFor(data.user?.id, safeNext(next)));
+}
+
+/** How long the send-SMS hook may hand a code to signInWithFirebasePhone. */
+const INTERCEPT_MS = 30_000;
+
+/**
+ * The "send by SMS" fallback. The browser has had Firebase send and check an
+ * SMS code; `idToken` is Firebase's proof of that. The session still has to
+ * be a Supabase one, and Supabase only issues a phone session against its own
+ * code, so: open an intercept for the phone, ask Supabase for a code (its
+ * send-SMS hook drops the code into the intercept instead of WhatsApp — it
+ * runs before signInWithOtp returns), then redeem that code as the user.
+ *
+ * Creates the account on first sign-in, like a WhatsApp code would.
+ */
+export async function signInWithFirebasePhone(idToken: string, next: string): Promise<AuthResult> {
+  const phone = await verifyFirebasePhoneToken(idToken); // "+91XXXXXXXXXX"
+  if (!phone) return { ok: false, error: "We couldn't confirm your number. Request a new SMS code." };
+
+  const key = phone.slice(1); // Supabase's form, as the hook receives it
+  const expiresAt = new Date(Date.now() + INTERCEPT_MS);
+  await prisma.phoneOtpIntercept.upsert({
+    where: { phone: key },
+    create: { phone: key, expiresAt },
+    update: { otp: null, expiresAt },
+  });
+
+  const supabase = await createSupabaseServerClient();
+  const sent = await supabase.auth.signInWithOtp({ phone });
+  const intercept = await prisma.phoneOtpIntercept
+    .delete({ where: { phone: key } })
+    .catch(() => null);
+  if (sent.error) return { ok: false, error: friendly(sent.error.message) };
+  if (!intercept?.otp) return { ok: false, error: "Sign-in failed. Please try again." };
+
+  const { data, error } = await supabase.auth.verifyOtp({ phone, token: intercept.otp, type: "sms" });
   if (error) return { ok: false, error: friendly(error.message) };
   redirect(await landingFor(data.user?.id, safeNext(next)));
 }

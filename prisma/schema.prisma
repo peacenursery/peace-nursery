@@ -1412,6 +1412,18 @@ model MessageLog {
   @@index([createdAt])
 }
 
+/// Hands a Supabase sign-in code to the server instead of WhatsApp, for the
+/// "send by SMS" fallback (lib/actions/auth.ts signInWithFirebasePhone).
+/// Firebase has already proven the phone; the action opens a row, asks
+/// Supabase for a code, and the send-SMS hook drops the code here instead of
+/// sending it. Lives for seconds and is deleted straight after.
+model PhoneOtpIntercept {
+  /// As Supabase stores it: country code + number, no "+" (919876543210).
+  phone     String   @id
+  otp       String?
+  expiresAt DateTime
+}
+
 // ─────────────────────────────────────────────
 // SEARCH ANALYTICS
 // ─────────────────────────────────────────────

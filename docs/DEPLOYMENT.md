@@ -27,8 +27,45 @@ Every variable in `.env.example` is needed in both environments. These ones diff
 | `RAZORPAY_*`, `NEXT_PUBLIC_RAZORPAY_KEY_ID` | Live keys (test keys until launch) | **Test keys only** |
 | `NEXT_PUBLIC_SITE_URL` | `https://<prod domain>` | `https://<app>.vercel.app` |
 | `CRON_SECRET` | Its own value | A different value |
+| `SEND_SMS_HOOK_SECRET` | From the `prod` project's hook | From the `test` project's hook |
 
 `NEXT_PUBLIC_*` values are baked in at build time, so rebuild after changing them.
+
+---
+
+## Phone sign-in (WhatsApp code, SMS backup)
+
+Supabase Auth still creates and checks every code. The flow:
+
+1. The user enters a +91 number. Only Indian mobiles are accepted, which also blocks SMS-pumping fraud.
+2. Supabase's **Send SMS Hook** posts the code to `/api/auth/sms-hook`.
+3. The hook sends it as a WhatsApp **authentication template** through Meta's Cloud API, at about ₹0.115 + GST per code.
+4. After 60 seconds the form offers **"Send by SMS instead"**:
+   - **Firebase Phone Auth** sends and checks an SMS in the browser. The first 10 SMS a day are free, then about $0.07 each.
+   - The server verifies Firebase's token, asks Supabase for a code, and the hook hands that code back to the server instead of WhatsApp (table `PhoneOtpIntercept`).
+   - The server then signs the user in, so the session is always a Supabase one.
+
+Code: `lib/phone-otp.ts`, `app/api/auth/sms-hook/route.ts`, `signInWithFirebasePhone` in `lib/actions/auth.ts`, `lib/firebase-phone.ts`. Tests: `scripts/smoke/59-phone-otp.test.ts`.
+
+Setup, once per Supabase project (`prod` and `test`):
+
+1. **Meta (WhatsApp)**
+   - Create a Meta Business account and a WhatsApp Business app at developers.facebook.com.
+   - Add a phone number that is not already on WhatsApp, and create a **permanent** access token (System User).
+   - Create a template in the **Authentication** category with a **Copy code** button, and wait for approval.
+   - Set `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_OTP_TEMPLATE` (plus `WHATSAPP_OTP_LANGUAGE` if the template isn't `en`).
+2. **Supabase**
+   - Auth → Sign In / Providers → **Phone**: enable it. Provider credentials aren't needed once the hook is on.
+   - Auth → **Hooks** → **Send SMS**: type HTTPS, URL `https://<site>/api/auth/sms-hook`. Copy the generated secret into `SEND_SMS_HOOK_SECRET`.
+   - Supabase must be able to reach the URL, so `localhost` can't be used. Locally, either use Supabase's test phone numbers or watch for `[whatsapp:dry-run]` codes in the dev log when calling the hook yourself.
+3. **Firebase** (SMS backup; optional, because the button stays hidden without it)
+   - Create a Firebase project, enable **Authentication → Phone**, and switch to the **Blaze** plan (required for SMS; the first 10 a day are free). Set a budget alert.
+   - Authentication → Settings:
+     - **SMS region policy**: allow India only.
+     - **Authorized domains**: add the Vercel and production domains.
+   - Set `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID` and `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` from Project settings → Web app.
+
+The WhatsApp phone number, the template and the Firebase project can be shared by `prod` and `test`. The hook secret is per Supabase project.
 
 ---
 
