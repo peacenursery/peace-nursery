@@ -30,10 +30,12 @@ afterAll(async () => {
   if (admin) await destroyActor(admin);
 });
 
+// The first request to a fresh `next dev` compiles the home page, which can
+// take well over bun's default 5s; that is cold start, not a down server.
 test("dev server is up", async () => {
   const res = await pnFetch("/", { ip: IP });
   expect(res.status).toBe(200);
-});
+}, 60_000);
 
 test("database is seeded with roles", async () => {
   const roles = await prisma.role.count();
