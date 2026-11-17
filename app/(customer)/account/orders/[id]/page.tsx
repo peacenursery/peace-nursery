@@ -11,7 +11,6 @@ import { getOrderByIdForCustomer } from "@/lib/actions/orders";
 import { Button } from "@/components/ui/button";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { OrderStatusTimeline } from "@/components/customer/order-status-timeline";
-import { OrderStatusBadge } from "@/components/customer/order-status-badge";
 import { CancelOrderDialog } from "@/components/customer/cancel-order-dialog";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import {
@@ -80,13 +79,6 @@ export default async function OrderDetailPage(props: {
     !!d.deliveredAt &&
     !openComplaint.has(d.id) &&
     !isPast(new Date(d.deliveredAt.getTime() + RETURN_WINDOW_HOURS.OTHER * 60 * 60 * 1000));
-  const createdAt = new Date(order.createdAt).toLocaleDateString("en-IN", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 
   const arrival = order.estimatedDeliveryAt ?? order.deliveredAt ?? null;
   const delivered = order.status === ORDER_STATUSES.DELIVERED;
@@ -159,21 +151,15 @@ export default async function OrderDetailPage(props: {
         </Link>
       </Button>
 
-      <div className="text-center">
-        <h1>
-          {delivered ? "Your order" : "Track your order"}
-        </h1>
-        <p className="mt-2 font-mono text-sm text-muted-foreground">
-          Order {order.orderNumber}
-        </p>
-        <div className="mt-3 flex justify-center">
-          <OrderStatusBadge status={order.status} />
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground">Placed {createdAt}</p>
-      </div>
+      {/* No visible title block; the page still needs a heading for screen
+          readers and the heading outline. */}
+      <h1 className="sr-only">Order {order.orderNumber}</h1>
 
-      {/* Progress on the left, the facts you check it against on the right. */}
-      <div className="mt-8 grid items-start gap-4 lg:grid-cols-[1fr_20rem]">
+      {/* Progress and then the order details on the left, the facts you check
+          them against on the right. The sidebar spans both rows, and the
+          second row takes the slack (`1fr`), so the details sit straight under
+          the status card however tall the sidebar is. */}
+      <div className="grid items-start gap-4 lg:grid-cols-[1fr_20rem] lg:grid-rows-[auto_1fr]">
         <Panel title="Delivery status">
           <OrderStatusTimeline
             currentStatus={order.status}
@@ -185,7 +171,7 @@ export default async function OrderDetailPage(props: {
           />
         </Panel>
 
-        <div className="space-y-4">
+        <div className="space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           {arrival && (
             <section className="rounded-card bg-pn-forest-pine p-5 text-pn-neutral-0">
               <p className="flex items-center gap-2 text-xs font-semibold opacity-80">
@@ -327,9 +313,8 @@ export default async function OrderDetailPage(props: {
             </Link>
           </section>
         </div>
-      </div>
 
-      <div id="order-details" className="mt-4 max-w-2xl scroll-mt-24 space-y-4">
+      <div id="order-details" className="scroll-mt-24 space-y-4">
 
         <Panel title={`Items (${order.items.length})`}>
           <ul className="space-y-4">
@@ -490,6 +475,7 @@ export default async function OrderDetailPage(props: {
             </ul>
           </Panel>
         )}
+      </div>
       </div>
 
       {canCancel && (
