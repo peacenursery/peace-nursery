@@ -5,7 +5,7 @@ import { getDeliveryChatUnread } from "@/lib/actions/delivery-chat";
 import { redirect, notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { AlertTriangle, ArrowLeft, CalendarDays, Phone } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarDays, MessageCircle, Phone } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { getOrderByIdForCustomer } from "@/lib/actions/orders";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import {
   ORDER_STATUSES,
   RETURN_WINDOW_HOURS,
   SELF_CANCELLABLE_DELIVERY_STATUSES,
+  SUPPORT_CHAT_ENABLED,
   formatArrival,
 } from "@/lib/constants";
 import { isPast } from "@/lib/outlet-products";
@@ -301,16 +302,25 @@ export default async function OrderDetailPage(props: {
 
           <section className="rounded-card bg-pn-sage-50 p-5 text-center">
             <p className="text-sm text-muted-foreground">
-              Have questions about your delivery?
+              Have questions about this order?
             </p>
-            {/* Points at the support surface that actually exists, rather
-                than a contact page we do not have. */}
-            <Link
-              href="/services/diagnosis"
-              className="mt-2 inline-flex min-h-9 items-center text-sm font-medium text-primary underline underline-offset-4"
-            >
-              Contact support
-            </Link>
+            {/* Opens the chat widget on this order's conversation, or starts
+                one with the order attached (components/customer/chat-widget). */}
+            {SUPPORT_CHAT_ENABLED ? (
+              <Button size="lg" className="mt-3 w-full" asChild>
+                <Link href={`/account/orders/${order.id}?chat=order:${order.id}`} scroll={false}>
+                  <MessageCircle data-icon="inline-start" />
+                  Chat with support
+                </Link>
+              </Button>
+            ) : (
+              <Link
+                href="/services/diagnosis"
+                className="mt-2 inline-flex min-h-9 items-center text-sm font-medium text-primary underline underline-offset-4"
+              >
+                Contact support
+              </Link>
+            )}
           </section>
         </div>
 

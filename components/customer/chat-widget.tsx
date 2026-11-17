@@ -1,284 +1,408 @@
 "use client";
 
-import { useState, useEffect, useRef, useTransition } from "react";
-import { MessageCircle, X, Send, Paperclip } from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
+import { useSearchParams } from "next/navigation";
+import { ChevronLeft, MessageCircle, Package, Paperclip, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { ImageUpload } from "@/components/customer/image-upload";
-import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
+import { ChatComposer, ChatMessages } from "@/components/shared/chat-thread";
 import { MEDIA_FOLDERS, supportTopic } from "@/lib/constants";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import {
-  createTicket,
-  getMyTickets,
-  sendTicketMessage,
-} from "@/lib/actions/support";
+import { createTicket, getMyTickets, getTicket, sendTicketMessage } from "@/lib/actions/support";
+import { cn } from "@/lib/utils";
 
-type Message = {
-  id: string;
-  body: string;
-  isStaff: boolean;
-  images: string[];
-  createdAt: Date;
-};
+type Ticket = Awaited<ReturnType<typeof getMyTickets>>[number];
 
-type Ticket = {
-  id: string;
-  subject: string;
-  status: string;
-  messages: Message[];
+/**
+ * What the panel shows: the list of conversations, one conversation, or a
+ * new one — general, or about an order (`orderId`).
+ */
+type View = { kind: "list" } | { kind: "thread"; id: string } | { kind: "new"; orderId?: string };
+
+const unreadIn = (t: Ticket) => t.messages.filter((m) => m.isStaff && !m.readByUser).length;
+const isOpen = (t: Ticket) => t.status !== "CLOSED";
+const ago = new Intl.RelativeTimeFormat("en-IN", { numeric: "auto" });
+
+function when(d: Date): string {
+  const minutes = Math.round((new Date(d).getTime() - Date.now()) / 60_000);
+  if (minutes > -60) return ago.format(minutes, "minute");
+  if (minutes > -60 * 24) return ago.format(Math.round(minutes / 60), "hour");
+  return new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  WAITING_CUSTOMER: "Replied",
+  RESOLVED: "Resolved",
+  CLOSED: "Closed",
 };
 
 /**
- * Floating support chat.
+ * Floating support chat: every conversation a customer has with Peace
+ * Nursery, general or about one order.
+ *
+ * Opens itself from `?chat=<ticketId>` (notification links) or
+ * `?chat=order:<orderId>` (the order page's "Chat with support"), which picks
+ * that order's open conversation or starts one.
  *
  * Every read and write goes through server actions, which are the only place
  * authorisation exists. Live updates come from the customer's private
- * Supabase Realtime channel: when staff reply or change the ticket's status
- * the server rings it (lib/realtime.ts) and the widget refetches. The ring
- * carries no message data, so the channel is a doorbell, not a data path.
+ * Supabase Realtime channel: when staff reply or change a ticket the server
+ * rings it (lib/realtime.ts) and the widget refetches. The ring carries no
+ * message data, so the channel is a doorbell, not a data path.
  */
-
-export function ChatWidget({
-  userId,
-  unreadCount,
-}: {
-  userId: string;
-  unreadCount: number;
-}) {
+export function ChatWidget({ userId, unreadCount }: { userId: string; unreadCount: number }) {
   const [open, setOpen] = useState(false);
-  const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+  const [tickets, setTickets] = useState<Ticket[] | null>(null);
+  const [view, setView] = useState<View>({ kind: "list" });
   const [subject, setSubject] = useState("");
   const [error, setError] = useState<string | null>(null);
-  // Storage keys for the pending message's attachments. The uploader is
-  // revealed on demand rather than always shown — a chat box is small, and
-  // most messages carry no photo.
+  // Storage keys for the pending message's attachments, revealed on demand.
   const [attachments, setAttachments] = useState<string[]>([]);
   const [showAttach, setShowAttach] = useState(false);
   const [pending, startTransition] = useTransition();
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const chatParam = useSearchParams().get("chat");
 
-  const active = tickets.find((t) => t.id === activeId) ?? null;
+  const active = view.kind === "thread" ? (tickets?.find((t) => t.id === view.id) ?? null) : null;
+  const badge = tickets ? tickets.reduce((n, t) => n + unreadIn(t), 0) : unreadCount;
 
-  async function refresh() {
-    const mine = (await getMyTickets()) as unknown as Ticket[];
-    setTickets(mine);
-    if (!activeId && mine.length > 0) setActiveId(mine[0].id);
+  /** Reading a thread marks staff replies read (getTicket does that). */
+  async function markRead(ticket: Ticket | undefined) {
+    if (!ticket || unreadIn(ticket) === 0) return;
+    await getTicket(ticket.id);
+    setTickets((ts) =>
+      ts?.map((t) =>
+        t.id === ticket.id ? { ...t, messages: t.messages.map((m) => ({ ...m, readByUser: true })) } : t
+      ) ?? ts
+    );
   }
 
-  // Subscribe while the panel is open. The first load happens in the open
-  // handler below (a user action, not a render effect); SUBSCRIBED refetches
-  // again to cover anything that landed while the socket was connecting or
-  // reconnecting, since a broadcast sent then is gone, not queued.
+  async function load(): Promise<Ticket[]> {
+    const mine = await getMyTickets();
+    setTickets(mine);
+    return mine;
+  }
+
+  function openPanel(next?: View) {
+    setOpen(true);
+    setError(null);
+    void load().then((mine) => {
+      const target = next ?? (mine.length === 0 ? { kind: "new" as const } : { kind: "list" as const });
+      setView(target);
+      if (target.kind === "thread") void markRead(mine.find((t) => t.id === target.id));
+    });
+  }
+
+  // Deep links. The state changes happen once the tickets arrive, so the
+  // effect body itself only starts the fetch.
+  useEffect(() => {
+    if (!chatParam) return;
+    let cancelled = false;
+    void getMyTickets().then((mine) => {
+      if (cancelled) return;
+      setTickets(mine);
+      let target: View = { kind: "list" };
+      if (chatParam.startsWith("order:")) {
+        const orderId = chatParam.slice("order:".length);
+        const existing = mine.find((t) => t.orderId === orderId && isOpen(t));
+        target = existing ? { kind: "thread", id: existing.id } : { kind: "new", orderId };
+      } else if (mine.some((t) => t.id === chatParam)) {
+        target = { kind: "thread", id: chatParam };
+      }
+      setView(target);
+      setOpen(true);
+      if (target.kind === "thread") void markRead(mine.find((t) => t.id === target.id));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [chatParam]);
+
+  // Live while the panel is open. SUBSCRIBED refetches too, covering anything
+  // that landed while the socket was connecting (a broadcast sent then is
+  // gone, not queued).
+  const activeId = active?.id;
   useEffect(() => {
     if (!open) return;
     const supabase = createSupabaseBrowserClient();
+    const refresh = () =>
+      void getMyTickets().then((mine) => {
+        setTickets(mine);
+        if (activeId) void markRead(mine.find((t) => t.id === activeId));
+      });
     const channel = supabase
       .channel(supportTopic(userId), { config: { private: true } })
-      .on("broadcast", { event: "changed" }, () => void refresh())
+      .on("broadcast", { event: "changed" }, refresh)
       .subscribe((status) => {
-        if (status === "SUBSCRIBED") void refresh();
+        if (status === "SUBSCRIBED") refresh();
       });
     return () => {
       void supabase.removeChannel(channel);
     };
-    // refresh reads activeId only to pick a default; listing it would
-    // resubscribe on every message.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, userId]);
+  }, [open, userId, activeId]);
 
-  useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
-  }, [active?.messages.length]);
-
-  function submit() {
+  function send(body: string): Promise<boolean> {
     setError(null);
-    const body = draft.trim();
-    if (!body) return;
-
-    startTransition(async () => {
-      try {
-        if (active) {
-          await sendTicketMessage({ ticketId: active.id, body, images: attachments });
-        } else {
-          const created = await createTicket({
-            subject: subject.trim() || body.slice(0, 60),
-            message: body,
-            images: attachments,
-          });
-          setActiveId(created.id);
-          setSubject("");
+    return new Promise((resolve) =>
+      startTransition(async () => {
+        try {
+          if (active) {
+            await sendTicketMessage({ ticketId: active.id, body, images: attachments });
+          } else if (view.kind === "new") {
+            const created = await createTicket({
+              subject: view.orderId ? undefined : subject.trim() || body.slice(0, 60),
+              message: body,
+              orderId: view.orderId,
+              images: attachments,
+            });
+            setSubject("");
+            setView({ kind: "thread", id: created.id });
+          }
+          setAttachments([]);
+          setShowAttach(false);
+          await load();
+          resolve(true);
+        } catch (e) {
+          setError(e instanceof Error ? e.message : "Could not send");
+          resolve(false);
         }
-        setDraft("");
-        setAttachments([]);
-        setShowAttach(false);
-        await refresh();
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not send");
-      }
-    });
+      })
+    );
   }
 
   if (!open) {
     return (
       <button
         type="button"
-        onClick={() => {
-          setOpen(true);
-          void refresh();
-        }}
-        className="fixed right-4 bottom-[calc(var(--pn-mobile-nav-height)+1rem)] z-50 flex size-12 md:bottom-4 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg"
-        aria-label={
-          unreadCount > 0
-            ? `Support chat, ${unreadCount} unread`
-            : "Open support chat"
-        }
+        onClick={() => openPanel()}
+        className="fixed right-4 bottom-[calc(var(--pn-mobile-nav-height)+var(--pn-buy-bar-height,0px)+1rem)] z-50 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 md:bottom-4"
+        aria-label={badge > 0 ? `Support chat, ${badge} unread` : "Open support chat"}
       >
         <MessageCircle className="size-5" aria-hidden />
-        {unreadCount > 0 && (
-          <Badge className="absolute -top-1 -right-1 flex size-5 items-center justify-center p-0 text-[10px]">
-            {unreadCount > 9 ? "9+" : unreadCount}
-          </Badge>
+        {badge > 0 && (
+          <span className="absolute -top-1 -right-1 flex size-5 items-center justify-center rounded-full bg-pn-marigold text-[10px] font-semibold text-pn-charcoal">
+            {badge > 9 ? "9+" : badge}
+          </span>
         )}
       </button>
     );
   }
 
+  const title =
+    view.kind === "thread" && active
+      ? active.subject
+      : view.kind === "new"
+        ? view.orderId
+          ? "About your order"
+          : "New conversation"
+        : "Help & support";
+  const subtitle =
+    view.kind === "thread" && active
+      ? (STATUS_LABEL[active.status] ?? "Open")
+      : view.kind === "new"
+        ? "We usually reply within a few hours"
+        : "Questions about an order, a plant or anything else";
+
+  const attach = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="relative size-10 shrink-0 rounded-full"
+      onClick={() => setShowAttach((v) => !v)}
+      aria-label={
+        attachments.length > 0
+          ? `${attachments.length} photo${attachments.length === 1 ? "" : "s"} attached — ${showAttach ? "hide" : "show"} attachments`
+          : "Attach a photo"
+      }
+      aria-expanded={showAttach}
+    >
+      <Paperclip />
+      {/* The count stays visible when the tray is collapsed, so a photo can't
+          be sent or forgotten without the sender seeing it. */}
+      {attachments.length > 0 && (
+        <span
+          aria-hidden
+          className="absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-pn-green-700 text-[10px] font-semibold text-pn-neutral-0 tabular-nums"
+        >
+          {attachments.length}
+        </span>
+      )}
+    </Button>
+  );
+  const tray = showAttach && (
+    <ImageUpload
+      folder={MEDIA_FOLDERS.SUPPORT}
+      value={attachments}
+      onChange={setAttachments}
+      max={3}
+      label="Add a photo"
+      hint="A photo of the plant or the package helps us help you"
+    />
+  );
+
   return (
-    <div className="fixed right-4 bottom-[calc(var(--pn-mobile-nav-height)+1rem)] z-50 flex h-[28rem] w-[22rem] max-w-[calc(100vw-2rem)] md:bottom-4 flex-col overflow-hidden rounded-inset border bg-card shadow-xl">
-      <div className="flex items-center justify-between border-b px-3 py-2">
-        <div>
-          <p className="text-sm font-medium">Help & support</p>
-          <p className="text-xs text-muted-foreground">
-            {active ? active.subject : "We usually reply within a few hours"}
-          </p>
+    <div
+      role="dialog"
+      aria-label="Support chat"
+      className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-card sm:inset-auto sm:right-4 sm:bottom-4 sm:h-[36rem] sm:max-h-[calc(100dvh-2rem)] sm:w-[24rem] sm:rounded-card sm:border sm:shadow-xl"
+    >
+      <header className="flex items-center gap-2 bg-pn-forest-pine px-3 py-3 text-pn-neutral-0">
+        {view.kind !== "list" && (tickets?.length ?? 0) > 0 && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-pn-neutral-0 hover:bg-pn-neutral-0/10 hover:text-pn-neutral-0"
+            onClick={() => {
+              setView({ kind: "list" });
+              setError(null);
+            }}
+          >
+            <ChevronLeft />
+            <span className="sr-only">All conversations</span>
+          </Button>
+        )}
+        <div className="min-w-0 flex-1 px-1">
+          <p className="truncate text-sm font-semibold">{title}</p>
+          <p className="truncate text-xs opacity-75">{subtitle}</p>
         </div>
-        <Button variant="ghost" size="icon-sm" onClick={() => setOpen(false)}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="text-pn-neutral-0 hover:bg-pn-neutral-0/10 hover:text-pn-neutral-0"
+          onClick={() => setOpen(false)}
+        >
           <X />
           <span className="sr-only">Close chat</span>
         </Button>
-      </div>
+      </header>
 
-      {tickets.length > 1 && (
-        <div className="flex gap-1 overflow-x-auto border-b px-2 py-1.5">
-          {tickets.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setActiveId(t.id)}
-              className={
-                t.id === activeId
-                  ? "shrink-0 rounded-lg bg-primary px-2 py-1 text-xs text-primary-foreground"
-                  : "shrink-0 rounded-lg px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
-              }
-            >
-              {t.subject.slice(0, 18)}
-            </button>
-          ))}
+      {view.kind === "list" && (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="p-3">
+            <Button className="w-full" onClick={() => setView({ kind: "new" })}>
+              <Plus data-icon="inline-start" />
+              New conversation
+            </Button>
+          </div>
+          {tickets === null ? (
+            <p className="p-6 text-center text-sm text-muted-foreground">Loading…</p>
+          ) : (
+            <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto border-t border-border">
+              {tickets.map((t) => {
+                const last = t.messages.at(-1);
+                const unread = unreadIn(t);
+                return (
+                  <li key={t.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setView({ kind: "thread", id: t.id });
+                        void markRead(t);
+                      }}
+                      className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60"
+                    >
+                      <span
+                        className={cn(
+                          "mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full",
+                          t.orderId ? "bg-pn-sage-100 text-pn-green-700" : "bg-muted text-muted-foreground"
+                        )}
+                        aria-hidden
+                      >
+                        {t.orderId ? <Package className="size-4" /> : <MessageCircle className="size-4" />}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span className={cn("truncate text-sm", unread > 0 ? "font-semibold" : "font-medium")}>
+                            {t.subject}
+                          </span>
+                          <span className="shrink-0 text-[11px] text-muted-foreground">{when(t.updatedAt)}</span>
+                        </span>
+                        <span className="mt-0.5 flex items-center justify-between gap-2">
+                          <span className="truncate text-xs text-muted-foreground">
+                            {last ? `${last.isStaff ? "" : "You: "}${last.body}` : ""}
+                          </span>
+                          {unread > 0 ? (
+                            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-pn-marigold text-[10px] font-semibold text-pn-charcoal">
+                              {unread}
+                              <span className="sr-only"> unread</span>
+                            </span>
+                          ) : (
+                            STATUS_LABEL[t.status] && (
+                              <span className="shrink-0 text-[11px] text-muted-foreground">{STATUS_LABEL[t.status]}</span>
+                            )
+                          )}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       )}
 
-      <div ref={scrollRef} className="flex-1 space-y-2 overflow-y-auto p-3">
-        {!active && (
-          <p className="text-sm text-muted-foreground">
-            Tell us what you need help with and we&apos;ll pick it up from here.
-          </p>
-        )}
-        {active?.messages.map((m) => (
-          <div
-            key={m.id}
-            className={m.isStaff ? "flex justify-start" : "flex justify-end"}
-          >
-            <div
-              className={
-                m.isStaff
-                  ? "max-w-[80%] rounded-lg bg-muted px-3 py-2 text-sm"
-                  : "max-w-[80%] rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground"
-              }
-            >
-              <span className="sr-only">
-                {m.isStaff ? "Support said: " : "You said: "}
-              </span>
-              {m.body}
-              {m.images?.length > 0 && (
-                <div className="mt-1.5">
-                  <PrivateImageGallery
-                    keys={m.images}
-                    alt="Chat attachment"
-                    size={64}
-                  />
-                </div>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {error && <p className="px-3 pb-1 text-sm text-destructive">{error}</p>}
-
-      <div className="border-t p-2">
-        {!active && (
-          <Input
-            placeholder="Subject (optional)"
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
-            className="mb-2"
-            aria-label="Subject"
+      {view.kind === "thread" && active && (
+        <>
+          <ChatMessages
+            className="min-h-0 flex-1"
+            messages={active.messages.map((m) => ({
+              id: m.id,
+              body: m.body,
+              mine: !m.isStaff,
+              sender: m.isStaff ? "Peace Nursery" : undefined,
+              createdAt: m.createdAt,
+              images: m.images,
+              seen: m.isStaff ? undefined : m.readByStaff,
+            }))}
           />
-        )}
-        {showAttach && (
-          <div className="mb-2">
-            <ImageUpload
-              folder={MEDIA_FOLDERS.SUPPORT}
-              value={attachments}
-              onChange={setAttachments}
-              max={3}
-              label="Add a photo"
-              hint="A photo of the plant or the package helps us help you"
-            />
-          </div>
-        )}
-        <div className="flex gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size={attachments.length > 0 ? "sm" : "icon"}
-            onClick={() => setShowAttach((v) => !v)}
-            aria-label={
-              attachments.length > 0
-                ? `${attachments.length} photo${attachments.length === 1 ? "" : "s"} attached — ${showAttach ? "hide" : "show"} attachments`
-                : "Attach a photo"
+          {error && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{error}</p>}
+          <ChatComposer
+            onSend={send}
+            pending={pending}
+            leading={attach}
+            above={tray}
+            closed={
+              active.status === "CLOSED" && (
+                <>
+                  This conversation is closed.{" "}
+                  <button
+                    type="button"
+                    className="font-medium text-primary underline underline-offset-4"
+                    onClick={() => setView({ kind: "new", orderId: active.orderId ?? undefined })}
+                  >
+                    Start a new one
+                  </button>
+                </>
+              )
             }
-            aria-expanded={showAttach}
-          >
-            <Paperclip />
-            {/* The count stays visible when the uploader is collapsed, so a
-                photo can't be sent or forgotten without the sender seeing it. */}
-            {attachments.length > 0 && (
-              <span className="text-xs tabular-nums">{attachments.length}</span>
-            )}
-          </Button>
-          <Input
-            placeholder="Type a message…"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !pending) {
-                e.preventDefault();
-                submit();
-              }
-            }}
-            aria-label="Message"
           />
-          <Button onClick={submit} disabled={pending || !draft.trim()} size="icon">
-            <Send />
-            <span className="sr-only">Send</span>
-          </Button>
-        </div>
-      </div>
+        </>
+      )}
+
+      {view.kind === "new" && (
+        <>
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+            <p className="text-sm text-muted-foreground">
+              {view.orderId
+                ? "Tell us what's wrong with this order. We'll see the order details, so there's no need to repeat them."
+                : "Tell us what you need help with and we'll pick it up from here."}
+            </p>
+            {!view.orderId && (
+              <Input
+                placeholder="Subject (optional)"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                aria-label="Subject"
+                maxLength={200}
+              />
+            )}
+          </div>
+          {error && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{error}</p>}
+          <ChatComposer onSend={send} pending={pending} leading={attach} above={tray} placeholder="Describe the problem…" />
+        </>
+      )}
     </div>
   );
 }

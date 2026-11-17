@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
-import { MessageCircle, Send } from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
+import { MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { ChatComposer, ChatMessages } from "@/components/shared/chat-thread";
 import { supportTopic } from "@/lib/constants";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getDeliveryChat, sendDeliveryMessage } from "@/lib/actions/delivery-chat";
@@ -40,11 +40,9 @@ export function DeliveryChat({
 }) {
   const [open, setOpen] = useState(false);
   const [chat, setChat] = useState<Chat | null>(null);
-  const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [badge, setBadge] = useState(unread);
   const [pending, startTransition] = useTransition();
-  const scrollRef = useRef<HTMLDivElement>(null);
 
   async function refresh() {
     try {
@@ -70,23 +68,20 @@ export function DeliveryChat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, userId, deliveryId]);
 
-  useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
-  }, [chat?.messages.length]);
-
-  function send(text: string) {
-    const body = text.trim();
-    if (!body) return;
+  function send(body: string): Promise<boolean> {
     setError(null);
-    startTransition(async () => {
-      try {
-        await sendDeliveryMessage(deliveryId, body);
-        setDraft("");
-        await refresh();
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not send");
-      }
-    });
+    return new Promise((resolve) =>
+      startTransition(async () => {
+        try {
+          await sendDeliveryMessage(deliveryId, body);
+          await refresh();
+          resolve(true);
+        } catch (e) {
+          setError(e instanceof Error ? e.message : "Could not send");
+          resolve(false);
+        }
+      })
+    );
   }
 
   return (
@@ -118,65 +113,33 @@ export function DeliveryChat({
             </SheetDescription>
           </SheetHeader>
 
-          <div ref={scrollRef} className="min-h-40 flex-1 space-y-2 overflow-y-auto px-4">
-            {chat?.messages.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No messages yet.</p>}
-            {chat?.messages.map((m) => (
-              <div key={m.id} className={cn("flex", m.mine ? "justify-end" : "justify-start")}>
-                <div
-                  className={cn(
-                    "max-w-[80%] rounded-2xl px-3 py-2 text-sm",
-                    m.mine ? "rounded-br-sm bg-pn-green-700 text-pn-neutral-0" : "rounded-bl-sm bg-pn-sage-100"
-                  )}
-                >
-                  <p className="whitespace-pre-wrap">{m.body}</p>
-                  <p className={cn("mt-0.5 text-[10px]", m.mine ? "text-pn-neutral-0/70" : "text-muted-foreground")}>
-                    {new Date(m.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
-                    {m.mine && (m.readAt ? " · Seen" : " · Sent")}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
+          <ChatMessages
+            className="min-h-40 flex-1"
+            empty={chat ? "No messages yet. Say hello, or tap a quick reply." : "Loading…"}
+            messages={(chat?.messages ?? []).map((m) => ({
+              id: m.id,
+              body: m.body,
+              mine: m.mine,
+              sender: m.mine ? undefined : chat?.otherName,
+              createdAt: m.createdAt,
+              seen: m.mine ? !!m.readAt : undefined,
+            }))}
+          />
 
-          {chat?.canWrite && (
-            <div className="space-y-2 border-t border-border p-4">
-              <div className="flex gap-2 overflow-x-auto pb-1">
-                {QUICK[as].map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    disabled={pending}
-                    onClick={() => send(q)}
-                    className="shrink-0 rounded-full border border-border px-3 py-1.5 text-xs hover:bg-pn-sage-100"
-                  >
-                    {q}
-                  </button>
-                ))}
-              </div>
-              <form
-                className="flex gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  send(draft);
-                }}
-              >
-                <Input
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder="Type a message"
-                  maxLength={500}
-                  aria-label="Message"
-                />
-                <Button type="submit" size="icon" disabled={pending || !draft.trim()} aria-label="Send">
-                  <Send />
-                </Button>
-              </form>
-              {error && (
-                <p role="alert" className="text-sm text-destructive">
-                  {error}
-                </p>
-              )}
-            </div>
+          {error && (
+            <p role="alert" className="px-4 pb-2 text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          {chat && (
+            <ChatComposer
+              onSend={send}
+              pending={pending}
+              maxLength={500}
+              placeholder="Type a message"
+              quickReplies={QUICK[as]}
+              closed={!chat.canWrite && "This delivery is closed. The chat is kept here for reference."}
+            />
           )}
         </SheetContent>
       </Sheet>
