@@ -46,7 +46,7 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
     <>
       <PageHeader
         title="Support"
-        description="Messages live in Postgres and the customer's chat polls every eight seconds, so a reply here reaches them shortly after you send it."
+        description="Customer and outlet conversations, general or about an order. Your replies reach a customer's open chat instantly; an open conversation here refreshes every few seconds."
       />
 
       <Panel bodyClassName="p-0">

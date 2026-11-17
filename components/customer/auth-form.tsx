@@ -1,14 +1,26 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
   sendCode,
   verifyCode,
   signInWithPassword,
   signUp,
   signInWithGoogle,
+  signInWithFirebasePhone,
   type AuthResult,
 } from "@/lib/actions/auth";
+// The Firebase SDK itself is imported inside sendFirebaseSms, on first use.
+import { firebaseSmsEnabled, firebaseSmsError, sendFirebaseSms } from "@/lib/firebase-phone";
+
+/** How long a WhatsApp code gets before "send by SMS" is offered. */
+const SMS_FALLBACK_AFTER_MS = 60_000;
+
+/** "98765 43210", "+91 98765-43210", "098765…" → "+919876543210"; null if not an Indian mobile. */
+function indianMobile(value: string): string | null {
+  const match = /^(?:\+?91|0)?([6-9]\d{9})$/.exec(value.replace(/[\s\-()]/g, ""));
+  return match ? `+91${match[1]}` : null;
+}
 import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { Input } from "@/components/ui/input";
@@ -36,6 +48,50 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
   const [error, setError] = useState<string | null>(initialError ?? null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // SMS fallback: offered once a WhatsApp code has had a minute to arrive.
+  // While `smsConfirm` is set, the code box checks a Firebase SMS code.
+  const [smsOffered, setSmsOffered] = useState(false);
+  const [smsConfirm, setSmsConfirm] = useState<((code: string) => Promise<string>) | null>(null);
+  const recaptchaRef = useRef<HTMLDivElement>(null);
+
+  const sentTo = identifier.includes("@") ? "email" : "phone";
+
+  useEffect(() => {
+    if (step !== "verify" || sentTo !== "phone" || !firebaseSmsEnabled) return;
+    const timer = setTimeout(() => setSmsOffered(true), SMS_FALLBACK_AFTER_MS);
+    // Leaving the code step (or switching to email) withdraws the offer.
+    return () => {
+      clearTimeout(timer);
+      setSmsOffered(false);
+    };
+  }, [step, sentTo]);
+
+  function sendSms() {
+    const phone = indianMobile(identifier);
+    if (!phone || !recaptchaRef.current) return;
+    const container = recaptchaRef.current;
+    run(async () => {
+      try {
+        const confirm = await sendFirebaseSms(phone, container);
+        // A function in state must be wrapped, or React calls it as an updater.
+        setSmsConfirm(() => confirm);
+        setCode("");
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: firebaseSmsError(e) };
+      }
+    }, () => setNotice("We've sent an SMS. Enter the 6-digit code from it."));
+  }
+
+  async function verifySms(confirm: (code: string) => Promise<string>): Promise<AuthResult> {
+    let token: string;
+    try {
+      token = await confirm(code);
+    } catch (e) {
+      return { ok: false, error: firebaseSmsError(e) };
+    }
+    return signInWithFirebasePhone(token, afterVerify);
+  }
 
   function run(action: () => Promise<AuthResult>, onOk?: () => void) {
     setError(null);
@@ -50,6 +106,7 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
   function switchMode(value: Mode) {
     setMode(value);
     setStep("form");
+    setSmsConfirm(null);
     setError(null);
     setNotice(null);
     setAfterVerify(next);
@@ -57,7 +114,9 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (step === "verify") {
+    if (step === "verify" && smsConfirm) {
+      run(() => verifySms(smsConfirm));
+    } else if (step === "verify") {
       run(() => verifyCode(identifier, code, afterVerify));
     } else if (mode === "code") {
       run(() => sendCode(identifier), () => setStep("verify"));
@@ -68,8 +127,9 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
     }
   }
 
-  const sentTo = identifier.includes("@") ? "email" : "phone";
   const isSignup = mode === "signup";
+  // Phone codes arrive on WhatsApp unless the user switched to SMS.
+  const channel = sentTo === "email" ? "email" : smsConfirm ? "SMS" : "WhatsApp";
 
   const linkClass = "font-medium text-pn-green-700 underline-offset-4 hover:underline";
 
@@ -77,7 +137,7 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl">
-          {step === "verify" ? "Check your " + sentTo : isSignup ? "Create your account" : "Welcome back"}
+          {step === "verify" ? "Check your " + channel : isSignup ? "Create your account" : "Welcome back"}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {step === "verify"
@@ -216,13 +276,14 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
               required
             />
             <p className="text-xs text-muted-foreground">
-              Sent to your {sentTo} {identifier}.{" "}
+              Sent {sentTo === "email" ? "to your email" : `by ${channel} to`} {identifier}.{" "}
               <button
                 type="button"
                 className="text-pn-green-700 underline-offset-4 hover:underline"
                 onClick={() => {
                   setStep("form");
                   setCode("");
+                  setSmsConfirm(null);
                 }}
               >
                 Change
@@ -232,13 +293,31 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
                 type="button"
                 className="text-pn-green-700 underline-offset-4 hover:underline"
                 disabled={pending}
-                onClick={() => run(() => sendCode(identifier), () => setNotice("A new code is on its way."))}
+                onClick={() =>
+                  smsConfirm
+                    ? sendSms()
+                    : run(() => sendCode(identifier), () => setNotice("A new code is on its way."))
+                }
               >
                 Resend
               </button>
             </p>
+            {smsOffered && !smsConfirm && (
+              <button
+                type="button"
+                className={"text-xs " + linkClass}
+                disabled={pending}
+                onClick={sendSms}
+              >
+                Didn&apos;t get it on WhatsApp? Send by SMS instead
+              </button>
+            )}
           </div>
         )}
+
+        {/* Firebase's invisible reCAPTCHA mounts here for the SMS fallback. */}
+        <div ref={recaptchaRef} />
+
 
         {notice && <p className="text-sm text-muted-foreground">{notice}</p>}
         {error && (

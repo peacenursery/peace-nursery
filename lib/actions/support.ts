@@ -38,17 +38,28 @@ const createTicketSchema = z
  * goes through these actions, scoped by session.
  */
 
-function ticketLink(t: { id: string; outlet?: { slug: string } | null }) {
-  return t.outlet ? `/outlet/${t.outlet.slug}/support/${t.id}` : `/account/support/${t.id}`;
+/**
+ * Where a "support replied" notification takes its reader. Customers have no
+ * ticket pages: `?chat=<id>` opens the chat widget on that conversation, on
+ * the order's page when the ticket is about an order.
+ */
+function ticketLink(t: { id: string; orderId?: string | null; outlet?: { slug: string } | null }) {
+  if (t.outlet) return `/outlet/${t.outlet.slug}/support/${t.id}`;
+  return t.orderId ? `/account/orders/${t.orderId}?chat=${t.id}` : `/account?chat=${t.id}`;
 }
 
 const MESSAGE_LIMIT = 20;
 const MESSAGE_WINDOW_MS = 60_000;
 const MAX_BODY_LENGTH = 4000;
 
+/** A ticket about an order may leave the subject out: it becomes "Order <number>". */
+const customerTicketSchema = createTicketSchema.extend({
+  subject: textSchema(200, "Subject").optional(),
+});
+
 /** Open a ticket, optionally attached to an order. */
 export async function createTicket(input: {
-  subject: string;
+  subject?: string;
   message: string;
   orderId?: string;
   images?: string[];
@@ -64,23 +75,26 @@ export async function createTicket(input: {
     throw new Error("Subject and message are required");
   }
 
-  const fields = parseOrThrow(createTicketSchema, input);
+  const fields = parseOrThrow(customerTicketSchema, input);
 
   // An order can only be attached if it belongs to this customer — otherwise
   // a ticket becomes a way to probe whether an order id exists.
+  let subject = fields.subject;
   if (fields.orderId) {
     const owned = await prisma.order.findFirst({
       where: { id: fields.orderId, userId },
-      select: { id: true },
+      select: { orderNumber: true },
     });
     if (!owned) throw new Error("Order not found");
+    subject ??= `Order ${owned.orderNumber}`;
   }
+  if (!subject) throw new Error("Subject is required");
 
   const ticket = await prisma.supportTicket.create({
     data: {
       userId,
       orderId: fields.orderId,
-      subject: fields.subject,
+      subject,
       status: "OPEN",
       messages: {
         create: {

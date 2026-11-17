@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { SiteHeader } from "@/components/customer/site-header";
 import { SiteFooter } from "@/components/customer/site-footer";
 import { MobileNav } from "@/components/customer/mobile-nav";
@@ -69,8 +70,12 @@ export default async function CustomerLayout({
       {/* Signed-in only: a ticket needs an owner, and the actions reject
           anonymous callers anyway. Deferred past first launch — flip
           SUPPORT_CHAT_ENABLED when ready (docs/MARKETPLACE_PLAN.md, Phase 6). */}
+      {/* Suspense: the widget reads `?chat=` (useSearchParams) to open itself
+          from notification and order-page links. */}
       {SUPPORT_CHAT_ENABLED && session?.user && (
-        <ChatWidget userId={session.user.id} unreadCount={unreadSupport} />
+        <Suspense fallback={null}>
+          <ChatWidget userId={session.user.id} unreadCount={unreadSupport} />
+        </Suspense>
       )}
     </>
   );

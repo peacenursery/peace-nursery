@@ -1089,6 +1089,14 @@
   }
 }
 
+/* A page with the pinned phone buy bar (product-actions.tsx) lifts the
+   floating chat bubble above it, so the bubble never covers "Add to cart". */
+@media (max-width: 767px) {
+  :root:has([data-pn-buy-bar]) {
+    --pn-buy-bar-height: 4.5rem;
+  }
+}
+
 /* ---------------------------------------------------------
    REDUCED MOTION
    --------------------------------------------------------- */

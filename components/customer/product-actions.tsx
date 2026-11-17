@@ -283,8 +283,15 @@ export function ProductActions({
       </div>
 
       {/* Pinned buy row, phones only. `--pn-mobile-nav-height` keeps it clear
-          of the one-thumb navigation underneath. */}
-      <div className="fixed inset-x-0 bottom-(--pn-mobile-nav-height) z-30 flex items-center gap-3 border-t border-border bg-pn-ivory px-4 py-3 shadow-pn-lg md:hidden">
+          of the one-thumb navigation underneath. `mb-0`: the parent's
+          `space-y-6` gives this (not-last) child a 24px bottom margin, which
+          on a fixed box lifts it off the nav and leaves a strip of page
+          showing. `data-pn-buy-bar` lifts the chat bubble above it
+          (globals.css). */}
+      <div
+        data-pn-buy-bar
+        className="fixed inset-x-0 bottom-(--pn-mobile-nav-height) z-30 mb-0 flex items-center gap-3 border-t border-border bg-pn-ivory px-4 py-3 shadow-pn-lg md:hidden"
+      >
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs text-muted-foreground">{stickyDetail}</p>
           <PriceDisplay price={total} comparePrice={addingPlanter ? undefined : comparePrice} />

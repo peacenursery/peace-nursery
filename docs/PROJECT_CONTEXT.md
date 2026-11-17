@@ -176,7 +176,7 @@ Each customer has one private Broadcast channel, `support:<auth uid>`; an RLS po
 | Action | Consequence until done |
 |---|---|
 | `bunx tsx scripts/grant-admin.ts <email> SUPER_ADMIN` (after signing in once) | **Nobody can open `/admin`** — no platform memberships exist |
-| Supabase dashboard: Auth → URL Configuration (site URL + `/**` redirect for each origin), Phone provider (Twilio + India DLT), Google provider, `{{ .Token }}` in email templates, custom SMTP = Resend, raise "sign-ups and sign-ins" rate limit on dev (smoke suite) | Google/phone sign-in fail; emails carry no code; Supabase's built-in mailer sends only a few emails an hour |
+| Supabase dashboard: Auth → URL Configuration (site URL + `/**` redirect for each origin), Phone provider + Send SMS Hook to `/api/auth/sms-hook` (WhatsApp codes, Firebase SMS backup — `docs/DEPLOYMENT.md` "Phone sign-in"), Google provider, `{{ .Token }}` in email templates, custom SMTP = Resend, raise "sign-ups and sign-ins" rate limit on dev (smoke suite) | Google/phone sign-in fail; emails carry no code; Supabase's built-in mailer sends only a few emails an hour |
 | Disable Realtime "Allow public access" and the Data API (or keep `public` unexposed) | Defence in depth — neither is relied on today |
 | Create the prod Supabase project in **ap-south-1 (Mumbai)**; rotate the dev DB password and secret key (they were shared in a chat) | Dev project is in Singapore |
 | Verify peacenursery.in at resend.com/domains; set `EMAIL_FROM` (noreply@) and `EMAIL_REPLY_TO` (support@); ensure Spaceship delivers support@ | Order emails bounce or reply into an empty noreply inbox |
