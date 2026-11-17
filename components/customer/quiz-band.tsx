@@ -23,14 +23,14 @@ export function QuizBand({ content }: { content: HomeContent["quiz"] }) {
               {content.ctaLabel}
               <ArrowRight
                 data-icon="inline-end"
-                className="transition-transform duration-300 group-hover:translate-x-1"
+                className="duration-300"
               />
             </Link>
           </Button>
         </div>
 
         <div className="relative aspect-4/3">
-          <div className="pn-arch absolute inset-0 overflow-hidden bg-pn-sage-200 transition-transform duration-500 hover:scale-[1.015]">
+          <div className="pn-arch absolute inset-0 overflow-hidden bg-pn-sage-200 duration-500">
             {image ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img

@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type Mode = "code" | "password" | "signup";
 
@@ -70,9 +69,25 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
   }
 
   const sentTo = identifier.includes("@") ? "email" : "phone";
+  const isSignup = mode === "signup";
+
+  const linkClass = "font-medium text-pn-green-700 underline-offset-4 hover:underline";
 
   return (
     <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl">
+          {step === "verify" ? "Check your " + sentTo : isSignup ? "Create your account" : "Welcome back"}
+        </h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {step === "verify"
+            ? "Enter the 6-digit code we just sent."
+            : isSignup
+              ? "Track orders, save addresses and earn points."
+              : "Sign in to track orders and your plants."}
+        </p>
+      </div>
+
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -117,13 +132,6 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
         <span className="h-px flex-1 bg-foreground/10" />
       </div>
 
-      <Tabs value={mode} onValueChange={(v) => switchMode(v as Mode)}>
-        <TabsList className="w-full">
-          <TabsTrigger value="code">Code</TabsTrigger>
-          <TabsTrigger value="password">Password</TabsTrigger>
-          <TabsTrigger value="signup">New account</TabsTrigger>
-        </TabsList>
-      </Tabs>
 
       <form onSubmit={submit} className="space-y-4" noValidate>
         {step === "form" ? (
@@ -151,6 +159,15 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
                 placeholder="you@example.com or 98765 43210"
                 required
               />
+              {!isSignup && (
+                <button
+                  type="button"
+                  className={"text-xs " + linkClass}
+                  onClick={() => switchMode(mode === "code" ? "password" : "code")}
+                >
+                  {mode === "code" ? "Use password instead" : "Use a one-time code instead"}
+                </button>
+              )}
             </div>
 
             {mode !== "code" && (
@@ -241,6 +258,19 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
                 : "Create account"}
         </Button>
       </form>
+
+      {step === "form" && (
+        <p className="text-center text-sm text-muted-foreground">
+          {isSignup ? "Already have an account? " : "New to Peace Nursery? "}
+          <button
+            type="button"
+            className={linkClass}
+            onClick={() => switchMode(isSignup ? "code" : "signup")}
+          >
+            {isSignup ? "Sign in" : "Create an account"}
+          </button>
+        </p>
+      )}
     </div>
   );
 }

@@ -535,6 +535,7 @@ const loadOrderForCustomer = cache(async (id: string) => {
           // only while the rider is on the way.
           otp: true,
           outlet: { select: { name: true } },
+          riderId: true,
           rider: { select: { name: true, phone: true } },
         },
       },

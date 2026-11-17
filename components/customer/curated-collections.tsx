@@ -70,7 +70,7 @@ export function CuratedCollections({
                   // so a duplicated alt would just be read twice.
                   aria-hidden
                   fill
-                  className="object-cover transition-transform duration-700 group-hover:scale-110"
+                  className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04] motion-reduce:transition-none"
                   sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 25vw"
                   priority={i < 2}
                 />
@@ -101,7 +101,7 @@ export function CuratedCollections({
                 {/* Reveals on hover, but the tile is a link with a visible
                     title either way — this is emphasis, never the only cue
                     that the card is clickable. */}
-                <span className="mt-2 flex translate-y-3 items-center gap-1.5 text-sm font-semibold text-pn-marigold opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100">
+                <span className="mt-2 flex translate-y-3 items-center gap-1.5 text-sm font-semibold text-pn-marigold opacity-0 transition-all duration-300 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100">
                   Explore
                   <ArrowRight className="size-4" aria-hidden />
                 </span>

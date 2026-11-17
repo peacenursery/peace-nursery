@@ -60,7 +60,7 @@ export function CareGuideCards({
           <li key={title} className="pn-card pn-lift group flex gap-4 p-5 md:block md:p-7">
             <IconChip
               tone={chip}
-              className="shrink-0 transition-transform duration-300 group-hover:-translate-y-1 group-hover:rotate-3"
+              className="shrink-0 duration-300"
             >
               <Icon className="size-7" />
             </IconChip>

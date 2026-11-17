@@ -35,15 +35,17 @@ export async function PromoMarquee() {
         <MarqueeItem item={items[0]} />
       </div>
 
-      <div className="relative hidden min-h-9 py-1.5 motion-safe:flex">
-        <div className="flex shrink-0 animate-[pn-marquee_38s_linear_infinite] items-center gap-10 pr-10 whitespace-nowrap will-change-transform hover:[animation-play-state:paused]">
+      {/* Hover pauses on the shared parent, so both copies stop together —
+          pausing only one let the other slide over it. */}
+      <div className="group relative hidden min-h-9 py-1.5 motion-safe:flex">
+        <div className="flex shrink-0 animate-[pn-marquee_38s_linear_infinite] items-center gap-10 pr-10 whitespace-nowrap will-change-transform group-hover:[animation-play-state:paused]">
           {items.map((item) => (
             <MarqueeItem key={item.id} item={item} />
           ))}
         </div>
         <div
           aria-hidden
-          className="flex shrink-0 animate-[pn-marquee_38s_linear_infinite] items-center gap-10 pr-10 whitespace-nowrap will-change-transform"
+          className="flex shrink-0 animate-[pn-marquee_38s_linear_infinite] items-center gap-10 pr-10 whitespace-nowrap will-change-transform group-hover:[animation-play-state:paused]"
         >
           {items.map((item) => (
             <MarqueeItem key={`dup-${item.id}`} item={item} />

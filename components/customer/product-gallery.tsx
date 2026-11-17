@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import { AnimatePresence, motion } from "motion/react";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import { cn } from "@/lib/utils";
 
@@ -42,7 +43,7 @@ export function ProductGallery({
     <div className="flex flex-col-reverse gap-3 md:flex-row">
       {media.length > 1 && (
         <ul
-          className="flex max-h-[34rem] gap-2 overflow-x-auto md:w-20 md:shrink-0 md:flex-col md:overflow-x-visible md:overflow-y-auto"
+          className="flex gap-2 overflow-x-auto md:max-h-[calc(100svh-17rem)] md:w-20 md:shrink-0 md:flex-col md:overflow-x-visible md:overflow-y-auto"
           aria-label="Product images"
         >
           {media.map((m, i) => (
@@ -53,7 +54,7 @@ export function ProductGallery({
                 aria-label={`Show image ${i + 1} of ${media.length}`}
                 aria-current={i === activeIdx ? "true" : undefined}
                 className={cn(
-                  "relative block size-16 shrink-0 overflow-hidden rounded-inset transition-all md:size-20",
+                  "relative block size-16 shrink-0 overflow-hidden rounded-inset transition-opacity md:size-20",
                   i === activeIdx
                     ? "ring-2 ring-pn-green-600"
                     : "opacity-70 ring-1 ring-foreground/10 hover:opacity-100"
@@ -73,16 +74,29 @@ export function ProductGallery({
       )}
 
       <div className="min-w-0 flex-1">
-        <div className="pn-arch relative aspect-4/5 bg-pn-sage-100">
+        {/* Capped to the viewport under the sticky header, so the whole
+            photo is visible without scrolling. */}
+        <div className="pn-arch relative aspect-4/5 w-full bg-pn-sage-100 md:max-w-[calc((100svh-17rem)*0.8)]">
           {active ? (
-            <Image
-              src={active.url}
-              alt={active.alt || productName}
-              fill
-              className="object-cover"
-              sizes="(max-width: 768px) 100vw, 45vw"
-              priority
-            />
+            <AnimatePresence initial={false}>
+              <motion.div
+                key={active.id}
+                className="absolute inset-0"
+                initial={{ opacity: 0, scale: 1.02 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.35, ease: "easeOut" }}
+              >
+                <Image
+                  src={active.url}
+                  alt={active.alt || productName}
+                  fill
+                  className="object-cover"
+                  sizes="(max-width: 768px) 100vw, 45vw"
+                  priority
+                />
+              </motion.div>
+            </AnimatePresence>
           ) : (
             <ImagePlaceholder
               label={`${productName} photo`}

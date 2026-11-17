@@ -17,7 +17,6 @@ import { QuizBand } from "@/components/customer/quiz-band";
 import { SizeGuide } from "@/components/customer/size-guide";
 import { CanopyHero } from "@/components/customer/canopy-hero";
 import { Reveal, Stagger, StaggerItem } from "@/components/customer/reveal";
-import { NatureAccent } from "@/components/shared/nature-accent";
 import {
   IconChip,
   IconHandSprout,
@@ -190,7 +189,7 @@ export default async function HomePage() {
                   src={tile.image}
                   alt=""
                   loading="lazy"
-                  className="absolute inset-0 size-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  className="absolute inset-0 size-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04] motion-reduce:transition-none"
                 />
                 <span
                   aria-hidden
@@ -206,7 +205,7 @@ export default async function HomePage() {
                 />
               </span>
             ) : (
-              <LeafMark className="absolute top-4 left-4 size-5 opacity-40 transition-transform duration-300 group-hover:rotate-12 md:top-6 md:left-6" />
+              <LeafMark className="absolute top-4 left-4 size-5 opacity-40 duration-300 md:top-6 md:left-6" />
             )}
             {tile.eyebrow && (
               <p className="pn-eyebrow relative opacity-80">{tile.eyebrow}</p>
@@ -217,7 +216,7 @@ export default async function HomePage() {
             <span className="relative mt-3 inline-flex items-center gap-1 text-xs font-medium opacity-80">
               Browse
               <ArrowRight
-                className="size-3.5 transition-transform duration-300 group-hover:translate-x-1"
+                className="size-3.5 duration-300"
                 aria-hidden
               />
             </span>
@@ -420,17 +419,12 @@ function Trust({ content }: { content: HomeContent["trust"] }) {
 
   return (
     <section className="pn-section pn-container relative isolate overflow-x-clip">
-      <NatureAccent
-        name="snake-plant-potted"
-        width={150}
-        className="-top-6 right-0 -z-10 hidden opacity-70 lg:block"
-      />
       <SectionHeading title={content.title} />
 
       <ul className="pn-heading-gap grid gap-4 md:grid-cols-3 md:gap-5">
         {items.map(({ icon: Icon, tone, title, body }) => (
           <li key={title} className="pn-card pn-lift group flex gap-4 p-5 md:block md:p-7">
-            <IconChip tone={tone} className="shrink-0 transition-transform duration-300 group-hover:-translate-y-1 group-hover:rotate-3">
+            <IconChip tone={tone} className="shrink-0 duration-300">
               <Icon className="size-7" />
             </IconChip>
             <div className="min-w-0">

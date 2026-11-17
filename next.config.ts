@@ -39,6 +39,11 @@ function catalogueRemotePattern() {
 const nextConfig: NextConfig = {
   images: {
     remotePatterns: catalogueRemotePattern(),
+    // Upload keys are timestamped (lib/storage.ts), so an image never changes
+    // under the same URL. A month-long cache means each size is optimised
+    // once, not every 4 hours (Next 16's default), which saves Vercel Hobby's
+    // monthly image-optimisation quota.
+    minimumCacheTTL: 2678400,
   },
 };
 

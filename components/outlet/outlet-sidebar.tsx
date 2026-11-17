@@ -13,6 +13,7 @@ import {
   Truck,
   Users,
   Wallet,
+  LifeBuoy,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -39,6 +40,7 @@ const ITEMS: Item[] = [
   { title: "Store profile", path: "/profile", icon: Store, permission: "outlet_profile:update" },
   { title: "Team", path: "/team", icon: Users, permission: "outlet_team:manage" },
   { title: "Earnings", path: "/earnings", icon: Wallet, permission: "outlet_earnings:read" },
+  { title: "Support", path: "/support", icon: LifeBuoy },
 ];
 
 export function OutletSidebar({

@@ -1,8 +1,9 @@
 "use client";
 
-import { useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
-import { ShoppingBag } from "lucide-react";
+import { Check, ShoppingBag } from "lucide-react";
 import { addToCart } from "@/lib/actions/cart";
 import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
@@ -29,6 +30,13 @@ export function AddToCartButton({
   children?: React.ReactNode;
 }) {
   const [isPending, startTransition] = useTransition();
+  // A beat of "Added" on the button itself, where the shopper is looking.
+  const [added, setAdded] = useState(false);
+  useEffect(() => {
+    if (!added) return;
+    const t = setTimeout(() => setAdded(false), 1600);
+    return () => clearTimeout(t);
+  }, [added]);
 
   return (
     <Button
@@ -52,6 +60,7 @@ export function AddToCartButton({
             return;
           }
           track("ADD_TO_CART");
+          setAdded(true);
           // Adding from a sticky bar can happen with the cart icon off screen,
           // so the confirmation has to be said out loud rather than implied by
           // a badge the shopper cannot see.
@@ -60,9 +69,20 @@ export function AddToCartButton({
       }}
     >
       <ButtonSpinner pending={isPending}>
-        <ShoppingBag data-icon="inline-start" />
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.span
+            key={added ? "added" : "bag"}
+            initial={{ scale: 0.3, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.3, opacity: 0 }}
+            transition={{ type: "spring", stiffness: 500, damping: 22 }}
+            className="inline-flex"
+          >
+            {added ? <Check data-icon="inline-start" /> : <ShoppingBag data-icon="inline-start" />}
+          </motion.span>
+        </AnimatePresence>
       </ButtonSpinner>
-      {isPending ? "Adding…" : (children ?? "Add to cart")}
+      {isPending ? "Adding…" : added ? "Added" : (children ?? "Add to cart")}
     </Button>
   );
 }

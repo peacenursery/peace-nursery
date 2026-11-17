@@ -60,6 +60,8 @@ export async function getProducts(params: PaginationParams & {
   available?: Prisma.ProductWhereInput;
   minPrice?: number;
   maxPrice?: number;
+  /** Price filters match this market's price where it sets one. */
+  marketId?: string | null;
   featured?: boolean;
   // Care attributes. Callers pass values already narrowed by
   // lib/plant-attributes.ts — an unrecognised string would otherwise match
@@ -97,6 +99,7 @@ export async function getProducts(params: PaginationParams & {
     available,
     minPrice,
     maxPrice,
+    marketId,
     featured,
     lightNeed,
     waterNeed,
@@ -151,12 +154,18 @@ export async function getProducts(params: PaginationParams & {
   if (petSafe) where.petSafe = true;
 
   if (minPrice || maxPrice) {
+    const range = { ...(minPrice ? { gte: minPrice } : {}), ...(maxPrice ? { lte: maxPrice } : {}) };
+    const now = new Date();
+    const live = { marketId: marketId ?? "none", effectiveFrom: { lte: now }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] };
+    // The price the visitor sees: the market's where it sets one, else the
+    // national price. ponytail: an older market row still live alongside a
+    // newer one can match too; close rows on write if that ever shows.
     where.variants = {
       some: {
-        price: {
-          ...(minPrice ? { gte: minPrice } : {}),
-          ...(maxPrice ? { lte: maxPrice } : {}),
-        },
+        OR: [
+          { marketPrices: { some: { ...live, price: range } } },
+          { marketPrices: { none: live }, price: range },
+        ],
       },
     };
   }

@@ -14,7 +14,7 @@ export function FounderNote({ content }: { content: HomeContent["story"] }) {
     <section className="pn-container pn-section relative">
       <div className="grid items-center gap-8 md:grid-cols-[0.85fr_1.15fr] md:gap-14">
         <div className="relative">
-          <div className="pn-arch relative aspect-4/3 overflow-hidden sm:aspect-4/5 bg-pn-sage-100 transition-transform duration-500 hover:scale-[1.01]">
+          <div className="pn-arch relative aspect-4/3 overflow-hidden sm:aspect-4/5 bg-pn-sage-100 duration-500">
             {content.portrait ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -82,7 +82,7 @@ export function FounderNote({ content }: { content: HomeContent["story"] }) {
               {content.ctaLabel}
               <ArrowRight
                 data-icon="inline-end"
-                className="transition-transform duration-300 group-hover:translate-x-1"
+                className="duration-300"
               />
             </Link>
           </Button>

@@ -5,7 +5,6 @@ import { FounderNote } from "@/components/customer/founder-note";
 import { CareGuideCards } from "@/components/customer/care-guide-cards";
 import { Reveal, Stagger, StaggerItem } from "@/components/customer/reveal";
 import { LeafRule } from "@/components/shared/leaf-mark";
-import { NatureAccent } from "@/components/shared/nature-accent";
 import { STORY_PRINCIPLES } from "@/lib/brand-story";
 import { getHomeContent } from "@/lib/actions/home-content";
 
@@ -22,16 +21,6 @@ export default async function OurStoryPage() {
     <>
       <Reveal>
         <section className="pn-band-pine pn-section relative isolate overflow-x-clip">
-          <NatureAccent
-            name="palm-frond"
-            width={260}
-            className="bottom-1 -left-10 -z-10 hidden opacity-40 md:block"
-          />
-          <NatureAccent
-            name="areca-palm-frond"
-            width={240}
-            className="top-0 -right-6 -z-10 hidden -scale-y-100 opacity-35 lg:block"
-          />
           <div className="pn-container max-w-3xl text-center">
             <p className="pn-eyebrow opacity-70">Hazaribagh, Jharkhand</p>
             <h1 className="pn-editorial mt-4 text-4xl leading-[1.1] md:text-6xl">
@@ -93,11 +82,11 @@ export default async function OurStoryPage() {
             </p>
             <Link
               href="/shop"
-              className="group mt-7 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground transition-colors hover:bg-[color-mix(in_oklch,var(--primary),black_14%)] active:scale-[0.98]"
+              className="group mt-7 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground transition-colors hover:bg-[color-mix(in_oklch,var(--primary),black_14%)]"
             >
               Browse the shop
               <ArrowRight
-                className="size-4 transition-transform duration-300 group-hover:translate-x-1"
+                className="size-4 duration-300"
                 aria-hidden
               />
             </Link>

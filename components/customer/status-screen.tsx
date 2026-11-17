@@ -21,7 +21,6 @@ export function StatusScreen({
   return (
     <div className="pn-container flex min-h-[65vh] max-w-lg flex-col items-center justify-center py-16 text-center">
       <div className="relative">
-        <span aria-hidden className="pn-sun -top-4 -right-3 size-16" />
         <span className="pn-arch relative flex size-24 items-center justify-center bg-pn-sage-100 text-pn-green-700">
           <LeafMark className="size-9" strokeWidth={1.4} />
         </span>

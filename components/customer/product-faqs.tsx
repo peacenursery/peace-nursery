@@ -42,7 +42,6 @@ export function ProductFaqs({ faqs }: { faqs: Faq[] }) {
             side by side — an FAQ stacked under a full-width headline pushes
             the first question below the fold on a laptop. */}
         <div className="pn-panel pn-band-pine relative flex flex-col justify-end overflow-hidden p-7 md:p-8">
-          <span aria-hidden className="pn-sun -top-14 -right-10 size-44 opacity-90" />
           <IllustrationWateringCan className="relative size-20" />
           <p className="pn-editorial relative mt-6 text-[length:var(--pn-text-h3)] leading-tight">
             Bindass poochho.
@@ -65,7 +64,7 @@ export function ProductFaqs({ faqs }: { faqs: Faq[] }) {
                 <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-4 text-[0.9375rem] font-semibold">
                   {faq.question}
                   <ChevronDown
-                    className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                    className="size-4 shrink-0 text-muted-foreground group-open:rotate-180"
                     aria-hidden
                   />
                 </summary>

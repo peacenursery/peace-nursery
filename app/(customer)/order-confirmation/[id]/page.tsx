@@ -58,7 +58,6 @@ export default async function OrderConfirmationPage({
           direction, and it keeps the one moment of celebration on brand. */}
       <div className="flex flex-col items-center text-center">
         <span className="pn-arch relative flex size-24 items-center justify-center bg-pn-sage-100 text-pn-green-700">
-          <span aria-hidden className="pn-sun -top-4 -right-3 size-12" />
           <LeafMark className="relative size-9" strokeWidth={1.4} />
         </span>
 

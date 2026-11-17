@@ -125,12 +125,14 @@ const profileSchema = z
     email: optionalTextSchema(200).optional(),
     gstin: optionalTextSchema(20).optional(),
     about: optionalTextSchema(2_000).optional(),
-    operatingHours: optionalTextSchema(100).optional(),
+    openHour: z.number().int().min(0).max(23),
+    closeHour: z.number().int().min(1).max(24),
     prepDays: z.number().int().min(0).max(14),
     logo: catalogueImageUrl.nullable().optional(),
     banner: catalogueImageUrl.nullable().optional(),
   })
-  .strip();
+  .strip()
+  .refine((d) => d.closeHour - d.openHour >= 2, { message: "Stay open at least 2 hours a day", path: ["closeHour"] });
 
 /**
  * What the outlet runs itself: its store page and contact details. Type,

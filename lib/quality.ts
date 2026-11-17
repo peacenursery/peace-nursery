@@ -37,6 +37,39 @@ export async function qualityScore(outletId: string) {
   return { delivered, upheld, score: scoreFrom(delivered, upheld) };
 }
 
+/** Scores for many outlets in two queries; outlets below the minimum are absent. */
+export async function qualityScores(outletIds: string[]): Promise<Map<string, number>> {
+  if (outletIds.length === 0) return new Map();
+  const since = daysAgo(QUALITY_WINDOW_DAYS);
+  const [delivered, upheld] = await Promise.all([
+    prisma.delivery.groupBy({
+      by: ["outletId"],
+      where: { outletId: { in: outletIds }, status: "DELIVERED", deliveredAt: { gte: since } },
+      _count: { _all: true },
+    }),
+    prisma.returnRequest.findMany({
+      where: {
+        delivery: { outletId: { in: outletIds } },
+        outletAtFault: true,
+        resolution: { not: "REJECT" },
+        resolvedAt: { gte: since },
+      },
+      select: { delivery: { select: { outletId: true } } },
+    }),
+  ]);
+  const bad = new Map<string, number>();
+  for (const r of upheld) {
+    const id = r.delivery?.outletId;
+    if (id) bad.set(id, (bad.get(id) ?? 0) + 1);
+  }
+  const scores = new Map<string, number>();
+  for (const d of delivered) {
+    const score = d.outletId ? scoreFrom(d._count._all, bad.get(d.outletId) ?? 0) : null;
+    if (d.outletId && score !== null) scores.set(d.outletId, score);
+  }
+  return scores;
+}
+
 /**
  * After an upheld complaint: below ALERT, the people who can suspend outlets
  * are told; below SUSPEND, a partner is suspended — routing and its products

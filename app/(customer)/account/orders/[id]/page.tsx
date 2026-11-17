@@ -1,9 +1,11 @@
 export const dynamic = "force-dynamic";
 
+import { DeliveryChat } from "@/components/shared/delivery-chat";
+import { getDeliveryChatUnread } from "@/lib/actions/delivery-chat";
 import { redirect, notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { AlertTriangle, ArrowLeft, CalendarDays } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CalendarDays, Phone } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { getOrderByIdForCustomer } from "@/lib/actions/orders";
 import { Button } from "@/components/ui/button";
@@ -95,6 +97,7 @@ export default async function OrderDetailPage(props: {
   const parcels = order.deliveries.filter((d) => d.status !== "REJECTED");
   const parcelOf = new Set(parcels.map((d) => d.id));
   const dropped = order.items.filter((i) => i.cancelledAt && !(i.deliveryId && parcelOf.has(i.deliveryId)));
+  const chatUnread = await getDeliveryChatUnread(parcels.map((d) => d.id));
   const boxes = [
     ...parcels.map((d, index) => {
       const items = order.items.filter((i) => i.deliveryId === d.id);
@@ -111,7 +114,11 @@ export default async function OrderDetailPage(props: {
               : formatArrival(d.etaDaysMin, d.etaDaysMax, order.createdAt),
         tracking: d.trackingNumber ? `${d.courierName ?? "Courier"} AWB ${d.trackingNumber}` : null,
         otp: d.status === "OUT_FOR_DELIVERY" ? d.otp : null,
-        rider: d.status === "OUT_FOR_DELIVERY" ? d.rider : null,
+        // The rider's name and number from pickup until handover: a plain
+        // tel: link, no masking — the phone's own dialler does the calling.
+        rider: d.riderId && ["READY", "OUT_FOR_DELIVERY", "DELIVERY_FAILED"].includes(d.status) ? d.rider : null,
+        // Chat with the rider from pickup until it's handed over.
+        chatId: d.riderId && ["READY", "OUT_FOR_DELIVERY", "DELIVERY_FAILED"].includes(d.status) ? d.id : null,
         failed: d.status === "DELIVERY_FAILED" ? d.failReason : null,
         cancelId: !canCancel && SELF_CANCELLABLE_DELIVERY_STATUSES.includes(d.status) ? d.id : null,
         reportId: reportable(d) ? d.id : null,
@@ -129,6 +136,7 @@ export default async function OrderDetailPage(props: {
             tracking: null,
             otp: null,
             rider: null,
+            chatId: null,
             failed: null,
             cancelId: null,
             reportId: null,
@@ -204,7 +212,7 @@ export default async function OrderDetailPage(props: {
             <div className="space-y-5">
             {boxes.map((box) => (
             <div key={box.key}>
-            {(boxes.length > 1 || box.detail || box.tracking || box.otp || box.failed) && (
+            {(boxes.length > 1 || box.detail || box.tracking || box.otp || box.failed || box.chatId || box.rider) && (
               <div className="mb-2 text-sm">
                 <p className="font-medium">{box.title}</p>
                 <p className="text-muted-foreground">
@@ -217,17 +225,34 @@ export default async function OrderDetailPage(props: {
                   <div className="mt-2 rounded-lg bg-pn-sage-100 p-3">
                     <p className="text-muted-foreground">Delivery OTP. Tell it to the rider at your door, not on a call.</p>
                     <p className="font-display text-3xl font-semibold tracking-[0.3em]">{box.otp}</p>
-                    {box.rider && (
-                      <p className="mt-1">
-                        {box.rider.name ?? "Your rider"}
-                        {box.rider.phone && (
-                          <a className="ml-2 text-primary underline" href={`tel:${box.rider.phone}`}>
-                            Call
-                          </a>
-                        )}
-                      </p>
+                  </div>
+                )}
+                {box.rider && (
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border p-3">
+                    <span>
+                      <span className="text-muted-foreground">Your rider: </span>
+                      <span className="font-medium">{box.rider.name ?? "Peace Nursery rider"}</span>
+                    </span>
+                    {box.rider.phone && (
+                      <a
+                        className="inline-flex items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline"
+                        href={`tel:+91${box.rider.phone.replace(/\D/g, "").slice(-10)}`}
+                      >
+                        <Phone className="size-3.5" aria-hidden />
+                        Call {box.rider.phone}
+                      </a>
                     )}
                   </div>
+                )}
+                {box.chatId && (
+                  <DeliveryChat
+                    deliveryId={box.chatId}
+                    userId={session.user.id!}
+                    as="customer"
+                    label={`Chat with ${box.rider?.name?.split(" ")[0] ?? "your rider"}`}
+                    unread={chatUnread[box.chatId] ?? 0}
+                    className="mt-2"
+                  />
                 )}
               </div>
             )}

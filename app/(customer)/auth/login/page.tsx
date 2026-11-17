@@ -1,15 +1,18 @@
 export const dynamic = "force-dynamic";
 
+import Image from "next/image";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { safeNext } from "@/lib/constants";
 import { AuthForm } from "@/components/customer/auth-form";
-import { LeafMark } from "@/components/shared/leaf-mark";
-import { NatureAccent } from "@/components/shared/nature-accent";
-import { Reveal } from "@/components/customer/reveal";
 
 export const metadata = { title: "Sign in" };
 
+/**
+ * A plain split screen, the shape people already know: a photograph on the
+ * left (hidden on phones), the form on the right. Sign in and sign up are the
+ * same form; a link under it switches between them.
+ */
 export default async function LoginPage({
   searchParams,
 }: {
@@ -20,33 +23,28 @@ export default async function LoginPage({
   if (await auth()) redirect(safeNext(next));
 
   return (
-    <Reveal className="pn-container flex min-h-[70vh] max-w-md flex-col justify-center py-16">
-      <div className="relative isolate">
-        {/* The signature, at its smallest: a sun rising behind an arch. */}
-        <span aria-hidden className="pn-sun -top-6 right-8 size-24" />
-        <NatureAccent
-          name="pothos-leaf-heart"
-          width={70}
-          className="-top-4 -left-6 -z-10 opacity-70"
-        />
-        <NatureAccent
-          name="foliage-sprig-branching"
-          width={110}
-          className="-bottom-6 -right-6 -z-10 opacity-45"
-        />
-
-        <div className="pn-arch relative bg-pn-ivory px-8 pt-14 pb-8 ring-1 ring-foreground/8">
-          <div className="flex flex-col items-center text-center">
-            <LeafMark className="size-9 text-pn-green-700" strokeWidth={1.4} />
-            <p className="pn-eyebrow mt-5 text-pn-green-700">Peace Nursery</p>
-            <h1 className="mt-3 text-3xl">Good to see you</h1>
-            <p className="mt-3 text-sm text-muted-foreground">
-              Sign in to follow your orders, save addresses, and keep track of
-              what you are growing.
+    <div className="pn-container py-8 md:py-12">
+      <div className="grid overflow-hidden rounded-card bg-pn-neutral-0 ring-1 ring-foreground/8 md:grid-cols-2">
+        <div className="relative hidden min-h-[560px] md:block">
+          <Image
+            src="/demo/scenes/nursery.jpg"
+            alt=""
+            fill
+            priority
+            sizes="50vw"
+            className="object-cover"
+          />
+          <div className="absolute inset-0 bg-linear-to-t from-pn-charcoal/70 via-pn-charcoal/10 to-transparent" />
+          <div className="absolute inset-x-0 bottom-0 p-10 text-pn-neutral-0">
+            <p className="pn-eyebrow text-pn-neutral-0/80">Peace Nursery</p>
+            <p className="mt-3 max-w-sm text-2xl leading-snug">
+              Healthy plants, grown in Hazaribagh and delivered to your door.
             </p>
           </div>
+        </div>
 
-          <div className="mt-8">
+        <div className="flex items-center justify-center px-6 py-10 sm:px-12">
+          <div className="w-full max-w-sm">
             <AuthForm
               next={safeNext(next)}
               initialError={
@@ -56,6 +54,6 @@ export default async function LoginPage({
           </div>
         </div>
       </div>
-    </Reveal>
+    </div>
   );
 }

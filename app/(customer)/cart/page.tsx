@@ -23,7 +23,6 @@ const formatINR = (value: number) =>
     currency: "INR",
     maximumFractionDigits: 0,
   }).format(value);
-import { NatureAccent } from "@/components/shared/nature-accent";
 import { Reveal, Stagger, StaggerItem } from "@/components/customer/reveal";
 
 export const metadata = { title: "Cart" };
@@ -121,11 +120,6 @@ export default async function CartPage() {
 
   return (
     <Reveal className="pn-container pn-section-tight relative isolate overflow-x-clip">
-      <NatureAccent
-        name="eucalyptus-leaf-round"
-        width={140}
-        className="pn-leaf-sway-slow -top-2 right-4 -z-10 hidden opacity-60 md:block"
-      />
       <h1 className="pn-rise">
         {itemCount} {itemCount === 1 ? "thing" : "things"} on the way to you
       </h1>

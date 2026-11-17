@@ -11,6 +11,7 @@ import { ButtonSpinner } from "@/components/ui/loaders";
 import { ImageUploadField } from "@/components/outlet/image-upload-field";
 import { updateOutletProfile } from "@/lib/actions/outlet";
 import { MEDIA_FOLDERS } from "@/lib/constants";
+import { hourLabel } from "@/lib/datetime";
 
 type Profile = {
   name: string;
@@ -19,7 +20,8 @@ type Profile = {
   email: string;
   gstin: string;
   about: string;
-  operatingHours: string;
+  openHour: number;
+  closeHour: number;
   prepDays: number;
   logo: string | null;
   banner: string | null;
@@ -66,7 +68,26 @@ export function OutletProfileForm({ slug, initial }: { slug: string; initial: Pr
           {text("phone", "Phone", { inputMode: "tel" })}
           {text("email", "Email for customer complaints", { type: "email" })}
           {text("gstin", "GSTIN")}
-          {text("operatingHours", "Hours", { placeholder: "9:00 AM - 7:00 PM" })}
+          <div className="grid grid-cols-2 gap-2">
+            {(["openHour", "closeHour"] as const).map((k) => (
+              <div key={k} className="space-y-2">
+                <Label htmlFor={`profile-${k}`}>{k === "openHour" ? "Opens" : "Closes"}</Label>
+                <select
+                  id={`profile-${k}`}
+                  value={p[k]}
+                  onChange={(e) => set(k, Number(e.target.value))}
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                >
+                  {Array.from({ length: 24 }, (_, i) => (k === "openHour" ? i : i + 1)).map((h) => (
+                    <option key={h} value={h}>
+                      {hourLabel(h)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+            <p className="col-span-2 text-xs text-muted-foreground">Every day, IST. New orders only count down while you&apos;re open.</p>
+          </div>
           <div className="space-y-2">
             <Label htmlFor="profile-prep">Days to get an order ready</Label>
             <Input

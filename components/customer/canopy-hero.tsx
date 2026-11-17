@@ -3,7 +3,6 @@ import Link from "next/link";
 import { ArrowRight, Droplets } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
-import { Magnetic } from "@/components/customer/magnetic";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { StatusBadges } from "@/components/customer/status-badges";
 import {
@@ -122,17 +121,12 @@ export function CanopyHero({
           </p>
 
           <div className="pn-rise mt-8 flex flex-wrap items-center gap-3" style={rise(240)}>
-            <Magnetic>
               <Button size="lg" className="group rounded-full px-7 shadow-pn-sm" asChild>
                 <Link href={content.primaryHref || "/shop"}>
                   {content.primaryLabel}
-                  <ArrowRight
-                    data-icon="inline-end"
-                    className="transition-transform duration-300 group-hover:translate-x-1"
-                  />
+                  <ArrowRight data-icon="inline-end" />
                 </Link>
               </Button>
-            </Magnetic>
 
             {content.secondaryLabel ? (
               <Link
@@ -145,7 +139,7 @@ export function CanopyHero({
           </div>
 
           <ul
-            className="pn-rise mt-8 grid grid-cols-3 gap-3 border-t border-foreground/8 pt-6 sm:mt-10 sm:gap-8"
+            className="pn-rise mt-10 hidden grid-cols-3 gap-8 border-t border-foreground/8 pt-6 sm:grid"
             style={rise(300)}
           >
             {trust.map(({ icon: Icon, value, label }) => (
@@ -161,10 +155,6 @@ export function CanopyHero({
         </div>
 
         <div className="relative z-10 mx-auto w-full max-w-md md:max-w-none">
-          <span
-            aria-hidden
-            className="pn-sun absolute -top-6 right-2 -z-10 size-32 opacity-90 sm:size-44 md:-right-4"
-          />
 
           <div className="pn-rise relative ml-auto aspect-4/3 w-[min(100%,32rem)] sm:aspect-4/5" style={rise(120)}>
             <div className="pn-arch absolute inset-0 overflow-hidden shadow-pn-lg ring-1 ring-foreground/6">
@@ -187,7 +177,7 @@ export function CanopyHero({
             </div>
 
             {spotlight?.wateringIntervalDays && (
-              <p className="pn-rise absolute top-[64%] left-3 z-20 inline-flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-full bg-pn-ivory py-2 pr-4 pl-2.5 text-xs font-semibold text-pn-charcoal shadow-pn-md sm:-left-10 sm:max-w-none" style={rise(420)}>
+              <p className="pn-rise absolute top-[64%] left-3 z-20 hidden sm:inline-flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-full bg-pn-ivory py-2 pr-4 pl-2.5 text-xs font-semibold text-pn-charcoal shadow-pn-md sm:-left-10 sm:max-w-none" style={rise(420)}>
                 <span className="flex size-6 items-center justify-center rounded-full bg-pn-sage-100">
                   <Droplets className="size-3.5 text-pn-green-700" aria-hidden />
                 </span>
@@ -198,7 +188,7 @@ export function CanopyHero({
             {spotlight && (
               <Link
                 href={`/shop/${spotlight.slug}`}
-                className="pn-rise group absolute -bottom-6 left-3 z-20 flex w-[min(19rem,calc(100%-1.5rem))] items-center gap-3 rounded-card bg-pn-ivory p-2.5 pr-4 shadow-pn-lg ring-1 ring-foreground/6 transition-transform duration-300 hover:-translate-y-1 sm:-left-12"
+                className="pn-rise group absolute -bottom-6 left-3 z-20 flex w-[min(19rem,calc(100%-1.5rem))] items-center gap-3 rounded-card bg-pn-ivory p-2.5 pr-4 shadow-pn-lg ring-1 ring-foreground/6 duration-300 sm:-left-12"
                 style={rise(360)}
               >
                 <span className="relative size-18 shrink-0 overflow-hidden rounded-inset">
@@ -225,7 +215,7 @@ export function CanopyHero({
                   )}
                 </span>
                 <ArrowRight
-                  className="size-4 shrink-0 text-primary transition-transform duration-300 group-hover:translate-x-1"
+                  className="size-4 shrink-0 text-primary duration-300"
                   aria-hidden
                 />
               </Link>

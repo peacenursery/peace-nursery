@@ -110,7 +110,7 @@ export function CareChips({
   }
 
   return (
-    <ul className="mt-6 grid gap-2.5 sm:grid-cols-3">
+    <ul className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
       {chips.map(({ key, icon: Icon, title, detail, tone }) => (
         <li
           key={key}

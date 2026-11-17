@@ -130,7 +130,7 @@ export function ChatWidget({
           setOpen(true);
           void refresh();
         }}
-        className="fixed right-4 bottom-[calc(var(--pn-mobile-nav-height)+1rem)] z-50 flex size-12 md:bottom-4 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105"
+        className="fixed right-4 bottom-[calc(var(--pn-mobile-nav-height)+1rem)] z-50 flex size-12 md:bottom-4 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg"
         aria-label={
           unreadCount > 0
             ? `Support chat, ${unreadCount} unread`

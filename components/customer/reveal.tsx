@@ -20,7 +20,7 @@ export function Reveal({
   children,
   className,
   delay = 0,
-  y = 22,
+  y = 14,
 }: {
   children: ReactNode;
   className?: string;
@@ -31,8 +31,8 @@ export function Reveal({
     <MotionConfig reducedMotion="user">
       <motion.div
         className={cn(className)}
-        initial={{ y, opacity: 0.72, scale: 0.985 }}
-        whileInView={{ y: 0, opacity: 1, scale: 1 }}
+        initial={{ y, opacity: 0.6 }}
+        whileInView={{ y: 0, opacity: 1 }}
         viewport={{ once: true, amount: 0.12, margin: "0px 0px -40px 0px" }}
         transition={{ duration: 0.55, delay, ease: EASE }}
       >
@@ -89,11 +89,10 @@ export function StaggerItem({
       className={cn(className)}
       role={role}
       variants={{
-        hidden: { opacity: 0.65, y: 18, scale: 0.98 },
+        hidden: { opacity: 0.4, y: 12 },
         show: {
           opacity: 1,
           y: 0,
-          scale: 1,
           transition: { duration: 0.45, ease: EASE },
         },
       }}

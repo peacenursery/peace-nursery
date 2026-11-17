@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Logo } from "@/components/shared/logo";
-import { NatureAccent } from "@/components/shared/nature-accent";
 import {
   APP_NAME,
   SUPPORT_EMAIL,
@@ -30,6 +29,7 @@ const COLUMNS = [
     heading: "Explore",
     links: [
       { href: "/our-story", label: "Our story" },
+      { href: "/stores", label: "Our nurseries" },
       { href: "/plant-match", label: "Plant match" },
       { href: "/services/diagnosis", label: "Dr. Green diagnosis" },
       { href: "/contact", label: "Contact us" },
@@ -58,16 +58,6 @@ function FooterFoliage() {
       aria-hidden
       className="pointer-events-none absolute inset-0 z-0 hidden overflow-hidden md:block"
     >
-      <NatureAccent
-        name="foliage-sprig-branching"
-        width={520}
-        className="-right-16 -bottom-20 opacity-[0.14]"
-      />
-      <NatureAccent
-        name="fern-frond"
-        width={340}
-        className="right-6 -bottom-14 opacity-[0.12]"
-      />
     </div>
   );
 }

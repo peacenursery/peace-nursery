@@ -120,7 +120,7 @@ export function PlantMatchQuiz() {
             <button
               type="button"
               onClick={() => choose(option.value)}
-              className="group flex h-full w-full flex-col pn-card p-5 text-left transition-all hover:-translate-y-0.5 hover:shadow-pn-md focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="group flex h-full w-full flex-col pn-card p-5 text-left transition-all hover:shadow-pn-md focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <span className="text-base font-semibold">{option.label}</span>
               <span className="mt-1 text-sm text-muted-foreground">
@@ -129,7 +129,7 @@ export function PlantMatchQuiz() {
               <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-primary">
                 {isLast ? "See my matches" : "Next"}
                 <ArrowRight
-                  className="size-4 transition-transform group-hover:translate-x-0.5"
+                  className="size-4"
                   aria-hidden
                 />
               </span>

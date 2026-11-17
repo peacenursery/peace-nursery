@@ -1,0 +1,5 @@
+
+-- AlterTable
+ALTER TABLE "Outlet" ADD COLUMN     "closeHour" INTEGER NOT NULL DEFAULT 19,
+ADD COLUMN     "openHour" INTEGER NOT NULL DEFAULT 9;
+

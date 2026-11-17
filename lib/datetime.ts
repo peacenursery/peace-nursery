@@ -6,6 +6,12 @@ export function toDatetimeLocal(date: Date | string | null | undefined): string 
   return d.toISOString().slice(0, 16)
 }
 
+/** 9 → "9 AM", 19 → "7 PM", 0 and 24 → "12 AM". */
+export function hourLabel(h: number): string {
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12} ${h % 24 < 12 ? "AM" : "PM"}`;
+}
+
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 

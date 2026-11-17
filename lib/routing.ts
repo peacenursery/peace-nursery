@@ -4,6 +4,7 @@ import { bundleAvailability } from "@/lib/bundles";
 import type { Coverage, OutletRef } from "@/lib/coverage";
 import { candidateSources } from "@/lib/delivery-availability";
 import { staleStockCutoff } from "@/lib/outlet-products";
+import { qualityScores } from "@/lib/quality";
 import {
   COD_MAX_ORDER_RUPEES,
   DELIVERY_RESTRICTIONS,
@@ -11,6 +12,7 @@ import {
   LISTING_STATUSES,
   MIN_CONTRIBUTION_MARGIN_RUPEES,
   OUTLET_TYPES,
+  QUALITY_ALERT_SCORE,
   PRODUCT_KINDS,
 } from "@/lib/constants";
 
@@ -29,10 +31,11 @@ import {
  * The cart, checkout and order placement all call this with the same
  * coverage, so the deliveries the customer is shown are the ones placed.
  *
- * ponytail: preference is the coverage order (distance, then courier ETA),
- * not the weighted score of plan §6.1 — there are no reliability or quality
- * scores to weigh yet (Phase 6). Stale stock is not excluded either; that
- * matters once partners hold stock (Phase 5).
+ * Preference is the coverage order (distance, then courier ETA), except an
+ * outlet scoring below QUALITY_ALERT_SCORE drops behind the healthy ones in
+ * its group (local or courier): still used when it's the only one with stock.
+ * ponytail: a demotion, not the weighted score of plan §6.1; weigh distance
+ * against score when there are enough outlets per area for it to matter.
  */
 
 export type RouteLine = {
@@ -142,6 +145,11 @@ export async function route(
     fillers.set(line.variantId, can);
   }
 
+  const scores = await qualityScores(outletIds);
+  const weak = (o: OutletRef) => (scores.get(o.id) ?? 1) < QUALITY_ALERT_SCORE;
+  // Stable: healthy outlets keep their distance order, weak ones follow.
+  const healthyFirst = (list: OutletRef[]) => [...list.filter((o) => !weak(o)), ...list.filter(weak)];
+
   const groups = new Map<string, DeliveryGroup>();
   const add = (outlet: OutletRef, variantId: string) => {
     const group = groups.get(outlet.id) ?? {
@@ -172,14 +180,14 @@ export async function route(
 
   // Ride along with a delivery that is happening anyway.
   open = open.filter((line) => {
-    const rider = fillers.get(line.variantId)!.find((o) => groups.has(o.id));
+    const rider = healthyFirst(fillers.get(line.variantId)!).find((o) => groups.has(o.id));
     if (rider) add(rider, line.variantId);
     return !rider;
   });
 
   // Fewest new deliveries: the outlet covering most of what is left, again
   // and again. Ties go to the more preferred outlet (earlier in coverage).
-  const preference = [...coverage.local, ...coverage.courier];
+  const preference = [...healthyFirst(coverage.local), ...healthyFirst(coverage.courier)];
   while (open.length > 0) {
     let best: OutletRef | null = null;
     let bestCount = 0;

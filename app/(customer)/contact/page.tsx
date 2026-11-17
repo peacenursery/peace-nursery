@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { ContactForm } from "@/components/customer/contact-form";
 import { Reveal } from "@/components/customer/reveal";
-import { NatureAccent } from "@/components/shared/nature-accent";
 import { SUPPORT_EMAIL, SUPPORT_PHONE } from "@/lib/constants";
 
 export const metadata: Metadata = {
@@ -16,11 +15,6 @@ export default function ContactPage() {
     <>
       <Reveal>
         <section className="pn-band-pine pn-section relative isolate overflow-x-clip">
-          <NatureAccent
-            name="fern-frond"
-            width={240}
-            className="bottom-0 -left-8 -z-10 hidden opacity-35 md:block"
-          />
           <div className="pn-container max-w-2xl text-center">
             <p className="pn-eyebrow opacity-70">We are here</p>
             <h1 className="pn-editorial mt-4 text-4xl leading-[1.1] md:text-5xl">

@@ -27,19 +27,28 @@ export type ConversationMessage = {
 };
 
 /**
- * Agent side of a conversation. Posting derives `isStaff` on the server from
+ * One support conversation. Posting derives `isStaff` on the server from
  * the caller's role — the client never asserts it, so a customer replaying
  * this action cannot post as staff.
+ *
+ * `side="staff"` (default) is the agent's view with the status control;
+ * `side="outlet"` is an outlet team writing to Peace Nursery.
  */
 export function TicketConversation({
   ticketId,
   status,
   messages,
+  side = "staff",
+  otherLabel = "Customer",
 }: {
   ticketId: string;
   status: string;
   messages: ConversationMessage[];
+  side?: "staff" | "outlet";
+  /** What the staff view calls the other party. */
+  otherLabel?: string;
 }) {
+  const staff = side === "staff";
   const [draft, setDraft] = useState("");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
@@ -61,6 +70,7 @@ export function TicketConversation({
 
   return (
     <div className="space-y-4">
+      {staff && (
       <div className="flex items-center gap-2">
         <span className="text-sm text-muted-foreground">Status</span>
         <Select
@@ -92,25 +102,28 @@ export function TicketConversation({
           </SelectContent>
         </Select>
       </div>
+      )}
 
       <div className="max-h-[26rem] space-y-3 overflow-y-auto rounded-lg border p-4">
         {messages.length === 0 && (
           <p className="text-sm text-muted-foreground">No messages yet.</p>
         )}
-        {messages.map((m) => (
+        {messages.map((m) => {
+          const mine = m.isStaff === staff;
+          return (
           <div
             key={m.id}
-            className={m.isStaff ? "flex justify-end" : "flex justify-start"}
+            className={mine ? "flex justify-end" : "flex justify-start"}
           >
             <div
               className={
-                m.isStaff
+                mine
                   ? "max-w-[75%] rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground"
                   : "max-w-[75%] rounded-lg bg-muted px-3 py-2 text-sm"
               }
             >
               <p className="mb-0.5 text-xs opacity-80">
-                {m.isStaff ? "You" : "Customer"} ·{" "}
+                {mine ? "You" : staff ? otherLabel : "Peace Nursery"} ·{" "}
                 {new Date(m.createdAt).toLocaleString("en-IN", {
                   dateStyle: "short",
                   timeStyle: "short",
@@ -130,9 +143,13 @@ export function TicketConversation({
               )}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
+      {status === "CLOSED" && !staff ? (
+        <p className="text-sm text-muted-foreground">This conversation is closed. Start a new one if you need more help.</p>
+      ) : (
       <div className="flex gap-2">
         <Textarea
           value={draft}
@@ -152,6 +169,7 @@ export function TicketConversation({
           {pending ? "Sending…" : "Send"}
         </Button>
       </div>
+      )}
     </div>
   );
 }
