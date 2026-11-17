@@ -1,6 +1,5 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { razorpay } from "@/lib/razorpay";
 import { toPaise } from "@/lib/commerce/money";
 import { createNotification } from "@/lib/notify";
 import { daysAgo } from "@/lib/outlet-products";
@@ -11,24 +10,32 @@ import {
   GATEWAY_FEE_RATE,
   GST_ON_COMMISSION_RATE,
   LEDGER_KINDS as L,
+  MIN_WITHDRAWAL_RUPEES,
   OUTLET_TYPES,
   PRODUCT_KINDS,
   RETURN_WINDOW_HOURS,
   TCS_RATE,
   TDS_RATE,
+  WITHDRAWAL_METHODS,
+  WITHDRAWAL_STATUSES as W,
 } from "@/lib/constants";
 
 /**
- * Money between Peace Nursery and its partner outlets (plan §8). Own outlets
- * never appear here: their money is Peace Nursery's.
+ * Money between Peace Nursery and its partner outlets: each partner's wallet.
+ * Own outlets never appear here: their money is Peace Nursery's.
  *
- * The ledger (OutletLedgerEntry) is the truth; Razorpay Route is how a
- * positive balance reaches the outlet's bank. Each partner delivery earns
- * once, when it is DELIVERED — re-routes and cancellations before that never
- * touch the ledger, so nothing has to be reversed for them. The transfer goes
- * out of a customer payment straight away, on hold until the return window
- * closes, and Razorpay releases it itself. Cash the outlet's rider kept is a
- * debit netted from the next transfer.
+ * Every online payment lands in Peace Nursery's Razorpay account; cash on
+ * delivery stays with the outlet's rider. The ledger (OutletLedgerEntry) is
+ * the wallet: signed paise, + Peace Nursery owes the outlet, − the outlet
+ * owes Peace Nursery. A delivered order books itemised lines — sale, supply,
+ * fee, commission, its GST, TCS, TDS, gateway fee, coupons, cash kept — so
+ * the outlet can see why its balance moved. Those lines become withdrawable
+ * when the return window closes (`releaseAt`).
+ *
+ * The outlet asks to be paid (WithdrawalRequest); finance pays it offline —
+ * cash, bank transfer or UPI, never a gateway — and records how, which writes
+ * the WITHDRAWAL debit. Before 18 Nov 2026 partners were paid through
+ * Razorpay Route; those rows (EARNING, TRANSFER, REVERSAL) still count.
  */
 
 export type EarningLine = {
@@ -38,36 +45,59 @@ export type EarningLine = {
   /** Per unit, for a platform line. */
   supplyPaise: number | null;
   commissionPercent: number;
+  /** The outlet's own coupon on this line (it funds it). */
+  shopDiscountPaise?: number;
+  /** Peace Nursery's coupon and points on this line (Peace Nursery funds it). */
+  platformDiscountPaise?: number;
 };
 
+export type StatementLine = { kind: string; amount: number };
+
 /**
- * What one delivery owes the outlet, in paise (plan §8.2):
+ * One delivery's statement lines, in paise:
  *
- *     Σ outlet-product lines − commission − GST on it − TCS − TDS
- *   + Σ supply price × qty for platform lines
+ *   + your products sold (price × qty, before coupons)
+ *   − your coupon on them
+ *   − commission, GST on it, TCS and TDS — on what the customer paid for them
+ *   + Peace Nursery products supplied (supply price × qty)
  *   + the delivery fee
- *   − gateway fee on its own lines and fee (not when paid in cash)
+ *   − gateway fee on your share (online payments only)
  *
- * Platform-funded discounts never reduce it: lines count at the price sold.
+ * Peace Nursery's own coupon and points never reduce it: they show as a ₹0
+ * PLATFORM_DISCOUNT line for the record. `earning` is the sum.
  */
 export function deliveryEarning(lines: EarningLine[], feePaise: number, online: boolean) {
-  let earning = feePaise;
+  const total: Record<string, number> = {};
+  const add = (kind: string, amount: number) => (total[kind] = (total[kind] ?? 0) + amount);
   let gatewayBase = feePaise;
+
   const perLine = lines.map((l) => {
     if (l.kind === PRODUCT_KINDS.OUTLET) {
       const value = l.unitPaise * l.quantity;
-      const commission = Math.round((value * l.commissionPercent) / 100);
-      const tax =
-        Math.round(commission * GST_ON_COMMISSION_RATE) + Math.round(value * TCS_RATE) + Math.round(value * TDS_RATE);
-      earning += value - commission - tax;
-      gatewayBase += value;
-      return { commission, supplyPaise: null };
+      const shop = Math.min(value, Math.max(0, l.shopDiscountPaise ?? 0));
+      const paid = value - shop;
+      const commission = Math.round((paid * l.commissionPercent) / 100);
+      add(L.SALE, value);
+      add(L.SHOP_COUPON, -shop);
+      add(L.COMMISSION, -commission);
+      add(L.COMMISSION_GST, -Math.round(commission * GST_ON_COMMISSION_RATE));
+      add(L.TCS, -Math.round(paid * TCS_RATE));
+      add(L.TDS, -Math.round(paid * TDS_RATE));
+      add(L.PLATFORM_DISCOUNT, 0);
+      gatewayBase += paid;
+      return { commission, supplyPaise: null, platformDiscount: Math.max(0, l.platformDiscountPaise ?? 0) };
     }
-    earning += (l.supplyPaise ?? 0) * l.quantity;
-    return { commission: null, supplyPaise: l.supplyPaise };
+    add(L.SUPPLY, (l.supplyPaise ?? 0) * l.quantity);
+    return { commission: null, supplyPaise: l.supplyPaise, platformDiscount: 0 };
   });
+  add(L.DELIVERY_FEE, feePaise);
   const gateway = online ? Math.round(gatewayBase * GATEWAY_FEE_RATE) : 0;
-  return { earning: earning - gateway, gateway, lines: perLine };
+  add(L.GATEWAY_FEE, -gateway);
+
+  const statement: StatementLine[] = Object.entries(total).map(([kind, amount]) => ({ kind, amount }));
+  const earning = statement.reduce((sum, s) => sum + s.amount, 0);
+  const platformDiscount = perLine.reduce((sum, l) => sum + l.platformDiscount, 0);
+  return { earning, gateway, statement, platformDiscount, lines: perLine };
 }
 
 /** An outlet's balance in paise: positive, Peace Nursery owes it. */
@@ -77,11 +107,32 @@ export async function outletBalance(outletId: string): Promise<number> {
 }
 
 const isUniqueViolation = (error: unknown) => (error as { code?: string })?.code === "P2002";
+const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 /**
- * A partner delivery was handed over: book what it earned (and the cash its
- * rider kept), freeze the line snapshots, then pay out. Runs once per
- * delivery; a second call is a no-op.
+ * Spread an order-level discount over its lines in proportion to their value,
+ * the rounding remainder on the largest line. Returns paise per item id.
+ */
+function prorate(discountPaise: number, items: Array<{ id: string; totalPaise: number }>): Map<string, number> {
+  const out = new Map<string, number>();
+  const base = items.reduce((s, i) => s + i.totalPaise, 0);
+  if (discountPaise <= 0 || base <= 0) return out;
+  let given = 0;
+  for (const i of items) {
+    const share = Math.floor((discountPaise * i.totalPaise) / base);
+    out.set(i.id, share);
+    given += share;
+  }
+  const largest = items.reduce((a, b) => (b.totalPaise > a.totalPaise ? b : a));
+  out.set(largest.id, (out.get(largest.id) ?? 0) + Math.min(discountPaise, base) - given);
+  return out;
+}
+
+/**
+ * A partner delivery was handed over: book its statement lines (and the cash
+ * its rider kept) and freeze the commission on each line. Runs once per
+ * delivery — every line is keyed `<KIND>:<deliveryId>` — so a second call is
+ * a no-op.
  */
 export async function settleDelivery(deliveryId: string) {
   const d = await prisma.delivery.findUnique({
@@ -91,8 +142,18 @@ export async function settleDelivery(deliveryId: string) {
       status: true,
       fee: true,
       outletId: true,
+      deliveredAt: true,
       outlet: { select: { type: true } },
       cashCollection: { select: { amount: true, mode: true } },
+      order: {
+        select: {
+          orderNumber: true,
+          couponCode: true,
+          couponDiscount: true,
+          pointsDiscount: true,
+          items: { where: { cancelledAt: null }, select: { id: true, total: true, outletDiscount: true } },
+        },
+      },
       items: {
         where: { cancelledAt: null },
         select: {
@@ -101,6 +162,7 @@ export async function settleDelivery(deliveryId: string) {
           price: true,
           quantity: true,
           supplyPrice: true,
+          outletDiscount: true,
           variant: {
             select: {
               product: {
@@ -120,6 +182,18 @@ export async function settleDelivery(deliveryId: string) {
   if (!d?.outletId || d.status !== DELIVERY_STATUSES.DELIVERED || d.outlet?.type !== OUTLET_TYPES.PARTNER) return;
   const outletId = d.outletId;
 
+  // What Peace Nursery's coupon and points took off the order, spread over
+  // its lines. The outlet's own coupon is already on its lines (outletDiscount)
+  // and is part of couponDiscount, so it comes off first.
+  const orderShopDiscount = d.order.items.reduce((s, i) => s + toPaise(Number(i.outletDiscount)), 0);
+  const platformCoupon = Math.max(0, toPaise(Number(d.order.couponDiscount)) - orderShopDiscount);
+  const points = toPaise(Number(d.order.pointsDiscount));
+  const platformDiscount = platformCoupon + points;
+  const platformShare = prorate(
+    platformDiscount,
+    d.order.items.map((i) => ({ id: i.id, totalPaise: toPaise(Number(i.total)) }))
+  );
+
   // Supply prices were frozen when the delivery was offered (lib/deliveries.ts freezeSupply).
   const lines: EarningLine[] = d.items.map((i) => {
     const sp = i.supplyPrice;
@@ -130,16 +204,40 @@ export async function settleDelivery(deliveryId: string) {
       quantity: i.quantity,
       supplyPaise: sp == null ? null : toPaise(Number(sp)),
       commissionPercent: rate == null ? DEFAULT_COMMISSION_PERCENT : Number(rate),
+      shopDiscountPaise: toPaise(Number(i.outletDiscount)),
+      platformDiscountPaise: platformShare.get(i.id) ?? 0,
     };
   });
   const cash = d.cashCollection?.mode === "CASH";
   const result = deliveryEarning(lines, toPaise(Number(d.fee)), !cash);
+  const releaseAt = await releaseAtFor(d.id, d.deliveredAt ?? new Date());
+
+  const notes: Record<string, string> = {
+    SHOP_COUPON: d.order.couponCode ? `Coupon ${d.order.couponCode}` : "Your coupon",
+    PLATFORM_DISCOUNT: [platformCoupon > 0 ? `Coupon ${d.order.couponCode ?? ""}`.trim() : null, points > 0 ? "Peace Points" : null]
+      .filter(Boolean)
+      .join(" + ")
+      .concat(` · customer saved ${rupees(result.platformDiscount)} on your products, paid by Peace Nursery`),
+  };
+  const rows = result.statement.filter((s) =>
+    s.kind === L.PLATFORM_DISCOUNT ? result.platformDiscount > 0 : s.amount !== 0
+  );
 
   try {
     await prisma.$transaction(async (tx) => {
-      await tx.outletLedgerEntry.create({
-        data: { outletId, deliveryId, kind: L.EARNING, amount: result.earning, key: `${L.EARNING}:${deliveryId}` },
-      });
+      for (const s of rows) {
+        await tx.outletLedgerEntry.create({
+          data: {
+            outletId,
+            deliveryId,
+            kind: s.kind,
+            amount: s.amount,
+            note: notes[s.kind] ?? null,
+            key: `${s.kind}:${deliveryId}`,
+            releaseAt,
+          },
+        });
+      }
       if (cash) {
         await tx.outletLedgerEntry.create({
           data: {
@@ -148,6 +246,7 @@ export async function settleDelivery(deliveryId: string) {
             kind: L.COD_CASH,
             amount: -toPaise(Number(d.cashCollection!.amount)),
             key: `${L.COD_CASH}:${deliveryId}`,
+            releaseAt,
           },
         });
       }
@@ -163,10 +262,9 @@ export async function settleDelivery(deliveryId: string) {
     if (isUniqueViolation(error)) return;
     throw error;
   }
-  await payOut(outletId);
 }
 
-/** When a delivery's transfer may leave hold: 48 h for plants, 7 days for anything else in it. */
+/** When a delivery's lines may be withdrawn: 48 h for plants, 7 days for anything else in it. */
 async function releaseAtFor(deliveryId: string, deliveredAt: Date) {
   const nonPlant = await prisma.orderItem.count({
     where: {
@@ -180,132 +278,9 @@ async function releaseAtFor(deliveryId: string, deliveredAt: Date) {
 }
 
 /**
- * Send a partner's positive balance through Razorpay Route, out of the
- * payments its recent deliveries were paid with, on hold until each
- * delivery's return window closes. The TRANSFER row is written (under a lock
- * on the outlet) before Razorpay is asked, so two payouts can't both spend
- * the same balance; a refused call deletes it again and the balance waits
- * for the next run. Returns the paise sent.
- *
- * ponytail: a payment's room is what's left of it after refunds and earlier
- * transfers, whichever outlet they went to; one outlet can use up a split
- * order's payment before another is paid, and that one waits for its next
- * payment. Per-delivery room if partners share orders often.
- */
-export async function payOut(outletId: string): Promise<number> {
-  const outlet = await prisma.outlet.findUnique({
-    where: { id: outletId },
-    select: { type: true, razorpayAccountId: true },
-  });
-  if (outlet?.type !== OUTLET_TYPES.PARTNER || !outlet.razorpayAccountId) return 0;
-
-  const delivered = await prisma.delivery.findMany({
-    where: { outletId, status: DELIVERY_STATUSES.DELIVERED, deliveredAt: { gte: daysAgo(30) } },
-    select: {
-      id: true,
-      orderId: true,
-      deliveredAt: true,
-      cashCollection: { select: { gatewayPaymentId: true, amount: true } },
-      order: {
-        select: {
-          payments: {
-            where: { razorpayPaymentId: { not: null }, status: { in: ["CAPTURED", "PARTIALLY_REFUNDED"] } },
-            select: { razorpayPaymentId: true, amount: true },
-          },
-        },
-      },
-    },
-    orderBy: { deliveredAt: "desc" },
-  });
-
-  let sent = 0;
-  for (const d of delivered) {
-    const online = d.order.payments[0];
-    const source = online
-      ? { id: online.razorpayPaymentId!, paise: toPaise(Number(online.amount)) }
-      : d.cashCollection?.gatewayPaymentId
-        ? { id: d.cashCollection.gatewayPaymentId, paise: toPaise(Number(d.cashCollection.amount)) }
-        : null;
-    if (!source) continue;
-    const releaseAt = await releaseAtFor(d.id, d.deliveredAt!);
-
-    const row = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "Outlet" WHERE id = ${outletId} FOR UPDATE`;
-      const [balance, used, refunded] = await Promise.all([
-        tx.outletLedgerEntry.aggregate({ where: { outletId }, _sum: { amount: true } }),
-        tx.outletLedgerEntry.aggregate({ where: { paymentId: source.id }, _sum: { amount: true } }),
-        online
-          ? tx.refund.aggregate({
-              where: { orderId: d.orderId, status: { in: ["PENDING", "PROCESSED"] } },
-              _sum: { amount: true },
-            })
-          : null,
-      ]);
-      const owed = balance._sum.amount ?? 0;
-      if (owed <= 0) return "done" as const;
-      const room = source.paise + (used._sum.amount ?? 0) - toPaise(Number(refunded?._sum.amount ?? 0));
-      const amount = Math.min(owed, room);
-      if (amount <= 0) return null;
-      return tx.outletLedgerEntry.create({
-        data: {
-          outletId,
-          deliveryId: d.id,
-          kind: L.TRANSFER,
-          amount: -amount,
-          paymentId: source.id,
-          releaseAt,
-        },
-      });
-    });
-    if (row === "done") break;
-    if (!row) continue;
-
-    const onHold = releaseAt.getTime() > Date.now();
-    let transferId: string | undefined;
-    try {
-      const result = await razorpay.payments.transfer(source.id, {
-        transfers: [
-          {
-            account: outlet.razorpayAccountId,
-            amount: -row.amount,
-            currency: "INR",
-            on_hold: onHold,
-            ...(onHold ? { on_hold_until: Math.floor(releaseAt.getTime() / 1000) } : {}),
-            notes: { ledgerId: row.id, deliveryId: d.id },
-          },
-        ],
-      });
-      transferId = result?.items?.[0]?.id;
-    } catch (error) {
-      // Only a clear refusal frees the balance. A timeout or 5xx may have
-      // gone through: the row stays, unsent-looking, for someone to check in
-      // Razorpay (by notes.ledgerId) rather than risk paying twice.
-      const status = (error as { statusCode?: number })?.statusCode;
-      if (status && status >= 400 && status < 500) {
-        await prisma.outletLedgerEntry.delete({ where: { id: row.id } });
-      }
-      console.error("[settlement] Route transfer failed", outletId, row.id, status, describe(error));
-      break;
-    }
-    if (transferId) {
-      await prisma.outletLedgerEntry.update({ where: { id: row.id }, data: { transferId } });
-    } else {
-      console.error("[settlement] Route transfer returned no id; check Razorpay for ledgerId", row.id);
-    }
-    sent += -row.amount;
-  }
-  return sent;
-}
-
-const describe = (error: unknown) =>
-  (error as { error?: { description?: string } })?.error?.description ??
-  (error instanceof Error ? error.message : String(error));
-
-/**
- * Take money back from a partner for a delivery it got wrong (plan §8.5):
- * a RECOVERY debit, then as much as possible pulled back from its transfers
- * still on hold. Whatever can't be reversed stays on the ledger and comes
- * off its next transfer. Returns the paise reversed.
+ * Take money back from a partner for a delivery it got wrong: a RECOVERY
+ * debit on its wallet, available straight away. Returns 0 (nothing is pulled
+ * back through a gateway any more; kept for callers that report it).
  */
 export async function recoverFromOutlet(input: {
   deliveryId: string;
@@ -319,11 +294,10 @@ export async function recoverFromOutlet(input: {
   });
   if (!d?.outletId || d.outlet?.type !== OUTLET_TYPES.PARTNER) throw new Error("Only a partner outlet's delivery can be recovered");
   if (!Number.isInteger(input.amountPaise) || input.amountPaise <= 0) throw new Error("Enter an amount");
-  const outletId = d.outletId;
 
   await prisma.outletLedgerEntry.create({
     data: {
-      outletId,
+      outletId: d.outletId,
       deliveryId: input.deliveryId,
       kind: L.RECOVERY,
       amount: -input.amountPaise,
@@ -331,51 +305,15 @@ export async function recoverFromOutlet(input: {
       createdBy: input.actorId,
     },
   });
-
-  const onHold = await prisma.outletLedgerEntry.findMany({
-    where: { outletId, kind: L.TRANSFER, transferId: { not: null }, releaseAt: { gt: new Date() } },
-    orderBy: { createdAt: "desc" },
-  });
-  let left = input.amountPaise;
-  let reversed = 0;
-  for (const t of onHold) {
-    if (left <= 0) break;
-    const back = await prisma.outletLedgerEntry.aggregate({
-      where: { kind: L.REVERSAL, transferId: t.transferId },
-      _sum: { amount: true },
-    });
-    const amount = Math.min(left, -t.amount - (back._sum.amount ?? 0));
-    if (amount <= 0) continue;
-    try {
-      await razorpay.transfers.reverse(t.transferId!, { amount });
-    } catch (error) {
-      console.error("[settlement] transfer reversal failed", t.transferId, describe(error));
-      continue;
-    }
-    await prisma.outletLedgerEntry.create({
-      data: {
-        outletId,
-        deliveryId: input.deliveryId,
-        kind: L.REVERSAL,
-        amount,
-        transferId: t.transferId,
-        paymentId: t.paymentId,
-        note: input.reason,
-        createdBy: input.actorId,
-      },
-    });
-    left -= amount;
-    reversed += amount;
-  }
-  return reversed;
+  return 0;
 }
 
 /** An operator's correction: cash the outlet paid back (+), a goodwill credit (+), a charge (−). */
 export async function adjustOutletLedger(input: { outletId: string; amountPaise: number; note: string; actorId: string }) {
   const outlet = await prisma.outlet.findUnique({ where: { id: input.outletId }, select: { type: true } });
-  if (outlet?.type !== OUTLET_TYPES.PARTNER) throw new Error("Only partner outlets have a ledger");
+  if (outlet?.type !== OUTLET_TYPES.PARTNER) throw new Error("Only partner outlets have a wallet");
   if (!Number.isInteger(input.amountPaise) || input.amountPaise === 0) throw new Error("Enter an amount");
-  const entry = await prisma.outletLedgerEntry.create({
+  return prisma.outletLedgerEntry.create({
     data: {
       outletId: input.outletId,
       kind: L.ADJUSTMENT,
@@ -384,15 +322,163 @@ export async function adjustOutletLedger(input: { outletId: string; amountPaise:
       createdBy: input.actorId,
     },
   });
-  if (input.amountPaise > 0) await payOut(input.outletId);
-  return entry;
+}
+
+// ─── Wallet ──────────────────────────────────
+
+/**
+ * Where an outlet's wallet stands, in paise:
+ * - `balance`: everything (negative: it owes Peace Nursery)
+ * - `pending`: lines still inside their return window
+ * - `available`: the rest
+ * - `requested`: held by an open withdrawal request
+ * - `withdrawable`: what it can ask for now
+ */
+export async function walletSummary(outletId: string, db: Pick<typeof prisma, "outletLedgerEntry" | "withdrawalRequest"> = prisma) {
+  const now = new Date();
+  const [all, pending, open] = await Promise.all([
+    db.outletLedgerEntry.aggregate({ where: { outletId }, _sum: { amount: true } }),
+    db.outletLedgerEntry.aggregate({ where: { outletId, releaseAt: { gt: now } }, _sum: { amount: true } }),
+    db.withdrawalRequest.aggregate({ where: { outletId, status: W.REQUESTED }, _sum: { amount: true } }),
+  ]);
+  const balance = all._sum.amount ?? 0;
+  const pendingPaise = pending._sum.amount ?? 0;
+  const available = balance - pendingPaise;
+  const requested = open._sum.amount ?? 0;
+  return {
+    balance,
+    pending: pendingPaise,
+    available,
+    requested,
+    withdrawable: Math.max(0, available - requested),
+  };
+}
+
+async function notifyOutletLeads(outletId: string, title: string, message: string) {
+  const outlet = await prisma.outlet.findUnique({ where: { id: outletId }, select: { slug: true } });
+  const leads = await prisma.membership.findMany({
+    where: { outletId, role: { slug: { in: ["OUTLET_OWNER", "OUTLET_MANAGER"] } } },
+    select: { userId: true },
+  });
+  for (const userId of new Set(leads.map((m) => m.userId))) {
+    await createNotification({ userId, type: "SYSTEM", title, message, link: `/outlet/${outlet?.slug}/earnings` });
+  }
+}
+
+/**
+ * The outlet asks to be paid. Under a lock on the outlet, so two requests
+ * can't both spend the same balance: at least MIN_WITHDRAWAL_RUPEES, no more
+ * than is withdrawable, one open request at a time. The payout details given
+ * become the outlet's default for next time.
+ */
+export async function requestWithdrawal(input: {
+  outletId: string;
+  amountPaise: number;
+  payoutDetails: string;
+  note?: string | null;
+  actorId: string;
+}) {
+  if (!Number.isInteger(input.amountPaise) || input.amountPaise < MIN_WITHDRAWAL_RUPEES * 100) {
+    throw new Error(`Ask for at least ₹${MIN_WITHDRAWAL_RUPEES}`);
+  }
+  const request = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Outlet" WHERE id = ${input.outletId} FOR UPDATE`;
+    const outlet = await tx.outlet.findUnique({ where: { id: input.outletId }, select: { type: true } });
+    if (outlet?.type !== OUTLET_TYPES.PARTNER) throw new Error("Only partner outlets have a wallet");
+    const open = await tx.withdrawalRequest.count({ where: { outletId: input.outletId, status: W.REQUESTED } });
+    if (open > 0) throw new Error("You already have a request waiting. Cancel it first to ask for a different amount.");
+    const wallet = await walletSummary(input.outletId, tx);
+    if (input.amountPaise > wallet.withdrawable) {
+      throw new Error(`You can withdraw up to ${rupees(wallet.withdrawable)} right now`);
+    }
+    await tx.outlet.update({ where: { id: input.outletId }, data: { payoutDetails: input.payoutDetails } });
+    return tx.withdrawalRequest.create({
+      data: {
+        outletId: input.outletId,
+        amount: input.amountPaise,
+        payoutDetails: input.payoutDetails,
+        note: input.note || null,
+        requestedBy: input.actorId,
+      },
+    });
+  });
+  return request;
+}
+
+/** The outlet withdraws its own open request. */
+export async function cancelWithdrawal(input: { outletId: string; requestId: string; actorId: string }) {
+  const won = await prisma.withdrawalRequest.updateMany({
+    where: { id: input.requestId, outletId: input.outletId, status: W.REQUESTED },
+    data: { status: W.CANCELLED, decidedBy: input.actorId, decidedAt: new Date() },
+  });
+  if (won.count === 0) throw new Error("That request isn't open any more");
+}
+
+/**
+ * Finance paid it, offline: cash handed over, a bank transfer or a UPI
+ * payment. Marks the request PAID and writes the WITHDRAWAL debit — once,
+ * keyed by the request — with how it was paid and the reference.
+ */
+export async function markWithdrawalPaid(input: {
+  requestId: string;
+  method: keyof typeof WITHDRAWAL_METHODS;
+  reference: string;
+  note?: string | null;
+  actorId: string;
+}) {
+  if (!(input.method in WITHDRAWAL_METHODS)) throw new Error("Choose how it was paid");
+  const paid = await prisma.$transaction(async (tx) => {
+    const req = await tx.withdrawalRequest.findUnique({ where: { id: input.requestId } });
+    if (!req) throw new Error("Request not found");
+    const won = await tx.withdrawalRequest.updateMany({
+      where: { id: req.id, status: W.REQUESTED },
+      data: {
+        status: W.PAID,
+        decidedBy: input.actorId,
+        decidedAt: new Date(),
+        method: input.method,
+        reference: input.reference,
+        adminNote: input.note || null,
+      },
+    });
+    if (won.count === 0) throw new Error("That request isn't open any more");
+    await tx.outletLedgerEntry.create({
+      data: {
+        outletId: req.outletId,
+        kind: L.WITHDRAWAL,
+        amount: -req.amount,
+        note: `${WITHDRAWAL_METHODS[input.method]} · ref ${input.reference}${input.note ? ` · ${input.note}` : ""}`,
+        key: `${L.WITHDRAWAL}:${req.id}`,
+        createdBy: input.actorId,
+      },
+    });
+    return req;
+  });
+  await notifyOutletLeads(
+    paid.outletId,
+    `${rupees(paid.amount)} paid to you`,
+    `Peace Nursery paid your withdrawal by ${WITHDRAWAL_METHODS[input.method].toLowerCase()} (ref ${input.reference}).`
+  );
+  return paid;
+}
+
+/** Finance won't pay it, and says why. The amount is free to ask for again. */
+export async function rejectWithdrawal(input: { requestId: string; reason: string; actorId: string }) {
+  const req = await prisma.withdrawalRequest.findUnique({ where: { id: input.requestId } });
+  if (!req) throw new Error("Request not found");
+  const won = await prisma.withdrawalRequest.updateMany({
+    where: { id: req.id, status: W.REQUESTED },
+    data: { status: W.REJECTED, decidedBy: input.actorId, decidedAt: new Date(), adminNote: input.reason },
+  });
+  if (won.count === 0) throw new Error("That request isn't open any more");
+  await notifyOutletLeads(req.outletId, "Withdrawal not paid", `${rupees(req.amount)}: ${input.reason}`);
+  return req;
 }
 
 /**
  * Cash a partner has owed for more than COD_DEBT_DAYS switches its cash on
- * delivery off (plan §8.4). Old debt is what it would still owe even if
- * every debit of the last COD_DEBT_DAYS were forgiven. Returns the outlets
- * switched off.
+ * delivery off. Old debt is what it would still owe even if every debit of
+ * the last COD_DEBT_DAYS were forgiven. Returns the outlets switched off.
  */
 export async function sweepCodDebt(): Promise<string[]> {
   const outlets = await prisma.outlet.findMany({
@@ -413,61 +499,17 @@ export async function sweepCodDebt(): Promise<string[]> {
     const won = await prisma.outlet.updateMany({ where: { id: o.id, codEnabled: true }, data: { codEnabled: false } });
     if (won.count === 0) continue;
     off.push(o.id);
-    const owners = await prisma.membership.findMany({
-      where: { outletId: o.id, role: { slug: { in: ["OUTLET_OWNER", "OUTLET_MANAGER"] } } },
-      select: { userId: true },
-    });
-    for (const userId of new Set(owners.map((m) => m.userId))) {
-      await createNotification({
-        userId,
-        type: "SYSTEM",
-        title: "Cash on delivery switched off",
-        message: `You owe Peace Nursery ₹${(-balance / 100).toLocaleString("en-IN")} in collected cash. Pay it in to switch COD back on.`,
-        link: `/outlet/${o.slug}/earnings`,
-      });
-    }
+    await notifyOutletLeads(
+      o.id,
+      "Cash on delivery switched off",
+      `You owe Peace Nursery ${rupees(-balance)} in collected cash. Pay it in to switch COD back on.`
+    );
   }
   return off;
 }
 
-/** The daily money run: pay out positive balances, switch off COD for old cash debt. */
+/** The daily money run: switch off COD for old cash debt. Payouts are on request now. */
 export async function runSettlements() {
-  const owed = await prisma.outletLedgerEntry.groupBy({
-    by: ["outletId"],
-    _sum: { amount: true },
-    having: { amount: { _sum: { gt: 0 } } },
-  });
-  let sent = 0;
-  for (const o of owed) sent += await payOut(o.outletId);
   const codOff = await sweepCodDebt();
-  return { paidOutlets: owed.length, sentPaise: sent, codSwitchedOff: codOff.length };
-}
-
-/**
- * Where an outlet's money stands, in paise: transferred and still on hold
- * (net of reversals), transferred and released in the last 30 days, and the
- * balance not yet transferred (negative: it owes Peace Nursery).
- */
-export async function ledgerSummary(outletId: string) {
-  const now = new Date();
-  const [balance, transfers, reversals] = await Promise.all([
-    outletBalance(outletId),
-    prisma.outletLedgerEntry.findMany({
-      where: { outletId, kind: L.TRANSFER, OR: [{ releaseAt: { gt: now } }, { createdAt: { gt: daysAgo(30) } }] },
-      select: { amount: true, transferId: true, releaseAt: true },
-    }),
-    prisma.outletLedgerEntry.findMany({
-      where: { outletId, kind: L.REVERSAL },
-      select: { amount: true, transferId: true },
-    }),
-  ]);
-  let onHold = 0;
-  let released = 0;
-  for (const t of transfers) {
-    const back = reversals.filter((r) => r.transferId && r.transferId === t.transferId).reduce((s, r) => s + r.amount, 0);
-    const net = -t.amount - back;
-    if (t.releaseAt && t.releaseAt > now) onHold += net;
-    else released += net;
-  }
-  return { balance, onHold, released };
+  return { codSwitchedOff: codOff.length };
 }

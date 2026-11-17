@@ -4,10 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { ANALYTICS_RETENTION_DAYS } from "@/lib/constants";
 
 /**
- * Daily money run (plan §8.3, §8.4): pays partners any balance a delivery's
- * own payout missed (a refused transfer, an adjustment), and switches cash
- * on delivery off for outlets still owing collected cash after
- * COD_DEBT_DAYS. Route releases held transfers by itself.
+ * Daily money run: switches cash on delivery off for partners still owing
+ * collected cash after COD_DEBT_DAYS. Partners are paid on request, offline
+ * (lib/settlement.ts), so nothing is sent from here.
  *
  * Same shared-secret guard as the other cron routes.
  */

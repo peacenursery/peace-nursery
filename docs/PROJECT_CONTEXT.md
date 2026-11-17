@@ -4,7 +4,7 @@
 > replaces the dual-mode Standard + Quick design with an outlet network:
 > platform products (owner's catalogue and per-city prices, routed to any
 > outlet) beside outlet products (outlet-run, seller shown), outlet and rider
-> panels, Razorpay Route transfers to partner outlets. Plan,
+> panels, partner wallets paid offline on request. Plan,
 > schema and the defaults chosen for the PRD's open decisions:
 > `docs/MARKETPLACE_PLAN.md`. Phase 1 (foundation) landed 17 October 2026;
 > this file describes the code as it is after it.
@@ -30,10 +30,29 @@ A plant commerce platform from Hazaribagh, Jharkhand.
 - **Orders and delivery (Phases 3–4):** the router splits a cart into one
   delivery per outlet; outlets accept or reject at `/outlet/[slug]/orders`;
   riders deliver from `/rider` with the customer's OTP and collect COD.
-- **Partner money (Phase 5):** each partner delivery books its earning
-  in `OutletLedgerEntry` when delivered and is paid by Razorpay Route on
-  hold until the return window closes (`lib/settlement.ts`); admins run it
-  from `/admin/finance`, partners read `/outlet/[slug]/earnings`.
+- **Partner money (Phase 5, reworked 18 Nov 2026):** every online payment
+  lands in Peace Nursery's Razorpay account. Each partner has a wallet
+  (`OutletLedgerEntry`, `lib/settlement.ts`). A delivered order books
+  itemised, explained lines: sale, supply, fee, commission, GST on it, TCS,
+  TDS, gateway fee (online only), shop coupon, a ₹0 note when Peace
+  Nursery's coupon or points paid a discount, and cash the rider kept. Lines
+  become withdrawable when the return window closes. The partner requests a
+  withdrawal (`WithdrawalRequest`, owners/managers,
+  `outlet_earnings:withdraw`), and finance pays it **offline** (cash, bank
+  transfer or UPI) and records it in `/admin/finance`: a WITHDRAWAL debit
+  plus an audit entry. Razorpay Route is no longer used, and old
+  EARNING/TRANSFER rows still count.
+- **Shop coupons:** partners create codes at `/outlet/[slug]/coupons`
+  (`outlet_coupon:manage`). A shop coupon is a COUPON_RULE with
+  `ownerOutletId`; it applies only to that shop's own products
+  (`lib/commerce/coupon.ts`), is split per line into
+  `OrderItem.outletDiscount`, and comes off the shop's wallet as
+  SHOP_COUPON. Commission and taxes are charged on the discounted price.
+- **COD paid online at the door:** the rider picks Cash or Online. Online
+  shows a single-use Razorpay UPI QR (`createCodQr`), with a texted payment
+  link as backup, and only one of them is open at a time. Delivery completes
+  only once Razorpay reports the money, and "cash" is refused once it was
+  paid online.
 - **After-sale (Phase 6):** self-cancel until packing, complaints with
   photos decided at `/admin/returns` (replace / refund / partial / reject,
   partner charge-back), outlet quality score and auto-suspension, SMS via
@@ -183,7 +202,7 @@ Each customer has one private Broadcast channel, `support:<auth uid>`; an RLS po
 | Two Maps keys — server IP-restricted (Geocoding), browser referrer-restricted (Places) | Current key is **rejected as invalid**. H3 fallback matching and Places autocomplete stay dormant |
 | Schedule the reservation cron (`CRON_SECRET`-gated) | Abandoned checkouts hold stock indefinitely |
 | Schedule `/api/cron/delivery-deadlines` every 15 min | Unanswered offers and on-hold deliveries only move when someone opens their orders page |
-| Enable Razorpay Route on the account; create each partner's linked account (KYC) and paste its `acc_…` id in `/admin/finance`; schedule `/api/cron/settlements` daily | Partners can't be activated or paid; a refused transfer waits until someone presses "Pay now"; old COD debt never switches COD off |
+| Schedule `/api/cron/settlements` daily; enable **QR Codes** on the Razorpay account (COD paid online at the door) | Old COD debt never switches COD off; the rider's "Online (scan QR)" fails and only the texted payment link works |
 | MSG91: register DLT templates for dispatched / delivered / failed / cancelled; set `MSG91_AUTH_KEY` and `MSG91_TPL_DISPATCHED`, `_DELIVERED`, `_FAILED`, `_CANCELLED` | No SMS goes out; `MessageLog` records each one as DRY_RUN |
 | VAPID keys in each environment (`bunx web-push generate-vapid-keys`) | Push logs `[PUSH:dry-run]` and the opt-in button hides |
 

@@ -109,6 +109,10 @@ export interface CartItemContext {
   sku: string;
   productName: string;
   variantName: string;
+  /** PLATFORM or OUTLET (a shop's own product). Optional for old callers. */
+  kind?: string;
+  /** The shop that owns an OUTLET product: its own coupons apply to it. */
+  ownerOutletId?: string | null;
 }
 
 export interface LocationContext {
@@ -237,6 +241,10 @@ export interface CouponResult {
   error?: string;
   couponCode?: string;
   appliedRule?: AppliedRule;
+  /** A shop's own coupon: which shop funds it… */
+  outletId?: string;
+  /** …and how much fell on each of its lines, in paise, by variantId. */
+  lineDiscounts?: Record<string, number>;
 }
 
 export interface DeliveryQuote {
@@ -272,4 +280,8 @@ export interface CheckoutResult {
   appliedRules: AppliedRule[];
   rejectedRules: RejectedRule[];
   couponCode?: string;
+  /** Set when the coupon is a shop's own: the shop that funds it. */
+  couponOutletId?: string;
+  /** That shop's coupon per line, in paise, by variantId (OrderItem.outletDiscount). */
+  couponLineDiscounts?: Record<string, number>;
 }

@@ -119,29 +119,100 @@ export const GST_ON_COMMISSION_RATE = 0.18;
 /** GST TCS (s.52) and income-tax TDS (194-O), on outlet-product lines only. */
 export const TCS_RATE = 0.01;
 export const TDS_RATE = 0.001;
-/** Route transfers stay on hold this long after delivery: the return window. */
+/** A delivery's earnings can be withdrawn this long after it: the return window. */
 export const RETURN_WINDOW_HOURS = { PLANT: 48, OTHER: 7 * 24 } as const;
 /** Cash an outlet still owes after this many days switches its COD off. */
 export const COD_DEBT_DAYS = 14;
+/** Smallest withdrawal an outlet can ask for, in rupees. */
+export const MIN_WITHDRAWAL_RUPEES = 100;
 
-/** OutletLedgerEntry.kind */
+/**
+ * OutletLedgerEntry.kind — one line of an outlet's wallet statement. A
+ * delivered order books several (sale, fee, commission, taxes, cash kept,
+ * coupons), each signed: + Peace Nursery owes the outlet, − the outlet owes.
+ */
 export const LEDGER_KINDS = {
-  EARNING: "EARNING",
+  /** Outlet products sold, at the price the customer was charged before coupons. */
+  SALE: "SALE",
+  /** Platform products the outlet supplied, at the frozen supply price. */
+  SUPPLY: "SUPPLY",
+  DELIVERY_FEE: "DELIVERY_FEE",
+  COMMISSION: "COMMISSION",
+  COMMISSION_GST: "COMMISSION_GST",
+  TCS: "TCS",
+  TDS: "TDS",
+  GATEWAY_FEE: "GATEWAY_FEE",
+  /** The outlet's own coupon: it funds the discount on its products. */
+  SHOP_COUPON: "SHOP_COUPON",
+  /** Peace Nursery's coupon or points: ₹0, a note that Peace Nursery paid it. */
+  PLATFORM_DISCOUNT: "PLATFORM_DISCOUNT",
   COD_CASH: "COD_CASH",
-  TRANSFER: "TRANSFER",
-  REVERSAL: "REVERSAL",
+  /** Paid out to the outlet offline on its request (WithdrawalRequest). */
+  WITHDRAWAL: "WITHDRAWAL",
   RECOVERY: "RECOVERY",
   ADJUSTMENT: "ADJUSTMENT",
+  // Before 18 Nov 2026: one net EARNING per delivery and Razorpay Route
+  // transfers. Old rows keep these kinds.
+  EARNING: "EARNING",
+  TRANSFER: "TRANSFER",
+  REVERSAL: "REVERSAL",
 } as const;
 
 export const LEDGER_KIND_LABELS: Record<string, string> = {
-  EARNING: "Order delivered",
+  SALE: "Your products sold",
+  SUPPLY: "Peace Nursery products you supplied",
+  DELIVERY_FEE: "Delivery fee",
+  COMMISSION: "Commission",
+  COMMISSION_GST: "GST on commission",
+  TCS: "TCS (GST, 1%)",
+  TDS: "TDS (income tax, 0.1%)",
+  GATEWAY_FEE: "Payment gateway fee",
+  SHOP_COUPON: "Your coupon",
+  PLATFORM_DISCOUNT: "Discount paid by Peace Nursery",
   COD_CASH: "Cash your rider collected",
-  TRANSFER: "Paid to your bank",
-  REVERSAL: "Payment pulled back",
+  WITHDRAWAL: "Paid to you",
   RECOVERY: "Recovered for a complaint",
   ADJUSTMENT: "Adjustment",
+  EARNING: "Order delivered",
+  TRANSFER: "Paid to your bank",
+  REVERSAL: "Payment pulled back",
 };
+
+/** One sentence per kind: why the line is on the statement. */
+export const LEDGER_KIND_EXPLAINED: Record<string, string> = {
+  SALE: "What the customer was charged for your own products in this order, before any coupon.",
+  SUPPLY: "Peace Nursery's products you packed and sent, paid at the supply price agreed when you took the order.",
+  DELIVERY_FEE: "The delivery fee the customer paid for this delivery goes to you.",
+  COMMISSION: "Peace Nursery's commission on your own products, at the category's rate.",
+  COMMISSION_GST: "18% GST on the commission, charged by Peace Nursery.",
+  TCS: "1% tax collected at source under GST on your own products' sales. It's credited to your GSTIN.",
+  TDS: "0.1% income-tax TDS (section 194-O) on your own products' sales. It's credited to your PAN.",
+  GATEWAY_FEE: "The online payment fee on your share of this order. Not charged when the customer paid cash.",
+  SHOP_COUPON: "The discount your coupon gave the customer on your products. You fund it.",
+  PLATFORM_DISCOUNT: "The customer saved this with Peace Nursery's coupon or points. Peace Nursery paid it: you still earn the full price.",
+  COD_CASH: "Your rider kept this cash from the customer, so it comes off what Peace Nursery owes you.",
+  WITHDRAWAL: "Peace Nursery paid you this from your wallet, at your request.",
+  RECOVERY: "Taken back for a customer complaint on this delivery.",
+  ADJUSTMENT: "A correction by Peace Nursery's finance team.",
+  EARNING: "This delivery's earning, after commission and fees (older statement format).",
+  TRANSFER: "Sent to your bank through Razorpay (older payout method).",
+  REVERSAL: "A Razorpay transfer pulled back for a complaint (older payout method).",
+};
+
+/** WithdrawalRequest.status */
+export const WITHDRAWAL_STATUSES = {
+  REQUESTED: "REQUESTED",
+  PAID: "PAID",
+  REJECTED: "REJECTED",
+  CANCELLED: "CANCELLED",
+} as const;
+
+/** How Peace Nursery paid a withdrawal. Never a gateway. */
+export const WITHDRAWAL_METHODS = {
+  CASH: "Cash",
+  BANK_TRANSFER: "Bank transfer",
+  UPI: "UPI",
+} as const;
 
 /** What an outlet can ask the platform to change (ChangeRequest.kind). */
 export const CHANGE_REQUEST_KINDS = {

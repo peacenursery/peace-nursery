@@ -5,47 +5,17 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/auth-guard";
 import { recordAudit } from "@/lib/audit";
-import { idSchema, parseOrThrow, textSchema } from "@/lib/validation";
-import { adjustOutletLedger, payOut } from "@/lib/settlement";
+import { idSchema, optionalTextSchema, parseOrThrow, textSchema } from "@/lib/validation";
+import { adjustOutletLedger, markWithdrawalPaid, rejectWithdrawal } from "@/lib/settlement";
 import { toPaise } from "@/lib/commerce/money";
+import { WITHDRAWAL_METHODS } from "@/lib/constants";
 
 /**
- * Finance (plan §8, §9.2): who the partners are paid through, what Peace
- * Nursery takes per category, and corrections to an outlet's ledger. Every
- * write needs `finance:update` and is audited.
+ * Finance: what Peace Nursery takes per category, corrections to a
+ * partner's wallet, and paying the withdrawals partners ask for — offline,
+ * by cash, bank transfer or UPI. Every write needs `finance:update` and is
+ * audited.
  */
-
-const accountSchema = z.object({
-  outletId: idSchema,
-  accountId: z
-    .string()
-    .trim()
-    .regex(/^acc_[A-Za-z0-9]{6,32}$/, "A Razorpay linked account id looks like acc_XXXXXXXXXXXXXX")
-    .nullable(),
-});
-
-/** The Route linked account a partner is paid into, once its KYC has cleared in Razorpay. */
-export async function setOutletRouteAccount(input: { outletId: string; accountId: string | null }) {
-  await requirePermission("finance", "update");
-  const data = parseOrThrow(accountSchema, input);
-  const before = await prisma.outlet.findUnique({
-    where: { id: data.outletId },
-    select: { type: true, status: true, razorpayAccountId: true },
-  });
-  if (before?.type !== "PARTNER") throw new Error("Only partner outlets are paid out");
-  if (!data.accountId && before.status === "ACTIVE") {
-    throw new Error("Suspend the outlet before removing the account it's paid into");
-  }
-  await prisma.outlet.update({ where: { id: data.outletId }, data: { razorpayAccountId: data.accountId } });
-  await recordAudit({
-    action: "UPDATED",
-    resource: "outlet",
-    resourceId: data.outletId,
-    oldData: { razorpayAccountId: before.razorpayAccountId },
-    newData: { razorpayAccountId: data.accountId },
-  });
-  revalidatePath("/admin/finance");
-}
 
 const commissionSchema = z.object({
   categoryId: idSchema,
@@ -97,12 +67,53 @@ export async function adjustOutletBalance(input: { outletId: string; amount: num
   revalidatePath("/admin/finance");
 }
 
-/** Try the payout again now (after fixing the account, say), instead of waiting for the daily run. */
-export async function payOutletNow(outletId: string) {
-  await requirePermission("finance", "update");
-  const id = parseOrThrow(idSchema, outletId);
-  const sent = await payOut(id);
-  await recordAudit({ action: "PAYOUT_SENT", resource: "outlet", resourceId: id, newData: { paise: sent } });
+const paySchema = z.object({
+  requestId: idSchema,
+  method: z.enum(Object.keys(WITHDRAWAL_METHODS) as [keyof typeof WITHDRAWAL_METHODS], { message: "Choose how it was paid" }),
+  /** Bank/UPI reference, or who handed the cash over and to whom. */
+  reference: textSchema(120, "Reference"),
+  note: optionalTextSchema(300).optional(),
+});
+
+/** Record that a partner's withdrawal was paid offline. Writes the wallet debit. */
+export async function payWithdrawal(input: { requestId: string; method: string; reference: string; note?: string }) {
+  const session = await requirePermission("finance", "update");
+  const data = parseOrThrow(paySchema, input);
+  const paid = await markWithdrawalPaid({
+    requestId: data.requestId,
+    method: data.method,
+    reference: data.reference,
+    note: data.note,
+    actorId: session.user!.id!,
+  });
+  await recordAudit({
+    action: "WITHDRAWAL_PAID",
+    resource: "outlet",
+    resourceId: paid.outletId,
+    newData: {
+      requestId: paid.id,
+      amount: paid.amount / 100,
+      method: data.method,
+      reference: data.reference,
+      note: data.note ?? null,
+      payoutDetails: paid.payoutDetails,
+    },
+  });
   revalidatePath("/admin/finance");
-  return sent;
+}
+
+const rejectSchema = z.object({ requestId: idSchema, reason: textSchema(300, "Reason") });
+
+/** Turn a withdrawal request down, with the reason the outlet will see. */
+export async function declineWithdrawal(input: { requestId: string; reason: string }) {
+  const session = await requirePermission("finance", "update");
+  const data = parseOrThrow(rejectSchema, input);
+  const req = await rejectWithdrawal({ requestId: data.requestId, reason: data.reason, actorId: session.user!.id! });
+  await recordAudit({
+    action: "WITHDRAWAL_REJECTED",
+    resource: "outlet",
+    resourceId: req.outletId,
+    newData: { requestId: req.id, amount: req.amount / 100, reason: data.reason },
+  });
+  revalidatePath("/admin/finance");
 }

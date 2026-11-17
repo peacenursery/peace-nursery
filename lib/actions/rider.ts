@@ -9,8 +9,10 @@ import { recordAudit } from "@/lib/audit";
 import { rateLimit, userKey } from "@/lib/rate-limit";
 import { idSchema, optionalTextSchema, parseOrThrow } from "@/lib/validation";
 import {
+  codOnlineStatus,
   completeDelivery,
   createCodPaymentLink,
+  createCodQr,
   failDelivery,
   startDelivery,
 } from "@/lib/deliveries";
@@ -98,4 +100,20 @@ export async function failRiderDelivery(deliveryId: string, input: { reason: str
 export async function sendCodPaymentLink(deliveryId: string): Promise<string> {
   const { riderId, deliveryId: id } = await requireRiderFor(deliveryId);
   return createCodPaymentLink(id, riderId);
+}
+
+/** The UPI QR the customer scans to pay a COD order online at the door. */
+export async function showCodQr(deliveryId: string): Promise<{ image: string; amountPaise: number; paid: boolean }> {
+  const { riderId, deliveryId: id } = await requireRiderFor(deliveryId);
+  return createCodQr(id, riderId);
+}
+
+const STATUS_POLLS = 40; // per minute: one every few seconds is plenty
+const STATUS_WINDOW_MS = 60_000;
+
+/** Polled by the rider's screen while the QR is up. Each call asks Razorpay. */
+export async function checkCodOnlinePaid(deliveryId: string): Promise<{ paid: boolean }> {
+  const { riderId, deliveryId: id } = await requireRiderFor(deliveryId);
+  if (!rateLimit(`codStatus:${userKey(riderId)}`, STATUS_POLLS, STATUS_WINDOW_MS)) return { paid: false };
+  return codOnlineStatus(id, riderId);
 }

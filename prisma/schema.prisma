@@ -557,9 +557,13 @@ model Outlet {
   prepDays       Int      @default(0)
   /// The outlet takes cash on delivery (its market must allow it too).
   codEnabled     Boolean  @default(false)
-  /// Razorpay Route linked account (acc_…), made once the partner's KYC
-  /// clears. A PARTNER can't go ACTIVE without it: it's how they're paid.
+  /// Razorpay Route linked account (acc_…). Unused since 18 Nov 2026:
+  /// partners are paid offline on request (WithdrawalRequest). Kept so old
+  /// values aren't lost.
   razorpayAccountId String?
+  /// Where this partner wants withdrawals paid: bank account + IFSC, or a
+  /// UPI id, as the outlet typed it. Pre-fills the next request.
+  payoutDetails  String?
 
   /// Courier reach (OWN outlets only): every valid pincode except those
   /// starting with one of courierExcludedPrefixes (islands, say).
@@ -582,6 +586,8 @@ model Outlet {
   deliveries     Delivery[]
   cashCollections CashCollection[]
   ledger         OutletLedgerEntry[]
+  withdrawals    WithdrawalRequest[]
+  coupons        CommerceRule[]
   supportTickets SupportTicket[]
 
   @@index([status, type])
@@ -916,6 +922,10 @@ model Delivery {
   /// Razorpay payment link for cash on delivery paid by UPI at the door.
   codLinkId      String?
   codLinkUrl     String?
+  /// Razorpay single-use UPI QR for the same, shown on the rider's phone for
+  /// the customer to scan. Only one of link and QR is open at a time.
+  codQrId        String?
+  codQrImage     String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
@@ -993,6 +1003,38 @@ model OutletLedgerEntry {
 
   @@index([outletId, createdAt])
   @@index([deliveryId])
+}
+
+/// A partner asking to be paid what it has earned. Paid offline by Peace
+/// Nursery (cash, bank transfer or UPI), never through a gateway; the admin
+/// who pays it records how, and that writes the WITHDRAWAL ledger debit.
+/// An open request holds its amount: the outlet can't ask for it twice.
+model WithdrawalRequest {
+  id            String    @id @default(cuid())
+  outletId      String
+  /// Paise, positive.
+  amount        Int
+  /// REQUESTED, PAID, REJECTED, CANCELLED
+  status        String    @default("REQUESTED")
+  /// Where to pay it, as the outlet gave it with this request.
+  payoutDetails String
+  note          String?
+  requestedBy   String
+  createdAt     DateTime  @default(now())
+  /// Set when Peace Nursery pays or rejects it (or the outlet cancels).
+  decidedBy     String?
+  decidedAt     DateTime?
+  /// CASH, BANK_TRANSFER or UPI.
+  method        String?
+  /// Bank or UPI reference, or who handed the cash over.
+  reference     String?
+  /// Why it was rejected, or anything else finance noted.
+  adminNote     String?
+
+  outlet Outlet @relation(fields: [outletId], references: [id], onDelete: Restrict)
+
+  @@index([outletId, status])
+  @@index([status, createdAt])
 }
 
 /// Money going back to a customer for part or all of an order. Written
@@ -1121,6 +1163,10 @@ model OrderItem {
   /// an outlet line when it is delivered.
   supplyPrice    Decimal? @db.Decimal(10, 2)
   commission     Decimal? @db.Decimal(10, 2)
+  /// The outlet's own coupon on this line, in rupees: the outlet funds it,
+  /// so settlement debits it from the outlet's wallet (SHOP_COUPON). Part of
+  /// Order.couponDiscount; per line so a cancelled line stops being charged.
+  outletDiscount Decimal @default(0) @db.Decimal(10, 2)
   /// Set on a free replacement line: the line it replaces (plan §10).
   replacesItemId String?
 
@@ -1183,14 +1229,19 @@ model CommerceRule {
   version          Int       @default(1)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
+  /// A shop's own coupon: discounts only that outlet's own products, and the
+  /// outlet funds it (OrderItem.outletDiscount). Null: Peace Nursery's.
+  ownerOutletId    String?
 
-  scopes     RuleScope[]
-  couponCode CouponCode?
-  auditLogs  RuleAuditLog[]
-  approvals  RuleApproval[]
+  scopes      RuleScope[]
+  couponCode  CouponCode?
+  auditLogs   RuleAuditLog[]
+  approvals   RuleApproval[]
+  ownerOutlet Outlet?        @relation(fields: [ownerOutletId], references: [id], onDelete: Cascade)
 
   @@index([type, status])
   @@index([status, priority])
+  @@index([ownerOutletId])
 }
 
 model RuleScope {

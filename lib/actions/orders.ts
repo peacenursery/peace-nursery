@@ -387,6 +387,9 @@ export async function createOrder(raw: {
             outletId: group.outlet.id,
             deliveryId: delivery.id,
             kind: item.variant.product.kind,
+            // A shop's own coupon on this line: that shop funds it, and
+            // settlement takes it off the shop's wallet (SHOP_COUPON).
+            outletDiscount: (checkout.couponLineDiscounts?.[item.variantId] ?? 0) / 100,
           };
         }),
       });

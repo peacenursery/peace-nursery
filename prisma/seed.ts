@@ -152,6 +152,8 @@ async function main() {
     { resource: "outlet_order", action: "update" },
     { resource: "outlet_rider", action: "deliver" },
     { resource: "outlet_earnings", action: "read" },
+    { resource: "outlet_earnings", action: "withdraw" },
+    { resource: "outlet_coupon", action: "manage" },
   ];
 
   const permissions = await Promise.all(
@@ -221,13 +223,13 @@ async function main() {
     OUTLET_OWNER: {
       outlet_dashboard: "*", outlet_profile: "*", outlet_product: "*",
       outlet_listing: "*", outlet_stock: "*", outlet_delivery: "*",
-      outlet_team: "*", outlet_order: "*", outlet_rider: "*", outlet_earnings: "*",
+      outlet_team: "*", outlet_order: "*", outlet_rider: "*", outlet_earnings: "*", outlet_coupon: "*",
     },
     // Runs the outlet day to day; only the owner changes who works there.
     OUTLET_MANAGER: {
       outlet_dashboard: "*", outlet_profile: "*", outlet_product: "*",
       outlet_listing: "*", outlet_stock: "*", outlet_delivery: "*",
-      outlet_order: "*", outlet_rider: "*", outlet_earnings: "*",
+      outlet_order: "*", outlet_rider: "*", outlet_earnings: "*", outlet_coupon: "*",
     },
     // Staff pack and move orders along; accepting or turning one down is a
     // manager's call.

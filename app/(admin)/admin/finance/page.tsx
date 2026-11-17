@@ -3,13 +3,13 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { can, requirePermissionOrRedirect } from "@/lib/auth-guard";
-import { ledgerSummary } from "@/lib/settlement";
+import { walletSummary } from "@/lib/settlement";
 import { byOutlet, reportLines, reportRange } from "@/lib/finance-report";
-import { DEFAULT_COMMISSION_PERCENT, LEDGER_KIND_LABELS } from "@/lib/constants";
+import { DEFAULT_COMMISSION_PERCENT, LEDGER_KIND_LABELS, WITHDRAWAL_METHODS } from "@/lib/constants";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { AdjustForm, CommissionInput, PayNowButton, RouteAccountForm } from "@/components/admin/finance-forms";
+import { AdjustForm, CommissionInput, PayWithdrawalForm } from "@/components/admin/finance-forms";
 
 const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const date = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
@@ -27,10 +27,10 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
 
   const str = (k: string) => (typeof params[k] === "string" ? (params[k] as string).slice(0, 100) : "");
   const filters = { outlet: str("outlet"), market: str("market"), category: str("category") };
-  const [partners, categories, recent, lines, outlets, markets] = await Promise.all([
+  const [partners, categories, recent, lines, outlets, markets, openRequests, decided] = await Promise.all([
     prisma.outlet.findMany({
       where: { type: "PARTNER", status: { in: ["ACTIVE", "SUSPENDED", "APPLIED"] } },
-      select: { id: true, name: true, status: true, codEnabled: true, razorpayAccountId: true },
+      select: { id: true, name: true, status: true, codEnabled: true },
       orderBy: { name: "asc" },
     }),
     prisma.category.findMany({
@@ -46,8 +46,23 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
     reportLines(range.start, range.end, filters),
     prisma.outlet.findMany({ where: { status: { not: "APPLIED" } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     prisma.market.findMany({ select: { slug: true, name: true }, orderBy: { sortOrder: "asc" } }),
+    prisma.withdrawalRequest.findMany({
+      where: { status: "REQUESTED" },
+      include: { outlet: { select: { id: true, name: true } } },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.withdrawalRequest.findMany({
+      where: { status: { in: ["PAID", "REJECTED"] } },
+      include: { outlet: { select: { name: true } } },
+      orderBy: { decidedAt: "desc" },
+      take: 20,
+    }),
   ]);
-  const summaries = new Map(await Promise.all(partners.map(async (p) => [p.id, await ledgerSummary(p.id)] as const)));
+  const summaries = new Map(await Promise.all(partners.map(async (p) => [p.id, await walletSummary(p.id)] as const)));
+  // Requests can come from an outlet that is no longer listed above (closed).
+  for (const r of openRequests) {
+    if (!summaries.has(r.outlet.id)) summaries.set(r.outlet.id, await walletSummary(r.outlet.id));
+  }
   const report = byOutlet(lines);
   const csv = `/api/admin/finance/export?${new URLSearchParams({ from: range.from, to: range.to, ...filters })}`;
   const select = "h-8 rounded-md border bg-transparent px-2 text-sm";
@@ -56,10 +71,47 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
     <>
       <PageHeader
         title="Finance"
-        description="Partners are paid through Razorpay Route: each delivered order's share goes out on hold until its return window closes, then to their bank. Cash their riders keep comes off the next payout."
+        description="Every online payment comes to Peace Nursery. Each partner has a wallet: delivered orders add their share (after commission, taxes and fees), cash their riders kept comes off, and earnings become withdrawable once the return window closes. Partners ask to be paid; you pay them offline and record it here."
       />
 
-      <Panel title="Partner balances" bodyClassName="p-0">
+      <Panel
+        title={`Withdrawal requests${openRequests.length ? ` (${openRequests.length})` : ""}`}
+        description="Partners ask to be paid from their wallet. Pay them outside the app (cash, bank transfer or UPI to the details they gave), then record it: that takes the amount off their wallet and is kept in the audit log."
+        bodyClassName="p-0"
+      >
+        {openRequests.length === 0 ? (
+          <EmptyRow message="No one is waiting to be paid" />
+        ) : (
+          <ul className="divide-y text-sm">
+            {openRequests.map((r) => {
+              const w = summaries.get(r.outlet.id);
+              const short = w && w.available < r.amount;
+              return (
+                <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0 space-y-1">
+                    <p>
+                      <span className="font-medium">{r.outlet.name}</span> asks for{" "}
+                      <span className="font-semibold">{rupees(r.amount)}</span>
+                      <span className="text-muted-foreground"> · {date.format(r.createdAt)}</span>
+                    </p>
+                    <p className="whitespace-pre-wrap text-muted-foreground">Pay to: {r.payoutDetails}</p>
+                    {r.note && <p className="text-muted-foreground">Note: {r.note}</p>}
+                    {w && (
+                      <p className={short ? "text-pn-danger" : "text-xs text-muted-foreground"}>
+                        Available now {rupees(w.available)}
+                        {short && " · less than asked: a complaint or cash came off since. Check before paying."}
+                      </p>
+                    )}
+                  </div>
+                  {canEdit && <PayWithdrawalForm requestId={r.id} amountLabel={rupees(r.amount)} />}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Panel>
+
+      <Panel title="Partner wallets" bodyClassName="p-0">
         {partners.length === 0 ? (
           <EmptyRow message="No partner outlets yet" />
         ) : (
@@ -68,10 +120,10 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
               <thead className="text-left text-xs text-muted-foreground">
                 <tr className="border-b">
                   <th className="px-4 py-2 font-medium">Outlet</th>
-                  <th className="px-4 py-2 font-medium">Razorpay account</th>
-                  <th className="px-4 py-2 text-right font-medium">Not yet paid</th>
-                  <th className="px-4 py-2 text-right font-medium">On hold</th>
-                  <th className="px-4 py-2 text-right font-medium">Released, 30 days</th>
+                  <th className="px-4 py-2 text-right font-medium">Available</th>
+                  <th className="px-4 py-2 text-right font-medium">In return window</th>
+                  <th className="px-4 py-2 text-right font-medium">Requested</th>
+                  <th className="px-4 py-2 text-right font-medium">Balance</th>
                   <th className="px-4 py-2 font-medium" />
                 </tr>
               </thead>
@@ -86,26 +138,15 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
                           {p.status.toLowerCase()} · COD {p.codEnabled ? "on" : "off"}
                         </p>
                       </td>
-                      <td className="px-4 py-3">
-                        {canEdit ? (
-                          <RouteAccountForm outletId={p.id} accountId={p.razorpayAccountId} />
-                        ) : (
-                          <span className="font-mono text-xs">{p.razorpayAccountId ?? "—"}</span>
-                        )}
+                      <td className={`px-4 py-3 text-right font-medium ${s.available < 0 ? "text-pn-danger" : ""}`}>
+                        {s.available < 0 ? `owes ${rupees(-s.available)}` : rupees(s.available)}
                       </td>
-                      <td className={`px-4 py-3 text-right font-medium ${s.balance < 0 ? "text-pn-danger" : ""}`}>
+                      <td className="px-4 py-3 text-right">{rupees(s.pending)}</td>
+                      <td className="px-4 py-3 text-right">{s.requested ? rupees(s.requested) : "—"}</td>
+                      <td className={`px-4 py-3 text-right ${s.balance < 0 ? "text-pn-danger" : ""}`}>
                         {s.balance < 0 ? `owes ${rupees(-s.balance)}` : rupees(s.balance)}
                       </td>
-                      <td className="px-4 py-3 text-right">{rupees(s.onHold)}</td>
-                      <td className="px-4 py-3 text-right">{rupees(s.released)}</td>
-                      <td className="px-4 py-3">
-                        {canEdit && (
-                          <div className="flex flex-wrap justify-end gap-2">
-                            {s.balance > 0 && p.razorpayAccountId && <PayNowButton outletId={p.id} />}
-                            <AdjustForm outletId={p.id} />
-                          </div>
-                        )}
-                      </td>
+                      <td className="px-4 py-3">{canEdit && <div className="flex justify-end"><AdjustForm outletId={p.id} /></div>}</td>
                     </tr>
                   );
                 })}
@@ -114,6 +155,25 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
           </div>
         )}
       </Panel>
+
+      {decided.length > 0 && (
+        <Panel title="Paid and rejected withdrawals" bodyClassName="p-0">
+          <ul className="divide-y text-sm">
+            {decided.map((r) => (
+              <li key={r.id} className="flex flex-wrap justify-between gap-3 px-4 py-2">
+                <span>
+                  {r.decidedAt ? date.format(r.decidedAt) : ""} · {r.outlet.name} ·{" "}
+                  {r.status === "PAID"
+                    ? `paid by ${WITHDRAWAL_METHODS[r.method as keyof typeof WITHDRAWAL_METHODS] ?? r.method} · ref ${r.reference}`
+                    : `rejected · ${r.adminNote}`}
+                  {r.status === "PAID" && r.adminNote && <span className="text-muted-foreground"> · {r.adminNote}</span>}
+                </span>
+                <span className={r.status === "PAID" ? "font-medium" : "text-muted-foreground line-through"}>{rupees(r.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
 
       <Panel
         title="Delivered in a date range"
@@ -222,7 +282,6 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
                   {date.format(e.createdAt)} · {e.outlet.name} · {LEDGER_KIND_LABELS[e.kind] ?? e.kind}
                   {e.delivery && <span className="text-muted-foreground"> · {e.delivery.order.orderNumber}</span>}
                   {e.note && <span className="text-muted-foreground"> · {e.note}</span>}
-                  {e.kind === "TRANSFER" && !e.transferId && <span className="text-pn-warning"> · sending</span>}
                 </span>
                 <span className={e.amount < 0 ? "text-muted-foreground" : "font-medium"}>
                   {e.amount < 0 ? "−" : "+"}

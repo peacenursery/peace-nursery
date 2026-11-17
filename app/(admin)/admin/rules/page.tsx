@@ -166,6 +166,11 @@ export default async function RulesPage(props: {
                           className="font-medium hover:underline"
                         >
                           {rule.name}
+                          {rule.ownerOutlet && (
+                            <span className="ml-2 rounded-full bg-pn-sage-100 px-2 py-0.5 text-xs font-medium text-pn-green-700">
+                              {rule.ownerOutlet.name}&apos;s coupon, shop-funded
+                            </span>
+                          )}
                         </Link>
                         {rule.description && (
                           <p className="max-w-[220px] truncate text-xs text-muted-foreground">

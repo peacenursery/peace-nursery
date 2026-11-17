@@ -15,7 +15,7 @@
 
 import { test, expect, beforeAll, afterAll, describe } from "bun:test";
 import { prisma } from "@/lib/prisma";
-import { deliveryEarning, outletBalance, recoverFromOutlet, settleDelivery, sweepCodDebt } from "@/lib/settlement";
+import { deliveryEarning, outletBalance, recoverFromOutlet, settleDelivery, sweepCodDebt, walletSummary } from "@/lib/settlement";
 import { route } from "@/lib/routing";
 import { resolveCoverage } from "@/lib/coverage";
 import { callAction, isUnauthorized } from "../harness/action";
@@ -151,6 +151,7 @@ beforeAll(async () => {
 afterAll(async () => {
   for (const a of [customer, owner, rider, admin]) if (a) await destroyActor(a);
   await prisma.outletLedgerEntry.deleteMany({ where: { outletId: P.id } });
+  await prisma.withdrawalRequest.deleteMany({ where: { outletId: P.id } });
   await prisma.commerceRule.deleteMany({ where: { id: ruleId } });
   await prisma.product.deleteMany({ where: { id: { in: productIds } } });
   await prisma.category.deleteMany({ where: { id: categoryId } });
@@ -174,6 +175,26 @@ describe("what a delivery earns", () => {
     const lines = [{ kind: "PLATFORM", unitPaise: 30_000, quantity: 2, supplyPaise: 15_000, commissionPercent: 12 }];
     expect(deliveryEarning(lines, 4_000, true).earning).toBe(30_000 + 4_000 - 80);
     expect(deliveryEarning(lines, 4_000, false).earning).toBe(34_000);
+  });
+
+  test("the outlet's own coupon is its cost, and commission and taxes follow what the customer paid", () => {
+    const r = deliveryEarning(
+      [{ kind: "OUTLET", unitPaise: 100_000, quantity: 1, supplyPaise: null, commissionPercent: 10, shopDiscountPaise: 20_000 }],
+      0,
+      false
+    );
+    const line = Object.fromEntries(r.statement.map((s) => [s.kind, s.amount]));
+    // Sold 1000, coupon −200, so commission/taxes on 800: 80, 14.40 GST, 8 TCS, 0.80 TDS.
+    expect(line).toMatchObject({ SALE: 100_000, SHOP_COUPON: -20_000, COMMISSION: -8_000, COMMISSION_GST: -1_440, TCS: -800, TDS: -80 });
+    expect(r.earning).toBe(100_000 - 20_000 - 8_000 - 1_440 - 800 - 80);
+  });
+
+  test("a Peace Nursery coupon or points never cost the outlet anything", () => {
+    const line = { kind: "OUTLET", unitPaise: 100_000, quantity: 1, supplyPaise: null, commissionPercent: 10 };
+    const plain = deliveryEarning([line], 0, false);
+    const discounted = deliveryEarning([{ ...line, platformDiscountPaise: 15_000 }], 0, false);
+    expect(discounted.earning).toBe(plain.earning);
+    expect(discounted.platformDiscount).toBe(15_000);
   });
 });
 
@@ -219,11 +240,25 @@ describe("a partner's cash-on-delivery order", () => {
     // Bonsai: 1200 − 120 (10%) − 21.60 GST − 12 TCS − 1.20 TDS; Money Plant: 2 × 150 supply; plus the fee.
     const expected = 120_000 - 12_000 - 2_160 - 1_200 - 120 + 30_000 + feePaise;
 
+    // Itemised: every line its own kind, so the outlet can see why.
     const rows = await ledger();
-    expect(rows.map((r) => r.kind)).toEqual(["EARNING", "COD_CASH"]);
-    expect(rows[0].amount).toBe(expected);
-    expect(rows[1].amount).toBe(-Math.round(Number(cash.amount) * 100));
+    const byKind = Object.fromEntries(rows.map((r) => [r.kind, r.amount]));
+    expect(byKind).toEqual({
+      SALE: 120_000,
+      SUPPLY: 30_000,
+      ...(feePaise ? { DELIVERY_FEE: feePaise } : {}),
+      COMMISSION: -12_000,
+      COMMISSION_GST: -2_160,
+      TCS: -1_200,
+      TDS: -120,
+      // Cash: no gateway fee, and the cash the rider kept comes off.
+      COD_CASH: -Math.round(Number(cash.amount) * 100),
+    });
+    const earned = rows.filter((r) => r.kind !== "COD_CASH").reduce((sum, r) => sum + r.amount, 0);
+    expect(earned).toBe(expected);
     expect(await outletBalance(P.id)).toBe(expected - Math.round(Number(cash.amount) * 100));
+    // Each line waits for the return window before it can be withdrawn.
+    expect(rows.every((r) => r.releaseAt && r.releaseAt > new Date())).toBe(true);
 
     const items = await prisma.orderItem.findMany({ where: { deliveryId } });
     expect(Number(items.find((i) => i.variantId === ownVariant)!.commission)).toBe(120);
@@ -231,8 +266,9 @@ describe("a partner's cash-on-delivery order", () => {
   }, 120_000);
 
   test("settling the same delivery again changes nothing", async () => {
+    const before = (await ledger()).length;
     await settleDelivery(deliveryId);
-    expect(await ledger()).toHaveLength(2);
+    expect(await ledger()).toHaveLength(before);
   });
 
   test("an adjustment needs finance rights, and lands on the balance", async () => {
@@ -245,7 +281,7 @@ describe("a partner's cash-on-delivery order", () => {
     expect(await outletBalance(P.id)).toBe(before + 10_000);
   }, 60_000);
 
-  test("a recovery is a debit; with no transfer on hold nothing is reversed", async () => {
+  test("a recovery is a debit on the wallet", async () => {
     const before = await outletBalance(P.id);
     const reversed = await recoverFromOutlet({ deliveryId, amountPaise: 5_000, reason: "Wilted on arrival", actorId: admin.userId });
     expect(reversed).toBe(0);
@@ -264,7 +300,7 @@ describe("a partner's cash-on-delivery order", () => {
 });
 
 describe("gates", () => {
-  test("a partner can't go active without the Razorpay account it's paid into", async () => {
+  test("a partner goes active without any payment account", async () => {
     const name = testId("setl-applied");
     const fields = {
       name,
@@ -281,13 +317,7 @@ describe("gates", () => {
       courierExcludedPrefixes: [],
     };
     const applied = await prisma.outlet.create({ data: { ...fields, status: "APPLIED" } });
-    const refused = await callAction("lib/actions/inventory.ts", "updateOutlet", [applied.id, { ...fields, status: "ACTIVE" }], as(admin));
-    expect(refused.error?.message).toContain("Razorpay linked account");
-
-    const bad = await callAction(FINANCE, "setOutletRouteAccount", [{ outletId: applied.id, accountId: "nope" }], as(admin));
-    expect(bad.error).not.toBeNull();
-    const set = await callAction(FINANCE, "setOutletRouteAccount", [{ outletId: applied.id, accountId: "acc_TestAccount01" }], as(admin));
-    expect(set.error, set.raw.slice(0, 300)).toBeNull();
+    // Paid offline from its wallet on request: nothing to set up first.
     const ok = await callAction("lib/actions/inventory.ts", "updateOutlet", [applied.id, { ...fields, status: "ACTIVE" }], as(admin));
     expect(ok.error, ok.raw.slice(0, 300)).toBeNull();
     await prisma.outlet.delete({ where: { id: applied.id } });
@@ -316,6 +346,217 @@ describe("gates", () => {
       await prisma.inventory.updateMany({ where: { variantId: platformVariant, outletId: P.id }, data: { confirmedAt: new Date() } });
     }
   });
+});
+
+describe("wallet withdrawals, paid offline", () => {
+  const WALLET = "lib/actions/outlet-wallet.ts";
+  const request = (actor: Actor, amount: number) =>
+    callAction(WALLET, "requestOutletWithdrawal", [P.slug, { amount, payoutDetails: "UPI pntest@okbank" }], as(actor));
+  const open = () => prisma.withdrawalRequest.findFirst({ where: { outletId: P.id, status: "REQUESTED" } });
+
+  beforeAll(async () => {
+    // The dev server compiles actions lazily: load the pages that use them.
+    await renderCheck(`/outlet/${P.slug}/earnings`, as(owner));
+    await renderCheck("/admin/finance", as(admin));
+  }, 120_000);
+
+  test("earnings inside the return window can't be withdrawn", async () => {
+    // A fresh credit still inside its window: counted, but not withdrawable.
+    const before = await walletSummary(P.id);
+    await prisma.outletLedgerEntry.create({
+      data: { outletId: P.id, kind: "SALE", amount: 500_000, releaseAt: new Date(Date.now() + 86_400_000) },
+    });
+    const w = await walletSummary(P.id);
+    expect(w.pending - before.pending).toBe(500_000);
+    expect(w.available).toBe(before.available);
+    expect(w.withdrawable).toBe(Math.max(0, w.available));
+    const r = await request(owner, 5_000);
+    expect(r.error?.message ?? "").toContain("You can withdraw up to");
+  }, 60_000);
+
+  test("once released the owner asks; a rider can't, and nobody can ask twice", async () => {
+    await prisma.outletLedgerEntry.updateMany({ where: { outletId: P.id }, data: { releaseAt: new Date(Date.now() - 1000) } });
+    const before = await walletSummary(P.id);
+    expect(before.withdrawable).toBeGreaterThan(100_000);
+
+    expect(isUnauthorized(await request(rider, 1_000))).toBe(true);
+    expect((await request(owner, 50)).error?.message ?? "").toContain("at least");
+
+    const r = await request(owner, 1_000);
+    expect(r.error, r.raw.slice(0, 300)).toBeNull();
+    const after = await walletSummary(P.id);
+    expect(after.requested).toBe(100_000);
+    expect(after.withdrawable).toBe(before.withdrawable - 100_000);
+    expect(after.balance).toBe(before.balance); // asking moves no money
+
+    expect((await request(owner, 1_000)).error?.message ?? "").toContain("already have a request");
+  }, 60_000);
+
+  test("only finance records it paid: one WITHDRAWAL debit, saying how", async () => {
+    const req = (await open())!;
+    const before = await outletBalance(P.id);
+    const pay = (actor: Actor) =>
+      callAction(FINANCE, "payWithdrawal", [{ requestId: req.id, method: "BANK_TRANSFER", reference: "UTR123", note: "Monday run" }], as(actor));
+
+    expect(isUnauthorized(await pay(owner))).toBe(true);
+    const r = await pay(admin);
+    expect(r.error, r.raw.slice(0, 300)).toBeNull();
+
+    expect(await outletBalance(P.id)).toBe(before - 100_000);
+    const debit = await prisma.outletLedgerEntry.findFirstOrThrow({ where: { outletId: P.id, kind: "WITHDRAWAL" } });
+    expect(debit.amount).toBe(-100_000);
+    expect(debit.note).toContain("Bank transfer");
+    expect(debit.note).toContain("UTR123");
+    const paid = await prisma.withdrawalRequest.findUniqueOrThrow({ where: { id: req.id } });
+    expect(paid.status).toBe("PAID");
+    expect(paid.decidedBy).toBe(admin.userId);
+    expect(await prisma.auditLog.count({ where: { action: "WITHDRAWAL_PAID", resourceId: P.id } })).toBeGreaterThan(0);
+
+    const again = await pay(admin);
+    expect(again.error?.message ?? "").toContain("open any more");
+    expect(await outletBalance(P.id)).toBe(before - 100_000);
+  }, 60_000);
+
+  test("a rejected or cancelled request moves no money and frees the amount", async () => {
+    const before = await walletSummary(P.id);
+    expect((await request(owner, 1_000)).error).toBeNull();
+    const rejected = await callAction(FINANCE, "declineWithdrawal", [{ requestId: (await open())!.id, reason: "Bank details incomplete" }], as(admin));
+    expect(rejected.error, rejected.raw.slice(0, 300)).toBeNull();
+
+    expect((await request(owner, 1_000)).error).toBeNull();
+    const cancel = await callAction(WALLET, "cancelOutletWithdrawal", [P.slug, (await open())!.id], as(owner));
+    expect(cancel.error, cancel.raw.slice(0, 300)).toBeNull();
+
+    expect(await walletSummary(P.id)).toEqual(before);
+  }, 60_000);
+});
+
+describe("the shop's own coupon", () => {
+  const COUPONS = "lib/actions/outlet-coupons.ts";
+  let code = "";
+  let ruleId = "";
+
+  beforeAll(async () => {
+    await renderCheck(`/outlet/${P.slug}/coupons`, as(owner));
+    // An earlier test switched P's COD off for old cash debt.
+    await prisma.outlet.update({ where: { id: P.id }, data: { codEnabled: true } });
+  }, 120_000);
+
+  afterAll(async () => {
+    if (ruleId) await prisma.commerceRule.deleteMany({ where: { id: ruleId } });
+  });
+
+  test("owners create it; riders can't", async () => {
+    code = testId("SHOP").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20);
+    const input = { code, type: "PERCENT", value: 10 };
+    expect(isUnauthorized(await callAction(COUPONS, "createOutletCoupon", [P.slug, input], as(rider)))).toBe(true);
+    const r = await callAction(COUPONS, "createOutletCoupon", [P.slug, input], as(owner));
+    expect(r.error, r.raw.slice(0, 300)).toBeNull();
+    const rule = await prisma.commerceRule.findFirstOrThrow({ where: { ownerOutletId: P.id, couponCode: { code } } });
+    ruleId = rule.id;
+    expect(rule.status).toBe("ACTIVE");
+  }, 60_000);
+
+  /** Bonsai ₹1200 (P’s own) + Money Plant 2 × ₹300 (Peace Nursery’s, supplied at ₹150), COD with a coupon, delivered by P. */
+  async function deliverWithCoupon(couponCode: string) {
+    const cart = await prisma.cart.upsert({ where: { userId: customer.userId }, create: { userId: customer.userId }, update: {} });
+    await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+    await prisma.cartItem.createMany({
+      data: [
+        { cartId: cart.id, variantId: ownVariant, quantity: 1 },
+        { cartId: cart.id, variantId: platformVariant, quantity: 2 },
+      ],
+    });
+    const placed = await callAction(
+      "lib/actions/payments.ts",
+      "initiatePayment",
+      [{ addressId, paymentMethod: "COD", couponCode }],
+      as(customer)
+    );
+    expect(placed.error, placed.raw.slice(0, 300)).toBeNull();
+    expect((placed.value as { error?: string }).error).toBeUndefined();
+
+    const order = await prisma.order.findFirstOrThrow({
+      where: { userId: customer.userId, couponCode },
+      include: { items: true, deliveries: true },
+    });
+    const id = order.deliveries[0].id;
+    for (const step of [
+      () => callAction(ORDERS, "acceptOutletDelivery", [P.slug, id], as(owner)),
+      () => callAction(ORDERS, "advanceOutletDelivery", [P.slug, { deliveryId: id, to: "PREPARING" }], as(owner)),
+      () => callAction(ORDERS, "advanceOutletDelivery", [P.slug, { deliveryId: id, to: "READY" }], as(owner)),
+      () => callAction(ORDERS, "assignOutletRider", [P.slug, { deliveryId: id, riderId: rider.userId }], as(owner)),
+      () => callAction(RIDER, "startRiderDelivery", [id], as(rider)),
+    ]) {
+      const r = await step();
+      expect(r.error, r.raw.slice(0, 300)).toBeNull();
+    }
+    const d = await prisma.delivery.findUniqueOrThrow({ where: { id } });
+    const done = await callAction(RIDER, "completeRiderDelivery", [id, { otp: d.otp!, cod: "CASH" }], as(rider));
+    expect(done.error, done.raw.slice(0, 300)).toBeNull();
+    const ledger = await prisma.outletLedgerEntry.findMany({ where: { deliveryId: id } });
+    return { order, lines: Object.fromEntries(ledger.map((e) => [e.kind, e])) };
+  }
+
+  test("a Peace Nursery coupon costs the shop nothing, and its statement says so", async () => {
+    const platformCode = testId("PLAT").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20);
+    const rule = await prisma.commerceRule.create({
+      data: {
+        name: platformCode,
+        slug: platformCode.toLowerCase(),
+        type: "COUPON_RULE",
+        status: "ACTIVE",
+        visibility: "COUPON_REQUIRED",
+        conditions: {},
+        actions: { type: "PERCENT_DISCOUNT", value: 10 },
+        couponCode: { create: { code: platformCode } },
+      },
+    });
+    try {
+      const { order, lines } = await deliverWithCoupon(platformCode);
+      expect(Number(order.couponDiscount)).toBe(180); // 10% of the whole ₹1800
+      expect(order.items.every((i) => Number(i.outletDiscount) === 0)).toBe(true);
+      // Full price, full commission: as if there were no coupon.
+      expect(lines.SALE.amount).toBe(120_000);
+      expect(lines.COMMISSION.amount).toBe(-12_000);
+      expect(lines.SHOP_COUPON).toBeUndefined();
+      expect(lines.PLATFORM_DISCOUNT.amount).toBe(0);
+      expect(lines.PLATFORM_DISCOUNT.note).toContain(platformCode);
+      expect(lines.PLATFORM_DISCOUNT.note).toContain("paid by Peace Nursery");
+      expect(lines.PLATFORM_DISCOUNT.note).toContain("₹120"); // the bonsai’s share: 1200/1800 of ₹180
+    } finally {
+      await prisma.commerceRule.delete({ where: { id: rule.id } });
+    }
+  }, 180_000);
+
+  test("it discounts only the shop's own products, and the shop funds it", async () => {
+    const { order, lines } = await deliverWithCoupon(code);
+    // 10% of the bonsai only (₹120), not of the whole ₹1800 cart (₹180).
+    expect(Number(order.couponDiscount)).toBe(120);
+    expect(Number(order.items.find((i) => i.variantId === ownVariant)!.outletDiscount)).toBe(120);
+    expect(Number(order.items.find((i) => i.variantId === platformVariant)!.outletDiscount)).toBe(0);
+
+    // Sold 1200, coupon −120; commission and taxes on the 1080 paid: 108, 19.44, 10.80, 1.08.
+    expect(lines.SALE.amount).toBe(120_000);
+    expect(lines.SHOP_COUPON.amount).toBe(-12_000);
+    expect(lines.SHOP_COUPON.note).toContain(code);
+    expect(lines.COMMISSION.amount).toBe(-10_800);
+    expect(lines.COMMISSION_GST.amount).toBe(-1_944);
+    expect(lines.TCS.amount).toBe(-1_080);
+    expect(lines.TDS.amount).toBe(-108);
+    expect(lines.PLATFORM_DISCOUNT).toBeUndefined();
+  }, 180_000);
+
+  test("paused, it stops working; outsiders can't switch it back", async () => {
+    const r = await callAction(COUPONS, "setOutletCouponStatus", [P.slug, { ruleId, status: "PAUSED" }], as(owner));
+    expect(r.error, r.raw.slice(0, 300)).toBeNull();
+    expect((await prisma.commerceRule.findUniqueOrThrow({ where: { id: ruleId } })).status).toBe("PAUSED");
+    const { validateCoupon } = await import("@/lib/commerce/coupon");
+    const ctx = { cart: { items: [], subtotal: 100_000, totalQuantity: 1 }, dateTime: new Date() } as unknown as Parameters<typeof validateCoupon>[1];
+    expect((await validateCoupon(code, ctx, 100_000)).error).toBe("Coupon is not active");
+    // A customer with no outlet role can't flip it back.
+    expect(isUnauthorized(await callAction(COUPONS, "setOutletCouponStatus", [P.slug, { ruleId, status: "ACTIVE" }], as(customer)))).toBe(true);
+  }, 60_000);
 });
 
 describe("pages", () => {

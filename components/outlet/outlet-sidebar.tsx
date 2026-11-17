@@ -10,6 +10,7 @@ import {
   Package,
   Store,
   Tags,
+  TicketPercent,
   Truck,
   Users,
   Wallet,
@@ -39,6 +40,7 @@ const ITEMS: Item[] = [
   { title: "Delivery", path: "/delivery", icon: Truck, permission: "outlet_delivery:update" },
   { title: "Store profile", path: "/profile", icon: Store, permission: "outlet_profile:update" },
   { title: "Team", path: "/team", icon: Users, permission: "outlet_team:manage" },
+  { title: "Coupons", path: "/coupons", icon: TicketPercent, permission: "outlet_coupon:manage" },
   { title: "Earnings", path: "/earnings", icon: Wallet, permission: "outlet_earnings:read" },
   { title: "Support", path: "/support", icon: LifeBuoy },
 ];

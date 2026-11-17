@@ -11,7 +11,7 @@
  *     preferences, My Plants, Peace Points, a support conversation
  *   - 60 days of order history across all 7 outlets (delivered, cash-on-
  *     delivery, cancelled) with deliveries, riders, payments and — for partner
- *     outlets — the EARNING / COD_CASH ledger rows the real settlement writes
+ *     outlets — the itemised wallet lines and COD_CASH the real settlement writes
  *   - reviews: verified + approved, and a few waiting in moderation
  *
  * Past orders only. Live ones (offered, packing, out for delivery) hold stock
@@ -336,8 +336,9 @@ async function main() {
         data: { userId: user.id, delta: Math.floor(subtotal * POINTS_EARNED_PER_RUPEE_SPENT), reason: "EARNED_ORDER", orderId: order.id, createdAt: at(26), expiresAt: new Date(at(26).getTime() + POINTS_EXPIRY_MONTHS * 30 * DAY) },
       });
 
-      // What lib/settlement.ts settleDelivery would book; the payout itself
-      // (TRANSFER via Razorpay Route) is left for the real flow.
+      // What lib/settlement.ts settleDelivery would book: the itemised wallet
+      // lines, withdrawable after the return window (7 days, to be safe).
+      // Withdrawals are left for the real flow.
       if (o.type === "PARTNER") {
         const result = deliveryEarning(
           lines.map((l) => ({
@@ -350,8 +351,11 @@ async function main() {
           toPaise(feeRupees),
           !cod
         );
-        await prisma.outletLedgerEntry.create({ data: { outletId: o.id, deliveryId: delivery.id, kind: LEDGER_KINDS.EARNING, amount: result.earning, key: `${LEDGER_KINDS.EARNING}:${delivery.id}`, createdAt: at(26) } });
-        if (cod) await prisma.outletLedgerEntry.create({ data: { outletId: o.id, deliveryId: delivery.id, kind: LEDGER_KINDS.COD_CASH, amount: -toPaise(total), key: `${LEDGER_KINDS.COD_CASH}:${delivery.id}`, createdAt: at(26) } });
+        const releaseAt = new Date(at(26).getTime() + 7 * DAY);
+        for (const s of result.statement.filter((s) => s.amount !== 0)) {
+          await prisma.outletLedgerEntry.create({ data: { outletId: o.id, deliveryId: delivery.id, kind: s.kind, amount: s.amount, key: `${s.kind}:${delivery.id}`, releaseAt, createdAt: at(26) } });
+        }
+        if (cod) await prisma.outletLedgerEntry.create({ data: { outletId: o.id, deliveryId: delivery.id, kind: LEDGER_KINDS.COD_CASH, amount: -toPaise(total), key: `${LEDGER_KINDS.COD_CASH}:${delivery.id}`, releaseAt, createdAt: at(26) } });
       }
     }
   }

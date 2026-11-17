@@ -20,7 +20,9 @@ import { applyPercentage, applyFlat, toPaise } from "./money";
 export async function validateCoupon(
   code: string,
   context: CommerceContext,
-  subtotalPaise: number
+  subtotalPaise: number,
+  /** Each line's value after item promotions, in paise, by variantId. Needed for a shop's coupon. */
+  lineTotals?: Map<string, number>
 ): Promise<CouponResult> {
   const normalizedCode = code.trim().toUpperCase();
 
@@ -36,7 +38,25 @@ export async function validateCoupon(
     return { valid: false, discount: 0, error: "Coupon not found" };
   }
 
-  return validateRuleBasedCoupon(couponCode, context, subtotalPaise);
+  return validateRuleBasedCoupon(couponCode, context, subtotalPaise, lineTotals);
+}
+
+/**
+ * Spread a discount over lines in proportion to their value; the rounding
+ * remainder goes to the largest line, so the parts add up exactly.
+ */
+function splitOver(discountPaise: number, lines: Array<{ variantId: string; paise: number }>): Record<string, number> {
+  const out: Record<string, number> = {};
+  const base = lines.reduce((s, l) => s + l.paise, 0);
+  if (discountPaise <= 0 || base <= 0) return out;
+  let given = 0;
+  for (const l of lines) {
+    out[l.variantId] = Math.floor((discountPaise * l.paise) / base);
+    given += out[l.variantId];
+  }
+  const largest = lines.reduce((a, b) => (b.paise > a.paise ? b : a));
+  out[largest.variantId] += discountPaise - given;
+  return out;
 }
 
 async function validateRuleBasedCoupon(
@@ -47,9 +67,11 @@ async function validateRuleBasedCoupon(
     redemptions: Array<{ userId: string }>;
   },
   context: CommerceContext,
-  subtotalPaise: number
+  subtotalPaise: number,
+  lineTotals?: Map<string, number>
 ): Promise<CouponResult> {
   const rule = couponCode.rule;
+  const ownerOutletId = (rule as { ownerOutletId?: string | null }).ownerOutletId ?? null;
 
   if (rule.status !== "ACTIVE") {
     return { valid: false, discount: 0, error: "Coupon is not active" };
@@ -74,6 +96,21 @@ async function validateRuleBasedCoupon(
     if (userRedemptions >= rule.perUserLimit) {
       return { valid: false, discount: 0, error: "You've already used this coupon" };
     }
+  }
+
+  // A shop's own coupon counts only that shop's own products: its minimum,
+  // its percentage and its cap all apply to them, and the shop funds it.
+  let shopLines: Array<{ variantId: string; paise: number }> = [];
+  if (ownerOutletId) {
+    shopLines = context.cart.items
+      .filter((i) => i.kind === "OUTLET" && i.ownerOutletId === ownerOutletId)
+      .map((i) => ({ variantId: i.variantId, paise: lineTotals?.get(i.variantId) ?? i.basePrice * i.quantity }));
+    const shopBase = shopLines.reduce((s, l) => s + l.paise, 0);
+    if (shopBase <= 0) {
+      return { valid: false, discount: 0, error: "This coupon is only for that shop's own products. Add one to use it." };
+    }
+    subtotalPaise = Math.min(subtotalPaise, shopBase);
+    context = { ...context, cart: { ...context.cart, subtotal: subtotalPaise } };
   }
 
 
@@ -120,6 +157,7 @@ async function validateRuleBasedCoupon(
     discount,
     couponCode: couponCode.code,
     appliedRule,
+    ...(ownerOutletId ? { outletId: ownerOutletId, lineDiscounts: splitOver(discount, shopLines) } : {}),
   };
 }
 
@@ -148,6 +186,8 @@ export async function getEligibleCoupons(
         status: "ACTIVE",
         type: "COUPON_RULE",
         visibility: { not: "HIDDEN" },
+        // A shop hands out its own codes; Peace Nursery doesn't advertise them.
+        ownerOutletId: null,
       },
     },
   });

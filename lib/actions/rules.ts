@@ -84,6 +84,7 @@ export async function getRules(
       include: {
         scopes: true,
         couponCode: true,
+        ownerOutlet: { select: { name: true } },
         _count: { select: { auditLogs: true } },
       },
       orderBy: [{ priority: "desc" }, { createdAt: "desc" }],

@@ -156,10 +156,10 @@ const ADMIN_GUARDED: Array<[string, string, unknown[]]> = [
   ["lib/actions/search-discovery.ts", "getSearchDiscoveryConfig", NONE],
   ["lib/actions/search-discovery.ts", "saveSearchDiscovery", EMPTY],
 
-  ["lib/actions/finance.ts", "setOutletRouteAccount", [{ outletId: BOGUS_ID, accountId: null }]],
   ["lib/actions/finance.ts", "setCategoryCommission", [{ categoryId: BOGUS_ID, percent: 5 }]],
   ["lib/actions/finance.ts", "adjustOutletBalance", [{ outletId: BOGUS_ID, amount: 100, note: "x" }]],
-  ["lib/actions/finance.ts", "payOutletNow", ID],
+  ["lib/actions/finance.ts", "payWithdrawal", [{ requestId: BOGUS_ID, method: "CASH", reference: "x" }]],
+  ["lib/actions/finance.ts", "declineWithdrawal", [{ requestId: BOGUS_ID, reason: "x" }]],
 ];
 
 /** Actions that need a signed-in customer. Anonymous must not get data back. */
@@ -168,6 +168,8 @@ const SESSION_REQUIRED: Array<[string, string, unknown[]]> = [
   // of another outlet are refused in 45-outlet.test.ts.
   ["lib/actions/outlet.ts", "applyForOutlet", EMPTY],
   ["lib/actions/outlet.ts", "updateOutletProfile", ["pntest-nope", {}]],
+  ["lib/actions/outlet-wallet.ts", "requestOutletWithdrawal", ["pntest-nope", { amount: 100, payoutDetails: "x" }]],
+  ["lib/actions/outlet-wallet.ts", "cancelOutletWithdrawal", ["pntest-nope", BOGUS_ID]],
   ["lib/actions/outlet.ts", "createOutletProduct", ["pntest-nope", {}]],
   ["lib/actions/outlet.ts", "updateOutletProduct", ["pntest-nope", BOGUS_ID, {}]],
   ["lib/actions/outlet.ts", "setOutletProductPrice", ["pntest-nope", {}]],

@@ -47,6 +47,8 @@ export async function toCartItemContexts(
     sku: item.variant.sku,
     productName: item.variant.product.name,
     variantName: item.variant.name,
+    kind: item.variant.product.kind,
+    ownerOutletId: item.variant.product.ownerOutletId,
   }));
 }
 

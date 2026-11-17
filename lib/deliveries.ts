@@ -850,9 +850,117 @@ export async function codDuePaise(deliveryId: string): Promise<number> {
 }
 
 /**
+ * COD paid online at the door, by the UPI QR or the payment link: whether
+ * Razorpay has the money for at least `due` paise, and its payment id.
+ * Asked of Razorpay every time — never taken from the rider's phone.
+ */
+async function codPaidOnline(
+  delivery: { codQrId: string | null; codLinkId: string | null },
+  due: number
+): Promise<{ paid: boolean; paymentId?: string }> {
+  if (delivery.codQrId) {
+    const { items } = await razorpay.qrCode.fetchAllPayments(delivery.codQrId);
+    const payment = items.find((p) => p.status === "captured" && Number(p.amount) >= due);
+    if (payment) return { paid: true, paymentId: payment.id };
+  }
+  if (delivery.codLinkId) {
+    const link = await razorpay.paymentLink.fetch(delivery.codLinkId);
+    if (link.status === "paid" && Number(link.amount_paid) >= due) {
+      const payments = (link as { payments?: Array<{ payment_id: string }> | null }).payments;
+      return { paid: true, paymentId: payments?.[0]?.payment_id };
+    }
+  }
+  return { paid: false };
+}
+
+const COD_ONLINE_SELECT = {
+  id: true,
+  attempts: true,
+  codLinkId: true,
+  codLinkUrl: true,
+  codQrId: true,
+  codQrImage: true,
+  order: {
+    select: {
+      orderNumber: true,
+      user: { select: { email: true } },
+      address: { select: { name: true, phone: true } },
+    },
+  },
+} as const;
+
+/** How long a doorstep QR stays payable. */
+const COD_QR_MINUTES = 30;
+
+/**
+ * COD paid online: a single-use, fixed-amount Razorpay UPI QR for what's due,
+ * shown on the rider's phone for the customer to scan with any UPI app. The
+ * same QR is reused while it is open and the amount stands.
+ *
+ * Only one online way to pay is open at a time, so a customer can't pay
+ * twice: an unpaid payment link is cancelled first (and vice versa in
+ * createCodPaymentLink). Both ids are kept, so a link paid in that same
+ * instant is still found by codPaidOnline.
+ */
+export async function createCodQr(
+  deliveryId: string,
+  riderId: string
+): Promise<{ image: string; amountPaise: number; paid: boolean }> {
+  const delivery = await prisma.delivery.findFirst({
+    where: { id: deliveryId, riderId, status: S.OUT_FOR_DELIVERY },
+    select: COD_ONLINE_SELECT,
+  });
+  if (!delivery) throw new Error("This delivery isn't with you any more");
+  const due = await codDuePaise(deliveryId);
+  if (due <= 0) throw new Error("Nothing to collect on this one");
+
+  if (delivery.codLinkId) await razorpay.paymentLink.cancel(delivery.codLinkId).catch(() => null);
+  if ((await codPaidOnline(delivery, due)).paid) {
+    return { image: delivery.codQrImage ?? "", amountPaise: due, paid: true };
+  }
+
+  if (delivery.codQrId && delivery.codQrImage) {
+    const existing = await razorpay.qrCode.fetch(delivery.codQrId);
+    if (existing.status === "active" && Number(existing.payment_amount) === due) {
+      return { image: delivery.codQrImage, amountPaise: due, paid: false };
+    }
+    if (existing.status === "active") await razorpay.qrCode.close(existing.id).catch(() => null);
+  }
+
+  const qr = await razorpay.qrCode.create({
+    type: "upi_qr",
+    name: "Peace Nursery",
+    usage: "single_use",
+    fixed_amount: true,
+    payment_amount: due,
+    description: `Order ${delivery.order.orderNumber}`,
+    close_by: Math.floor(Date.now() / 1000) + COD_QR_MINUTES * 60,
+    notes: { deliveryId },
+  });
+  await prisma.delivery.update({
+    where: { id: deliveryId },
+    data: { codQrId: qr.id, codQrImage: qr.image_url },
+  });
+  return { image: qr.image_url, amountPaise: due, paid: false };
+}
+
+/** For the rider's screen while the customer pays: has the money arrived? */
+export async function codOnlineStatus(deliveryId: string, riderId: string): Promise<{ paid: boolean }> {
+  const delivery = await prisma.delivery.findFirst({
+    where: { id: deliveryId, riderId, status: S.OUT_FOR_DELIVERY },
+    select: { codQrId: true, codLinkId: true },
+  });
+  if (!delivery) throw new Error("This delivery isn't with you any more");
+  const due = await codDuePaise(deliveryId);
+  if (due <= 0) return { paid: true };
+  return { paid: (await codPaidOnline(delivery, due)).paid };
+}
+
+/**
  * COD by UPI: a Razorpay payment link for what's due, texted and emailed to
- * the customer and shown to the rider. The same link is reused while the
- * amount stands.
+ * the customer and shown to the rider — for a customer who can't scan the
+ * QR. The same link is reused while the amount stands; an open QR is closed
+ * first (see createCodQr).
  */
 export async function createCodPaymentLink(deliveryId: string, riderId: string) {
   const delivery = await prisma.delivery.findFirst({
@@ -862,6 +970,7 @@ export async function createCodPaymentLink(deliveryId: string, riderId: string) 
       attempts: true,
       codLinkId: true,
       codLinkUrl: true,
+      codQrId: true,
       order: {
         select: {
           orderNumber: true,
@@ -874,6 +983,13 @@ export async function createCodPaymentLink(deliveryId: string, riderId: string) 
   if (!delivery) throw new Error("This delivery isn't with you any more");
   const due = await codDuePaise(deliveryId);
   if (due <= 0) throw new Error("Nothing to collect on this one");
+
+  if (delivery.codQrId) {
+    await razorpay.qrCode.close(delivery.codQrId).catch(() => null);
+    if ((await codPaidOnline({ codQrId: delivery.codQrId, codLinkId: null }, due)).paid) {
+      throw new Error("Already paid by QR. Mark it delivered.");
+    }
+  }
 
   if (delivery.codLinkId && delivery.codLinkUrl) {
     const existing = await razorpay.paymentLink.fetch(delivery.codLinkId);
@@ -919,7 +1035,7 @@ export async function completeDelivery(input: {
 }) {
   const delivery = await prisma.delivery.findFirst({
     where: { id: input.deliveryId, riderId: input.riderId, status: S.OUT_FOR_DELIVERY },
-    select: { id: true, orderId: true, otp: true, otpTries: true, outletId: true, codLinkId: true },
+    select: { id: true, orderId: true, otp: true, otpTries: true, outletId: true, codLinkId: true, codQrId: true },
   });
   if (!delivery) throw new Error("This delivery isn't with you any more");
 
@@ -943,11 +1059,20 @@ export async function completeDelivery(input: {
   if (due > 0 && !input.cod) throw new Error(`Collect ₹${(due / 100).toLocaleString("en-IN")} first`);
   let upiPaymentId: string | undefined;
   if (due > 0 && input.cod === "UPI") {
-    const link = delivery.codLinkId ? await razorpay.paymentLink.fetch(delivery.codLinkId) : null;
-    if (!link || link.status !== "paid" || Number(link.amount_paid) < due) {
-      throw new Error("The UPI payment hasn't come through yet");
-    }
-    upiPaymentId = (link as { payments?: Array<{ payment_id: string }> | null }).payments?.[0]?.payment_id;
+    // Paid by the doorstep QR or the texted link, as Razorpay reports it.
+    const online = await codPaidOnline(delivery, due);
+    if (!online.paid) throw new Error("The online payment hasn't come through yet");
+    upiPaymentId = online.paymentId;
+  }
+  // A QR or link went out: if the customer paid it, recording cash as well
+  // would count the money twice (and debit the outlet for cash it never got).
+  if (
+    due > 0 &&
+    input.cod === "CASH" &&
+    (delivery.codQrId || delivery.codLinkId) &&
+    (await codPaidOnline(delivery, due)).paid
+  ) {
+    throw new Error("The customer already paid online. Choose Online, not Cash.");
   }
 
   await prisma.$transaction(async (tx) => {

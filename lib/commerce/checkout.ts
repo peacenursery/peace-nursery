@@ -89,19 +89,35 @@ export async function calculateCheckout(
   const promotionDiscount = totalItemPromotionDiscount + promotionResult.cartDiscount;
   subtotal = clampNonNegative(subtotal - promotionDiscount);
 
+  // Each line's value after its item promotions. A shop's own coupon is
+  // worked out on its lines only; delivery groups share the goods by it too.
+  const lineTotals = new Map(
+    pricingResult.items.map((item) => {
+      const promo = promotionResult.itemDiscounts
+        .filter((d) => d.variantId === item.variantId)
+        .reduce((sum, d) => sum + d.discount, 0);
+      return [item.variantId, clampNonNegative(item.effectivePrice * item.quantity - promo)];
+    })
+  );
+
   // Step 5: Validate coupon
   let couponDiscount = 0;
   let couponCode: string | undefined;
+  let couponOutletId: string | undefined;
+  let couponLineDiscounts: Record<string, number> | undefined;
 
   if (context.couponCode) {
     const couponResult = await validateCoupon(
       context.couponCode,
       { ...context, cart: { ...context.cart, subtotal } },
-      subtotal
+      subtotal,
+      lineTotals
     );
     if (couponResult.valid) {
       couponDiscount = couponResult.discount;
       couponCode = couponResult.couponCode;
+      couponOutletId = couponResult.outletId;
+      couponLineDiscounts = couponResult.lineDiscounts;
       if (couponResult.appliedRule) {
         allApplied.push(couponResult.appliedRule);
       }
@@ -162,14 +178,6 @@ export async function calculateCheckout(
   let groupResults: Array<{ key: string; result: Awaited<ReturnType<typeof calculateDelivery>> }> | null =
     null;
   if (groups.length > 0) {
-    const lineTotals = new Map(
-      pricingResult.items.map((item) => {
-        const promo = promotionResult.itemDiscounts
-          .filter((d) => d.variantId === item.variantId)
-          .reduce((sum, d) => sum + d.discount, 0);
-        return [item.variantId, clampNonNegative(item.effectivePrice * item.quantity - promo)];
-      })
-    );
     const goods = [...lineTotals.values()].reduce((a, b) => a + b, 0);
     const share = goods > 0 ? afterCouponSubtotal / goods : 0;
     groupResults = await Promise.all(
@@ -279,6 +287,8 @@ export async function calculateCheckout(
     appliedRules: allApplied,
     rejectedRules: allRejected,
     couponCode,
+    couponOutletId,
+    couponLineDiscounts,
   };
 }
 
