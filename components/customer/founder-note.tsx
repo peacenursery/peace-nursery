@@ -7,7 +7,14 @@ import type { HomeContent } from "@/lib/home-content";
 /**
  * The story teaser: portrait on the left, the brand statement on the right.
  */
-export function FounderNote({ content }: { content: HomeContent["story"] }) {
+export function FounderNote({
+  content,
+  /** Off on /our-story itself, where "Read our story" would link to the page it is on. */
+  cta = true,
+}: {
+  content: HomeContent["story"];
+  cta?: boolean;
+}) {
   const paragraphs = content.body.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   const stats = content.stats.filter((s) => s.value);
   return (
@@ -77,15 +84,17 @@ export function FounderNote({ content }: { content: HomeContent["story"] }) {
             ))}
           </dl>
 
-          <Button size="lg" className="group mt-9" asChild>
-            <Link href="/our-story">
-              {content.ctaLabel}
-              <ArrowRight
-                data-icon="inline-end"
-                className="duration-300"
-              />
-            </Link>
-          </Button>
+          {cta && (
+            <Button size="lg" className="group mt-9" asChild>
+              <Link href="/our-story">
+                {content.ctaLabel}
+                <ArrowRight
+                  data-icon="inline-end"
+                  className="duration-300"
+                />
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
     </section>

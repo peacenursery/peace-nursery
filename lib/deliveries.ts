@@ -15,6 +15,7 @@ import { isRiderAt } from "@/lib/outlet-guard";
 import { settleDelivery } from "@/lib/settlement";
 import { addBusinessHours } from "@/lib/datetime";
 import { sendSms, type SmsEvent } from "@/lib/sms";
+import { sendWhatsAppOtp } from "@/lib/phone-otp";
 import {
   BUSINESS_HOURS_IST,
   DELIVERY_HOLD_HOURS,
@@ -247,17 +248,23 @@ export async function syncOrderStatus(orderId: string) {
 export async function offerDeliveries(orderId: string) {
   const waiting = await prisma.delivery.findMany({
     where: { orderId, status: S.AWAITING_PAYMENT },
-    select: { id: true, outletId: true, order: { select: { orderNumber: true } } },
+    select: { id: true, outletId: true, mode: true, order: { select: { orderNumber: true } } },
   });
+  let sendCode = false;
   for (const d of waiting) {
     const won = await prisma.delivery.updateMany({
       where: { id: d.id, status: S.AWAITING_PAYMENT },
       data: { status: S.OFFERED, offerExpiresAt: await offerDeadline(prisma, d.outletId) },
     });
-    if (won.count === 0 || !d.outletId) continue;
+    if (won.count === 0) continue;
+    // Only this call won the confirmation, so the code goes out once. A
+    // courier box has no rider at the door to read it to.
+    if (d.mode === "LOCAL") sendCode = true;
+    if (!d.outletId) continue;
     await freezeSupply(prisma, d.id, d.outletId);
     await announceOffer(d.outletId, d.order.orderNumber);
   }
+  if (sendCode) await sendDeliveryCode(orderId);
 }
 
 async function announceOffer(outletId: string, orderNumber: string) {
@@ -341,16 +348,64 @@ async function settle(deliveryId: string) {
 }
 
 /**
- * A rider's delivery leaves the outlet: a fresh OTP for this attempt, and
- * the customer is told it's on the way. The OTP itself is never put in a
- * message — the customer reads it on their order page (plan §9.5).
+ * The order's handover code on WhatsApp (template WHATSAPP_DELIVERY_TEMPLATE),
+ * so the customer has it without opening the order page. Never throws: the
+ * code is on the order page either way. Logged like an SMS; returns how it went.
+ */
+async function sendDeliveryCode(orderId: string): Promise<"SENT" | "FAILED" | "DRY_RUN" | "NO_PHONE"> {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { deliveryOtp: true, address: { select: { phone: true } }, user: { select: { phone: true } } },
+  });
+  const otp = order?.deliveryOtp;
+  const digits = (order?.address?.phone ?? order?.user.phone ?? "").replace(/\D/g, "").slice(-10);
+  if (!otp || digits.length !== 10) return "NO_PHONE";
+  const log = (status: string, error?: string) =>
+    prisma.messageLog
+      .create({ data: { channel: "WHATSAPP", to: `…${digits.slice(-4)}`, template: "DELIVERY_CODE", status, error } })
+      .catch((e) => console.warn("[whatsapp] could not log", e));
+  const template = process.env.WHATSAPP_DELIVERY_TEMPLATE;
+  if (!template || !process.env.WHATSAPP_TOKEN || !process.env.WHATSAPP_PHONE_NUMBER_ID) {
+    await log("DRY_RUN");
+    return "DRY_RUN";
+  }
+  try {
+    await sendWhatsAppOtp(`91${digits}`, otp, template, null);
+    await log("SENT");
+    return "SENT";
+  } catch (error) {
+    await log("FAILED", error instanceof Error ? error.message.slice(0, 200) : "send failed");
+    return "FAILED";
+  }
+}
+
+/** The rider at the door asks for the code to be sent to the customer again. */
+export async function resendDeliveryCode(deliveryId: string, riderId: string) {
+  const d = await prisma.delivery.findFirst({
+    where: { id: deliveryId, riderId, status: S.OUT_FOR_DELIVERY },
+    select: { orderId: true },
+  });
+  if (!d) throw new Error("This delivery isn't out with you");
+  const result = await sendDeliveryCode(d.orderId);
+  if (result === "NO_PHONE") throw new Error("No phone number on this order");
+  if (result === "FAILED") throw new Error("WhatsApp didn't send. Ask them to open their order page.");
+  return result;
+}
+
+/**
+ * A rider's delivery leaves the outlet with the order's code (sent on
+ * WhatsApp when the order was confirmed, and on the order page), and the
+ * customer is told it's on the way.
  */
 async function dispatch(deliveryId: string, scope: { outletId: string } | { riderId: string }) {
+  const order = await prisma.order.findFirst({ where: { deliveries: { some: { id: deliveryId } } }, select: { deliveryOtp: true } });
+  // Orders from before the code was made at checkout get one now.
+  const otp = order?.deliveryOtp ?? String(randomInt(0, 10_000)).padStart(4, "0");
   const won = await prisma.delivery.updateMany({
     where: { id: deliveryId, ...scope, status: S.READY, mode: "LOCAL", riderId: { not: null } },
     data: {
       status: S.OUT_FOR_DELIVERY,
-      otp: String(randomInt(0, 10_000)).padStart(4, "0"),
+      otp,
       otpTries: 0,
       failReason: null,
       attempts: { increment: 1 },
@@ -362,14 +417,22 @@ async function dispatch(deliveryId: string, scope: { outletId: string } | { ride
   }
   const d = await prisma.delivery.findUniqueOrThrow({
     where: { id: deliveryId },
-    select: { orderId: true, rider: { select: { name: true } } },
+    select: {
+      orderId: true,
+      rider: { select: { name: true } },
+    },
   });
   await notifyCustomer(
     d.orderId,
     "Out for delivery today",
-    `${d.rider?.name ?? "Our rider"} is bringing your plants. Keep the delivery OTP from your order page ready.`,
+    `${d.rider?.name ?? "Our rider"} is bringing your plants. Keep the delivery OTP ready: it's on WhatsApp and on your order page.`,
     { event: "DISPATCHED", vars: [d.rider?.name ?? "Our rider"] }
   );
+  // An old order's code was made just now: the customer needs it too.
+  if (!order?.deliveryOtp) {
+    await prisma.order.update({ where: { id: d.orderId }, data: { deliveryOtp: otp } });
+    await sendDeliveryCode(d.orderId);
+  }
   await afterChange(deliveryId);
 }
 
@@ -583,6 +646,14 @@ async function offerHeldLines(holdId: string, outlet: OutletRef, mode: "LOCAL" |
     const codPending = await tx.payment.count({ where: { orderId: hold.orderId, method: "COD", status: "PENDING" } });
     if (codPending > 0 && (mode !== "LOCAL" || !outlet.codEnabled)) {
       throw new Error(`${outlet.name} can't collect cash on delivery`);
+    }
+    // …and it takes cash for each of these products (its own per-product choice).
+    if (codPending > 0) {
+      const refused = await tx.inventory.findFirst({
+        where: { outletId: outlet.id, variantId: { in: lines.map((l) => l.variantId) }, codEnabled: false },
+        select: { variant: { select: { product: { select: { name: true } } } } },
+      });
+      if (refused) throw new Error(`${outlet.name} doesn't take cash on delivery for ${refused.variant.product.name}`);
     }
 
     const all = lines.length === hold.items.length;

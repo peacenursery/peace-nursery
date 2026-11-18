@@ -1,5 +1,6 @@
 "use client"
 
+import { uploadFile } from "@/lib/upload-client"
 import { useState, useRef, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -62,24 +63,8 @@ export function MediaUploader({ productId, existingMedia = [] }: MediaUploaderPr
           // The route takes a `folder` from an allowlist — it never took a
           // `productId`, and it does not create the database row, so it has
           // no `mediaId` to return. Persisting is a separate server action.
-          const presignRes = await fetch("/api/upload", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              filename: file.name,
-              contentType: file.type,
-              folder: MEDIA_FOLDERS.PRODUCTS,
-            }),
-          })
-          if (!presignRes.ok) throw new Error("Failed to get upload URL")
-          const { uploadUrl, publicUrl, key } = await presignRes.json()
-
-          const put = await fetch(uploadUrl, {
-            method: "PUT",
-            body: file,
-            headers: { "Content-Type": file.type },
-          })
-          if (!put.ok) throw new Error("Upload to storage failed")
+          const { publicUrl, key } = await uploadFile(file, MEDIA_FOLDERS.PRODUCTS)
+          if (!publicUrl) throw new Error("Upload to storage failed")
 
           // Only record the image after the bytes actually landed, so a
           // failed PUT cannot leave a row pointing at a URL with nothing

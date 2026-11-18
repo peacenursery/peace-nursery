@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link"
-import { format } from "date-fns"
+import { formatDate } from "@/lib/utils"
 import { AlertTriangle, IndianRupee, ShoppingBag, Users } from "lucide-react"
 import { getDashboardStats } from "@/lib/actions/dashboard"
 import { getRecentOrders } from "@/lib/actions/orders"
@@ -20,7 +20,7 @@ import {
   Panel,
   StatTile,
 } from "@/components/admin/page-header"
-import { StatusPill } from "@/components/admin/status-pill"
+import { StatusPill } from "@/components/shared/status-pill"
 import { orderStatusLabel } from "@/lib/constants"
 import { can } from "@/lib/auth-guard"
 import { demandByMarket, moneySplit, opsCounts, owedToPartnersPaise } from "@/lib/ops-metrics"
@@ -83,31 +83,39 @@ export default async function AdminDashboardPage() {
       />
 
       {ops && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatTile label="Orders today" value={ops.ordersToday} hint={`${ops.deliveredToday} delivered, ${ops.cancelledToday} cancelled today`} />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile
+            label="Orders today"
+            value={ops.ordersToday}
+            hint={`${ops.deliveredToday} delivered, ${ops.cancelledToday} cancelled`}
+            href="/admin/orders"
+          />
           <StatTile
             label="Waiting on outlets"
             value={ops.offered}
             hint={`${ops.toDispatch} accepted, not yet out`}
+            href="/admin/deliveries"
           />
           <StatTile
             label="No outlet found"
             value={ops.onHold}
             hint="On hold, needs reassigning"
             tone={ops.onHold > 0 ? "warning" : "default"}
+            href="/admin/deliveries"
           />
           <StatTile
             label="Open complaints"
             value={ops.complaints}
             hint={`Refunds: ${ops.refundsPending} pending, ${ops.refundsFailed} need a person`}
             tone={ops.complaints + ops.refundsFailed > 0 ? "warning" : "default"}
+            href="/admin/returns?status=PENDING"
           />
         </div>
       )}
 
       {money && (
         <Panel title="Delivered, last 30 days">
-          <dl className="grid gap-4 text-sm sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-4 text-sm lg:grid-cols-4">
             <div>
               <dt className="text-muted-foreground">Gross order value</dt>
               <dd className="text-lg font-semibold tabular-nums">{rupees(money.gross)}</dd>
@@ -152,7 +160,7 @@ export default async function AdminDashboardPage() {
           )}
           {demand && (
           <Panel title="Demand by city, 30 days" bodyClassName="p-0">
-            {!demand || demand.length === 0 ? (
+            {demand.length === 0 ? (
               <EmptyRow message="No orders yet" />
             ) : (
               <Table>
@@ -173,7 +181,7 @@ export default async function AdminDashboardPage() {
       )}
 
       {stats && (
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile
           label="Revenue, all time"
           value={formatCurrency(stats.totalRevenue)}
@@ -219,52 +227,48 @@ export default async function AdminDashboardPage() {
             hint="The first real order will appear here as soon as it is paid for."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Order</TableHead>
-                  <TableHead>Customer</TableHead>
-                  <TableHead className="text-right">Items</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Placed</TableHead>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Order</TableHead>
+                <TableHead>Customer</TableHead>
+                <TableHead className="text-right">Items</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Placed</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {recentOrders.map((order) => (
+                <TableRow key={order.id}>
+                  <TableCell className="font-mono text-sm">
+                    <Link
+                      href={`/admin/orders?search=${encodeURIComponent(order.orderNumber)}`}
+                      className="hover:underline"
+                    >
+                      {order.orderNumber}
+                    </Link>
+                  </TableCell>
+                  <TableCell>{order.user?.name ?? "—"}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {order._count.items}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCurrency(Number(order.total))}
+                  </TableCell>
+                  <TableCell>
+                    <StatusPill
+                      status={order.status}
+                      label={orderStatusLabel(order.status)}
+                    />
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {formatDate(order.createdAt)}
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {recentOrders.map((order) => (
-                  <TableRow key={order.id}>
-                    <TableCell className="font-mono text-sm">
-                      <Link
-                        href="/admin/orders"
-                        className="hover:underline"
-                      >
-                        {order.orderNumber}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{order.user?.name ?? "—"}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {order._count.items}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCurrency(Number(order.total))}
-                    </TableCell>
-                    <TableCell>
-                      {/* One status vocabulary, shared with every other admin
-                          screen — see components/admin/status-pill.tsx. */}
-                      <StatusPill
-                        status={order.status}
-                        label={orderStatusLabel(order.status)}
-                      />
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {format(new Date(order.createdAt), "dd MMM yyyy")}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+              ))}
+            </TableBody>
+          </Table>
         )}
       </Panel>
       )}

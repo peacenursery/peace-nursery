@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { redirect } from "next/navigation";
-import { auth, signOut } from "@/lib/auth";
-import { Button } from "@/components/ui/button";
+import { auth } from "@/lib/auth";
+import { WorkHeader } from "@/components/shared/work-header";
 
 export const metadata: Metadata = {
   title: "Rider",
@@ -21,21 +21,8 @@ export default async function RiderLayout({ children }: { children: React.ReactN
 
   return (
     <div className="pn-admin min-h-dvh bg-pn-cream">
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-pn-cream/95 px-4 backdrop-blur-sm">
-        <p className="text-sm font-semibold">Peace Nursery · Rider</p>
-        <form
-          className="ml-auto"
-          action={async () => {
-            "use server";
-            await signOut({ redirectTo: "/" });
-          }}
-        >
-          <Button type="submit" variant="ghost" size="sm">
-            Sign out
-          </Button>
-        </form>
-      </header>
-      <main className="mx-auto w-full max-w-xl space-y-6 p-4">{children}</main>
+      <WorkHeader title="Peace Nursery · Rider" sidebar={false} />
+      <main className="mx-auto w-full max-w-xl space-y-6 p-4 pb-10">{children}</main>
     </div>
   );
 }

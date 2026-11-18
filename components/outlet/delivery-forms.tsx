@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { requestAreaChange, setDeliveryFees, setOutletCod } from "@/lib/actions/outlet";
 
 /**
@@ -68,7 +68,7 @@ export function AreaRequestForm({
         <Label htmlFor={`${id}-radius`}>Or within (km of the nursery)</Label>
         <Input id={`${id}-radius`} inputMode="decimal" value={radius} onChange={(e) => setRadius(e.target.value)} />
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
           <Label htmlFor={`${id}-min`}>Delivers in (days)</Label>
           <Input id={`${id}-min`} inputMode="numeric" value={min} onChange={(e) => setMin(e.target.value.replace(/\D/g, ""))} />
@@ -79,7 +79,7 @@ export function AreaRequestForm({
         </div>
       </div>
       <div className="sm:col-span-2">
-        <Button type="submit" disabled={pending} aria-busy={pending}>
+        <Button type="submit" className="h-11 md:h-8" disabled={pending} aria-busy={pending}>
           <ButtonSpinner pending={pending} />
           {area ? "Ask to change this area" : "Ask for this area"}
         </Button>
@@ -109,16 +109,17 @@ export function DeliveryFeesForm({ slug, fee, freeAbove }: { slug: string; fee: 
   }
 
   return (
+    // Fields size the column, not their labels, so the button sits right after them.
     <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-      <div className="space-y-2">
+      <div className="w-full space-y-2 sm:w-36">
         <Label htmlFor="fee">Delivery fee (₹)</Label>
-        <Input id="fee" inputMode="decimal" className="w-32" value={feeValue} onChange={(e) => setFee(e.target.value)} required />
+        <Input id="fee" inputMode="decimal" value={feeValue} onChange={(e) => setFee(e.target.value)} required />
       </div>
-      <div className="space-y-2">
-        <Label htmlFor="free">Free above (₹, blank for never)</Label>
-        <Input id="free" inputMode="decimal" className="w-40" value={free} onChange={(e) => setFree(e.target.value)} />
+      <div className="w-full space-y-2 sm:w-44">
+        <Label htmlFor="free">Free delivery above (₹)</Label>
+        <Input id="free" inputMode="decimal" placeholder="Never" value={free} onChange={(e) => setFree(e.target.value)} />
       </div>
-      <Button type="submit" disabled={pending} aria-busy={pending}>
+      <Button type="submit" className="h-11 md:h-8" disabled={pending} aria-busy={pending}>
         <ButtonSpinner pending={pending} />
         Save fees
       </Button>
@@ -131,11 +132,11 @@ export function CodSwitch({ slug, enabled }: { slug: string; enabled: boolean })
   const [pending, startTransition] = useTransition();
   const router = useRouter();
   return (
-    <label className="flex items-center gap-2.5 text-sm">
-      <Checkbox
+    <label className="flex min-h-11 items-center gap-3 text-sm md:min-h-8">
+      <Switch
         checked={enabled}
         disabled={pending}
-        onCheckedChange={(checked: boolean) =>
+        onCheckedChange={(checked) =>
           startTransition(async () => {
             try {
               await setOutletCod(slug, checked);
@@ -147,7 +148,7 @@ export function CodSwitch({ slug, enabled }: { slug: string; enabled: boolean })
           })
         }
       />
-      Riders collect cash or UPI at the door
+      {enabled ? "On: riders collect cash or UPI at the door" : "Off: every order is paid online"}
     </label>
   );
 }

@@ -13,7 +13,7 @@ export function ConfirmCashButton({ slug, riderId }: { slug: string; riderId: st
   const router = useRouter();
   return (
     <Button
-      size="sm"
+      className="h-11 md:h-8"
       disabled={pending}
       onClick={() =>
         startTransition(async () => {

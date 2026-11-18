@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
+import { SectionHeading } from "@/components/customer/section-heading";
 import { cn } from "@/lib/utils";
 
 type Tile = {
@@ -34,33 +35,33 @@ export function CuratedCollections({
   action?: { href: string; label: string };
 }) {
   if (tiles.length === 0) return null;
+  const lone = (i: number) => tiles.length % 2 === 1 && i === tiles.length - 1;
 
   return (
     <section className="pn-container pn-section">
-      <div className="mb-7 flex items-end justify-between gap-6 md:mb-10 max-md:flex-col max-md:items-start max-md:gap-2">
-        <div>
-          <span className="pn-accent-rule" aria-hidden />
-          <h2 className="mt-5 text-pn-green-800">{title}</h2>
-        </div>
-
-        {action && (
-          <Link
-            href={action.href}
-            className="min-h-11 text-sm font-semibold text-pn-green-800"
-          >
-            <span className="pn-underline-accent pb-0.5">{action.label}</span>
-          </Link>
-        )}
-      </div>
+      {/* The shared heading, so the action carries the same arrow and sits
+          on the title's row like every other band on the page. */}
+      <SectionHeading title={title} action={action} />
 
       {/* The stagger leaves the last row uneven by design, so the grid keeps
           bottom room for the dropped tiles instead of clipping them. */}
-      <ul className={cn("grid grid-cols-2 gap-3 md:gap-4 md:pb-8", tiles.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4")}>
+      <ul className={cn("pn-heading-gap grid grid-cols-2 gap-3 md:gap-4 md:pb-8", tiles.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4")}>
         {tiles.map((tile, i) => (
-          <li key={tile.href} className={cn(i % 2 === 1 && "md:translate-y-8")}>
+          <li
+            key={tile.href}
+            className={cn(
+              i % 2 === 1 && "md:translate-y-8",
+              // An odd last tile takes the full two-up row below `lg` instead
+              // of sitting alone beside an empty cell.
+              lone(i) && "col-span-2 lg:col-span-1"
+            )}
+          >
             <Link
               href={tile.href}
-              className="group pn-panel pn-lift relative block aspect-4/5 overflow-hidden bg-pn-sage-100 ring-1 ring-foreground/8"
+              className={cn(
+                "group pn-panel pn-lift relative block aspect-4/5 overflow-hidden bg-pn-sage-100 ring-1 ring-foreground/8",
+                lone(i) && "aspect-8/5 lg:aspect-4/5"
+              )}
             >
               {tile.image ? (
                 <Image

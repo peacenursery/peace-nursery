@@ -8,6 +8,7 @@ import { getProductMarketPrices } from "@/lib/actions/markets"
 import { ProductForm } from "@/components/admin/product-form"
 import { PageHeader } from "@/components/admin/page-header";
 import { CityPricesPanel } from "@/components/admin/city-prices-panel";
+import { StatusPill } from "@/components/shared/status-pill";
 
 export default async function EditProductPage(
   props: PageProps<"/admin/products/[id]">
@@ -28,16 +29,34 @@ export default async function EditProductPage(
     product.kind === "PLATFORM" ? await getProductMarketPrices(product.id) : null
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="Edit product" />
+    <>
+      <PageHeader
+        title={product.name}
+        back={{ href: "/admin/products", label: "Products" }}
+        actions={<StatusPill status={product.status} />}
+      />
       <ProductForm
-        initialData={product}
+        // Only plain values cross into a client component: variant prices
+        // and a category's commissionRate are Prisma Decimals.
+        initialData={{
+          ...product,
+          variants: product.variants.map((v) => ({
+            id: v.id,
+            name: v.name,
+            sku: v.sku,
+            price: Number(v.price),
+            comparePrice: v.comparePrice === null ? null : Number(v.comparePrice),
+          })),
+          categories: product.categories.map(({ category }) => ({
+            category: { id: category.id, name: category.name },
+          })),
+        }}
         productTypes={productTypes}
         categories={categories.map((c) => ({ id: c.id, name: c.name }))}
       />
       {cityPrices && (
         <CityPricesPanel markets={cityPrices.markets} variants={cityPrices.variants} />
       )}
-    </div>
+    </>
   )
 }

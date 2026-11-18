@@ -212,7 +212,7 @@ export async function verifyPayment(raw: {
     });
 
     // Idempotent — a no-op if this order's stock was already released
-    // (e.g. by the webhook's payment.failed handler, or a stale sweep).
+    // (e.g. by a refund or the stale-reservation sweep).
     await releaseOrderInventory(payment.orderId);
 
     return {

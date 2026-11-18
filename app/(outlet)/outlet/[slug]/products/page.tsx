@@ -1,20 +1,12 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
 import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
+import { StatusPill } from "@/components/shared/status-pill";
 
 export default async function OutletProductsPage(props: { params: Promise<{ slug: string }> }) {
   const { slug } = await props.params;
@@ -41,58 +33,57 @@ export default async function OutletProductsPage(props: { params: Promise<{ slug
     ).map((r) => r.targetId)
   );
 
+  const newProduct = outletCan(access, "outlet_product", "create") && (
+    <Button className="h-11 md:h-8" asChild>
+      <Link href={`/outlet/${slug}/products/new`}>
+        <Plus data-icon="inline-start" />
+        New product
+      </Link>
+    </Button>
+  );
+
   return (
     <>
       <PageHeader
         title="My products"
         description="Plants and things only your nursery sells. Each one is checked by our catalogue team before customers see it; your price and stock are yours to change any time."
-        actions={
-          outletCan(access, "outlet_product", "create") && (
-            <Button size="sm" asChild>
-              <Link href={`/outlet/${slug}/products/new`}>
-                <Plus data-icon="inline-start" />
-                New product
-              </Link>
-            </Button>
-          )
-        }
+        actions={products.length > 0 && newProduct}
       />
       <Panel bodyClassName="p-0">
         {products.length === 0 ? (
-          <EmptyRow message="No products of your own yet" hint="Add the first one — it goes to review straight away." />
+          <EmptyRow
+            message="No products of your own yet"
+            hint="Add the first one — it goes to review straight away."
+            action={newProduct}
+          />
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Product</TableHead>
-                <TableHead>Sizes</TableHead>
-                <TableHead className="text-right">From</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {products.map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell>
-                    <Link href={`/outlet/${slug}/products/${p.id}`} className="font-medium hover:underline">
-                      {p.name}
-                    </Link>
+          <ul className="divide-y">
+            {products.map((p) => (
+              <li key={p.id}>
+                <Link
+                  href={`/outlet/${slug}/products/${p.id}`}
+                  className="flex items-center justify-between gap-3 px-5 py-4 hover:bg-muted/50"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-medium">{p.name}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {p._count.variants} size{p._count.variants === 1 ? "" : "s"}
+                      {p.variants.length > 0 &&
+                        ` · from ₹${Math.min(...p.variants.map((v) => Number(v.price))).toLocaleString("en-IN")}`}
+                    </p>
                     {p.status === "REJECTED" && p.reviewNote && (
-                      <span className="block text-xs text-muted-foreground">{p.reviewNote}</span>
+                      <p className="text-sm text-muted-foreground">Catalogue team: {p.reviewNote}</p>
                     )}
-                  </TableCell>
-                  <TableCell>{p._count.variants}</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {p.variants.length ? `₹${Math.min(...p.variants.map((v) => Number(v.price)))}` : "—"}
-                  </TableCell>
-                  <TableCell className="space-x-1">
-                    <StatusPill status={p.status} />
-                    {pendingEdits.has(p.id) && <StatusPill status="PENDING_REVIEW" label="Edit in review" />}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                    <div className="flex flex-wrap gap-1.5">
+                      <StatusPill status={p.status} />
+                      {pendingEdits.has(p.id) && <StatusPill status="PENDING_REVIEW" label="Edit in review" />}
+                    </div>
+                  </div>
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
         )}
       </Panel>
     </>

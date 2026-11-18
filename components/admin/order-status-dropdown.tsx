@@ -52,6 +52,9 @@ export function OrderStatusDropdown({
   return (
     <div className="flex items-center gap-2">
       <Select
+        items={Object.fromEntries(
+          Object.values(ORDER_STATUSES).map((s) => [s, orderStatusLabel(s)])
+        )}
         value={currentStatus}
         onValueChange={handleChange}
         disabled={pending}

@@ -170,6 +170,7 @@ const SESSION_REQUIRED: Array<[string, string, unknown[]]> = [
   ["lib/actions/outlet.ts", "updateOutletProfile", ["pntest-nope", {}]],
   ["lib/actions/outlet-wallet.ts", "requestOutletWithdrawal", ["pntest-nope", { amount: 100, payoutDetails: "x" }]],
   ["lib/actions/outlet-wallet.ts", "cancelOutletWithdrawal", ["pntest-nope", BOGUS_ID]],
+  ["lib/actions/outlet.ts", "setProductCod", ["pntest-nope", BOGUS_ID, false]],
   ["lib/actions/outlet.ts", "createOutletProduct", ["pntest-nope", {}]],
   ["lib/actions/outlet.ts", "updateOutletProduct", ["pntest-nope", BOGUS_ID, {}]],
   ["lib/actions/outlet.ts", "setOutletProductPrice", ["pntest-nope", {}]],

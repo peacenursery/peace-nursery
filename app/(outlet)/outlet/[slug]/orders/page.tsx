@@ -1,14 +1,14 @@
 export const dynamic = "force-dynamic";
 
 import { notFound } from "next/navigation";
-import { Clock } from "lucide-react";
+import { AlertTriangle, Clock } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { outletCan, outletRiders, requireOutletPage } from "@/lib/outlet-guard";
 import { expireDeliveryDeadlines } from "@/lib/deliveries";
 import { daysAgo } from "@/lib/outlet-products";
 import { DELIVERY_STATUS_LABELS, OPEN_DELIVERY_STATUSES, formatArrival } from "@/lib/constants";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
+import { StatusPill } from "@/components/shared/status-pill";
 import { DeliveryActions } from "@/components/outlet/delivery-actions";
 import { ConfirmCashButton } from "@/components/outlet/confirm-cash-button";
 import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
@@ -20,6 +20,12 @@ const time = new Intl.DateTimeFormat("en-IN", {
   day: "numeric",
   month: "short",
 });
+
+/** A deadline or a failed attempt: needs someone, said in words and an icon. */
+const urgent = "flex items-start gap-1.5 text-sm font-medium text-pn-warning-ink";
+
+/** Statuses where DeliveryActions shows the rider picker (keep in step with it). */
+const RIDER_PICKABLE: string[] = ["ACCEPTED", "PREPARING", "READY", "DELIVERY_FAILED"];
 
 /**
  * The outlet's orders (plan §9.3): offers to answer before the deadline,
@@ -100,7 +106,7 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
     const open = d.status !== "DELIVERED";
     const a = d.order.address;
     return (
-      <li key={d.id} className="space-y-3 p-4">
+      <li key={d.id} className="space-y-3 px-5 py-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="font-medium">
@@ -112,8 +118,8 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
               </span>
             </p>
             {d.status === "OFFERED" && d.offerExpiresAt && (
-              <p className="mt-1 flex items-center gap-1.5 text-sm text-pn-warning">
-                <Clock className="size-4" aria-hidden />
+              <p className={`mt-1 ${urgent}`}>
+                <Clock className="mt-0.5 size-4 shrink-0" aria-hidden />
                 Answer by {time.format(d.offerExpiresAt)}, or it goes to another nursery
               </p>
             )}
@@ -129,7 +135,11 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
         </ul>
         {open && a && (
           <p className="text-sm text-muted-foreground">
-            {a.name} · {a.phone} · {a.addressLine1}
+            {a.name} ·{" "}
+            <a href={`tel:${a.phone}`} className="text-foreground underline underline-offset-2">
+              {a.phone}
+            </a>{" "}
+            · {a.addressLine1}
             {a.addressLine2 ? `, ${a.addressLine2}` : ""}, {a.city} {a.pincode}
           </p>
         )}
@@ -139,11 +149,13 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
             {d.courierName ? ` (${d.courierName})` : ""}
           </p>
         )}
-        {d.riderId && d.mode === "LOCAL" && (
+        {/* While the rider can still be changed, the picker below names them. */}
+        {d.riderId && d.mode === "LOCAL" && !(canUpdate && RIDER_PICKABLE.includes(d.status)) && (
           <p className="text-sm text-muted-foreground">Rider: {riderName(d.riderId) ?? "no longer on your team"}</p>
         )}
         {d.status === "DELIVERY_FAILED" && (
-          <p className="text-sm text-pn-warning">
+          <p className={urgent}>
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
             Attempt {d.attempts} failed: {d.failReason}. Send it again, or take it back and the customer is refunded.
           </p>
         )}
@@ -172,14 +184,14 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
       />
       <Panel title={`Waiting for you (${offered.length})`} bodyClassName="p-0">
         {offered.length === 0 ? (
-          <EmptyRow message="No new orders" />
+          <EmptyRow message="No new orders" hint="A new order shows up here with the time you have to answer it." />
         ) : (
           <ul className="divide-y">{offered.map(card)}</ul>
         )}
       </Panel>
       <Panel title={`In progress (${working.length})`} bodyClassName="p-0">
         {working.length === 0 ? (
-          <EmptyRow message="Nothing in progress" />
+          <EmptyRow message="Nothing in progress" hint="Orders you accept move here until they're delivered." />
         ) : (
           <ul className="divide-y">{working.map(card)}</ul>
         )}
@@ -192,7 +204,7 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
         >
           <ul className="divide-y">
             {cash.map((c) => (
-              <li key={c.riderId} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+              <li key={c.riderId} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm">
                 <span>
                   <span className="font-medium">{riderName(c.riderId) ?? "Former rider"}</span> · ₹
                   {Number(c._sum.amount ?? 0).toLocaleString("en-IN")} from {c._count} drop{c._count === 1 ? "" : "s"}
@@ -216,7 +228,7 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
         >
           <ul className="divide-y">
             {complaints.map((c) => (
-              <li key={c.id} className="space-y-1 p-4 text-sm">
+              <li key={c.id} className="space-y-1 px-5 py-4 text-sm">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <p className="font-medium">
                     {c.order.orderNumber} · {c.reason}

@@ -8,6 +8,7 @@ import { StatusBadges } from "@/components/customer/status-badges";
 import { getPlanterOffers } from "@/lib/planters";
 import { getProductBySlug } from "@/lib/actions/products";
 import { ProductActions } from "@/components/customer/product-actions";
+import { sellableStock } from "@/lib/outlet-products";
 import { ProductGallery } from "@/components/customer/product-gallery";
 import { CareChips } from "@/components/customer/care-chips";
 import {
@@ -188,7 +189,7 @@ export default async function ProductPage(
       where: {
         variantId: { in: activeVariants.map((v) => v.id) },
         outletId: { in: sources },
-        listingStatus: "APPROVED",
+        ...sellableStock(),
       },
       _sum: { available: true },
       _min: { lowStockThreshold: true },
@@ -265,7 +266,7 @@ export default async function ProductPage(
               <ProductGallery media={product.media} productName={product.name} />
             </div>
 
-            <div className="space-y-8 pb-24 md:pb-0">
+            <div className="space-y-8">
               <div>
                 <StatusBadges product={product} className="mb-3 gap-2" />
 
@@ -408,7 +409,7 @@ export default async function ProductPage(
 
       <Reveal className="pn-container pb-16">
         <TrackRecentlyViewed slug={product.slug} />
-        <RecentlyViewed />
+        <RecentlyViewed exclude={product.slug} />
       </Reveal>
     </>
   );

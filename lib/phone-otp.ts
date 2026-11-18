@@ -67,11 +67,21 @@ export function whatsAppConfigured(): boolean {
 }
 
 /**
- * Sends `otp` to `phone` (digits with country code, no "+") using the
+ * Sends `otp` to `phone` (digits with country code, no "+") using an
  * approved authentication template with a copy-code button. Throws on failure
- * so the hook can tell Supabase, which then shows the user an error.
+ * so the caller can tell the user (or log it).
+ *
+ *   WHATSAPP_OTP_TEMPLATE       sign-in  — {{1}} the code, {{2}} `detail` (what it's for)
+ *   WHATSAPP_DELIVERY_TEMPLATE  handover — {{1}} the code only (pass no `detail`)
+ * Meta caps every authentication-template value at 15 characters (error
+ * 132018), so `detail` must fit.
  */
-export async function sendWhatsAppOtp(phone: string, otp: string): Promise<void> {
+export async function sendWhatsAppOtp(
+  phone: string,
+  otp: string,
+  template = process.env.WHATSAPP_OTP_TEMPLATE,
+  detail: string | null = "login"
+): Promise<void> {
   const res = await fetch(
     `https://graph.facebook.com/${GRAPH_VERSION}/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`,
     {
@@ -85,10 +95,16 @@ export async function sendWhatsAppOtp(phone: string, otp: string): Promise<void>
         to: phone,
         type: "template",
         template: {
-          name: process.env.WHATSAPP_OTP_TEMPLATE,
+          name: template,
           language: { code: process.env.WHATSAPP_OTP_LANGUAGE ?? "en" },
           components: [
-            { type: "body", parameters: [{ type: "text", text: otp }] },
+            {
+              type: "body",
+              parameters: [
+                { type: "text", text: otp },
+                ...(detail ? [{ type: "text", text: detail }] : []),
+              ],
+            },
             {
               type: "button",
               sub_type: "url",

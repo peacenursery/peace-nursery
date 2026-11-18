@@ -7,7 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { createProduct, updateProduct, createVariant } from "@/lib/actions/products"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { EmptyRow, Notice, Panel } from "@/components/admin/page-header"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
@@ -29,9 +29,10 @@ import {
   TableRow,
 } from "@/components/ui/table"
 
-import { Plus, Upload, Trash2 } from "lucide-react"
+import { Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { MediaUploader } from "@/components/admin/media-uploader"
+import { ProductPreview } from "@/components/admin/product-preview"
 import {
   DIFFICULTIES,
   ENVIRONMENTS,
@@ -302,71 +303,76 @@ export function ProductForm({
     }
   }
 
+  const v = watch()
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)}>
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
       <Tabs defaultValue="general">
         <TabsList>
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="variants">Variants</TabsTrigger>
           <TabsTrigger value="media">Media</TabsTrigger>
-          <TabsTrigger value="pricing">Pricing</TabsTrigger>
           <TabsTrigger value="seo">SEO</TabsTrigger>
         </TabsList>
 
-        {/* General Tab */}
         <TabsContent value="general" className="space-y-6 pt-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="name">Name</Label>
-              <Input id="name" {...register("name")} />
-              {errors.name && (
-                <p className="text-sm text-destructive">
-                  {errors.name.message}
-                </p>
-              )}
+          {initialData?.kind === "OUTLET" && (
+            <Notice title={`Sold by ${initialData.ownerOutlet?.name ?? "an outlet"}`}>
+              Its price is the outlet&apos;s. Review the content, then publish
+              or reject it from the products list.
+            </Notice>
+          )}
+
+          <Panel title="Basics" bodyClassName="space-y-4 p-5">
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="name">Name</Label>
+                <Input id="name" {...register("name")} />
+                {errors.name && (
+                  <p className="text-sm text-destructive">
+                    {errors.name.message}
+                  </p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="slug">Slug</Label>
+                <Input id="slug" {...register("slug")} />
+                {errors.slug && (
+                  <p className="text-sm text-destructive">
+                    {errors.slug.message}
+                  </p>
+                )}
+              </div>
             </div>
+
             <div className="space-y-2">
-              <Label htmlFor="slug">Slug</Label>
-              <Input id="slug" {...register("slug")} />
-              {errors.slug && (
-                <p className="text-sm text-destructive">
-                  {errors.slug.message}
-                </p>
-              )}
+              <Label htmlFor="description">Description</Label>
+              <Textarea id="description" rows={4} {...register("description")} />
             </div>
-          </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="description">Description</Label>
-            <Textarea id="description" rows={4} {...register("description")} />
-          </div>
+            <div className="space-y-2">
+              <Label htmlFor="shortDescription">Short description</Label>
+              <Textarea
+                id="shortDescription"
+                rows={2}
+                {...register("shortDescription")}
+              />
+            </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="shortDescription">Short Description</Label>
-            <Textarea
-              id="shortDescription"
-              rows={2}
-              {...register("shortDescription")}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="careGuide">Care Guide</Label>
-            <Textarea id="careGuide" rows={3} {...register("careGuide")} />
-          </div>
+            <div className="space-y-2">
+              <Label htmlFor="careGuide">Care guide</Label>
+              <Textarea id="careGuide" rows={3} {...register("careGuide")} />
+            </div>
+          </Panel>
 
           {/* Structured care. These drive the product-page spec chips and the
               shop filters, so leaving one blank is a real choice: the product
               then never appears under that filter. Correct for a pot. */}
-          <div className="space-y-3 rounded-lg border border-dashed p-4">
-            <div>
-              <Label id="care-attributes">Plant care attributes</Label>
-              <p className="text-sm text-muted-foreground">
-                Shown as chips on the product page and used by the shop filters.
-                Leave blank for anything that is not a plant.
-              </p>
-            </div>
-
+          <Panel
+            title="Plant care"
+            description="Chips on the product page and the shop filters. Leave blank for anything that isn't a plant."
+          >
             <div className="grid gap-4 md:grid-cols-2">
               {CARE_SELECTS.map(({ name, label, options }) => (
                 <div key={name} className="space-y-2">
@@ -376,6 +382,9 @@ export function ProductForm({
                     name={name}
                     render={({ field }) => (
                       <Select
+                        items={Object.fromEntries(
+                          options.map((o) => [o.value, o.label])
+                        )}
                         value={field.value ?? ""}
                         onValueChange={field.onChange}
                       >
@@ -402,6 +411,10 @@ export function ProductForm({
                   name="petSafe"
                   render={({ field }) => (
                     <Select
+                      items={{
+                        true: "Safe around cats and dogs",
+                        false: "Toxic if chewed",
+                      }}
                       value={field.value ?? ""}
                       onValueChange={field.onChange}
                     >
@@ -424,7 +437,7 @@ export function ProductForm({
                   Watering interval (days)
                 </Label>
                 {/* Also seeds the reminder schedule when a customer adds this
-                    plant to My Plants — it had no admin field until now. */}
+                    plant to My Plants. */}
                 <Input
                   id="wateringIntervalDays"
                   type="number"
@@ -443,20 +456,16 @@ export function ProductForm({
                 />
               </div>
             </div>
-          </div>
+          </Panel>
 
           {/* Product-page content: the reasons band, the care tips strip and
               the FAQ accordion. All three render nothing when left empty,
               which is the right state for a pot or a bag of soil. */}
-          <div className="space-y-4 rounded-lg border border-dashed p-4">
-            <div>
-              <Label>Product page content</Label>
-              <p className="text-sm text-muted-foreground">
-                Shown further down the product page. Leave blank to hide the
-                section entirely.
-              </p>
-            </div>
-
+          <Panel
+            title="Product page content"
+            description="Further down the product page. Leave a section blank to hide it."
+            bodyClassName="space-y-4 p-5"
+          >
             <div className="space-y-2">
               <Label htmlFor="buyingReasons">Reasons to buy</Label>
               <Textarea
@@ -466,8 +475,7 @@ export function ProductForm({
                 {...register("buyingReasons")}
               />
               <p className="text-xs text-muted-foreground">
-                One per line. The heading counts them — write four and it says
-                four.
+                One per line. The heading counts them.
               </p>
             </div>
 
@@ -480,8 +488,7 @@ export function ProductForm({
                 {...register("careTips")}
               />
               <p className="text-xs text-muted-foreground">
-                Short, scannable lines. The long version belongs in Care Guide
-                above.
+                Short lines. The long version belongs in Care guide.
               </p>
             </div>
 
@@ -489,10 +496,7 @@ export function ProductForm({
               <Label>FAQs</Label>
 
               {faqFields.map((field, index) => (
-                <div
-                  key={field.id}
-                  className="space-y-2 rounded-md border p-3"
-                >
+                <div key={field.id} className="space-y-2 rounded-md border p-3">
                   <div className="flex items-start gap-2">
                     <Input
                       placeholder="Question"
@@ -528,16 +532,19 @@ export function ProductForm({
                 Add FAQ
               </Button>
             </div>
-          </div>
+          </Panel>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
+          <Panel title="Catalogue and delivery" bodyClassName="space-y-4 p-5">
+            <div className="space-y-2 md:w-96">
               <Label id="product-type">Product type</Label>
               <Controller
                 control={control}
                 name="productTypeId"
                 render={({ field }) => (
                   <Select
+                    items={Object.fromEntries(
+                      productTypes.map((t) => [t.id, t.name])
+                    )}
                     value={field.value}
                     onValueChange={field.onChange}
                   >
@@ -555,92 +562,82 @@ export function ProductForm({
                 )}
               />
             </div>
-          </div>
 
-          <div className="space-y-3">
-            <Label id="product-categories">Categories</Label>
-            <Controller
-              control={control}
-              name="categoryIds"
-              render={({ field }) => (
-                <div
-                  role="group"
-                  aria-labelledby="product-categories"
-                  className="grid gap-2 md:grid-cols-3"
-                >
-                  {categories.map((cat) => (
-                    <label
-                      key={cat.id}
-                      className="flex items-center gap-2 text-sm"
-                    >
-                      <Checkbox
-                        checked={field.value?.includes(cat.id)}
-                        onCheckedChange={(checked: boolean) => {
-                          if (checked) {
-                            field.onChange([...(field.value || []), cat.id])
-                          } else {
-                            field.onChange(
-                              (field.value || []).filter(
-                                (id: string) => id !== cat.id
+            <div className="space-y-3">
+              <Label id="product-categories">Categories</Label>
+              <Controller
+                control={control}
+                name="categoryIds"
+                render={({ field }) => (
+                  <div
+                    role="group"
+                    aria-labelledby="product-categories"
+                    className="grid gap-2 md:grid-cols-3"
+                  >
+                    {categories.map((cat) => (
+                      <label
+                        key={cat.id}
+                        className="flex min-h-8 items-center gap-2 text-sm"
+                      >
+                        <Checkbox
+                          checked={field.value?.includes(cat.id)}
+                          onCheckedChange={(checked: boolean) => {
+                            if (checked) {
+                              field.onChange([...(field.value || []), cat.id])
+                            } else {
+                              field.onChange(
+                                (field.value || []).filter(
+                                  (id: string) => id !== cat.id
+                                )
                               )
-                            )
-                          }
-                        }}
-                      />
-                      {cat.name}
-                    </label>
-                  ))}
-                  {categories.length === 0 && (
-                    <p className="text-sm text-muted-foreground">
-                      No categories available
-                    </p>
-                  )}
-                </div>
-              )}
-            />
-          </div>
+                            }
+                          }}
+                        />
+                        {cat.name}
+                      </label>
+                    ))}
+                    {categories.length === 0 && (
+                      <p className="text-sm text-muted-foreground">
+                        No categories yet.
+                      </p>
+                    )}
+                  </div>
+                )}
+              />
+            </div>
 
-          {initialData?.kind === "OUTLET" && (
-            <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
-              Outlet product, sold by {initialData.ownerOutlet?.name ?? "an outlet"}.
-              Its price is the outlet&apos;s; review its content, then publish
-              or reject it with the status control on the products list.
-            </p>
-          )}
+            <div className="space-y-2">
+              <Label id="delivery-restriction">Delivery</Label>
+              <Controller
+                control={control}
+                name="deliveryRestriction"
+                render={({ field }) => (
+                  <Select
+                    items={{
+                      NONE: "Local delivery or courier",
+                      LOCAL_ONLY: "Local delivery only — never by courier",
+                    }}
+                    value={field.value}
+                    onValueChange={(v) => v && field.onChange(v)}
+                  >
+                    <SelectTrigger aria-labelledby="delivery-restriction" className="md:w-96">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="NONE">Local delivery or courier</SelectItem>
+                      <SelectItem value="LOCAL_ONLY">
+                        Local delivery only — never by courier
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+              <p className="text-xs text-muted-foreground">
+                Large or fragile plants should be local only.
+              </p>
+            </div>
 
-          <div className="space-y-2">
-            <Label id="delivery-restriction">Delivery</Label>
-            <Controller
-              control={control}
-              name="deliveryRestriction"
-              render={({ field }) => (
-                <Select
-                  items={{
-                    NONE: "Local delivery or courier",
-                    LOCAL_ONLY: "Local delivery only — never by courier",
-                  }}
-                  value={field.value}
-                  onValueChange={(v) => v && field.onChange(v)}
-                >
-                  <SelectTrigger aria-labelledby="delivery-restriction" className="md:w-96">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="NONE">Local delivery or courier</SelectItem>
-                    <SelectItem value="LOCAL_ONLY">
-                      Local delivery only — never by courier
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              )}
-            />
-            <p className="text-xs text-muted-foreground">
-              Large or fragile plants should be local only.
-            </p>
-          </div>
-
-          <div className="flex gap-6">
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex min-h-8 items-center gap-2 text-sm">
               <Checkbox
                 checked={watch("isFeatured")}
                 onCheckedChange={(checked: boolean) =>
@@ -649,51 +646,46 @@ export function ProductForm({
               />
               Featured
             </label>
-          </div>
-
+          </Panel>
         </TabsContent>
 
-        {/* Variants Tab */}
-        <TabsContent value="variants" className="space-y-4 pt-4">
+        <TabsContent value="variants" className="space-y-6 pt-4">
           {initialData?.variants && initialData.variants.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Existing Variants</CardTitle>
-              </CardHeader>
-              <CardContent>
+            <Panel title="Existing variants" bodyClassName="p-0">
+              <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
                       <TableHead>Name</TableHead>
                       <TableHead>SKU</TableHead>
-                      <TableHead>Price</TableHead>
-                      <TableHead>Compare Price</TableHead>
+                      <TableHead className="text-right">Price</TableHead>
+                      <TableHead className="text-right">Compare at</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {initialData.variants.map((v) => (
                       <TableRow key={v.id}>
-                        <TableCell>{v.name}</TableCell>
-                        <TableCell className="font-mono text-sm">
-                          {v.sku}
+                        <TableCell className="font-medium">{v.name}</TableCell>
+                        <TableCell className="font-mono text-xs">{v.sku}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          ₹{Number(v.price)}
                         </TableCell>
-                        <TableCell>₹{Number(v.price)}</TableCell>
-                        <TableCell>
+                        <TableCell className="text-right tabular-nums">
                           {v.comparePrice ? `₹${Number(v.comparePrice)}` : "—"}
                         </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
-              </CardContent>
-            </Card>
+              </div>
+            </Panel>
           )}
 
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle className="text-base">
-                {initialData ? "Add New Variants" : "Variants"}
-              </CardTitle>
+          <Panel
+            title={initialData ? "Add variants" : "Variants"}
+            description="Each variant carries its own price."
+            bodyClassName="p-0"
+            actions={
               <Button
                 type="button"
                 variant="outline"
@@ -707,20 +699,21 @@ export function ProductForm({
                   })
                 }
               >
-                <Plus />
-                Add Variant
+                <Plus data-icon="inline-start" />
+                Add variant
               </Button>
-            </CardHeader>
-            <CardContent>
-              {variantFields.length > 0 ? (
+            }
+          >
+            {variantFields.length > 0 ? (
+              <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
                       <TableHead>Name</TableHead>
                       <TableHead>SKU</TableHead>
                       <TableHead>Price (₹)</TableHead>
-                      <TableHead>Compare Price (₹)</TableHead>
-                      <TableHead className="w-[50px]" />
+                      <TableHead>Compare at (₹)</TableHead>
+                      <TableHead className="w-[1%]" />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -728,18 +721,21 @@ export function ProductForm({
                       <TableRow key={field.id}>
                         <TableCell>
                           <Input
+                            aria-label={`Variant ${index + 1} name`}
                             {...register(`variants.${index}.name`)}
                             placeholder="Default"
                           />
                         </TableCell>
                         <TableCell>
                           <Input
+                            aria-label={`Variant ${index + 1} SKU`}
                             {...register(`variants.${index}.sku`)}
                             placeholder="SKU-001"
                           />
                         </TableCell>
                         <TableCell>
                           <Input
+                            aria-label={`Variant ${index + 1} price`}
                             type="number"
                             step="0.01"
                             {...register(`variants.${index}.price`)}
@@ -748,6 +744,7 @@ export function ProductForm({
                         </TableCell>
                         <TableCell>
                           <Input
+                            aria-label={`Variant ${index + 1} compare-at price`}
                             type="number"
                             step="0.01"
                             {...register(`variants.${index}.comparePrice`)}
@@ -769,106 +766,82 @@ export function ProductForm({
                     ))}
                   </TableBody>
                 </Table>
-              ) : (
-                <p className="py-8 text-center text-sm text-muted-foreground">
-                  No variants added yet. Click &ldquo;Add Variant&rdquo; to
-                  create one.
-                </p>
-              )}
-            </CardContent>
-          </Card>
+              </div>
+            ) : (
+              <EmptyRow
+                message={initialData ? "No new variants" : "No variants yet"}
+                hint="Add one for each size or pot the product is sold in."
+              />
+            )}
+          </Panel>
         </TabsContent>
 
-        {/* Media Tab */}
         <TabsContent value="media" className="pt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Media</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {/* This was a dashed box reading "Upload integration available
-                  at /api/upload" while a complete, working `MediaUploader`
-                  sat next to it with no caller. That placeholder is why the
-                  catalogue has no photography: there was no way to add any. */}
-              {initialData ? (
-                <MediaUploader
-                  productId={initialData.id}
-                  existingMedia={initialData.media}
-                />
-              ) : (
-                <div className="flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border p-12 text-center">
-                  <Upload className="size-8 text-muted-foreground" aria-hidden />
-                  <h3 className="font-medium">Save the product first</h3>
-                  <p className="max-w-sm text-sm text-muted-foreground">
-                    Images attach to a product, so there has to be one to
-                    attach them to. Save, then come back to this tab.
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          <Panel title="Photos" bodyClassName={initialData ? undefined : "p-0"}>
+            {initialData ? (
+              <MediaUploader
+                productId={initialData.id}
+                existingMedia={initialData.media}
+              />
+            ) : (
+              <EmptyRow
+                message="Save the product first"
+                hint="Photos attach to a saved product. Create it, then come back to this tab."
+              />
+            )}
+          </Panel>
         </TabsContent>
 
-        {/* Pricing Tab */}
-        <TabsContent value="pricing" className="pt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Pricing</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                Pricing is managed per variant. Go to the Variants tab to set
-                individual prices.
-              </p>
-              {initialData?.variants && initialData.variants.length > 0 && (
-                <div className="rounded-md border p-4">
-                  <h4 className="mb-2 text-sm font-medium">Price Summary</h4>
-                  <div className="space-y-1 text-sm text-muted-foreground">
-                    {initialData.variants.map((v) => (
-                      <div key={v.id} className="flex justify-between">
-                        <span>{v.name}</span>
-                        <span className="font-mono">₹{Number(v.price)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* SEO Tab */}
-        <TabsContent value="seo" className="space-y-4 pt-4">
-          <div className="space-y-2">
-            <Label htmlFor="seoTitle">SEO Title</Label>
-            <Input
-              id="seoTitle"
-              {...register("seoTitle")}
-              placeholder="Enter SEO title..."
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="seoDescription">Meta Description</Label>
-            <Textarea
-              id="seoDescription"
-              rows={3}
-              {...register("seoDescription")}
-              placeholder="Enter meta description..."
-            />
-          </div>
+        <TabsContent value="seo" className="pt-4">
+          <Panel
+            title="Search engines"
+            description="Leave blank to use the name and short description."
+            bodyClassName="space-y-4 p-5"
+          >
+            <div className="space-y-2">
+              <Label htmlFor="seoTitle">SEO title</Label>
+              <Input id="seoTitle" {...register("seoTitle")} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="seoDescription">Meta description</Label>
+              <Textarea
+                id="seoDescription"
+                rows={3}
+                {...register("seoDescription")}
+              />
+            </div>
+          </Panel>
         </TabsContent>
       </Tabs>
 
-      <div className="mt-6 flex justify-end gap-2">
+      {/* Follows the form as it's filled in. */}
+      <aside className="xl:sticky xl:top-20">
+        <ProductPreview
+          name={v.name}
+          slug={v.slug}
+          shortDescription={v.shortDescription}
+          seoTitle={v.seoTitle}
+          seoDescription={v.seoDescription}
+          isFeatured={v.isFeatured}
+          difficulty={v.difficulty || null}
+          petSafe={v.petSafe ? v.petSafe === "true" : null}
+          sellerName={initialData?.ownerOutlet?.name}
+          prices={[...(initialData?.variants ?? []).map((x) => ({ price: Number(x.price), comparePrice: x.comparePrice && Number(x.comparePrice) })), ...(v.variants ?? [])]}
+          images={[...(initialData?.media ?? [])].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.sortOrder - b.sortOrder).map((m) => m.url)}
+        />
+      </aside>
+      </div>
+
+      <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={() => router.back()}>
           Cancel
         </Button>
-        <Button type="submit" disabled={isSubmitting}>
+        <Button type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
           {isSubmitting
-            ? "Saving..."
+            ? "Saving…"
             : initialData
-              ? "Update Product"
-              : "Create Product"}
+              ? "Save changes"
+              : "Create product"}
         </Button>
       </div>
     </form>

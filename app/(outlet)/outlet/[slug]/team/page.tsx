@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
-import { PageHeader, Panel } from "@/components/admin/page-header";
+import { PageHeader } from "@/components/admin/page-header";
 import { TeamPanel } from "@/components/outlet/team-panel";
 import { isPast } from "@/lib/outlet-products";
 
@@ -32,8 +32,7 @@ export default async function OutletTeamPage(props: { params: Promise<{ slug: st
         title="Team"
         description="Managers run the panel day to day, staff count stock, riders deliver. Invite someone by email; they join when they accept, signed in with that address."
       />
-      <Panel bodyClassName="p-5">
-        <TeamPanel
+      <TeamPanel
           slug={slug}
           members={members.map((m) => ({
             id: m.id,
@@ -49,8 +48,7 @@ export default async function OutletTeamPage(props: { params: Promise<{ slug: st
             role: i.role.name,
             expired: isPast(i.expiresAt),
           }))}
-        />
-      </Panel>
+      />
     </>
   );
 }

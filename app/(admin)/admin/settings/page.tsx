@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import { prisma } from "@/lib/prisma";
 import { requirePermissionOrRedirect } from "@/lib/auth-guard";
 import { PageHeader, Panel } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
+import { StatusPill } from "@/components/shared/status-pill";
 import {
   Table,
   TableBody,
@@ -31,38 +31,40 @@ export default async function SettingsPage() {
       />
 
       <Panel title="Roles and permissions" bodyClassName="p-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Role</TableHead>
-              <TableHead>Scope</TableHead>
-              <TableHead>Slug</TableHead>
-              <TableHead>Description</TableHead>
-              <TableHead className="text-right">Members</TableHead>
-              <TableHead className="text-right">Permissions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {roles.map((role) => (
-              <TableRow key={role.id}>
-                <TableCell className="font-medium">{role.name}</TableCell>
-                <TableCell>
-                  <StatusPill
-                    status={role.scope}
-                    tone={role.scope === "PLATFORM" ? "info" : "neutral"}
-                    label={role.scope === "PLATFORM" ? "Platform" : "Outlet"}
-                  />
-                </TableCell>
-                <TableCell className="font-mono text-xs">{role.slug}</TableCell>
-                <TableCell className="text-sm text-muted-foreground">
-                  {role.description ?? "—"}
-                </TableCell>
-                <TableCell className="text-right">{role._count.memberships}</TableCell>
-                <TableCell className="text-right">{role._count.rolePermissions}</TableCell>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Role</TableHead>
+                <TableHead>Scope</TableHead>
+                <TableHead className="hidden md:table-cell">Slug</TableHead>
+                <TableHead className="hidden md:table-cell">Description</TableHead>
+                <TableHead className="text-right">Members</TableHead>
+                <TableHead className="text-right">Permissions</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {roles.map((role) => (
+                <TableRow key={role.id}>
+                  <TableCell className="font-medium">{role.name}</TableCell>
+                  <TableCell>
+                    <StatusPill
+                      status={role.scope}
+                      tone={role.scope === "PLATFORM" ? "info" : "neutral"}
+                      label={role.scope === "PLATFORM" ? "Platform" : "Outlet"}
+                    />
+                  </TableCell>
+                  <TableCell className="hidden font-mono text-xs md:table-cell">{role.slug}</TableCell>
+                  <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
+                    {role.description ?? "—"}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{role._count.memberships}</TableCell>
+                  <TableCell className="text-right tabular-nums">{role._count.rolePermissions}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </Panel>
     </>
   );

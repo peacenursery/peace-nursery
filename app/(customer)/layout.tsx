@@ -59,10 +59,12 @@ export default async function CustomerLayout({
       <SiteFooter />
 
       {/* The bottom nav is a 64px fixed overlay on phones. Without this spacer
-          it sits on top of the last rows of the footer. */}
+          it sits on top of the last rows of the footer. A product page's
+          pinned buy bar stacks on top of the nav, so its height is added
+          here once (globals.css sets it) rather than as padding mid-page. */}
       <div
         aria-hidden
-        className="h-(--pn-mobile-nav-height) shrink-0 bg-pn-forest-pine md:hidden"
+        className="h-[calc(var(--pn-mobile-nav-height)+var(--pn-buy-bar-height,0px))] shrink-0 bg-pn-forest-pine md:hidden"
       />
 
       <MobileNav cartCount={cartCount} />

@@ -1,10 +1,11 @@
 export const dynamic = "force-dynamic";
 
 import { notFound } from "next/navigation";
+import { ChevronDown } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
+import { StatusPill } from "@/components/shared/status-pill";
 import { ListingForm } from "@/components/outlet/listing-form";
 
 const LISTING_LABELS: Record<string, string> = {
@@ -65,10 +66,9 @@ export default async function OutletListingsPage(props: { params: Promise<{ slug
         description="Peace Nursery products you stock and deliver. Customers pay Peace Nursery's price; you're paid the supply price you set here. A new listing, or a change to its price or size, goes to the catalogue team first."
       />
 
-      <Panel title="List another product" bodyClassName="p-5">
-        {catalogue.length === 0 ? (
-          <p className="text-sm text-muted-foreground">You already list everything in the catalogue.</p>
-        ) : (
+      {/* Nothing left to list: no panel whose only content says so. */}
+      {catalogue.length > 0 && (
+        <Panel title="List another product">
           <ListingForm
             slug={slug}
             choices={catalogue.map((v) => ({
@@ -77,28 +77,39 @@ export default async function OutletListingsPage(props: { params: Promise<{ slug
               band: band(v),
             }))}
           />
-        )}
-      </Panel>
+        </Panel>
+      )}
 
-      <Panel title="Your listings" bodyClassName="p-0">
+      <Panel title={`Your listings (${listings.length})`} bodyClassName="p-0">
         {listings.length === 0 ? (
-          <EmptyRow message="Nothing listed yet" hint="Pick a catalogue product above." />
+          <EmptyRow message="Nothing listed yet" hint="Choose a catalogue product above and set what you're paid for it." />
         ) : (
           <ul className="divide-y">
             {listings.map((row) => (
-              <li key={row.id} className="space-y-3 p-5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-medium">
-                    {row.variant.product.name} — {row.variant.name}
-                  </p>
-                  <StatusPill status={row.listingStatus} label={LISTING_LABELS[row.listingStatus]} />
-                </div>
-                {row.listingStatus === "REJECTED" && row.reviewNote && (
-                  <p className="text-sm text-muted-foreground">Catalogue team: {row.reviewNote}</p>
-                )}
-                <details>
-                  <summary className="cursor-pointer text-sm text-primary">Change terms</summary>
-                  <div className="mt-3">
+              <li key={row.id}>
+                {/* The whole row opens the form; the current terms show without opening it. */}
+                <details className="group">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 hover:bg-muted/40">
+                    <span className="min-w-0 space-y-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">
+                          {row.variant.product.name} — {row.variant.name}
+                        </span>
+                        <StatusPill status={row.listingStatus} label={LISTING_LABELS[row.listingStatus]} />
+                      </span>
+                      <span className="block text-sm text-muted-foreground">
+                        You&apos;re paid ₹{Number(row.supplyPrice ?? 0).toLocaleString("en-IN")} · {row.available} in stock
+                      </span>
+                      {row.listingStatus === "REJECTED" && row.reviewNote && (
+                        <span className="block text-sm text-muted-foreground">Catalogue team: {row.reviewNote}</span>
+                      )}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-primary">
+                      Change
+                      <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
+                    </span>
+                  </summary>
+                  <div className="px-5 pb-5">
                     <ListingForm
                       slug={slug}
                       choices={[{ id: row.variantId, label: row.variant.name, band: band(row.variant) }]}

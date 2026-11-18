@@ -827,3 +827,12 @@ export function isHighRiskRule(input: {
 /** Funnel events the storefront may send (app/api/events). Purchases come from paid orders. */
 export const ANALYTICS_EVENTS = ["VIEW_ITEM", "ADD_TO_CART", "BEGIN_CHECKOUT"] as const;
 export const ANALYTICS_RETENTION_DAYS = 180;
+
+/** Content block types, named for what each looks like on the shop. */
+export const CONTENT_TYPE_LABELS: Record<string, string> = {
+  ANNOUNCEMENT: "Announcement",
+  PROMO: "Promo",
+  BANNER: "Banner",
+  SECTION: "Section",
+  HERO: "Hero",
+};

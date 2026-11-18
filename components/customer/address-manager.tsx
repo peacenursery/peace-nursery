@@ -49,25 +49,25 @@ export function AddressManager({ addresses }: AddressManagerProps) {
 
   return (
     <div>
-      <div className="flex items-center justify-between">
-        <h2 className="font-display text-xl font-semibold">Saved Addresses</h2>
-        <AddressForm
-          trigger={
-            <Button variant="outline" size="sm" className="gap-1.5">
-              <Plus className="size-3.5" />
-              Add Address
-            </Button>
-          }
-          onSaved={handleSaved}
-        />
-      </div>
+      {/* No heading of its own — the page's h1 already says "Saved
+          addresses". The add action sits where "Add a plant yourself" sits on
+          My plants: first, under the title, at the customer button size. */}
+      <AddressForm
+        trigger={
+          <Button variant="outline" size="lg">
+            <Plus data-icon="inline-start" />
+            {addresses.length > 0 ? "Add another address" : "Add an address"}
+          </Button>
+        }
+        onSaved={handleSaved}
+      />
 
       {addresses.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">
           No saved addresses yet.
         </p>
       ) : (
-        <div className="mt-4 space-y-3">
+        <div className="mt-6 space-y-3">
           {addresses.map((addr) => (
             <Card key={addr.id}>
               <CardHeader className="pb-2">

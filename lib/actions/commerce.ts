@@ -19,7 +19,7 @@ import {
   toCartItemContexts,
 } from "@/lib/cart-context";
 import { resolveCoverage, type Coverage } from "@/lib/coverage";
-import { codAllowed, route, type RoutePlan } from "@/lib/routing";
+import { codAllowed, noCodVariants, route, type RoutePlan } from "@/lib/routing";
 import { PRODUCT_KINDS, formatArrival } from "@/lib/constants";
 import { marketPrices } from "@/lib/market-prices";
 import { evaluateUserSegments } from "@/lib/segments";
@@ -56,6 +56,8 @@ export type CartPlan = {
   unavailable: Array<{ variantId: string; reason: string }>;
   /** Cash on delivery can be chosen for this cart and address. */
   codAvailable: boolean;
+  /** Products whose nursery doesn't take cash for them — why COD isn't offered. */
+  codBlockedBy: string[];
 };
 
 export type CartQuote = CheckoutResult & { plan: CartPlan | null };
@@ -66,6 +68,7 @@ type Built = {
   coverage: Coverage | null;
   pincode: string | null;
   kindOf: Map<string, string>;
+  nameOf: Map<string, string>;
 };
 
 async function buildCommerceContext(
@@ -168,13 +171,14 @@ async function buildCommerceContext(
     coverage,
     pincode: point?.pincode ?? null,
     kindOf: new Map(cart.items.map((i) => [i.variantId, i.variant.product.kind])),
+    nameOf: new Map(cart.items.map((i) => [i.variantId, i.variant.product.name])),
   };
 }
 
 /** The engine's result in rupees, with the deliveries described for people. */
 async function quote(built: Built): Promise<CartQuote> {
   const result = checkoutResultToRupees(await calculateCheckout(built.context));
-  const { plan, coverage, pincode, kindOf } = built;
+  const { plan, coverage, pincode, kindOf, nameOf } = built;
   return {
     ...result,
     plan:
@@ -197,6 +201,7 @@ async function quote(built: Built): Promise<CartQuote> {
             }),
             unavailable: plan.unavailable.map((u) => ({ variantId: u.variantId, reason: u.reason })),
             codAvailable: !!coverage && codAllowed(coverage, plan, result.grandTotal),
+            codBlockedBy: noCodVariants(plan).map((id) => nameOf.get(id) ?? "This product"),
           }
         : null,
   };

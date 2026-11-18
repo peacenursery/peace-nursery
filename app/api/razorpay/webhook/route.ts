@@ -6,7 +6,7 @@ import { toPaise, toRupees } from "@/lib/commerce/money";
 import { rateLimit, clientKey } from "@/lib/rate-limit";
 import { reversePointsForOrder } from "@/lib/loyalty";
 import { refundGiftCardForOrder } from "@/lib/gift-cards";
-import { cancelOrderDeliveries, offerDeliveries } from "@/lib/deliveries";
+import { offerDeliveries } from "@/lib/deliveries";
 
 /**
  * Razorpay delivers a modest number of events; anything far above this is not
@@ -97,32 +97,17 @@ export async function POST(request: NextRequest) {
     }
 
     case "payment.failed": {
-      const [, cancelled] = await prisma.$transaction([
-        prisma.payment.update({
-          where: { id: payment.id },
-          data: {
-            status: "FAILED",
-            razorpayPaymentId,
-            method,
-          },
-        }),
-        // Guarded on status: PENDING so we don't clobber an order that's
-        // already CONFIRMED (e.g. a race with a captured payment) — this
-        // orphaned a PENDING order forever before this fix.
-        prisma.order.updateMany({
-          where: { id: payment.orderId, status: "PENDING" },
-          data: {
-            status: "CANCELLED",
-            cancelledAt: new Date(),
-            cancellationReason: "Payment failed",
-          },
-        }),
-      ]);
-      // Only when this event is what cancelled it: a failure arriving after
-      // a capture must not stop deliveries of a paid order.
-      if (cancelled.count > 0) await cancelOrderDeliveries(payment.orderId, "Payment failed");
-      // Idempotent — no-op if already released by verifyPayment or a sweep.
-      await releaseOrderInventory(payment.orderId);
+      // One failed ATTEMPT, not a failed order: Razorpay checkout lets the
+      // customer retry on the same Razorpay order (wrong UPI PIN, declined
+      // card), and a later attempt can still be captured. So the order, its
+      // deliveries and its reserved stock stay put; an order that never gets
+      // paid is cancelled and released by sweepStaleReservations.
+      // Guarded so a late failure for an earlier attempt can't overwrite a
+      // payment that a later attempt already captured (or that was refunded).
+      await prisma.payment.updateMany({
+        where: { id: payment.id, status: { in: ["PENDING", "FAILED"] } },
+        data: { status: "FAILED", razorpayPaymentId, method },
+      });
       break;
     }
 

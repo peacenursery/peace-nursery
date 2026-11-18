@@ -160,7 +160,7 @@ export function DiagnosisForm({
               </p>
             </header>
 
-            <div className="mt-8 rounded-card border-2 border-dashed border-pn-sage-400 bg-pn-sage-50 p-6 text-center">
+            <div className="mt-8 flex justify-center rounded-card border-2 border-dashed border-pn-sage-400 bg-pn-sage-50 p-6 text-center">
               <ImageUpload
                 folder="support"
                 value={images}

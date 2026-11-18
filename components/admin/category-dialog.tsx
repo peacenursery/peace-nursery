@@ -144,7 +144,7 @@ export function AddCategoryDialog({
             </div>
           )}
           <DialogFooter>
-            <Button type="submit" size="lg" disabled={isSubmitting}>
+            <Button type="submit" disabled={isSubmitting}>
               {isSubmitting ? "Creating…" : "Create category"}
             </Button>
           </DialogFooter>
@@ -300,7 +300,7 @@ export function EditCategoryDialog({
           </label>
 
           <DialogFooter>
-            <Button type="submit" size="lg" disabled={isSubmitting}>
+            <Button type="submit" disabled={isSubmitting}>
               {isSubmitting ? "Saving…" : "Save changes"}
             </Button>
           </DialogFooter>

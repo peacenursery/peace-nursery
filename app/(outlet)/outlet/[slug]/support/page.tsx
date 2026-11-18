@@ -1,10 +1,11 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { requireOutletPage } from "@/lib/outlet-guard";
 import { getOutletTickets } from "@/lib/actions/support";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
+import { StatusPill } from "@/components/shared/status-pill";
 import { NewOutletTicket } from "@/components/outlet/new-outlet-ticket";
 
 const date = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -19,32 +20,34 @@ export default async function OutletSupportPage(props: { params: Promise<{ slug:
     <>
       <PageHeader title="Support" description="Talk to the Peace Nursery team. Everyone on your team can see these conversations." />
 
-      <Panel title="New conversation" bodyClassName="p-4">
+      <Panel title="New conversation">
         <NewOutletTicket slug={slug} />
       </Panel>
 
       <Panel title="Conversations" bodyClassName="p-0">
         {tickets.length === 0 ? (
-          <EmptyRow message="No conversations yet" />
+          <EmptyRow message="No conversations yet" hint="Start one above: a payout, a listing, an order, anything." />
         ) : (
           <ul className="divide-y">
             {tickets.map((t) => (
               <li key={t.id}>
-                <Link href={`/outlet/${slug}/support/${t.id}`} className="flex items-center justify-between gap-3 p-4 hover:bg-muted/50">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">
-                      {t.subject}
-                      {t.messages.length > 0 && (
-                        <span className="ml-2 rounded-full bg-pn-marigold px-2 py-0.5 text-xs font-semibold text-pn-charcoal">
-                          {t.messages.length} new
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
+                <Link
+                  href={`/outlet/${slug}/support/${t.id}`}
+                  className="flex items-center justify-between gap-3 px-5 py-4 hover:bg-muted/50"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <p className="truncate font-medium">{t.subject}</p>
+                    <p className="text-sm text-muted-foreground">
                       {t.user.name ?? "Your team"} · {t._count.messages} messages · {date.format(t.updatedAt)}
                     </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <StatusPill status={t.status} label={t.status === "WAITING_CUSTOMER" ? "Replied" : undefined} />
+                      {t.messages.length > 0 && (
+                        <StatusPill status="UNREAD" tone="info" label={`${t.messages.length} new`} />
+                      )}
+                    </div>
                   </div>
-                  <StatusPill status={t.status} label={t.status === "WAITING_CUSTOMER" ? "Replied" : undefined} />
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 </Link>
               </li>
             ))}

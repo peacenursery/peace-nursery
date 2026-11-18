@@ -1,13 +1,12 @@
 export const dynamic = "force-dynamic";
 
 import { notFound } from "next/navigation";
-import { Clock } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
 import { outletCategoryOptions } from "@/lib/outlet-products";
 import { idSchema } from "@/lib/validation";
-import { PageHeader, Panel } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
+import { Notice, PageHeader, Panel } from "@/components/admin/page-header";
+import { StatusPill } from "@/components/shared/status-pill";
 import { OutletProductForm } from "@/components/outlet/outlet-product-form";
 import { OutletVariantEditor } from "@/components/outlet/outlet-variant-editor";
 
@@ -45,22 +44,23 @@ export default async function EditOutletProductPage(props: { params: Promise<{ s
 
   return (
     <>
-      <PageHeader title={product.name} />
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusPill status={product.status} />
-        {product.status === "REJECTED" && product.reviewNote && (
-          <p className="text-sm text-muted-foreground">Catalogue team: {product.reviewNote}</p>
-        )}
-      </div>
+      <PageHeader
+        title={product.name}
+        back={{ href: `/outlet/${slug}/products`, label: "My products" }}
+        actions={<StatusPill status={product.status} />}
+      />
+      {product.status === "REJECTED" && product.reviewNote && (
+        <Notice tone="danger" title="Not approved">
+          Catalogue team: {product.reviewNote}
+        </Notice>
+      )}
       {pendingEdit && (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Clock className="size-4" aria-hidden />
-          Your last changes are with the catalogue team. Customers see the
-          current version until they approve them.
-        </p>
+        <Notice title="Your last changes are with the catalogue team">
+          Customers see the current version until they approve them.
+        </Notice>
       )}
 
-      <Panel title="Prices and sizes" description="Changes apply straight away." bodyClassName="p-4">
+      <Panel title="Prices and sizes" description="Changes apply straight away.">
         <OutletVariantEditor
           slug={slug}
           productId={product.id}
@@ -79,6 +79,8 @@ export default async function EditOutletProductPage(props: { params: Promise<{ s
         productId={product.id}
         platformCategories={categories.platform}
         storeCategories={categories.own}
+        outletName={access.outlet.name}
+        prices={product.variants.map((v) => ({ price: Number(v.price), comparePrice: v.comparePrice === null ? null : Number(v.comparePrice) }))}
         initial={{
           name: product.name,
           shortDescription: product.shortDescription ?? "",

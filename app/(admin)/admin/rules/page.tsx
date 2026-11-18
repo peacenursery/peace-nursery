@@ -20,7 +20,7 @@ import {
   Panel,
   StatTile,
 } from "@/components/admin/page-header"
-import { StatusPill } from "@/components/admin/status-pill"
+import { StatusPill } from "@/components/shared/status-pill"
 import {
   AdminPagination,
   FilterTabs,
@@ -97,7 +97,7 @@ export default async function RulesPage(props: {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Total" value={stats.total} />
         <StatTile label="Active" value={stats.active} />
         <StatTile label="Draft" value={stats.draft} />
@@ -105,8 +105,11 @@ export default async function RulesPage(props: {
       </div>
 
       <Panel bodyClassName="p-0">
-        <div className="space-y-3 border-b border-border p-4">
+        <div className="space-y-3 border-b border-border px-5 py-4">
           <SearchInput placeholder="Search rules…" label="Search rules" />
+          {/* Two rows of chips that both start "All" need saying which is which. */}
+          <div className="flex items-baseline gap-3">
+            <span className="w-12 shrink-0 text-xs text-muted-foreground">Type</span>
           <FilterTabs
             param="type"
             label="Filter by rule type"
@@ -115,9 +118,12 @@ export default async function RulesPage(props: {
             pathname="/admin/rules"
             searchParams={searchParams}
           />
+          </div>
           {/* The page already read a `status` param and passed it to
               getRules; there was no way to set it, and the old pagination
               links silently dropped it. */}
+          <div className="flex items-baseline gap-3">
+            <span className="w-12 shrink-0 text-xs text-muted-foreground">Status</span>
           <FilterTabs
             param="status"
             label="Filter by status"
@@ -126,6 +132,7 @@ export default async function RulesPage(props: {
             pathname="/admin/rules"
             searchParams={searchParams}
           />
+          </div>
         </div>
 
         {rules.data.length === 0 ? (
@@ -143,73 +150,69 @@ export default async function RulesPage(props: {
           />
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Type</TableHead>
-
-                    <TableHead className="text-right">Priority</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Starts</TableHead>
-                    <TableHead className="text-right">Used</TableHead>
-                    <TableHead className="w-[50px]" />
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead className="text-right">Priority</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Starts</TableHead>
+                  <TableHead className="text-right">Used</TableHead>
+                  <TableHead className="w-[50px]" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rules.data.map((rule) => (
+                  <TableRow key={rule.id}>
+                    <TableCell>
+                      <Link
+                        href={`/admin/rules/${rule.id}`}
+                        className="font-medium hover:underline"
+                      >
+                        {rule.name}
+                        {rule.ownerOutlet && (
+                          <span className="ml-2 rounded-full bg-pn-sage-100 px-2 py-0.5 text-xs font-medium text-pn-green-700">
+                            {rule.ownerOutlet.name}&apos;s coupon, shop-funded
+                          </span>
+                        )}
+                      </Link>
+                      {rule.description && (
+                        <p className="max-w-[220px] truncate text-xs text-muted-foreground">
+                          {rule.description}
+                        </p>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <StatusPill
+                        status={rule.type}
+                        tone="neutral"
+                        label={TYPE_LABELS[rule.type] ?? rule.type}
+                      />
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {rule.priority}
+                    </TableCell>
+                    <TableCell>
+                      <StatusPill status={rule.status} />
+                    </TableCell>
+                    <TableCell className="text-xs whitespace-nowrap">
+                      {rule.startAt ? (
+                        formatDate(rule.startAt)
+                      ) : (
+                        <span className="text-muted-foreground">Always</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right whitespace-nowrap tabular-nums">
+                      {rule.usedCount ?? 0} / {rule.usageLimit ?? "∞"}
+                    </TableCell>
+                    <TableCell>
+                      <RuleActions ruleId={rule.id} ruleStatus={rule.status} />
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rules.data.map((rule) => (
-                    <TableRow key={rule.id}>
-                      <TableCell>
-                        <Link
-                          href={`/admin/rules/${rule.id}`}
-                          className="font-medium hover:underline"
-                        >
-                          {rule.name}
-                          {rule.ownerOutlet && (
-                            <span className="ml-2 rounded-full bg-pn-sage-100 px-2 py-0.5 text-xs font-medium text-pn-green-700">
-                              {rule.ownerOutlet.name}&apos;s coupon, shop-funded
-                            </span>
-                          )}
-                        </Link>
-                        {rule.description && (
-                          <p className="max-w-[220px] truncate text-xs text-muted-foreground">
-                            {rule.description}
-                          </p>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <StatusPill
-                          status={rule.type}
-                          tone="neutral"
-                          label={TYPE_LABELS[rule.type] ?? rule.type}
-                        />
-                      </TableCell>
-
-                      <TableCell className="text-right font-mono text-sm">
-                        {rule.priority}
-                      </TableCell>
-                      <TableCell>
-                        <StatusPill status={rule.status} />
-                      </TableCell>
-                      <TableCell className="text-xs whitespace-nowrap">
-                        {rule.startAt ? (
-                          formatDate(rule.startAt)
-                        ) : (
-                          <span className="text-muted-foreground">Always</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right font-mono text-sm">
-                        {rule.usedCount ?? 0} / {rule.usageLimit ?? "∞"}
-                      </TableCell>
-                      <TableCell>
-                        <RuleActions ruleId={rule.id} ruleStatus={rule.status} />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                ))}
+              </TableBody>
+            </Table>
 
             <AdminPagination
               page={rules.page}

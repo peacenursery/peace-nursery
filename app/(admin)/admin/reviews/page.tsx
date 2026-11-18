@@ -13,6 +13,7 @@ import { ReviewActions } from "@/components/admin/review-actions";
 import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
 import { StarRating } from "@/components/customer/star-rating";
 import { PageHeader, Panel, EmptyRow } from "@/components/admin/page-header";
+import { formatDate } from "@/lib/utils";
 import { AdminPagination } from "@/components/admin/admin-pagination";
 
 export default async function ReviewsPage(props: PageProps<"/admin/reviews">) {
@@ -24,8 +25,8 @@ export default async function ReviewsPage(props: PageProps<"/admin/reviews">) {
   return (
     <>
       <PageHeader
-        title="Review moderation"
-        description="Nothing here is visible to customers until it is approved."
+        title="Reviews"
+        description="Waiting for moderation. Customers see a review only once it is approved."
       />
 
       <Panel bodyClassName="p-0">
@@ -41,11 +42,11 @@ export default async function ReviewsPage(props: PageProps<"/admin/reviews">) {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Product</TableHead>
-                    <TableHead>Customer</TableHead>
+                    <TableHead className="hidden md:table-cell">Customer</TableHead>
                     <TableHead>Rating</TableHead>
                     <TableHead>What they wrote</TableHead>
-                    <TableHead>Photos</TableHead>
-                    <TableHead>Posted</TableHead>
+                    <TableHead className="hidden md:table-cell">Photos</TableHead>
+                    <TableHead className="hidden md:table-cell">Posted</TableHead>
                     <TableHead>Decision</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -55,7 +56,7 @@ export default async function ReviewsPage(props: PageProps<"/admin/reviews">) {
                       <TableCell className="text-sm font-medium">
                         {review.product?.name ?? "—"}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="hidden md:table-cell">
                         <p className="text-sm">{review.user?.name ?? "—"}</p>
                         <p className="text-xs text-muted-foreground">
                           {review.user?.email}
@@ -74,7 +75,7 @@ export default async function ReviewsPage(props: PageProps<"/admin/reviews">) {
                           {review.comment ?? "No comment left"}
                         </p>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="hidden md:table-cell">
                         {/* A moderator approving a photo review has to see the
                             photos to moderate it. Same treatment as
                             /admin/returns: these are storage keys in the
@@ -91,8 +92,8 @@ export default async function ReviewsPage(props: PageProps<"/admin/reviews">) {
                           </span>
                         )}
                       </TableCell>
-                      <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
-                        {review.createdAt.toLocaleDateString("en-IN")}
+                      <TableCell className="hidden text-sm whitespace-nowrap text-muted-foreground md:table-cell">
+                        {formatDate(review.createdAt)}
                       </TableCell>
                       <TableCell>
                         <ReviewActions reviewId={review.id} />

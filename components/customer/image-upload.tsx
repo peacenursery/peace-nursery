@@ -6,7 +6,7 @@ import { Upload, X } from "lucide-react";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { MAX_UPLOAD_BYTES } from "@/lib/constants";
+import { uploadFile } from "@/lib/upload-client";
 
 /**
  * Customer-side image picker used by reviews, return requests and chat.
@@ -54,40 +54,11 @@ export function ImageUpload({
       const uploadedKeys: string[] = [];
 
       for (const file of chosen) {
-        if (file.size > MAX_UPLOAD_BYTES) {
-          toast.error(
-            `${file.name} is too large (max ${Math.round(MAX_UPLOAD_BYTES / 1024 / 1024)}MB)`
-          );
-          continue;
-        }
-
-        const presign = await fetch("/api/upload", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            filename: file.name,
-            contentType: file.type,
-            folder,
-            size: file.size,
-          }),
-        });
-
-        if (!presign.ok) {
-          const { error } = await presign.json().catch(() => ({ error: null }));
-          toast.error(error ?? `Could not upload ${file.name}`);
-          continue;
-        }
-
-        const { uploadUrl, key } = await presign.json();
-
-        const put = await fetch(uploadUrl, {
-          method: "PUT",
-          body: file,
-          headers: { "Content-Type": file.type },
-        });
-        // A failed PUT must not leave a key pointing at nothing.
-        if (!put.ok) {
-          toast.error(`Could not upload ${file.name}`);
+        let key: string;
+        try {
+          ({ key } = await uploadFile(file, folder));
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : `Could not upload ${file.name}`);
           continue;
         }
 
@@ -104,7 +75,7 @@ export function ImageUpload({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
           variant="outline"

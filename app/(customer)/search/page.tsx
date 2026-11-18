@@ -69,7 +69,7 @@ export default async function SearchPage(props: {
       </div>
 
       {(popularCategories.length > 0 || trending.length > 0) && (
-        <div className="mx-auto mt-12 grid max-w-4xl gap-10 md:grid-cols-2">
+        <div className="mx-auto mt-12 grid max-w-2xl gap-10 md:grid-cols-2">
           {popularCategories.length > 0 && (
             <section>
               <h2 className="text-base font-semibold">Popular categories</h2>

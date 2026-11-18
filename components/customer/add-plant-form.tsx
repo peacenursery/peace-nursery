@@ -147,7 +147,7 @@ export function AddPlantForm({ purchased }: { purchased: AddablePlant[] }) {
           </CardContent>
         </Card>
       ) : (
-        <Button variant="outline" onClick={() => setOpen(true)}>
+        <Button variant="outline" size="lg" onClick={() => setOpen(true)}>
           <Plus data-icon="inline-start" />
           Add a plant yourself
         </Button>

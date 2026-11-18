@@ -16,12 +16,14 @@ export default async function NewOutletProductPage(props: { params: Promise<{ sl
     <>
       <PageHeader
         title="New product"
+        back={{ href: `/outlet/${slug}/products`, label: "My products" }}
         description="Customers see it under your nursery's name once our catalogue team approves it."
       />
       <OutletProductForm
         slug={slug}
         platformCategories={categories.platform}
         storeCategories={categories.own}
+        outletName={access.outlet.name}
       />
     </>
   );

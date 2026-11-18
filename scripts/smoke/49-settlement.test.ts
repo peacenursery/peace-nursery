@@ -18,6 +18,7 @@ import { prisma } from "@/lib/prisma";
 import { deliveryEarning, outletBalance, recoverFromOutlet, settleDelivery, sweepCodDebt, walletSummary } from "@/lib/settlement";
 import { route } from "@/lib/routing";
 import { resolveCoverage } from "@/lib/coverage";
+import { checkDeliveryAvailability } from "@/lib/delivery-availability";
 import { callAction, isUnauthorized } from "../harness/action";
 import { renderCheck, explain } from "../harness/render";
 import { fileIp, pnFetch } from "../harness/net";
@@ -323,8 +324,13 @@ describe("gates", () => {
     await prisma.outlet.delete({ where: { id: applied.id } });
   }, 60_000);
 
-  test("a partner's stock nobody confirmed in 72 hours isn't routed to", async () => {
+  test("a partner's stock nobody confirmed in 72 hours isn't routed to — or shown as in stock", async () => {
     const coverage = await resolveCoverage(PIN);
+    const { productId } = await prisma.productVariant.findUniqueOrThrow({
+      where: { id: platformVariant },
+      select: { productId: true },
+    });
+    expect((await checkDeliveryAvailability(productId, PIN)).available).toBe(true);
     const line = {
       variantId: platformVariant,
       quantity: 1,
@@ -342,6 +348,8 @@ describe("gates", () => {
       const plan = await route([line], coverage);
       expect(plan.groups).toHaveLength(0);
       expect(plan.unavailable).toHaveLength(1);
+      // The pincode check must agree with the cart, not promise stale stock.
+      expect(await checkDeliveryAvailability(productId, PIN)).toEqual({ available: false, reason: "Out of stock near you" });
     } finally {
       await prisma.inventory.updateMany({ where: { variantId: platformVariant, outletId: P.id }, data: { confirmedAt: new Date() } });
     }

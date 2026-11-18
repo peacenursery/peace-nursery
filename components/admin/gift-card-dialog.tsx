@@ -67,7 +67,7 @@ export function IssueGiftCardDialog() {
     >
       <DialogTrigger
         render={
-          <Button>
+          <Button size="sm">
             <Plus data-icon="inline-start" />
             Issue gift card
           </Button>
@@ -78,12 +78,11 @@ export function IssueGiftCardDialog() {
           <DialogTitle>Issue a gift card</DialogTitle>
         </DialogHeader>
 
+        {/* The card as the recipient would picture it: amount and code. */}
+        <GiftCardFace amount={Number(amount) || 0} code={issued} />
+
         {issued ? (
           <div className="space-y-3">
-            <p className="text-sm">The code is:</p>
-            <p className="rounded-md bg-muted p-3 text-center font-mono text-lg font-semibold">
-              {issued}
-            </p>
             <p className="text-xs text-muted-foreground">
               Send this to the recipient. It is spendable by anyone who has it,
               so treat it like cash.
@@ -179,5 +178,21 @@ export function GiftCardRowActions({
       </ButtonSpinner>
       {status === "ACTIVE" ? "Disable" : "Enable"}
     </Button>
+  );
+}
+
+/** A gift card, drawn: the brand, the amount, and the code once issued. */
+function GiftCardFace({ amount, code }: { amount: number; code: string | null }) {
+  return (
+    <div className="pn-band-pine relative aspect-[1.6] overflow-hidden rounded-xl p-5 shadow-pn-md">
+      <div className="relative flex h-full flex-col justify-between">
+        <p className="text-sm font-medium tracking-wide opacity-80">Peace Nursery · Gift card</p>
+        <p className="text-4xl font-semibold tabular-nums">₹{amount.toLocaleString("en-IN")}</p>
+        <div>
+          <p className="text-xs opacity-70">Code</p>
+          <p className="font-mono text-lg font-semibold tracking-widest">{code ?? "XXXX-XXXX-XXXX"}</p>
+        </div>
+      </div>
+    </div>
   );
 }

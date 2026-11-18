@@ -14,6 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { formatDate } from "@/lib/utils";
 import { requirePermissionOrRedirect } from "@/lib/auth-guard";
 
 function segmentLabel(slug: string) {
@@ -48,11 +49,11 @@ export default async function CustomersPage(
     <>
       <PageHeader
         title="Customers"
-        description="Segments are computed live from order history — they are what a segment-targeted rule will actually match."
+        description="Segments are computed live from order history: exactly what a segment-targeted rule matches."
       />
 
       <Panel bodyClassName="p-0">
-        <div className="border-b border-border p-4">
+        <div className="border-b border-border px-5 py-4">
           {/* Was a bare form that reloaded on submit and lost the page. */}
           <SearchInput
             placeholder="Name, email or phone…"
@@ -62,7 +63,7 @@ export default async function CustomersPage(
 
         {result.data.length === 0 ? (
           <EmptyRow
-            message="No customers match that"
+            message={search ? "No customers match that" : "No customers yet"}
             hint={
               search
                 ? "Clear the search to see everyone."
@@ -76,11 +77,11 @@ export default async function CustomersPage(
                 <TableHeader>
                   <TableRow>
                     <TableHead>Customer</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Phone</TableHead>
+                    <TableHead className="hidden md:table-cell">Email</TableHead>
+                    <TableHead className="hidden md:table-cell">Phone</TableHead>
                     <TableHead className="text-right">Orders</TableHead>
-                    <TableHead>Segments</TableHead>
-                    <TableHead>Joined</TableHead>
+                    <TableHead className="hidden md:table-cell">Segments</TableHead>
+                    <TableHead className="hidden md:table-cell">Joined</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -101,14 +102,14 @@ export default async function CustomersPage(
                           </span>
                         </div>
                       </TableCell>
-                      <TableCell className="text-sm">{user.email}</TableCell>
-                      <TableCell className="text-sm">
+                      <TableCell className="hidden text-sm md:table-cell">{user.email}</TableCell>
+                      <TableCell className="hidden text-sm md:table-cell">
                         {user.phone ?? "—"}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {user._count.orders}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="hidden md:table-cell">
                         <div className="flex flex-wrap gap-1">
                           {(segmentsByUser.get(user.id) ?? []).length === 0 ? (
                             <span className="text-sm text-muted-foreground">
@@ -128,8 +129,8 @@ export default async function CustomersPage(
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
-                        {user.createdAt.toLocaleDateString("en-IN")}
+                      <TableCell className="hidden text-sm whitespace-nowrap text-muted-foreground md:table-cell">
+                        {formatDate(user.createdAt)}
                       </TableCell>
                     </TableRow>
                   ))}

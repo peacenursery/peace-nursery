@@ -14,7 +14,7 @@ import { prisma } from "@/lib/prisma";
  * Without MSG91_AUTH_KEY (or a template id) nothing is sent: the attempt is
  * logged as DRY_RUN, the same way push does without VAPID keys. Every
  * attempt lands in MessageLog with only the last four digits of the phone.
- * Never used for OTPs: the delivery OTP is shown on the order page only.
+ * Never used for OTPs: the delivery OTP goes out on WhatsApp (lib/deliveries.ts).
  */
 export type SmsEvent = "DISPATCHED" | "DELIVERED" | "FAILED" | "CANCELLED";
 

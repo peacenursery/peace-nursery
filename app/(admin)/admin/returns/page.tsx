@@ -13,11 +13,12 @@ import {
 import { ReturnActions } from "@/components/admin/return-actions";
 import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
 import { PageHeader, Panel, EmptyRow } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
+import { StatusPill } from "@/components/shared/status-pill";
 import {
   AdminPagination,
   FilterTabs,
 } from "@/components/admin/admin-pagination";
+import { formatDate } from "@/lib/utils";
 
 /**
  * Request type is a category, not a state, so it renders as a neutral pill
@@ -55,11 +56,11 @@ export default async function ReturnsPage(props: PageProps<"/admin/returns">) {
     <>
       <PageHeader
         title="Complaints"
-        description="Problems customers reported with a delivered parcel, inside the return window, with photos. The outlet sees them too. Marking the outlet at fault counts against its quality score, and a partner is charged back."
+        description="Problems reported with a delivered parcel, inside the return window. The outlet sees them too. Outlet at fault counts against its quality score; a partner is charged back."
       />
 
       <Panel bodyClassName="p-0">
-        <div className="border-b border-border p-4">
+        <div className="border-b border-border px-5 py-4">
           <FilterTabs
             param="status"
             label="Filter by status"
@@ -72,7 +73,7 @@ export default async function ReturnsPage(props: PageProps<"/admin/returns">) {
 
         {result.data.length === 0 ? (
           <EmptyRow
-            message="Nothing to deal with"
+            message={status ? "Nothing in that state" : "No complaints"}
             hint={
               status
                 ? "No requests in that state. Clear the filter to see the rest."
@@ -86,11 +87,11 @@ export default async function ReturnsPage(props: PageProps<"/admin/returns">) {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Order</TableHead>
-                    <TableHead>Customer</TableHead>
-                    <TableHead>Type</TableHead>
+                    <TableHead className="hidden md:table-cell">Customer</TableHead>
+                    <TableHead className="hidden md:table-cell">Type</TableHead>
                     <TableHead>Reason and evidence</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead>Raised</TableHead>
+                    <TableHead className="hidden md:table-cell">Raised</TableHead>
                     <TableHead>Decision</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -100,13 +101,13 @@ export default async function ReturnsPage(props: PageProps<"/admin/returns">) {
                       <TableCell className="font-mono text-sm whitespace-nowrap">
                         {req.order?.orderNumber ?? "—"}
                       </TableCell>
-                      <TableCell className="text-sm">
+                      <TableCell className="hidden text-sm md:table-cell">
                         {req.order?.user?.name ?? "—"}
                         {req.delivery?.outlet && (
                           <span className="block text-xs text-muted-foreground">from {req.delivery.outlet.name}</span>
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="hidden md:table-cell">
                         <StatusPill
                           status={req.type}
                           tone="neutral"
@@ -147,8 +148,8 @@ export default async function ReturnsPage(props: PageProps<"/admin/returns">) {
                           </span>
                         )}
                       </TableCell>
-                      <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
-                        {req.createdAt.toLocaleDateString("en-IN")}
+                      <TableCell className="hidden text-sm whitespace-nowrap text-muted-foreground md:table-cell">
+                        {formatDate(req.createdAt)}
                       </TableCell>
                       <TableCell>
                         <ReturnActions

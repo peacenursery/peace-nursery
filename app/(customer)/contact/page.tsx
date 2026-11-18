@@ -32,10 +32,10 @@ export default function ContactPage() {
               {SUPPORT_PHONE ? (
                 <>
                   {" "}
-                  Or call{" "}
+                  or call{" "}
                   <a
                     href={`tel:${SUPPORT_PHONE.replace(/\s+/g, "")}`}
-                    className="underline underline-offset-2"
+                    className="whitespace-nowrap underline underline-offset-2"
                   >
                     {SUPPORT_PHONE}
                   </a>

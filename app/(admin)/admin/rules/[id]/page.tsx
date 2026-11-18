@@ -4,12 +4,10 @@ import { notFound } from "next/navigation"
 import { getRuleById, getRuleApprovalState, getRuleFormOptions } from "@/lib/actions/rules"
 import { auth } from "@/lib/auth"
 import { RuleApprovalPanel } from "@/components/admin/rules/rule-approval-panel"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Separator } from "@/components/ui/separator"
 import { RuleEditForm } from "@/components/admin/rules/rule-edit-form"
 import { toDatetimeLocal } from "@/lib/datetime"
-import { PageHeader } from "@/components/admin/page-header"
-import { StatusPill } from "@/components/admin/status-pill"
+import { PageHeader, Panel } from "@/components/admin/page-header"
+import { StatusPill } from "@/components/shared/status-pill"
 import type { RuleAction, ConditionGroup } from "@/lib/commerce/types"
 
 function formatLogDate(date: Date | string) {
@@ -17,14 +15,6 @@ function formatLogDate(date: Date | string) {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(date))
-}
-
-const LOG_ACTION_COLORS: Record<string, string> = {
-  CREATED: "bg-pn-success-tint text-pn-success-ink",
-  UPDATED: "bg-pn-info-tint text-pn-info-ink",
-  PUBLISHED: "bg-pn-success-tint text-pn-success-ink",
-  PAUSED: "bg-pn-warning-tint text-pn-warning-ink",
-  ARCHIVED: "bg-pn-danger-tint text-pn-danger-ink",
 }
 
 export default async function EditRulePage(
@@ -68,8 +58,9 @@ export default async function EditRulePage(
   }
 
   return (
-    <div className="space-y-6">
+    <>
       <PageHeader
+        back={{ href: "/admin/rules", label: "Rules" }}
         title={rule.name}
         description={`Version ${rule.version} · last updated ${formatLogDate(rule.updatedAt)}`}
         actions={<StatusPill status={rule.status} />}
@@ -93,41 +84,26 @@ export default async function EditRulePage(
         options={options}
       />
 
-      {/* Audit Log */}
       {rule.auditLogs && rule.auditLogs.length > 0 && (
-        <>
-          <Separator />
-          <Card>
-            <CardHeader>
-              <CardTitle>Audit Log</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                {rule.auditLogs.map((log) => (
-                  <div
-                    key={log.id}
-                    className="flex items-center justify-between rounded-md border px-3 py-2"
-                  >
-                    <div className="flex items-center gap-3">
-                      <span
-                        className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${LOG_ACTION_COLORS[log.action] ?? "bg-muted text-muted-foreground"}`}
-                      >
-                        {log.action}
-                      </span>
-                      <span className="text-sm text-muted-foreground">
-                        by {log.actor}
-                      </span>
-                    </div>
-                    <span className="text-xs text-muted-foreground">
-                      {formatLogDate(log.createdAt)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        </>
+        <Panel title="History" bodyClassName="p-0">
+          <ul className="divide-y text-sm">
+            {rule.auditLogs.map((log) => (
+              <li
+                key={log.id}
+                className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 py-2.5"
+              >
+                <span className="flex items-center gap-3">
+                  <StatusPill status={log.action} />
+                  <span className="text-muted-foreground">by {log.actor}</span>
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {formatLogDate(log.createdAt)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
       )}
-    </div>
+    </>
   )
 }

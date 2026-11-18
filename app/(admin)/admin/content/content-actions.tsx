@@ -16,6 +16,10 @@ import type { getAllContentBlocks } from "@/lib/actions/content"
 // change surfaces here as a type error instead of being swallowed by `any`.
 type ContentBlock = Awaited<ReturnType<typeof getAllContentBlocks>>[number]
 
+/** A date as the datetime-local box wants it: the admin's own clock, not UTC. */
+const localInput = (d: Date | null) =>
+  d ? new Date(new Date(d).getTime() - new Date(d).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : null
+
 interface ContentActionsProps {
   blockId: string
   isActive: boolean
@@ -56,6 +60,7 @@ export function ContentActions({
       <Checkbox
         checked={isActive}
         onCheckedChange={handleToggle}
+        aria-label={`Show ${block.title}`}
       />
     )
   }
@@ -70,15 +75,12 @@ export function ContentActions({
           subtitle: block.subtitle,
           image: block.image,
           link: block.link,
+          ctaLabel: (block.content as { ctaLabel?: string } | null)?.ctaLabel ?? null,
           page: block.page,
           sortOrder: block.sortOrder,
           isActive: block.isActive,
-          startDate: block.startDate
-            ? new Date(block.startDate).toISOString().slice(0, 16)
-            : null,
-          endDate: block.endDate
-            ? new Date(block.endDate).toISOString().slice(0, 16)
-            : null,
+          startDate: localInput(block.startDate),
+          endDate: localInput(block.endDate),
         }}
         trigger={
           <Button variant="ghost" size="icon" aria-label={`Edit ${block.title}`}>

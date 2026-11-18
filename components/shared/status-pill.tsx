@@ -99,6 +99,13 @@ const STATUS_TONES: Record<string, { tone: StatusTone; icon?: LucideIcon }> = {
   PENDING_APPROVAL: { tone: "warning", icon: Clock },
   REJECTED: { tone: "danger" },
 
+  // Rule audit log
+  CREATED: { tone: "success" },
+  UPDATED: { tone: "info" },
+  APPROVAL_REQUESTED: { tone: "warning", icon: Clock },
+  APPROVAL_GRANTED: { tone: "success" },
+  APPROVAL_REJECTED: { tone: "danger" },
+
   // Outlets
   APPLIED: { tone: "warning", icon: Clock },
   SUSPENDED: { tone: "danger" },
@@ -110,7 +117,13 @@ const STATUS_TONES: Record<string, { tone: StatusTone; icon?: LucideIcon }> = {
 
   // Support tickets
   OPEN: { tone: "warning" },
+  ASSIGNED: { tone: "progress" },
   IN_PROGRESS: { tone: "progress" },
+  WAITING_CUSTOMER: { tone: "info" },
+
+  // General audit log
+  DELETED: { tone: "danger" },
+  STATUS_CHANGED: { tone: "neutral" },
   RESOLVED: { tone: "success" },
   CLOSED: { tone: "neutral" },
 };

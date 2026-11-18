@@ -3,8 +3,8 @@ export const dynamic = "force-dynamic";
 import { notFound } from "next/navigation";
 import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
 import { getOutletCoupons } from "@/lib/actions/outlet-coupons";
-import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
+import { EmptyRow, Notice, PageHeader, Panel } from "@/components/admin/page-header";
+import { StatusPill } from "@/components/shared/status-pill";
 import { CouponStatusButton, NewCouponForm } from "@/components/outlet/coupon-forms";
 
 const date = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
@@ -23,9 +23,7 @@ export default async function OutletCouponsPage(props: { params: Promise<{ slug:
     return (
       <>
         <PageHeader title="Coupons" />
-        <Panel>
-          <p className="text-sm text-muted-foreground">This is a Peace Nursery outlet: it uses Peace Nursery&apos;s coupons.</p>
-        </Panel>
+        <Notice>This is a Peace Nursery outlet: it uses Peace Nursery&apos;s coupons.</Notice>
       </>
     );
   }
@@ -36,22 +34,20 @@ export default async function OutletCouponsPage(props: { params: Promise<{ slug:
     <>
       <PageHeader
         title="Coupons"
-        description="Your own discount codes for your own products. Share them with your customers. You pay for the discount: it comes off your wallet, line by line, on every order that uses one."
+        description="Discount codes for your own products, to share with your customers. You pay for the discount: it comes off your wallet on every order that uses one."
       />
 
       {access.outlet.status === "ACTIVE" ? (
-        <Panel title="New coupon" bodyClassName="p-4">
+        <Panel title="New coupon">
           <NewCouponForm slug={slug} />
         </Panel>
       ) : (
-        <Panel>
-          <p className="text-sm text-muted-foreground">You can create coupons once your shop is live.</p>
-        </Panel>
+        <Notice>You can create coupons once your shop is live.</Notice>
       )}
 
       <Panel title="Your coupons" bodyClassName="p-0">
         {coupons.length === 0 ? (
-          <EmptyRow message="No coupons yet" />
+          <EmptyRow message="No coupons yet" hint="Create one above, then give the code to your customers." />
         ) : (
           <ul className="divide-y text-sm">
             {coupons.map((c) => {
@@ -59,7 +55,7 @@ export default async function OutletCouponsPage(props: { params: Promise<{ slug:
               const min = c.conditions.rules?.[0]?.value;
               const expired = c.endAt && c.endAt < new Date();
               return (
-                <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
                   <div className="min-w-0">
                     <p>
                       <span className="font-mono font-semibold">{c.code}</span> · {off}

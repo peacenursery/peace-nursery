@@ -7,8 +7,10 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getUserReturnRequests } from "@/lib/actions/returns";
 import { Button } from "@/components/ui/button";
+import { StatusPill } from "@/components/shared/status-pill";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
+import { formatDate } from "@/lib/utils";
 
 export const metadata = { title: "Returns" };
 
@@ -21,27 +23,23 @@ export const metadata = { title: "Returns" };
  */
 const STATE: Record<
   string,
-  { label: string; detail: string; className: string }
+  { label: string; detail: string }
 > = {
   PENDING: {
     label: "With us",
     detail: "We are looking at it. You will get a message when we decide.",
-    className: "bg-pn-warning-tint text-pn-warning-ink",
   },
   APPROVED: {
     label: "Approved",
     detail: "Agreed. We will be in touch about collection or replacement.",
-    className: "bg-pn-success-tint text-pn-success-ink",
   },
   REJECTED: {
     label: "Declined",
     detail: "We could not agree this one. Reply on the order if that seems wrong.",
-    className: "bg-pn-danger-tint text-pn-danger-ink",
   },
   COMPLETED: {
     label: "Settled",
     detail: "Done — replaced or refunded.",
-    className: "bg-pn-success-tint text-pn-success-ink",
   },
 };
 
@@ -90,7 +88,7 @@ export default async function ReturnsPage() {
                       </span>
                     </p>
                     <p className="text-sm text-muted-foreground">
-                      Raised {req.createdAt.toLocaleDateString("en-IN")}
+                      Raised {formatDate(req.createdAt)}
                       {req.order && (
                         <>
                           {" · "}
@@ -102,11 +100,7 @@ export default async function ReturnsPage() {
                       )}
                     </p>
                   </div>
-                  <span
-                    className={`inline-flex shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${state.className}`}
-                  >
-                    {state.label}
-                  </span>
+                  <StatusPill status={req.status} label={state.label} className="shrink-0" />
                 </div>
 
                 <p className="mt-3 text-sm">{state.detail}</p>

@@ -58,6 +58,8 @@ interface CheckoutData {
   }>;
   unavailable?: Array<{ variantId: string; reason: string }>;
   codAvailable?: boolean;
+  /** Products whose nursery doesn't take cash for them. */
+  codBlockedBy?: string[];
   subtotal: number;
   promotionDiscount: number;
   couponDiscount: number;
@@ -367,6 +369,12 @@ export function CheckoutClient({
           />
 
           <div className="mt-5">
+            {!quote.codAvailable && (quote.codBlockedBy?.length ?? 0) > 0 && (
+              <p className="mb-4 rounded-lg bg-pn-sage-100 px-3 py-2 text-xs text-muted-foreground">
+                Cash on delivery isn&apos;t available for {quote.codBlockedBy!.join(", ")}: its nursery takes online payment
+                only. Remove it to pay in cash.
+              </p>
+            )}
             {quote.codAvailable && (
               <ChoiceGroup
                 className="mb-4"

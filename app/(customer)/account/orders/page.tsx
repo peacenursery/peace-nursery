@@ -8,7 +8,8 @@ import { ChevronRight } from "lucide-react";
 import { getUserOrders } from "@/lib/actions/orders";
 import { auth } from "@/lib/auth";
 import { PriceDisplay } from "@/components/customer/price-display";
-import { OrderStatusBadge } from "@/components/customer/order-status-badge";
+import { StatusPill } from "@/components/shared/status-pill";
+import { orderStatusLabel } from "@/lib/constants";
 import { BuyAgain } from "@/components/customer/buy-again";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 
@@ -60,7 +61,7 @@ export default async function OrdersPage() {
                   <span className="font-mono text-sm font-medium">
                     {order.orderNumber}
                   </span>
-                  <OrderStatusBadge status={order.status} />
+                  <StatusPill status={order.status} label={orderStatusLabel(order.status)} />
                   <span className="text-sm text-muted-foreground">
                     {dateFormatter.format(new Date(order.createdAt))} ·{" "}
                     {itemCount} {itemCount === 1 ? "item" : "items"}

@@ -6,8 +6,10 @@ import { can, requireAdminOrRedirect } from "@/lib/auth-guard";
 import { listingMargins } from "@/lib/viability";
 import { MIN_CONTRIBUTION_MARGIN_RUPEES } from "@/lib/constants";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
+import { StatusPill } from "@/components/shared/status-pill";
+import { Button } from "@/components/ui/button";
 import { ReviewDecision } from "@/components/admin/review-decision";
+import { formatDate } from "@/lib/utils";
 
 type AreaPayload = {
   name: string;
@@ -92,7 +94,7 @@ export default async function ApprovalsPage() {
     <>
       <PageHeader
         title="Approvals"
-        description="Outlet products, partner listings and outlet requests waiting on a decision. The outlet is told either way."
+        description="What outlets have submitted, waiting on a decision. The outlet is told either way."
       />
 
       {canOutlet && (
@@ -106,17 +108,21 @@ export default async function ApprovalsPage() {
           ) : (
             <ul className="divide-y">
               {applications.map((o) => (
-                <li key={o.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
+                <li key={o.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
                   <div>
                     <Link href={`/admin/outlets/${o.id}`} className="font-medium hover:underline">
                       {o.name}
                     </Link>
                     <p className="text-sm text-muted-foreground">
                       {o.city} {o.pincode}
-                      {o.phone ? ` · ${o.phone}` : ""} · applied {o.createdAt.toLocaleDateString("en-IN")}
+                      {o.phone ? ` · ${o.phone}` : ""} · applied {formatDate(o.createdAt)}
                     </p>
                   </div>
-                  <StatusPill status="APPLIED" />
+                  <Button size="sm" variant="outline" asChild>
+                    <Link href={`/admin/outlets/${o.id}`}>
+                      Review<span className="sr-only"> {o.name}</span>
+                    </Link>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -131,7 +137,7 @@ export default async function ApprovalsPage() {
           ) : (
             <ul className="divide-y">
               {products.map((p) => (
-                <li key={p.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
+                <li key={p.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
                   <div className="flex min-w-0 items-center gap-3">
                     {p.media[0] && (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -173,7 +179,7 @@ export default async function ApprovalsPage() {
                     ? l.actualHeightCm >= v.heightMinCm! && l.actualHeightCm <= v.heightMaxCm!
                     : null;
                 return (
-                  <li key={l.id} className="space-y-3 p-4">
+                  <li key={l.id} className="space-y-3 px-5 py-4">
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       <div>
                         <p className="font-medium">
@@ -242,7 +248,7 @@ export default async function ApprovalsPage() {
                       }`;
                     })();
               return (
-                <li key={r.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
                   <div>
                     <p className="font-medium">{r.outlet.name}</p>
                     <p className="text-sm text-muted-foreground">{summary}</p>

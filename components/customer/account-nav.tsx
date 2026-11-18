@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import {
   Bell,
@@ -49,6 +50,19 @@ export function AccountNav({
   plantsDue: number;
 }) {
   const pathname = usePathname();
+  const chipsRef = useRef<HTMLElement>(null);
+
+  // The chip row is wider than a phone, so the current page's chip can sit
+  // off-screen to the right. Centre it in the row (not the page) on arrival.
+  useEffect(() => {
+    const row = chipsRef.current;
+    const active = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (row && active) {
+      const r = row.getBoundingClientRect();
+      const a = active.getBoundingClientRect();
+      row.scrollLeft += a.left - r.left - (r.width - a.width) / 2;
+    }
+  }, [pathname]);
 
   const isActive = (href: string, exact: boolean) =>
     exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
@@ -116,9 +130,15 @@ export function AccountNav({
         </div>
       </nav>
 
-      {/* Phone chips */}
-      <nav aria-label="Account" className="-mx-1 overflow-x-auto pb-1 md:hidden">
-        <ul className="flex min-w-max gap-1 px-1">
+      {/* Phone chips. The row bleeds to the screen edges and fades out on
+          the right, so a cut-off chip reads as "scroll for more" rather than
+          as a layout bug; the end padding lets the last chip clear the fade. */}
+      <nav
+        ref={chipsRef}
+        aria-label="Account"
+        className="-mx-4 overflow-x-auto pb-1 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] md:hidden"
+      >
+        <ul className="flex w-max gap-2 pr-10 pl-4">
           {LINKS.map(({ href, label, icon: Icon, exact }) => {
             const active = isActive(href, exact);
             const badge = badgeFor(href);

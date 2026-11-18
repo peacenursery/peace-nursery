@@ -22,7 +22,8 @@ const formatter = new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 0,
 });
 
-export function RecentlyViewed() {
+/** `exclude`: the page's own product, which the tracker has just recorded. */
+export function RecentlyViewed({ exclude }: { exclude?: string }) {
   const [products, setProducts] = useState<RecentProduct[]>([]);
 
   useEffect(() => {
@@ -30,8 +31,9 @@ export function RecentlyViewed() {
       const stored = localStorage.getItem(RECENTLY_VIEWED_KEY);
       if (!stored) return;
 
-      const slugs: string[] = JSON.parse(stored);
-      if (!Array.isArray(slugs) || slugs.length === 0) return;
+      const parsed: unknown = JSON.parse(stored);
+      const slugs = Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === "string" && s !== exclude) : [];
+      if (slugs.length === 0) return;
 
       const params = slugs.slice(0, 8).map((s) => `slugs=${encodeURIComponent(s)}`).join("&");
       fetch(`/api/search?${params}`)
@@ -44,7 +46,7 @@ export function RecentlyViewed() {
     } catch {
       // localStorage may not be available
     }
-  }, []);
+  }, [exclude]);
 
   if (products.length === 0) return null;
 

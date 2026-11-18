@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { sellableStock } from "@/lib/outlet-products";
 
 /**
  * Bundles.
@@ -31,7 +32,7 @@ export async function bundleAvailability(
     by: ["variantId"],
     where: {
       variantId: { in: components.map((c) => c.componentVariantId) },
-      listingStatus: "APPROVED",
+      ...sellableStock(),
       ...(outletId ? { outletId } : {}),
     },
     _sum: { available: true },

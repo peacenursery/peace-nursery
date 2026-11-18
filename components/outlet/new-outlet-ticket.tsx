@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ButtonSpinner } from "@/components/ui/loaders";
+import { ChoiceGroup } from "@/components/customer/choice-group";
 import { createOutletTicket } from "@/lib/actions/support";
 
 const TOPICS = ["Payout question", "Listing or product review", "An order needs help", "Rider or delivery issue", "Something else"];
@@ -33,18 +34,13 @@ export function NewOutletTicket({ slug }: { slug: string }) {
         });
       }}
     >
-      <div className="flex flex-wrap gap-2">
-        {TOPICS.map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => setSubject(t)}
-            className={`rounded-full border px-3 py-1 text-xs ${subject === t ? "border-pn-green-700 bg-pn-sage-100 font-medium" : "border-border"}`}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
+      {/* A topic fills in the subject; typing your own clears the choice. */}
+      <ChoiceGroup
+        label="What's it about?"
+        value={subject}
+        onChange={setSubject}
+        options={TOPICS.map((t) => ({ value: t, label: t }))}
+      />
       <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" aria-label="Subject" maxLength={200} required />
       <Textarea
         value={message}
@@ -55,7 +51,7 @@ export function NewOutletTicket({ slug }: { slug: string }) {
         maxLength={4000}
         required
       />
-      <Button type="submit" disabled={pending || !subject.trim() || !message.trim()}>
+      <Button type="submit" className="h-11 md:h-8" disabled={pending || !subject.trim() || !message.trim()}>
         <ButtonSpinner pending={pending} />
         Send to Peace Nursery
       </Button>

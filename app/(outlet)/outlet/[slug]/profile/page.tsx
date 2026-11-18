@@ -20,6 +20,7 @@ export default async function OutletProfilePage(props: { params: Promise<{ slug:
       />
       <OutletProfileForm
         slug={slug}
+        place={{ city: o.city, state: o.state, own: o.type === "OWN" }}
         initial={{
           name: o.name,
           legalName: o.legalName ?? "",

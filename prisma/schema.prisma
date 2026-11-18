@@ -640,6 +640,10 @@ model Inventory {
   confirmedAt       DateTime? @default(now())
 
   listingStatus  String    @default("APPROVED") // PENDING, APPROVED, REJECTED, PAUSED
+  /// This outlet takes cash on delivery for this product — its own or a
+  /// platform one it stocks. Off: an order with it here can't be COD
+  /// (lib/routing.ts codAllowed). The outlet-wide switch still applies.
+  codEnabled     Boolean   @default(true)
   /// What the outlet is paid per unit of a platform product.
   supplyPrice    Decimal?  @db.Decimal(10, 2)
   actualHeightCm Int?
@@ -817,6 +821,10 @@ model Order {
   userId            String
   addressId         String?
   status            String   @default("PENDING")
+  /// Four digits the customer reads out to the rider. Made with the order,
+  /// sent on WhatsApp once it's confirmed (and again when a rider asks);
+  /// every delivery of the order uses it.
+  deliveryOtp       String?
   subtotal          Decimal  @db.Decimal(10, 2)
   deliveryFee       Decimal  @default(0) @db.Decimal(10, 2)
   discount          Decimal  @default(0) @db.Decimal(10, 2)
@@ -909,8 +917,8 @@ model Delivery {
   deliveredAt    DateTime?
   /// The outlet's rider taking it out (LOCAL deliveries).
   riderId        String?
-  /// Four digits the customer reads out at the door. Made when the delivery
-  /// leaves the outlet, shown only to the customer, never sent in a message.
+  /// The code the rider checks at the door: Order.deliveryOtp, copied in
+  /// when the delivery leaves the outlet and cleared when the attempt ends.
   otp            String?
   otpTries       Int       @default(0)
   /// Storage key of the doorstep photo when the OTP couldn't be used, and why.

@@ -7,6 +7,7 @@ import { walletSummary } from "@/lib/settlement";
 import { byOutlet, reportLines, reportRange } from "@/lib/finance-report";
 import { DEFAULT_COMMISSION_PERCENT, LEDGER_KIND_LABELS, WITHDRAWAL_METHODS } from "@/lib/constants";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
+import { StatusPill } from "@/components/shared/status-pill";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { AdjustForm, CommissionInput, PayWithdrawalForm } from "@/components/admin/finance-forms";
@@ -65,18 +66,18 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
   }
   const report = byOutlet(lines);
   const csv = `/api/admin/finance/export?${new URLSearchParams({ from: range.from, to: range.to, ...filters })}`;
-  const select = "h-8 rounded-md border bg-transparent px-2 text-sm";
+  const select = "h-8 rounded-lg border border-input bg-transparent px-2 text-sm";
 
   return (
     <>
       <PageHeader
         title="Finance"
-        description="Every online payment comes to Peace Nursery. Each partner has a wallet: delivered orders add their share (after commission, taxes and fees), cash their riders kept comes off, and earnings become withdrawable once the return window closes. Partners ask to be paid; you pay them offline and record it here."
+        description="Each partner has a wallet: delivered orders add their share after commission and fees, cash their riders kept comes off, and earnings become withdrawable once the return window closes."
       />
 
       <Panel
         title={`Withdrawal requests${openRequests.length ? ` (${openRequests.length})` : ""}`}
-        description="Partners ask to be paid from their wallet. Pay them outside the app (cash, bank transfer or UPI to the details they gave), then record it: that takes the amount off their wallet and is kept in the audit log."
+        description="Pay outside the app (cash, bank transfer or UPI), then record it here. That takes it off their wallet and is audited."
         bodyClassName="p-0"
       >
         {openRequests.length === 0 ? (
@@ -87,7 +88,7 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
               const w = summaries.get(r.outlet.id);
               const short = w && w.available < r.amount;
               return (
-                <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+                <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-3">
                   <div className="min-w-0 space-y-1">
                     <p>
                       <span className="font-medium">{r.outlet.name}</span> asks for{" "}
@@ -97,7 +98,7 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
                     <p className="whitespace-pre-wrap text-muted-foreground">Pay to: {r.payoutDetails}</p>
                     {r.note && <p className="text-muted-foreground">Note: {r.note}</p>}
                     {w && (
-                      <p className={short ? "text-pn-danger" : "text-xs text-muted-foreground"}>
+                      <p className={short ? "font-medium text-pn-danger-ink" : "text-xs text-muted-foreground"}>
                         Available now {rupees(w.available)}
                         {short && " · less than asked: a complaint or cash came off since. Check before paying."}
                       </p>
@@ -134,8 +135,9 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
                     <tr key={p.id} className="align-top">
                       <td className="px-4 py-3">
                         <p className="font-medium">{p.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {p.status.toLowerCase()} · COD {p.codEnabled ? "on" : "off"}
+                        <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          <StatusPill status={p.status} />
+                          COD {p.codEnabled ? "on" : "off"}
                         </p>
                       </td>
                       <td className={`px-4 py-3 text-right font-medium ${s.available < 0 ? "text-pn-danger" : ""}`}>
@@ -160,7 +162,7 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
         <Panel title="Paid and rejected withdrawals" bodyClassName="p-0">
           <ul className="divide-y text-sm">
             {decided.map((r) => (
-              <li key={r.id} className="flex flex-wrap justify-between gap-3 px-4 py-2">
+              <li key={r.id} className="flex flex-wrap justify-between gap-3 px-5 py-2">
                 <span>
                   {r.decidedAt ? date.format(r.decidedAt) : ""} · {r.outlet.name} ·{" "}
                   {r.status === "PAID"
@@ -206,7 +208,7 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
                 </option>
               ))}
             </select>
-            <Button type="submit" size="sm" variant="outline">
+            <Button type="submit" variant="outline">
               Show
             </Button>
             <Link className="text-sm text-primary underline" href={csv}>
@@ -255,7 +257,7 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
       >
         <ul className="divide-y text-sm">
           {categories.map((c) => (
-            <li key={c.id} className="flex items-center justify-between gap-3 px-4 py-2">
+            <li key={c.id} className="flex items-center justify-between gap-3 px-5 py-2">
               <span>{c.name}</span>
               {canEdit ? (
                 <CommissionInput
@@ -277,7 +279,7 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
         ) : (
           <ul className="divide-y text-sm">
             {recent.map((e) => (
-              <li key={e.id} className="flex flex-wrap justify-between gap-3 px-4 py-2">
+              <li key={e.id} className="flex flex-wrap justify-between gap-3 px-5 py-2">
                 <span>
                   {date.format(e.createdAt)} · {e.outlet.name} · {LEDGER_KIND_LABELS[e.kind] ?? e.kind}
                   {e.delivery && <span className="text-muted-foreground"> · {e.delivery.order.orderNumber}</span>}

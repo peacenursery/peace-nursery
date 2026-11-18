@@ -64,7 +64,7 @@ export default async function OrderConfirmationPage({
         <p className="pn-eyebrow mt-6 text-pn-green-700">
           {orderStatusLabel(order.status)}
         </p>
-        <h1 className="mt-3">That is on its way</h1>
+        <h1 className="mt-3">Your order is in</h1>
         <p className="mt-3 max-w-md text-muted-foreground">
           The nursery will pot it, pack it and we will message you when it
           leaves.

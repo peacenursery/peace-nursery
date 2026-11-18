@@ -1,11 +1,12 @@
 export const dynamic = "force-dynamic";
 
 import { getOrders } from "@/lib/actions/orders";
+import { formatDate } from "@/lib/utils";
 
 import { OrderStatusDropdown } from "@/components/admin/order-status-dropdown";
 import { SearchInput } from "@/components/admin/search-input";
 import { PageHeader, Panel, EmptyRow } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
+import { StatusPill } from "@/components/shared/status-pill";
 import {
   AdminPagination,
   FilterTabs,
@@ -45,11 +46,11 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
     <>
       <PageHeader
         title="Orders"
-        description="Change a status here and the customer is notified and the change is written to the audit log."
+        description="Changing a status notifies the customer and is written to the audit log."
       />
 
       <Panel bodyClassName="p-0">
-        <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
+        <div className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-4">
           <SearchInput
             placeholder="Order number, name or email…"
             label="Search orders"
@@ -68,7 +69,7 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
 
         {result.data.length === 0 ? (
           <EmptyRow
-            message="No orders match that"
+            message={search || status ? "No orders match that" : "No orders yet"}
             hint={
               search || status
                 ? "Clear the search or the status filter to see everything."
@@ -82,12 +83,12 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Order</TableHead>
-                    <TableHead>Customer</TableHead>
-                    <TableHead className="text-right">Items</TableHead>
+                    <TableHead className="hidden md:table-cell">Customer</TableHead>
+                    <TableHead className="hidden text-right md:table-cell">Items</TableHead>
                     <TableHead className="text-right">Total</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Move to</TableHead>
-                    <TableHead>Placed</TableHead>
+                    <TableHead className="hidden md:table-cell">Placed</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -96,7 +97,7 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                       <TableCell className="font-mono text-sm whitespace-nowrap">
                         {order.orderNumber}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="hidden md:table-cell">
                         <p className="text-sm font-medium">
                           {order.user.name ?? "—"}
                         </p>
@@ -104,7 +105,7 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                           {order.user.email}
                         </p>
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">
+                      <TableCell className="hidden text-right tabular-nums md:table-cell">
                         {order._count.items}
                       </TableCell>
                       <TableCell className="text-right tabular-nums whitespace-nowrap">
@@ -134,8 +135,8 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                           currentStatus={order.status}
                         />
                       </TableCell>
-                      <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
-                        {order.createdAt.toLocaleDateString("en-IN")}
+                      <TableCell className="hidden text-sm whitespace-nowrap text-muted-foreground md:table-cell">
+                        {formatDate(order.createdAt)}
                       </TableCell>
                     </TableRow>
                   ))}

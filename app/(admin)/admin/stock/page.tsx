@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/table";
 import { AdjustStockDialog } from "@/components/admin/adjust-stock-dialog";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
+import { StatusPill } from "@/components/shared/status-pill";
 import { FilterTabs } from "@/components/admin/admin-pagination";
 
 export default async function StockPage(props: PageProps<"/admin/stock">) {
@@ -39,7 +39,7 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
       />
 
       <Panel bodyClassName="p-0">
-        <div className="border-b border-border p-4">
+        <div className="border-b border-border px-5 py-4">
           <FilterTabs
             param="outlet"
             label="Filter by outlet"
@@ -55,8 +55,12 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
 
         {inventory.length === 0 ? (
           <EmptyRow
-            message="No stock records"
-            hint="An outlet gets a stock line for each variant it holds."
+            message="No stock lines"
+            hint={
+              outletId
+                ? "This outlet holds nothing yet. Clear the filter to see the rest."
+                : "An outlet gets a stock line for each variant it holds."
+            }
           />
         ) : (
           <div className="overflow-x-auto">
@@ -64,13 +68,13 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
               <TableHeader>
                 <TableRow>
                   <TableHead>Product</TableHead>
-                  <TableHead>SKU</TableHead>
-                  <TableHead>Outlet</TableHead>
+                  <TableHead className="hidden md:table-cell">SKU</TableHead>
+                  <TableHead className="hidden md:table-cell">Outlet</TableHead>
                   <TableHead className="text-right">Available</TableHead>
-                  <TableHead className="text-right">Reserved</TableHead>
-                  <TableHead className="text-right">Damaged</TableHead>
+                  <TableHead className="hidden text-right md:table-cell">Reserved</TableHead>
+                  <TableHead className="hidden text-right md:table-cell">Damaged</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead />
+                  <TableHead className="w-[1%]" />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -84,19 +88,19 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
                           {row.variant.name}
                         </span>
                       </TableCell>
-                      <TableCell className="font-mono text-xs">
+                      <TableCell className="hidden font-mono text-xs md:table-cell">
                         {row.variant.sku}
                       </TableCell>
-                      <TableCell className="text-sm">
+                      <TableCell className="hidden text-sm md:table-cell">
                         {row.outlet.name}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {row.available}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">
+                      <TableCell className="hidden text-right tabular-nums md:table-cell">
                         {row.reserved}
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">
+                      <TableCell className="hidden text-right tabular-nums md:table-cell">
                         {row.damaged}
                       </TableCell>
                       <TableCell>
@@ -104,7 +108,7 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
                           <StatusPill
                             status="LOW_STOCK"
                             tone="warning"
-                            label={`Low · under ${row.lowStockThreshold}`}
+                            label={`Low · ${row.lowStockThreshold} or fewer`}
                           />
                         ) : (
                           <StatusPill

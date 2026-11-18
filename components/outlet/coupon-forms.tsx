@@ -62,7 +62,18 @@ export function NewCouponForm({ slug }: { slug: string }) {
         });
       }}
     >
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* On its own line: its 44px pills next to 32px inputs threw the row's labels out of line. */}
+      <ChoiceGroup
+        label="Discount"
+        value={type}
+        onChange={(v) => setType(v as "PERCENT" | "FLAT")}
+        options={[
+          { value: "PERCENT", label: "% off" },
+          { value: "FLAT", label: "₹ off" },
+        ]}
+      />
+      {/* Some labels wrap at four columns: line the fields up, not the labels. */}
+      <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="space-y-1.5">
           <Label htmlFor="pn-coupon-code">Code</Label>
           <Input
@@ -74,15 +85,6 @@ export function NewCouponForm({ slug }: { slug: string }) {
             required
           />
         </div>
-        <ChoiceGroup
-          label="Discount"
-          value={type}
-          onChange={(v) => setType(v as "PERCENT" | "FLAT")}
-          options={[
-            { value: "PERCENT", label: "% off" },
-            { value: "FLAT", label: "₹ off" },
-          ]}
-        />
         <div className="space-y-1.5">
           <Label htmlFor="pn-coupon-value">{type === "PERCENT" ? "Percent off" : "Rupees off"}</Label>
           <Input id="pn-coupon-value" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} required />
@@ -111,10 +113,9 @@ export function NewCouponForm({ slug }: { slug: string }) {
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        Works only on your own products. You pay for the discount: it comes off your wallet for each order that uses it,
-        and commission is charged on the price after the discount.
+        Works only on your own products. Commission is charged on the price after the discount.
       </p>
-      <Button type="submit" disabled={pending || !code || !Number(value)} aria-busy={pending}>
+      <Button type="submit" className="h-11 md:h-8" disabled={pending || !code || !Number(value)} aria-busy={pending}>
         <ButtonSpinner pending={pending} />
         Create coupon
       </Button>
@@ -127,8 +128,8 @@ export function CouponStatusButton({ slug, ruleId, active }: { slug: string; rul
   const router = useRouter();
   return (
     <Button
-      size="sm"
       variant="outline"
+      className="h-11 md:h-8"
       disabled={pending}
       onClick={() =>
         startTransition(async () => {

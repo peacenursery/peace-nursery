@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
 import { staleStockCutoff } from "@/lib/outlet-products";
-import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
-import { StockTable } from "@/components/outlet/stock-table";
+import { EmptyRow, Notice, PageHeader, Panel } from "@/components/admin/page-header";
+import { ConfirmAllStockButton, StockTable } from "@/components/outlet/stock-table";
 
 export default async function OutletStockPage(props: { params: Promise<{ slug: string }> }) {
   const { slug } = await props.params;
@@ -18,19 +18,27 @@ export default async function OutletStockPage(props: { params: Promise<{ slug: s
     orderBy: [{ variant: { product: { name: "asc" } } }, { variant: { sortOrder: "asc" } }],
   });
   const staleBefore = staleStockCutoff().getTime();
+  const outlet = await prisma.outlet.findUniqueOrThrow({ where: { id: access.outlet.id }, select: { codEnabled: true } });
+  const canSetCod = outletCan(access, "outlet_delivery", "update");
 
   return (
     <>
       <PageHeader
         title="Stock"
-        description="Count what's on the shelf. Lines nobody has counted for three days are flagged."
+        description="Count what's on the shelf. Lines nobody has counted for three days are flagged. Choose which products you take cash on delivery for: one switched off means an order with it must be paid online."
+        actions={rows.length > 0 && <ConfirmAllStockButton slug={slug} />}
       />
-      <Panel bodyClassName="p-4">
+      {!outlet.codEnabled && (
+        <Notice>Cash on delivery is off for your whole shop (Delivery settings), so nothing here takes cash right now.</Notice>
+      )}
+      <Panel bodyClassName="p-0">
         {rows.length === 0 ? (
           <EmptyRow message="Nothing to count yet" hint="Add your own products or list catalogue ones first." />
         ) : (
           <StockTable
             slug={slug}
+            canSetCod={canSetCod}
+            outletCod={outlet.codEnabled}
             lines={rows.map((r) => ({
               variantId: r.variantId,
               label: `${r.variant.product.name} — ${r.variant.name}`,
@@ -39,6 +47,7 @@ export default async function OutletStockPage(props: { params: Promise<{ slug: s
               stale: !r.confirmedAt || r.confirmedAt.getTime() < staleBefore,
               low: r.available <= r.lowStockThreshold,
               listingStatus: r.listingStatus,
+              codEnabled: r.codEnabled,
             }))}
           />
         )}

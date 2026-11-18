@@ -13,6 +13,8 @@ import {
 import { ChatComposer, ChatMessages } from "@/components/shared/chat-thread";
 import { sendTicketMessage, updateTicketStatus } from "@/lib/actions/support";
 import { TICKET_STATUSES } from "@/lib/constants";
+import { humaniseStatus } from "@/components/shared/status-pill";
+import { cn } from "@/lib/utils";
 
 export type ConversationMessage = {
   id: string;
@@ -23,6 +25,9 @@ export type ConversationMessage = {
   readByUser: boolean;
   readByStaff: boolean;
 };
+
+const statusLabel = (s: string) =>
+  s === "WAITING_CUSTOMER" ? "Waiting on customer" : humaniseStatus(s);
 
 /** How often an open conversation re-reads the server while the tab is visible. */
 const POLL_MS = 10_000;
@@ -51,6 +56,7 @@ export function TicketConversation({
   messages,
   side = "staff",
   otherLabel = "Customer",
+  className,
 }: {
   ticketId: string;
   status: string;
@@ -58,6 +64,7 @@ export function TicketConversation({
   side?: "staff" | "outlet";
   /** What the staff view calls the other party. */
   otherLabel?: string;
+  className?: string;
 }) {
   const staff = side === "staff";
   const [pending, startTransition] = useTransition();
@@ -86,11 +93,12 @@ export function TicketConversation({
   }
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border">
+    <div className={cn("overflow-hidden rounded-lg border border-border", className)}>
       {staff && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/40 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/40 px-5 py-2.5">
           <span className="text-sm text-muted-foreground">Status</span>
           <Select
+            items={Object.fromEntries(TICKET_STATUSES.map((s) => [s, statusLabel(s)]))}
             value={status}
             onValueChange={(v) =>
               v &&
@@ -105,13 +113,13 @@ export function TicketConversation({
               })
             }
           >
-            <SelectTrigger className="h-8 w-52 bg-background">
+            <SelectTrigger size="sm" className="w-56 bg-background">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {TICKET_STATUSES.map((s) => (
                 <SelectItem key={s} value={s}>
-                  {s.replace(/_/g, " ").toLowerCase()}
+                  {statusLabel(s)}
                 </SelectItem>
               ))}
             </SelectContent>

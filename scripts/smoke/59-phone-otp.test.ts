@@ -7,10 +7,14 @@
  * - the SMS fallback refuses anything that isn't a valid Firebase phone token
  * - phone sign-in refuses non-Indian numbers before anything is sent
  *
- * Nothing here sends a real WhatsApp or SMS: the dev server has no Meta
- * credentials (dry-run), and refused numbers never reach Supabase. Needs
+ * Nothing here reaches a real person: the 91900000xxxx numbers are no one's,
+ * so a code that goes to WhatsApp is either a dry-run (no Meta credentials,
+ * 200) or refused by Meta (502). Refused numbers never reach Supabase. Needs
  * SEND_SMS_HOOK_SECRET in .env (the same value the dev server reads).
  */
+
+/** Sent on to WhatsApp: dry-run without Meta credentials, or Meta refusing a fake number. */
+const SENT_TO_WHATSAPP = [200, 502];
 
 import { test, expect, describe, afterAll } from "bun:test";
 import crypto from "node:crypto";
@@ -93,8 +97,8 @@ describe("POST /api/auth/sms-hook", () => {
     expect(r.status).toBe(200);
     expect((await prisma.phoneOtpIntercept.findUnique({ where: { phone: PHONE } }))?.otp).toBe("424242");
 
-    // Already filled: a second code is not swapped in; it goes to WhatsApp (dry-run here).
-    expect((await hook({ user: { phone: PHONE }, sms: { otp: "999999" } })).status).toBe(200);
+    // Already filled: a second code is not swapped in; it goes to WhatsApp.
+    expect(SENT_TO_WHATSAPP).toContain((await hook({ user: { phone: PHONE }, sms: { otp: "999999" } })).status);
     expect((await prisma.phoneOtpIntercept.findUnique({ where: { phone: PHONE } }))?.otp).toBe("424242");
   });
 
@@ -104,7 +108,7 @@ describe("POST /api/auth/sms-hook", () => {
       create: { phone: EXPIRED_PHONE, expiresAt: new Date(Date.now() - 1000) },
       update: { otp: null, expiresAt: new Date(Date.now() - 1000) },
     });
-    expect((await hook({ user: { phone: EXPIRED_PHONE }, sms: { otp: "123123" } })).status).toBe(200);
+    expect(SENT_TO_WHATSAPP).toContain((await hook({ user: { phone: EXPIRED_PHONE }, sms: { otp: "123123" } })).status);
     expect((await prisma.phoneOtpIntercept.findUnique({ where: { phone: EXPIRED_PHONE } }))?.otp).toBeNull();
   });
 });

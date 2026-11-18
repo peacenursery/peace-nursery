@@ -50,7 +50,11 @@ export function ProductCard({
   const sizeCount = sellable.length;
 
   return (
-    <div className={className}>
+    // `h-full`: the link inside already stretches and pins the price row to
+    // the bottom, but only if this wrapper fills the grid cell — without it,
+    // cards in one row ended at different heights with their buttons
+    // staggered.
+    <div className={cn("h-full", className)}>
       <Link
         href={`/shop/${product.slug}`}
         className={cn(
@@ -98,7 +102,9 @@ export function ProductCard({
         </div>
 
         <div className="flex flex-1 flex-col p-4 md:p-5">
-          <h3 className="truncate text-base leading-snug font-semibold">
+          {/* Two lines, not one: on a two-up phone grid a truncated
+              "Ceramic Planter …" no longer said which planter. */}
+          <h3 className="line-clamp-2 text-base leading-snug font-semibold">
             {product.name}
           </h3>
 
@@ -121,7 +127,7 @@ export function ProductCard({
           )}
 
           {firstVariant && (
-            <div className="mt-auto flex items-center justify-between gap-3 pt-4">
+            <div className="mt-auto flex items-end justify-between gap-3 pt-4">
               <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
                 {sizeCount > 1 && (
                   <span className="text-xs text-muted-foreground">From</span>

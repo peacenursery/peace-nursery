@@ -2,6 +2,8 @@ import "server-only";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { idSchema, optionalTextSchema, textSchema } from "@/lib/validation";
+import type { Prisma } from "@/generated/prisma/client";
+import { LISTING_STATUSES, OUTLET_TYPES } from "@/lib/constants";
 
 /** Stock not counted for this long stops counting as reliable (PRD §5.1 rule 10). */
 const STALE_STOCK_HOURS = 72;
@@ -19,6 +21,19 @@ export function daysAgo(days: number): Date {
 /** The moment before which an unconfirmed count is stale. */
 export function staleStockCutoff(): Date {
   return new Date(Date.now() - STALE_STOCK_HOURS * 60 * 60 * 1000);
+}
+
+/**
+ * Inventory a customer may buy from: approved, and — at a partner — counted
+ * within STALE_STOCK_HOURS (our own outlets are trusted). Every customer-facing
+ * stock figure uses this, so the product page, the pincode check, the grids
+ * and the cart's router can never disagree about what's in stock.
+ */
+export function sellableStock(): Prisma.InventoryWhereInput {
+  return {
+    listingStatus: LISTING_STATUSES.APPROVED,
+    OR: [{ outlet: { type: OUTLET_TYPES.OWN } }, { confirmedAt: { gte: staleStockCutoff() } }],
+  };
 }
 
 /**

@@ -15,7 +15,7 @@ export function InviteActions({ inviteId }: { inviteId: string }) {
   return (
     <div className="flex gap-2">
       <Button
-        size="sm"
+        size="lg"
         disabled={pending}
         onClick={() =>
           startTransition(async () => {
@@ -32,7 +32,7 @@ export function InviteActions({ inviteId }: { inviteId: string }) {
         Join
       </Button>
       <Button
-        size="sm"
+        size="lg"
         variant="ghost"
         disabled={pending}
         onClick={() =>

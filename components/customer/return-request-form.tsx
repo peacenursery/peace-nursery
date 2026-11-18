@@ -123,6 +123,7 @@ export function ReturnRequestForm({ orderId, deliveryId, items }: ReturnRequestF
             type="submit"
             disabled={isPending || !type || !reason || itemIds.length === 0 || images.length === 0}
             aria-busy={isPending}
+            size="lg"
             className="w-full"
           >
             <ButtonSpinner pending={isPending} />

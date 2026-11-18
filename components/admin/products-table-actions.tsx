@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
-import { MoreHorizontal, Pencil, Eye, EyeOff, Trash2, X } from "lucide-react"
+import { MoreHorizontal, Pencil, Eye, EyeOff, Archive, X } from "lucide-react"
 import { updateProduct, deleteProduct } from "@/lib/actions/products"
 import { toast } from "sonner"
 
@@ -39,7 +39,7 @@ export function ProductTableActions({
       : setStatus("PUBLISHED", "Product published")
 
   async function handleDelete() {
-    if (!confirm("Are you sure you want to archive this product?")) return
+    if (!confirm("Archive this product? It leaves the shop.")) return
     try {
       await deleteProduct(productId)
       router.refresh()
@@ -51,8 +51,8 @@ export function ProductTableActions({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" />}>
-        <MoreHorizontal className="h-4 w-4" />
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" />}>
+        <MoreHorizontal aria-hidden />
         <span className="sr-only">Actions</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -76,8 +76,8 @@ export function ProductTableActions({
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onClick={handleDelete}>
-          <Trash2 />
-          Delete
+          <Archive />
+          Archive
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

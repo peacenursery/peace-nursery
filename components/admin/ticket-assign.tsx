@@ -60,10 +60,15 @@ export function TicketAssign({
   }
 
   return (
-    <div className="space-y-2">
-      <Label id="ticket-assignee">Handled by</Label>
-      <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2">
+      <Label id="ticket-assignee" className="text-muted-foreground">
+        Handled by
+      </Label>
         <Select
+          items={{
+            [UNASSIGNED]: "Nobody yet",
+            ...Object.fromEntries(staff.map((p) => [p.id, p.name])),
+          }}
           value={assignedTo ?? UNASSIGNED}
           onValueChange={handleChange}
           disabled={pending}
@@ -86,8 +91,7 @@ export function TicketAssign({
             ))}
           </SelectContent>
         </Select>
-        {pending && <InlineLoader label="Updating" className="text-xs" />}
-      </div>
+      {pending && <InlineLoader label="Updating" className="text-xs" />}
     </div>
   )
 }

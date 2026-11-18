@@ -14,22 +14,23 @@ import {
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ContentForm } from "@/components/admin/content-form";
+import { CONTENT_TYPE_LABELS } from "@/lib/constants";
+import { ImageIcon, Megaphone } from "lucide-react";
 import { ContentActions } from "./content-actions";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
+import { StatusPill } from "@/components/shared/status-pill";
+import { formatDate } from "@/lib/utils";
 
-/**
- * A block's type is a category, not a state, so all five are neutral. They
- * previously had purple, blue, green, orange and yellow, which read as five
- * different severities.
- */
-const TYPE_LABELS: Record<string, string> = {
-  HERO: "Hero",
-  BANNER: "Banner",
-  SECTION: "Section",
-  PROMO: "Promo",
-  ANNOUNCEMENT: "Announcement",
-};
+const PAGE_LABELS: Record<string, string> = { home: "Home", shop: "Shop", global: "Every page" };
+
+/** Live, or why not: off, waiting for its start, or past its end. */
+function liveState(b: { isActive: boolean; startDate: Date | null; endDate: Date | null }) {
+  const now = new Date();
+  if (!b.isActive) return "Off";
+  if (b.startDate && b.startDate > now) return `Starts ${formatDate(b.startDate)}`;
+  if (b.endDate && b.endDate < now) return `Ended ${formatDate(b.endDate)}`;
+  return null;
+}
 
 export default async function ContentPage() {
   const [allBlocks, discovery] = await Promise.all([
@@ -44,11 +45,11 @@ export default async function ContentPage() {
   return (
     <>
       <PageHeader
-        title="Content blocks"
-        description="Editable copy and banners. Nothing here creates a page of its own."
+        title="Content"
+        description="Editable copy and banners on existing pages."
         actions={
           <>
-            <Button variant="outline" asChild>
+            <Button variant="outline" size="sm" asChild>
               <Link href="/admin/content/home">Edit home page</Link>
             </Button>
             <ContentForm />
@@ -56,7 +57,7 @@ export default async function ContentPage() {
         }
       />
 
-      <Panel bodyClassName="p-0">
+      <Panel title="Content blocks" bodyClassName="p-0">
         {blocks.length === 0 ? (
           <EmptyRow
             message="No content blocks yet"
@@ -68,29 +69,52 @@ export default async function ContentPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Title</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Page</TableHead>
-                  <TableHead className="text-right">Sort</TableHead>
+                  <TableHead className="hidden md:table-cell">Type</TableHead>
+                  <TableHead className="hidden md:table-cell">Page</TableHead>
+                  <TableHead className="hidden text-right md:table-cell">Sort</TableHead>
                   <TableHead>Live</TableHead>
-                  <TableHead>Created</TableHead>
-                  <TableHead />
+                  <TableHead className="hidden md:table-cell">Created</TableHead>
+                  <TableHead className="w-[1%]" />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {blocks.map((block) => (
                   <TableRow key={block.id}>
-                    <TableCell className="font-medium">{block.title}</TableCell>
                     <TableCell>
+                      <div className="flex items-center gap-3">
+                        {/* What it looks like, at a glance: its photo, or the strip icon. */}
+                        <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground">
+                          {block.image ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={block.image} alt="" className="size-full object-cover" />
+                          ) : block.type === "ANNOUNCEMENT" ? (
+                            <Megaphone className="size-4" aria-hidden />
+                          ) : (
+                            <ImageIcon className="size-4" aria-hidden />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="font-medium">{block.title}</p>
+                          {(block.subtitle || liveState(block)) && (
+                            <p className="max-w-md truncate text-xs text-muted-foreground">
+                              {liveState(block) && <span className="font-medium text-pn-warning">{liveState(block)}{block.subtitle ? " · " : ""}</span>}
+                              {block.subtitle}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
                       <StatusPill
                         status={block.type}
                         tone="neutral"
-                        label={TYPE_LABELS[block.type] ?? block.type}
+                        label={CONTENT_TYPE_LABELS[block.type] ?? block.type}
                       />
                     </TableCell>
-                    <TableCell className="text-sm capitalize">
-                      {block.page}
+                    <TableCell className="hidden text-sm md:table-cell">
+                      {PAGE_LABELS[block.page] ?? block.page}
                     </TableCell>
-                    <TableCell className="text-right text-sm tabular-nums text-muted-foreground">
+                    <TableCell className="hidden text-right text-sm tabular-nums text-muted-foreground md:table-cell">
                       {block.sortOrder}
                     </TableCell>
                     <TableCell>
@@ -100,8 +124,8 @@ export default async function ContentPage() {
                         block={block}
                       />
                     </TableCell>
-                    <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
-                      {block.createdAt.toLocaleDateString("en-IN")}
+                    <TableCell className="hidden text-sm whitespace-nowrap text-muted-foreground md:table-cell">
+                      {formatDate(block.createdAt)}
                     </TableCell>
                     <TableCell>
                       <ContentActions
@@ -119,14 +143,12 @@ export default async function ContentPage() {
         )}
       </Panel>
 
-      <div className="mt-6">
-        <SearchDiscoveryPanel
-          selected={discovery.selected}
-          isActive={discovery.isActive}
-          allCategories={discovery.allCategories}
-          allProducts={discovery.allProducts}
-        />
-      </div>
+      <SearchDiscoveryPanel
+        selected={discovery.selected}
+        isActive={discovery.isActive}
+        allCategories={discovery.allCategories}
+        allProducts={discovery.allProducts}
+      />
     </>
   );
 }

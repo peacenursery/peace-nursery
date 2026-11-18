@@ -6,7 +6,7 @@ import { ArrowRight, Store } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { outletMembershipsFor } from "@/lib/outlet-guard";
 import { Button } from "@/components/ui/button";
-import { StatusPill } from "@/components/admin/status-pill";
+import { StatusPill } from "@/components/shared/status-pill";
 import { InviteActions } from "@/components/outlet/invite-actions";
 import { prisma } from "@/lib/prisma";
 

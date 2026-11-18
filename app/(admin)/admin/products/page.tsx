@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button"
 import { SearchInput } from "@/components/admin/search-input"
 import { ProductTableActions } from "@/components/admin/products-table-actions"
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header"
-import { StatusPill } from "@/components/admin/status-pill"
+import { StatusPill } from "@/components/shared/status-pill"
 import {
   AdminPagination,
   FilterTabs,
@@ -62,7 +62,7 @@ export default async function ProductsPage(
     <>
       <PageHeader
         title="Products"
-        description="Only PUBLISHED products appear in the shop. Draft and archived ones are invisible to customers."
+        description="Only published products appear in the shop."
         actions={
           <Button size="sm" asChild>
             <Link href="/admin/products/new">
@@ -74,7 +74,7 @@ export default async function ProductsPage(
       />
 
       <Panel bodyClassName="p-0">
-        <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
+        <div className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-4">
           <SearchInput placeholder="Search products…" label="Search products" />
           <FilterTabs
             param="status"
@@ -88,19 +88,11 @@ export default async function ProductsPage(
 
         {products.data.length === 0 ? (
           <EmptyRow
-            message="No products match that"
+            message={search || status ? "No products match that" : "No products yet"}
             hint={
               search || status
                 ? "Clear the search or the status filter."
-                : "Add the first product and it will show up here."
-            }
-            action={
-              <Button size="sm" asChild>
-                <Link href="/admin/products/new">
-                  <Plus data-icon="inline-start" />
-                  New product
-                </Link>
-              </Button>
+                : "Add one with New product."
             }
           />
         ) : (
@@ -110,12 +102,12 @@ export default async function ProductsPage(
                 <TableHeader>
                   <TableRow>
                     <TableHead>Product</TableHead>
-                    <TableHead>SKU</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead>Sold as</TableHead>
+                    <TableHead className="hidden md:table-cell">SKU</TableHead>
+                    <TableHead className="hidden md:table-cell">Category</TableHead>
+                    <TableHead className="hidden md:table-cell">Sold as</TableHead>
                     <TableHead className="text-right">From</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead className="w-[50px]" />
+                    <TableHead className="w-[1%]" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -155,13 +147,13 @@ export default async function ProductsPage(
                             </Link>
                           </div>
                         </TableCell>
-                        <TableCell className="font-mono text-sm">
+                        <TableCell className="hidden font-mono text-xs md:table-cell">
                           {firstVariant?.sku ?? "—"}
                         </TableCell>
-                        <TableCell className="text-sm">
+                        <TableCell className="hidden text-sm md:table-cell">
                           {primaryCategory?.name ?? "—"}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="hidden md:table-cell">
                           {product.kind === "OUTLET" ? (
                             <span className="text-sm">
                               Sold by {product.ownerOutlet?.name ?? "an outlet"}

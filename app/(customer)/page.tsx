@@ -30,7 +30,8 @@ import { getCachedPublishedProductCount } from "@/lib/data/catalogue";
 import { getRatingsForProducts } from "@/lib/actions/reviews";
 import { getCollections } from "@/lib/actions/collections";
 import { getCategories } from "@/lib/actions/categories";
-import { getHomeContent } from "@/lib/actions/home-content";
+import { getHomeContent, getHomeDraftContent } from "@/lib/actions/home-content";
+import { can } from "@/lib/auth-guard";
 import type { HomeContent, HomeSection } from "@/lib/home-content";
 import {
   catalogueWhere,
@@ -55,7 +56,11 @@ const TILE_TONES = {
   cream: "bg-pn-ivory text-pn-charcoal ring-1 ring-foreground/8",
 } as const;
 
-export default async function HomePage() {
+export default async function HomePage({ searchParams }: PageProps<"/">) {
+  // The admin home-page editor frames `/?preview=1` to show its unsaved copy.
+  const preview = (await searchParams).preview === "1" && (await can("content", "update"));
+  const contentLoad = preview ? getHomeDraftContent() : getHomeContent();
+
   // Every rail shows only what the visitor's pincode can receive, at their
   // city's price — so the coverage comes first, and everything else after.
   const visitor = await visitorCatalogue();
@@ -86,7 +91,7 @@ export default async function HomePage() {
           withTotal: false,
         }).then(priced)
       : Promise.resolve([]),
-    getHomeContent().then((c) =>
+    contentLoad.then((c) =>
       getProducts({
         collection: c.beginners.collection || "beginner-picks",
         status: "PUBLISHED",
@@ -107,7 +112,7 @@ export default async function HomePage() {
       withTotal: false,
     }).then(priced),
     getCachedPublishedProductCount(),
-    getHomeContent(),
+    contentLoad,
   ]);
   const beginnerPicks = { data: beginnerPicksListed };
   const featured = { data: featuredListed };
@@ -324,13 +329,19 @@ export default async function HomePage() {
     ),
   };
 
+  // Admin banners go after the first section, not above it: three full-height
+  // promo bands stacked on top pushed the hero — and the page's h1 — two
+  // screens down, so a first-time visitor met offers before the shop.
   return (
     <>
-      <ContentBlocks page="home" />
       {content.order
         .filter((key) => !content.hidden.includes(key))
-        .map((key) => (
-          <Fragment key={key}>{sections[key]}</Fragment>
+        .map((key, i) => (
+          <Fragment key={key}>
+            {/* The editor finds each section in the preview by this. */}
+            {preview ? <div data-home-section={key}>{sections[key]}</div> : sections[key]}
+            {i === 0 && <ContentBlocks page="home" />}
+          </Fragment>
         ))}
     </>
   );

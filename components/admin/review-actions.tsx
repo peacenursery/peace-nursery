@@ -29,11 +29,9 @@ export function ReviewActions({ reviewId }: { reviewId: string }) {
     // Words, not two coloured icons. Approving and rejecting a customer's
     // review are not reversible from this screen, and a bare tick and cross
     // with no accessible name is a coin flip for anyone using a screen reader.
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-2">
       <Button
         size="sm"
-        variant="outline"
-        className="text-pn-success-ink"
         disabled={loading !== null}
         onClick={() => handle(true)}
       >
@@ -42,8 +40,7 @@ export function ReviewActions({ reviewId }: { reviewId: string }) {
       </Button>
       <Button
         size="sm"
-        variant="ghost"
-        className="text-muted-foreground hover:text-destructive"
+        variant="outline"
         disabled={loading !== null}
         onClick={() => handle(false)}
       >

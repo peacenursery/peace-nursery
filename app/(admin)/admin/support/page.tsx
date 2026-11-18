@@ -6,7 +6,7 @@ import { MessageCircle } from "lucide-react";
 import { getSupportQueue } from "@/lib/actions/support";
 import { Button } from "@/components/ui/button";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
+import { StatusPill } from "@/components/shared/status-pill";
 import { FilterTabs } from "@/components/admin/admin-pagination";
 import {
   Table,
@@ -46,11 +46,11 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
     <>
       <PageHeader
         title="Support"
-        description="Customer and outlet conversations, general or about an order. Your replies reach a customer's open chat instantly; an open conversation here refreshes every few seconds."
+        description="Customer and outlet conversations. Replies reach the customer's chat instantly."
       />
 
       <Panel bodyClassName="p-0">
-        <div className="border-b border-border p-4">
+        <div className="border-b border-border px-5 py-4">
           <FilterTabs
             param="status"
             label="Filter by ticket status"
@@ -63,7 +63,7 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
 
         {tickets.length === 0 ? (
           <EmptyRow
-            message="Nothing in this queue"
+            message={status ? "Nothing in this queue" : "No conversations yet"}
             hint={
               status
                 ? "No tickets in that state. Clear the filter to see the rest."
@@ -77,11 +77,11 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
                 <TableRow>
                   <TableHead>Subject</TableHead>
                   <TableHead>Customer</TableHead>
-                  <TableHead>Order</TableHead>
+                  <TableHead className="hidden md:table-cell">Order</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Messages</TableHead>
-                  <TableHead>Updated</TableHead>
-                  <TableHead />
+                  <TableHead className="hidden text-right md:table-cell">Messages</TableHead>
+                  <TableHead className="hidden md:table-cell">Updated</TableHead>
+                  <TableHead className="w-[1%]" />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -111,7 +111,7 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
                         )}
                         {ticket.user.name ?? ticket.user.email}
                       </TableCell>
-                      <TableCell className="font-mono text-xs">
+                      <TableCell className="hidden font-mono text-xs md:table-cell">
                         {ticket.order?.orderNumber ?? "—"}
                       </TableCell>
                       <TableCell>
@@ -122,17 +122,12 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
                               ? "Waiting on customer"
                               : undefined
                           }
-                          tone={
-                            ticket.status === "WAITING_CUSTOMER"
-                              ? "info"
-                              : undefined
-                          }
                         />
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">
+                      <TableCell className="hidden text-right tabular-nums md:table-cell">
                         {ticket._count.messages}
                       </TableCell>
-                      <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
+                      <TableCell className="hidden text-sm whitespace-nowrap text-muted-foreground md:table-cell">
                         {ticket.updatedAt.toLocaleString("en-IN", {
                           dateStyle: "medium",
                           timeStyle: "short",

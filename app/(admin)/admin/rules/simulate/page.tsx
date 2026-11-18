@@ -2,10 +2,8 @@
 
 import { useState, useTransition } from "react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -21,8 +19,8 @@ import type { CheckoutResult } from "@/lib/commerce/types"
 import { FlaskConical, Plus, Trash2 } from "lucide-react"
 import { ButtonSpinner } from "@/components/ui/loaders"
 import { toast } from "sonner"
-import Link from "next/link"
-import { PageHeader } from "@/components/admin/page-header";
+import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header"
+import { StatusPill } from "@/components/shared/status-pill"
 
 interface CartItem {
   variantId: string
@@ -90,109 +88,98 @@ export default function SimulatorPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <PageHeader title="Rule simulator" />
-        <Button variant="outline" asChild>
-          <Link href="/admin/rules">Back to Rules</Link>
-        </Button>
-      </div>
+    <>
+      <PageHeader
+        back={{ href: "/admin/rules", label: "Rules" }}
+        title="Rule simulator"
+        description="Price a test cart through the live rules without placing an order."
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Input Form */}
         <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Context</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="simCoupon">Coupon Code</Label>
-                  <Input
-                    id="simCoupon"
-                    value={couponCode}
-                    onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                    placeholder="e.g. SUMMER20"
-                    className="font-mono uppercase"
-                  />
-                </div>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="simPincode">Pincode</Label>
-                  <Input
-                    id="simPincode"
-                    value={pincode}
-                    onChange={(e) => setPincode(e.target.value)}
-                    placeholder="e.g. 560001"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="simCity">City</Label>
-                  <Input
-                    id="simCity"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="e.g. Bangalore"
-                  />
-                </div>
-              </div>
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={isNewUser}
-                  onCheckedChange={(v) => setIsNewUser(v === true)}
+          <Panel title="Context" bodyClassName="space-y-4 p-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="simCoupon">Coupon code</Label>
+                <Input
+                  id="simCoupon"
+                  value={couponCode}
+                  onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                  placeholder="e.g. SUMMER20"
+                  className="font-mono uppercase"
                 />
-                New User (first order)
-              </label>
-            </CardContent>
-          </Card>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="simPincode">Pincode</Label>
+                <Input
+                  id="simPincode"
+                  value={pincode}
+                  onChange={(e) => setPincode(e.target.value)}
+                  placeholder="e.g. 560001"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="simCity">City</Label>
+                <Input
+                  id="simCity"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="e.g. Bangalore"
+                />
+              </div>
+            </div>
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+              <Checkbox
+                checked={isNewUser}
+                onCheckedChange={(v) => setIsNewUser(v === true)}
+              />
+              New customer (first order)
+            </label>
+          </Panel>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Cart Items</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {items.map((item, index) => (
-                <div key={index} className="flex items-center gap-2">
-                  <Input
-                    className="flex-1"
-                    placeholder="Variant ID"
-                    value={item.variantId}
-                    onChange={(e) =>
-                      updateItem(index, { variantId: e.target.value })
-                    }
-                  />
-                  <Input
-                    className="w-20"
-                    type="number"
-                    min={1}
-                    placeholder="Qty"
-                    value={item.quantity}
-                    onChange={(e) =>
-                      updateItem(index, { quantity: Number(e.target.value) || 1 })
-                    }
-                  />
-                  {items.length > 1 && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => removeItem(index)}
-                      aria-label={`Remove line ${index + 1}`}
-                    >
-                      <Trash2 className="size-4" aria-hidden />
-                    </Button>
-                  )}
-                </div>
-              ))}
-              <Button variant="outline" size="sm" onClick={addItem}>
-                <Plus /> Add Item
-              </Button>
-            </CardContent>
-          </Card>
+          <Panel title="Cart" bodyClassName="space-y-3 p-5">
+            {items.map((item, index) => (
+              <div key={index} className="flex items-center gap-2">
+                <Input
+                  className="flex-1"
+                  placeholder="Variant ID"
+                  aria-label={`Variant ID, line ${index + 1}`}
+                  value={item.variantId}
+                  onChange={(e) =>
+                    updateItem(index, { variantId: e.target.value })
+                  }
+                />
+                <Input
+                  className="w-20"
+                  type="number"
+                  min={1}
+                  placeholder="Qty"
+                  aria-label={`Quantity, line ${index + 1}`}
+                  value={item.quantity}
+                  onChange={(e) =>
+                    updateItem(index, { quantity: Number(e.target.value) || 1 })
+                  }
+                />
+                {items.length > 1 && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => removeItem(index)}
+                    aria-label={`Remove line ${index + 1}`}
+                  >
+                    <Trash2 className="size-4" aria-hidden />
+                  </Button>
+                )}
+              </div>
+            ))}
+            <Button variant="outline" size="sm" onClick={addItem}>
+              <Plus data-icon="inline-start" />
+              Add item
+            </Button>
+          </Panel>
 
           <Button
-            className="w-full"
+            className="ml-auto flex w-fit"
             disabled={isPending}
             onClick={handleSimulate}
             aria-busy={isPending}
@@ -200,168 +187,148 @@ export default function SimulatorPage() {
             <ButtonSpinner pending={isPending}>
               <FlaskConical />
             </ButtonSpinner>
-            {isPending ? "Running…" : "Run Simulation"}
+            {isPending ? "Running…" : "Run simulation"}
           </Button>
         </div>
 
-        {/* Results */}
         <div className="space-y-6">
           {result ? (
             <>
-              <Card>
-                <CardHeader>
-                  <CardTitle>Checkout Summary</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Subtotal</span>
-                    <span className="font-medium">
-                      {formatCurrency(result.subtotal)}
-                    </span>
+              <Panel
+                title="Checkout summary"
+                bodyClassName="space-y-3 p-5 text-sm tabular-nums"
+              >
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Subtotal</span>
+                  <span className="font-medium">
+                    {formatCurrency(result.subtotal)}
+                  </span>
+                </div>
+                {result.promotionDiscount > 0 && (
+                  <div className="flex justify-between text-pn-success-ink">
+                    <span>Promotion discount</span>
+                    <span>−{formatCurrency(result.promotionDiscount)}</span>
                   </div>
-                  {result.promotionDiscount > 0 && (
-                    <div className="flex justify-between text-sm text-pn-success-ink">
-                      <span>Promotion Discount</span>
-                      <span>−{formatCurrency(result.promotionDiscount)}</span>
-                    </div>
-                  )}
-                  {result.couponDiscount > 0 && (
-                    <div className="flex justify-between text-sm text-pn-success-ink">
-                      <span>Coupon Discount ({result.couponCode})</span>
-                      <span>−{formatCurrency(result.couponDiscount)}</span>
-                    </div>
-                  )}
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Delivery Fee</span>
-                    <span className={result.freeDelivery ? "text-pn-success-ink" : ""}>
-                      {result.freeDelivery
-                        ? "FREE"
-                        : formatCurrency(result.deliveryFee)}
-                    </span>
+                )}
+                {result.couponDiscount > 0 && (
+                  <div className="flex justify-between text-pn-success-ink">
+                    <span>Coupon discount ({result.couponCode})</span>
+                    <span>−{formatCurrency(result.couponDiscount)}</span>
                   </div>
-                  {/* result.deliveryFee above is already the FINAL fee (post
-                      delivery-rule discount) -- a separate discount line
-                      would double-count it against the grand total. */}
-                  {result.tax > 0 && (
-                    <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Tax</span>
-                      <span>{formatCurrency(result.tax)}</span>
-                    </div>
-                  )}
-                  <Separator />
-                  <div className="flex justify-between font-semibold">
-                    <span>Grand Total</span>
-                    <span>{formatCurrency(result.grandTotal)}</span>
+                )}
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Delivery fee</span>
+                  <span className={result.freeDelivery ? "text-pn-success-ink" : ""}>
+                    {result.freeDelivery
+                      ? "Free"
+                      : formatCurrency(result.deliveryFee)}
+                  </span>
+                </div>
+                {/* result.deliveryFee above is already the FINAL fee (post
+                    delivery-rule discount) -- a separate discount line
+                    would double-count it against the grand total. */}
+                {result.tax > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Tax</span>
+                    <span>{formatCurrency(result.tax)}</span>
                   </div>
-                </CardContent>
-              </Card>
+                )}
+                <Separator />
+                <div className="flex justify-between text-base font-semibold">
+                  <span>Grand total</span>
+                  <span>{formatCurrency(result.grandTotal)}</span>
+                </div>
+              </Panel>
 
               {result.appliedRules.length > 0 && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      Applied Rules
-                      <Badge variant="secondary">
-                        {result.appliedRules.length}
-                      </Badge>
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Rule</TableHead>
-                          <TableHead>Type</TableHead>
-                          <TableHead>Discount</TableHead>
-                          <TableHead>Reason</TableHead>
+                <Panel
+                  title={`Applied rules (${result.appliedRules.length})`}
+                  bodyClassName="p-0"
+                >
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Rule</TableHead>
+                        <TableHead>Type</TableHead>
+                        <TableHead className="text-right">Discount</TableHead>
+                        <TableHead>Reason</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {result.appliedRules.map((rule, i) => (
+                        <TableRow key={i}>
+                          <TableCell className="font-medium">
+                            {rule.ruleName}
+                          </TableCell>
+                          <TableCell>
+                            <StatusPill status={rule.ruleType} tone="neutral" />
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {rule.discountAmount < 0 ? (
+                              <span className="text-pn-warning-ink">
+                                +{formatCurrency(Math.abs(rule.discountAmount))}{" "}
+                                <span className="text-xs text-muted-foreground">
+                                  surcharge
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="text-pn-success-ink">
+                                −{formatCurrency(rule.discountAmount)}
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell className="max-w-[200px] truncate text-xs text-muted-foreground">
+                            {rule.reason}
+                          </TableCell>
                         </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {result.appliedRules.map((rule, i) => (
-                          <TableRow key={i}>
-                            <TableCell className="font-medium">
-                              {rule.ruleName}
-                            </TableCell>
-                            <TableCell>
-                              <Badge variant="outline">{rule.ruleType}</Badge>
-                            </TableCell>
-                            <TableCell className="font-mono">
-                              {rule.discountAmount < 0 ? (
-                                <span className="text-pn-warning-ink">
-                                  +{formatCurrency(Math.abs(rule.discountAmount))}{" "}
-                                  <span className="text-xs font-sans text-muted-foreground">
-                                    surcharge
-                                  </span>
-                                </span>
-                              ) : (
-                                <span className="text-pn-success-ink">
-                                  −{formatCurrency(rule.discountAmount)}
-                                </span>
-                              )}
-                            </TableCell>
-                            <TableCell className="text-xs text-muted-foreground max-w-[200px] truncate">
-                              {rule.reason}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </CardContent>
-                </Card>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </Panel>
               )}
 
               {result.rejectedRules.length > 0 && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      Rejected Rules
-                      <Badge variant="outline">
-                        {result.rejectedRules.length}
-                      </Badge>
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Rule</TableHead>
-                          <TableHead>Type</TableHead>
-                          <TableHead>Reason</TableHead>
+                <Panel
+                  title={`Not applied (${result.rejectedRules.length})`}
+                  bodyClassName="p-0"
+                >
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Rule</TableHead>
+                        <TableHead>Type</TableHead>
+                        <TableHead>Reason</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {result.rejectedRules.map((rule, i) => (
+                        <TableRow key={i}>
+                          <TableCell className="font-medium">
+                            {rule.ruleName}
+                          </TableCell>
+                          <TableCell>
+                            <StatusPill status={rule.ruleType} tone="neutral" />
+                          </TableCell>
+                          <TableCell className="max-w-[250px] truncate text-xs text-muted-foreground">
+                            {rule.reason}
+                          </TableCell>
                         </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {result.rejectedRules.map((rule, i) => (
-                          <TableRow key={i}>
-                            <TableCell className="font-medium">
-                              {rule.ruleName}
-                            </TableCell>
-                            <TableCell>
-                              <Badge variant="outline">{rule.ruleType}</Badge>
-                            </TableCell>
-                            <TableCell className="text-xs text-muted-foreground max-w-[250px] truncate">
-                              {rule.reason}
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </CardContent>
-                </Card>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </Panel>
               )}
             </>
           ) : (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-16 text-center">
-                <FlaskConical className="h-12 w-12 text-muted-foreground/40 mb-3" />
-                <p className="text-muted-foreground">
-                  Configure the context and cart items, then run the simulation
-                  to see how rules are applied.
-                </p>
-              </CardContent>
-            </Card>
+            <Panel bodyClassName="p-0">
+              <EmptyRow
+                message="No simulation yet"
+                hint="Add a variant ID to the cart and run it to see which rules apply and why."
+              />
+            </Panel>
           )}
         </div>
       </div>
-    </div>
+    </>
   )
 }

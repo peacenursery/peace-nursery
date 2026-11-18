@@ -93,10 +93,12 @@ export function GiftCardInput({
           }}
           placeholder="Gift card code"
           aria-label="Gift card code"
-          className="font-mono"
+          // Same pairing as the coupon field: lg button, input matched to it.
+          className="font-mono placeholder:font-sans"
         />
         <Button
           variant="outline"
+          size="lg"
           onClick={apply}
           disabled={pending || disabled || !code.trim()}
           aria-busy={pending}

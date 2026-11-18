@@ -10,12 +10,15 @@ export default async function NewProductPage() {
   ])
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="New product" />
+    <>
+      <PageHeader
+        title="New product"
+        back={{ href: "/admin/products", label: "Products" }}
+      />
       <ProductForm
         productTypes={productTypes}
         categories={categories.map((c) => ({ id: c.id, name: c.name }))}
       />
-    </div>
+    </>
   )
 }

@@ -8,7 +8,7 @@ import {
   EditCategoryDialog,
 } from "@/components/admin/category-dialog";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
+import { StatusPill } from "@/components/shared/status-pill";
 import {
   Table,
   TableBody,
@@ -56,10 +56,10 @@ export default async function CategoriesPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Name</TableHead>
-                  <TableHead>Slug</TableHead>
+                  <TableHead className="hidden md:table-cell">Slug</TableHead>
                   <TableHead className="text-right">Products</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="w-[110px]" />
+                  <TableHead className="w-[1%]" />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -70,7 +70,7 @@ export default async function CategoriesPage() {
                   <Fragment key={cat.id}>
                     <TableRow>
                       <TableCell className="font-medium">{cat.name}</TableCell>
-                      <TableCell className="font-mono text-xs">
+                      <TableCell className="hidden font-mono text-xs md:table-cell">
                         {cat.slug}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
@@ -105,7 +105,7 @@ export default async function CategoriesPage() {
                           {child.name}
                           <span className="sr-only"> (inside {cat.name})</span>
                         </TableCell>
-                        <TableCell className="font-mono text-xs">
+                        <TableCell className="hidden font-mono text-xs md:table-cell">
                           {child.slug}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">

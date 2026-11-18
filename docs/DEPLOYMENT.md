@@ -52,8 +52,10 @@ Setup, once per Supabase project (`prod` and `test`):
 1. **Meta (WhatsApp)**
    - Create a Meta Business account and a WhatsApp Business app at developers.facebook.com.
    - Add a phone number that is not already on WhatsApp, and create a **permanent** access token (System User).
-   - Create a template in the **Authentication** category with a **Copy code** button, and wait for approval.
-   - Set `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_OTP_TEMPLATE` (plus `WHATSAPP_OTP_LANGUAGE` if the template isn't `en`).
+   - Create two templates in the **Authentication** category, each with a **Copy code** button, and wait for approval. Both take two body values, and Meta caps each value at 15 characters:
+     - sign-in (e.g. `general_usecases_code`): `{{1}}` the code, `{{2}}` what it's for (the app sends `login`)
+     - delivery handover (e.g. `delivery_code`): `{{1}}` the order's delivery code, nothing else. It's sent once the order is confirmed (paid, or COD placed), and again when the rider taps "Resend the code".
+   - Set `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_OTP_TEMPLATE` and `WHATSAPP_DELIVERY_TEMPLATE`, plus `WHATSAPP_OTP_LANGUAGE` with the templates' language code (`en_US` for English (US)).
 2. **Supabase**
    - Auth → Sign In / Providers → **Phone**: enable it. Provider credentials aren't needed once the hook is on.
    - Auth → **Hooks** → **Send SMS**: type HTTPS, URL `https://<site>/api/auth/sms-hook`. Copy the generated secret into `SEND_SMS_HOOK_SECRET`.

@@ -14,6 +14,7 @@ import {
   createCodPaymentLink,
   createCodQr,
   failDelivery,
+  resendDeliveryCode,
   startDelivery,
 } from "@/lib/deliveries";
 import { DELIVERY_FAIL_REASONS, DELIVERY_PROOF_REASONS } from "@/lib/constants";
@@ -116,4 +117,11 @@ export async function checkCodOnlinePaid(deliveryId: string): Promise<{ paid: bo
   const { riderId, deliveryId: id } = await requireRiderFor(deliveryId);
   if (!rateLimit(`codStatus:${userKey(riderId)}`, STATUS_POLLS, STATUS_WINDOW_MS)) return { paid: false };
   return codOnlineStatus(id, riderId);
+}
+
+/** The customer can't find the delivery code: WhatsApp it to them again. */
+export async function resendRiderDeliveryCode(deliveryId: string) {
+  const { riderId, deliveryId: id } = await requireRiderFor(deliveryId);
+  if (!rateLimit(`code-resend:${id}`, 3, 10 * 60_000)) throw new Error("Sent already. Wait a few minutes.");
+  return resendDeliveryCode(id, riderId);
 }

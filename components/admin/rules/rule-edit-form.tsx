@@ -1,9 +1,10 @@
 "use client"
 
+import { RulePreview } from "@/components/admin/rules/rule-preview"
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Panel } from "@/components/admin/page-header"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -27,7 +28,7 @@ import {
   type RuleFormOptions,
 } from "@/lib/admin/rule-form-options"
 import { toast } from "sonner"
-import { Save, Rocket, X } from "lucide-react"
+import { Plus, Save, Rocket, X } from "lucide-react"
 import { ButtonSpinner } from "@/components/ui/loaders"
 
 const RULE_TYPES = [
@@ -224,8 +225,9 @@ export function RuleEditForm({
 
   return (
     <div className="space-y-6">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
       <Tabs defaultValue="basic">
-        <TabsList variant="line">
+        <TabsList variant="line" className="-ml-2.5 h-auto max-w-full flex-wrap justify-start gap-y-2 group-data-horizontal/tabs:h-auto [&>[data-slot=tabs-trigger]]:h-8 [&>[data-slot=tabs-trigger]]:flex-none">
           <TabsTrigger value="basic">Basic</TabsTrigger>
           <TabsTrigger value="conditions">Conditions</TabsTrigger>
           <TabsTrigger value="action">Action</TabsTrigger>
@@ -239,11 +241,7 @@ export function RuleEditForm({
 
         {/* Basic */}
         <TabsContent value="basic">
-          <Card>
-            <CardHeader>
-              <CardTitle>Basic Information</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          <Panel bodyClassName="p-5 space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="name">Name</Label>
@@ -293,33 +291,23 @@ export function RuleEditForm({
                   </Select>
                 </div>
               </div>
-            </CardContent>
-          </Card>
+            </Panel>
         </TabsContent>
 
         {/* Conditions */}
         <TabsContent value="conditions">
-          <Card>
-            <CardHeader>
-              <CardTitle>Conditions</CardTitle>
-            </CardHeader>
-            <CardContent>
+          <Panel>
               <ConditionBuilder
                 value={form.conditions}
                 onChange={(conditions) => patch({ conditions })}
                 options={options}
               />
-            </CardContent>
-          </Card>
+            </Panel>
         </TabsContent>
 
         {/* Action */}
         <TabsContent value="action">
-          <Card>
-            <CardHeader>
-              <CardTitle>Action</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          <Panel bodyClassName="p-5 space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="actionType">Action Type</Label>
@@ -404,24 +392,19 @@ export function RuleEditForm({
                   </div>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </Panel>
         </TabsContent>
 
         {/* Scope */}
         <TabsContent value="scope">
-          <Card>
-            <CardHeader>
-              <CardTitle>Scope</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
+          <Panel bodyClassName="p-5 space-y-3">
               {form.scopes.length === 0 && (
                 <p className="text-sm text-muted-foreground">
                   No scopes defined. The rule will apply globally.
                 </p>
               )}
               {form.scopes.map((scope, index) => (
-                <div key={index} className="flex items-center gap-2 rounded-md border bg-card p-2">
+                <div key={index} className="flex flex-wrap items-center gap-2 rounded-md border p-2">
                   <Select
                     value={scope.scopeType}
                     onValueChange={(v) => v && updateScope(index, { scopeType: v })}
@@ -464,19 +447,15 @@ export function RuleEditForm({
                 </div>
               ))}
               <Button type="button" variant="outline" size="sm" onClick={addScope}>
-                + Add Scope
+                <Plus data-icon="inline-start" />
+                Add scope
               </Button>
-            </CardContent>
-          </Card>
+            </Panel>
         </TabsContent>
 
         {/* Schedule */}
         <TabsContent value="schedule">
-          <Card>
-            <CardHeader>
-              <CardTitle>Schedule</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          <Panel bodyClassName="p-5 space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="startAt">Start Date & Time</Label>
@@ -548,17 +527,12 @@ export function RuleEditForm({
                   />
                 </div>
               </div>
-            </CardContent>
-          </Card>
+            </Panel>
         </TabsContent>
 
         {/* Priority */}
         <TabsContent value="priority">
-          <Card>
-            <CardHeader>
-              <CardTitle>Priority & Stacking</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+          <Panel bodyClassName="p-5 space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="priority">Priority (0–100)</Label>
@@ -591,18 +565,13 @@ export function RuleEditForm({
                   </Select>
                 </div>
               </div>
-            </CardContent>
-          </Card>
+            </Panel>
         </TabsContent>
 
         {/* Coupon */}
         {form.type === "COUPON_RULE" && (
           <TabsContent value="coupon">
-            <Card>
-              <CardHeader>
-                <CardTitle>Coupon Settings</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
+            <Panel bodyClassName="p-5 space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="couponCode">Coupon Code</Label>
                   <Input
@@ -637,13 +606,37 @@ export function RuleEditForm({
                     />
                   </div>
                 </div>
-              </CardContent>
-            </Card>
+              </Panel>
           </TabsContent>
         )}
       </Tabs>
 
-      <div className="flex items-center gap-3" aria-busy={isPending}>
+      {/* Follows the form as it's filled in. */}
+      <aside className="xl:sticky xl:top-20">
+        <RulePreview
+          type={form.type}
+          action={form.action}
+          maximumDiscount={form.maximumDiscount}
+          couponCode={form.couponCode}
+          conditionCount={form.conditions.rules.length}
+          scopeCount={form.scopes.length}
+        />
+      </aside>
+      </div>
+
+      {/* Same place and order as the product form: right-aligned, the
+          primary action last. */}
+      <div className="flex flex-wrap items-center justify-end gap-2" aria-busy={isPending}>
+        <Button
+          variant="outline"
+          disabled={isPending || !form.name}
+          onClick={() => handleSubmit(true)}
+        >
+          <ButtonSpinner pending={isPending}>
+            <Rocket />
+          </ButtonSpinner>
+          {mode === "edit" ? "Save & publish" : "Create & publish"}
+        </Button>
         <Button
           disabled={isPending || !form.name}
           onClick={() => handleSubmit(false)}
@@ -651,17 +644,7 @@ export function RuleEditForm({
           <ButtonSpinner pending={isPending}>
             <Save />
           </ButtonSpinner>
-          {mode === "edit" ? "Save Changes" : "Save Draft"}
-        </Button>
-        <Button
-          variant="secondary"
-          disabled={isPending || !form.name}
-          onClick={() => handleSubmit(true)}
-        >
-          <ButtonSpinner pending={isPending}>
-            <Rocket />
-          </ButtonSpinner>
-          {mode === "edit" ? "Save & Publish" : "Create & Publish"}
+          {mode === "edit" ? "Save changes" : "Save draft"}
         </Button>
         {isPending && (
           <span className="sr-only" role="status">

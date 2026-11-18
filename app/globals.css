@@ -637,9 +637,10 @@
   }
 
   /* Guide §3: display type never touches admin. The heading rule above is a
-     global element selector; `.pn-admin` opts the subtree back to Jakarta. */
-  .pn-admin :is(h1, h2, h3, h4, h5, h6),
-  .pn-admin .font-display {
+     global element selector; `.pn-admin` opts the subtree back to Jakarta.
+     Storefront previews inside the admin (`.pn-storefront`) keep shop type. */
+  .pn-admin :is(h1, h2, h3, h4, h5, h6):not(.pn-storefront *),
+  .pn-admin .font-display:not(.pn-storefront *) {
     font-family: var(--font-sans);
     font-variation-settings: normal;
     letter-spacing: -0.01em;

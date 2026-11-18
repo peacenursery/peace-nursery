@@ -1,26 +1,14 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
-import { AlertTriangle, Clock } from "lucide-react";
+import { ChevronRight, Clock } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { qualityScore } from "@/lib/quality";
 import { QUALITY_MIN_DELIVERIES, QUALITY_WINDOW_DAYS } from "@/lib/constants";
 import { requireOutletPage } from "@/lib/outlet-guard";
 import { staleStockCutoff } from "@/lib/outlet-products";
-import { PageHeader, Panel } from "@/components/admin/page-header";
-
-function Stat({ label, value, href, warn }: { label: string; value: number; href?: string; warn?: boolean }) {
-  const body = (
-    <div className="pn-card p-4">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="mt-1 flex items-center gap-1.5 text-2xl font-semibold tabular-nums">
-        {warn && value > 0 && <AlertTriangle className="size-5 text-pn-warning" aria-hidden />}
-        {value}
-      </p>
-    </div>
-  );
-  return href ? <Link href={href}>{body}</Link> : body;
-}
+import { Notice, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
+import { Button } from "@/components/ui/button";
 
 export default async function OutletDashboard(props: { params: Promise<{ slug: string }> }) {
   const { slug } = await props.params;
@@ -62,80 +50,109 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
   const count = (rows: { _count: { _all: number } }[], key: string, field: "status" | "listingStatus") =>
     (rows as Array<Record<string, unknown> & { _count: { _all: number } }>).find((r) => r[field] === key)?._count._all ?? 0;
 
+  const needs = [
+    { label: "Orders to accept", value: offers, href: `${base}/orders` },
+    { label: "Low stock", value: low, href: `${base}/stock` },
+    { label: "Not counted in 3 days", value: stale, href: `${base}/stock` },
+    { label: "Delivery requests", value: requests, href: `${base}/delivery` },
+  ];
+  const catalogue = [
+    { label: "Products live", value: count(products, "PUBLISHED", "status"), href: `${base}/products` },
+    { label: "Products in review", value: count(products, "PENDING_REVIEW", "status"), href: `${base}/products` },
+    { label: "Platform listings approved", value: count(listings, "APPROVED", "listingStatus"), href: `${base}/listings` },
+    { label: "Platform listings in review", value: count(listings, "PENDING", "listingStatus"), href: `${base}/listings` },
+    { label: "Stock lines", value: stockLines, href: `${base}/stock` },
+  ];
+
   return (
     <>
       <PageHeader title="Today" description="What needs you at the nursery." />
 
       {access.outlet.status === "APPLIED" && (
-        <div className="pn-card flex gap-3 p-5">
-          <Clock className="mt-0.5 size-5 shrink-0 text-pn-green-700" aria-hidden />
-          <div className="text-sm">
-            <p className="font-medium">Your application is with us.</p>
-            <p className="text-muted-foreground">
-              We&apos;ll call to arrange a visit. Meanwhile you can add your own
-              products, choose platform products to stock and ask for your
-              delivery area — none of it reaches customers until you&apos;re approved.
-            </p>
-          </div>
-        </div>
+        <Notice tone="info" icon={Clock} title="Your application is with us.">
+          We&apos;ll call to arrange a visit. Meanwhile you can add your own products, choose platform products to
+          stock and ask for your delivery area — none of it reaches customers until you&apos;re approved.
+        </Notice>
       )}
       {access.outlet.status === "SUSPENDED" && (
-        <div className="pn-card flex gap-3 p-5 text-sm">
-          <AlertTriangle className="mt-0.5 size-5 shrink-0 text-pn-danger" aria-hidden />
-          <p>
-            Your store is paused: customers can&apos;t see it and no new orders come in. Orders you already
-            accepted carry on. Talk to Peace Nursery to reopen.
-          </p>
-        </div>
+        <Notice tone="danger" title="Your store is paused.">
+          Customers can&apos;t see it and no new orders come in. Orders you already accepted carry on. Talk to
+          Peace Nursery to reopen.
+        </Notice>
       )}
       {access.outlet.status === "ACTIVE" && areas === 0 && (
-        <div className="pn-card flex gap-3 p-5 text-sm">
-          <AlertTriangle className="mt-0.5 size-5 shrink-0 text-pn-warning" aria-hidden />
-          <p>
-            No customer can see you yet: you have no delivery area.{" "}
-            <Link className="font-medium underline" href={`${base}/delivery`}>
-              Ask for one
-            </Link>
-            .
-          </p>
-        </div>
+        <Notice
+          tone="warning"
+          title="No customer can see you yet."
+          action={
+            <Button size="sm" asChild>
+              <Link href={`${base}/delivery`}>Ask for a delivery area</Link>
+            </Button>
+          }
+        >
+          You have no delivery area.
+        </Notice>
       )}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Orders to accept" value={offers} href={`${base}/orders`} warn />
-        <Stat label="Products live" value={count(products, "PUBLISHED", "status")} href={`${base}/products`} />
-        <Stat label="Products in review" value={count(products, "PENDING_REVIEW", "status")} href={`${base}/products`} />
-        <Stat label="Listings approved" value={count(listings, "APPROVED", "listingStatus")} href={`${base}/listings`} />
-        <Stat label="Listings in review" value={count(listings, "PENDING", "listingStatus")} href={`${base}/listings`} />
-        <Stat label="Stock lines" value={stockLines} href={`${base}/stock`} />
-        <Stat label="Not counted in 3 days" value={stale} href={`${base}/stock`} warn />
-        <Stat label="Low stock" value={low} href={`${base}/stock`} warn />
-        <Stat label="Requests waiting" value={requests} href={`${base}/delivery`} />
-      </div>
-
-      <p className="text-sm text-muted-foreground">
-        Quality, last {QUALITY_WINDOW_DAYS} days:{" "}
-        {quality.score === null
-          ? `scored once you've delivered ${QUALITY_MIN_DELIVERIES} orders (${quality.delivered} so far)`
-          : `${Math.round(quality.score * 100)}% (${quality.upheld} upheld complaint${quality.upheld === 1 ? "" : "s"} in ${quality.delivered} deliveries)`}
-        .
-      </p>
+      <section aria-label="Needs you" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {needs.map((n) => (
+          <StatTile key={n.label} {...n} tone={n.value > 0 ? "warning" : "default"} />
+        ))}
+      </section>
 
       {rejected.length > 0 && (
-        <Panel title="Sent back by the catalogue team">
-          <ul className="space-y-2 text-sm">
+        <Panel title="Sent back by the catalogue team" description="Fix these and send them for review again." bodyClassName="p-0">
+          <ul className="divide-y text-sm">
             {rejected.map((p) => (
               <li key={p.id}>
-                <Link href={`${base}/products/${p.id}`} className="font-medium underline">
-                  {p.name}
+                <Link
+                  href={`${base}/products/${p.id}`}
+                  className="flex min-h-11 items-center justify-between gap-3 px-5 py-3 hover:bg-pn-cream"
+                >
+                  <span className="min-w-0">
+                    <span className="font-medium">{p.name}</span>
+                    {p.reviewNote && <span className="block text-muted-foreground">{p.reviewNote}</span>}
+                  </span>
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 </Link>
-                {p.reviewNote && <span className="text-muted-foreground"> — {p.reviewNote}</span>}
               </li>
             ))}
           </ul>
         </Panel>
       )}
 
+      <Panel title="Your catalogue" bodyClassName="p-0">
+        <ul className="divide-y text-sm">
+          {catalogue.map((c) => (
+            <li key={c.label}>
+              <Link href={c.href} className="flex min-h-11 items-center justify-between gap-3 px-5 py-2.5 hover:bg-pn-cream">
+                <span className="text-muted-foreground">{c.label}</span>
+                <span className="flex items-center gap-2 font-semibold tabular-nums">
+                  {c.value}
+                  <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+                </span>
+              </Link>
+            </li>
+          ))}
+          <li className="flex min-h-11 items-center justify-between gap-3 px-5 py-2.5">
+            <span className="text-muted-foreground">Quality, last {QUALITY_WINDOW_DAYS} days</span>
+            <span className="mr-6 text-right font-semibold">
+              {quality.score === null ? (
+                <span className="font-normal text-muted-foreground">
+                  After {QUALITY_MIN_DELIVERIES} deliveries ({quality.delivered} so far)
+                </span>
+              ) : (
+                <>
+                  {Math.round(quality.score * 100)}%
+                  <span className="block text-xs font-normal text-muted-foreground">
+                    {quality.upheld} upheld complaint{quality.upheld === 1 ? "" : "s"} in {quality.delivered} deliveries
+                  </span>
+                </>
+              )}
+            </span>
+          </li>
+        </ul>
+      </Panel>
     </>
   );
 }

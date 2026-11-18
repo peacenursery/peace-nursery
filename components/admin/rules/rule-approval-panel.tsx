@@ -3,12 +3,12 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ShieldAlert, Check, X, Clock } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { ShieldAlert, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/admin/page-header";
+import { StatusPill } from "@/components/shared/status-pill";
 import { requestRuleApproval, decideRuleApproval } from "@/lib/actions/rules";
 
 export interface ApprovalRow {
@@ -80,37 +80,31 @@ export function RuleApprovalPanel({
   }
 
   return (
-    <Card className="border-pn-warning bg-pn-warning-tint">
-      <CardContent className="space-y-3 p-4">
-        <div className="flex items-start gap-3">
-          <ShieldAlert className="mt-0.5 size-5 shrink-0 text-pn-warning-ink" />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium">High-risk rule</p>
-            <p className="text-xs text-muted-foreground">
-              A large discount, or free delivery with nothing narrowing who gets
-              it. A second admin has to approve it before it can go live.
-            </p>
-          </div>
-          {/* State in words and an icon, never colour alone. */}
-          {hasValidApproval ? (
-            <Badge variant="secondary" className="gap-1">
-              <Check className="size-3" /> Approved
-            </Badge>
-          ) : pendingApproval ? (
-            <Badge variant="outline" className="gap-1">
-              <Clock className="size-3" /> Awaiting approval
-            </Badge>
-          ) : (
-            <Badge variant="outline" className="gap-1">
-              <X className="size-3" /> Not approved
-            </Badge>
-          )}
-        </div>
+    <Notice
+      tone="warning"
+      icon={ShieldAlert}
+      title="High-risk rule"
+      action={
+        // State in words and an icon, never colour alone.
+        hasValidApproval ? (
+          <StatusPill status="APPROVED" />
+        ) : pendingApproval ? (
+          <StatusPill status="PENDING_APPROVAL" tone="neutral" label="Awaiting approval" />
+        ) : (
+          <StatusPill status="NOT_APPROVED" tone="neutral" label="Not approved" />
+        )
+      }
+    >
+      <div className="space-y-3">
+        <p>
+          A large discount, or free delivery with nothing narrowing who gets
+          it. A second admin has to approve it before it can go live.
+        </p>
 
         {staleApproval && !hasValidApproval && (
-          <p className="rounded-md bg-background p-2 text-xs">
-            This rule was approved and then edited. The old approval no longer
-            covers what would go live, so it needs approving again.
+          <p className="font-medium text-foreground">
+            Approved, then edited. The old approval no longer covers what would
+            go live, so it needs approving again.
           </p>
         )}
 
@@ -121,6 +115,7 @@ export function RuleApprovalPanel({
               onChange={(e) => setNote(e.target.value)}
               placeholder="Note (optional)"
               aria-label="Approval note"
+              className="bg-background"
             />
             <div className="flex flex-wrap gap-2">
               {!pendingApproval && (
@@ -135,7 +130,7 @@ export function RuleApprovalPanel({
                 </Button>
               )}
               {pendingApproval && isOwnRequest && (
-                <p className="text-xs text-muted-foreground">
+                <p>
                   You requested this. Someone else has to approve it — that is
                   the point of the control.
                 </p>
@@ -170,7 +165,7 @@ export function RuleApprovalPanel({
             </div>
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </Notice>
   );
 }

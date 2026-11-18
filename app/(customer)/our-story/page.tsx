@@ -36,7 +36,7 @@ export default async function OurStoryPage() {
       </Reveal>
 
       <Reveal>
-        <FounderNote content={content.story} />
+        <FounderNote content={content.story} cta={false} />
       </Reveal>
 
       <div className="pn-container">

@@ -271,6 +271,7 @@ async function main() {
       const order = await prisma.order.create({
         data: {
           orderNumber: `SEED-${String(n).padStart(4, "0")}`,
+          deliveryOtp: "1234",
           userId: user.id,
           addressId: addressFor.get(`${key}|${o.pincode}`),
           status,
@@ -365,11 +366,18 @@ async function main() {
   // Stock counts as already taken (inventoryStatus CAPTURED, no movements),
   // so these can be completed or cancelled without touching inventory.
   // Out-for-delivery ones use OTP 1234 so a tester can finish them.
+  // Together they put every state on each nursery's rider screen (sign in
+  // as rider.<outlet>@peacenursery.test): being packed, to pick up (prepaid
+  // and cash), on the way (prepaid and cash) and cash in hand.
   const LIVE: { status: string; orderStatus: string; rider: boolean; pay: "upi" | "card" | "COD" }[] = [
     { status: "ACCEPTED", orderStatus: "CONFIRMED", rider: false, pay: "upi" },
     { status: "READY", orderStatus: "PACKED", rider: true, pay: "upi" },
     { status: "READY", orderStatus: "PACKED", rider: true, pay: "COD" },
     { status: "OUT_FOR_DELIVERY", orderStatus: "OUT_FOR_DELIVERY", rider: true, pay: "card" },
+    { status: "PREPARING", orderStatus: "PROCESSING", rider: true, pay: "upi" },
+    { status: "OUT_FOR_DELIVERY", orderStatus: "OUT_FOR_DELIVERY", rider: true, pay: "COD" },
+    // Delivered an hour ago, cash still with the rider ("Cash in hand").
+    { status: "DELIVERED", orderStatus: "DELIVERED", rider: true, pay: "COD" },
   ];
   let live = 0;
   for (const [slug, keys] of Object.entries(SHOPPERS)) {
@@ -382,6 +390,10 @@ async function main() {
     if (!stock.length || !rider) continue;
     for (const [i, l] of LIVE.entries()) {
       if (l.pay === "COD" && !o.codEnabled) continue;
+      // A partner's delivered order would also need its wallet lines; the
+      // history above covers those. Keep this one to our own nurseries.
+      if (l.status === "DELIVERED" && o.type !== "OWN") continue;
+      const done = l.status === "DELIVERED";
       n++;
       live++;
       const key = keys[i % keys.length];
@@ -389,10 +401,11 @@ async function main() {
       const subtotal = lines.reduce((a, x) => a + x.price * x.qty, 0);
       const feeRupees = subtotal >= 999 ? 0 : o.type === "OWN" ? 40 : 30;
       const total = subtotal + feeRupees;
-      const placed = new Date(now - (6 - i) * 3_600_000);
+      const placed = new Date(now - (9 - i) * 3_600_000);
       const order = await prisma.order.create({
         data: {
           orderNumber: `SEED-${String(n).padStart(4, "0")}`,
+          deliveryOtp: "1234",
           userId: userBy.get(key)!.id,
           addressId: addressFor.get(`${key}|${o.pincode}`),
           status: l.orderStatus,
@@ -402,11 +415,12 @@ async function main() {
           inventoryStatus: "CAPTURED",
           notes: i === 1 ? "Ring the bell twice, dog is friendly." : null,
           createdAt: placed,
+          deliveredAt: done ? new Date(now - 3_600_000) : null,
           statusEvents: { create: [{ status: "PENDING", createdAt: placed }, { status: l.orderStatus, createdAt: new Date(placed.getTime() + 3_600_000) }] },
           payments: {
             create:
               l.pay === "COD"
-                ? { amount: total, status: "PENDING", method: "COD", createdAt: placed }
+                ? { amount: total, status: done ? "CAPTURED" : "PENDING", method: "COD", createdAt: placed }
                 : { amount: total, status: "CAPTURED", method: l.pay, razorpayOrderId: `order_seed_${n}`, razorpayPaymentId: `pay_seed_${n}`, createdAt: placed },
           },
         },
@@ -423,10 +437,14 @@ async function main() {
           acceptedAt: new Date(placed.getTime() + 1_800_000),
           riderId: l.rider ? rider : null,
           otp: l.status === "OUT_FOR_DELIVERY" ? "1234" : null,
-          attempts: l.status === "OUT_FOR_DELIVERY" ? 1 : 0,
+          attempts: l.status === "OUT_FOR_DELIVERY" || done ? 1 : 0,
+          deliveredAt: done ? new Date(now - 3_600_000) : null,
           createdAt: placed,
         },
       });
+      if (done && rider) {
+        await prisma.cashCollection.create({ data: { deliveryId: delivery.id, outletId: o.id, riderId: rider, amount: total, mode: "CASH", createdAt: new Date(now - 3_600_000) } });
+      }
       for (const x of lines) {
         await prisma.orderItem.create({
           data: {
@@ -447,7 +465,7 @@ async function main() {
       }
     }
   }
-  console.log(`  Live: ${live} deliveries (awaiting rider, ready for pickup incl. COD, out for delivery with OTP 1234)`);
+  console.log(`  Live: ${live} deliveries (awaiting rider, packing, ready for pickup and out for delivery — prepaid and COD, OTP 1234 — and cash in hand)`);
 
   // Rahul spent ₹400 of his ₹1000 gift card on his first delivered order.
   const rahulOrder = await prisma.order.findFirst({ where: { userId: userBy.get("rahul")!.id, status: "DELIVERED" }, orderBy: { createdAt: "asc" } });

@@ -11,8 +11,8 @@ import {
   MIN_WITHDRAWAL_RUPEES,
   WITHDRAWAL_METHODS,
 } from "@/lib/constants";
-import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
+import { EmptyRow, Notice, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
+import { StatusPill } from "@/components/shared/status-pill";
 import { CancelWithdrawalButton, WithdrawForm } from "@/components/outlet/withdraw-form";
 
 const rupees = (paise: number) => `₹${(Math.abs(paise) / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -44,11 +44,7 @@ export default async function OutletEarningsPage(props: { params: Promise<{ slug
     return (
       <>
         <PageHeader title="Earnings" />
-        <Panel>
-          <p className="text-sm text-muted-foreground">
-            This is a Peace Nursery outlet: its sales are Peace Nursery&apos;s, so there is no wallet here.
-          </p>
-        </Panel>
+        <Notice>This is a Peace Nursery outlet: its sales are Peace Nursery&apos;s, so there is no wallet here.</Notice>
       </>
     );
   }
@@ -85,44 +81,37 @@ export default async function OutletEarningsPage(props: { params: Promise<{ slug
   }
   const now = new Date();
 
-  const cards = [
-    { label: "Available to withdraw", value: rupees(wallet.withdrawable), note: "Earnings past the return window, less any open request", strong: true },
-    { label: "In return window", value: (wallet.pending < 0 ? "−" : "") + rupees(wallet.pending), note: "Plants 48 hours after delivery, anything else 7 days" },
-    { label: "Requested", value: wallet.requested ? rupees(wallet.requested) : "—", note: open ? `Asked on ${date.format(open.createdAt)}` : "No request waiting" },
+  const tiles = [
+    { label: "Available to withdraw", value: rupees(wallet.withdrawable), hint: "Earnings past the return window, less any open request" },
+    { label: "In return window", value: (wallet.pending < 0 ? "−" : "") + rupees(wallet.pending), hint: "Plants 48 hours after delivery, anything else 7 days" },
+    { label: "Requested", value: wallet.requested ? rupees(wallet.requested) : "—", hint: open ? `Asked on ${date.format(open.createdAt)}` : "No request waiting" },
     wallet.balance < 0
-      ? { label: "You owe", value: rupees(wallet.balance), note: "Cash your riders kept, more than your earnings" }
-      : { label: "Total balance", value: rupees(wallet.balance), note: "Everything Peace Nursery owes you" },
+      ? { label: "You owe", value: rupees(wallet.balance), hint: "Cash your riders kept, more than your earnings", tone: "warning" as const }
+      : { label: "Total balance", value: rupees(wallet.balance), hint: "Everything Peace Nursery owes you" },
   ];
 
   return (
     <>
       <PageHeader
         title="Earnings"
-        description="Every online payment goes to Peace Nursery. Each delivered order adds your share to this wallet after commission, taxes and fees; cash your rider keeps comes off. Ask to withdraw once the return window closes, and Peace Nursery pays you by bank transfer, UPI or cash."
+        description="Online payments go to Peace Nursery. Each delivered order adds your share here after commission, taxes and fees; cash your rider keeps comes off. Once the return window closes, ask to withdraw and Peace Nursery pays you by bank transfer, UPI or cash."
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {cards.map((c) => (
-          <Panel key={c.label} bodyClassName="p-4">
-            <p className="text-xs text-muted-foreground">{c.label}</p>
-            <p className={`mt-1 text-xl ${c.strong ? "font-semibold text-pn-green-700" : "font-semibold"}`}>{c.value}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{c.note}</p>
-          </Panel>
+        {tiles.map((t) => (
+          <StatTile key={t.label} {...t} />
         ))}
       </div>
 
-      <Panel title="Withdraw" bodyClassName="p-4">
+      <Panel title="Withdraw">
         {open ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-            <div>
-              <p>
-                You asked for <span className="font-semibold">{rupees(open.amount)}</span> on {date.format(open.createdAt)}.
-                Peace Nursery will pay it and it will show here.
-              </p>
-              <p className="mt-1 whitespace-pre-wrap text-muted-foreground">To: {open.payoutDetails}</p>
-            </div>
-            {canWithdraw && <CancelWithdrawalButton slug={slug} requestId={open.id} />}
-          </div>
+          <Notice
+            title={`You asked for ${rupees(open.amount)} on ${date.format(open.createdAt)}`}
+            action={canWithdraw && <CancelWithdrawalButton slug={slug} requestId={open.id} />}
+          >
+            <p>Peace Nursery will pay it and it will show here.</p>
+            <p className="mt-1 whitespace-pre-wrap">To: {open.payoutDetails}</p>
+          </Notice>
         ) : !canWithdraw ? (
           <p className="text-sm text-muted-foreground">Only the owner or a manager can ask for a withdrawal.</p>
         ) : wallet.withdrawable < MIN_WITHDRAWAL_RUPEES * 100 ? (
@@ -144,7 +133,7 @@ export default async function OutletEarningsPage(props: { params: Promise<{ slug
         <Panel title="Your withdrawal requests" bodyClassName="p-0">
           <ul className="divide-y text-sm">
             {requests.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
                 <span>
                   {date.format(r.createdAt)} · {rupees(r.amount)}
                   {r.status === "PAID" && (
@@ -173,7 +162,7 @@ export default async function OutletEarningsPage(props: { params: Promise<{ slug
         bodyClassName="p-0"
       >
         {groups.length === 0 ? (
-          <EmptyRow message="Nothing yet. Your first delivered order shows up here." />
+          <EmptyRow message="Nothing here yet" hint="Your first delivered order shows up here, line by line." />
         ) : (
           <ul className="divide-y text-sm">
             {groups.map((g) => {
@@ -181,13 +170,13 @@ export default async function OutletEarningsPage(props: { params: Promise<{ slug
               const first = g.entries[g.entries.length - 1];
               if (!g.orderNumber) {
                 return (
-                  <li key={g.key} className="flex flex-wrap justify-between gap-3 px-4 py-3">
+                  <li key={g.key} className="flex flex-wrap justify-between gap-3 px-5 py-3">
                     <span>
                       {date.format(first.createdAt)} · <span className="font-medium">{LEDGER_KIND_LABELS[first.kind] ?? first.kind}</span>
                       {first.note && <span className="text-muted-foreground"> · {first.note}</span>}
                       <span className="block text-xs text-muted-foreground">{LEDGER_KIND_EXPLAINED[first.kind]}</span>
                     </span>
-                    <span className={net < 0 ? "text-muted-foreground" : "font-medium"}>{signed(net)}</span>
+                    <span className={`tabular-nums ${net < 0 ? "text-muted-foreground" : "font-semibold"}`}>{signed(net)}</span>
                   </li>
                 );
               }
@@ -196,7 +185,7 @@ export default async function OutletEarningsPage(props: { params: Promise<{ slug
               return (
                 <li key={g.key}>
                   <details className="group">
-                    <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-muted/40">
+                    <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-3 hover:bg-muted/40">
                       <span className="flex items-center gap-2">
                         <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
                         <span>
@@ -209,9 +198,9 @@ export default async function OutletEarningsPage(props: { params: Promise<{ slug
                           )}
                         </span>
                       </span>
-                      <span className={net < 0 ? "text-muted-foreground" : "font-semibold"}>{signed(net)}</span>
+                      <span className={`tabular-nums ${net < 0 ? "text-muted-foreground" : "font-semibold"}`}>{signed(net)}</span>
                     </summary>
-                    <ul className="space-y-2 bg-muted/30 px-4 py-3 pl-10">
+                    <ul className="space-y-2 bg-muted/30 py-3 pr-5 pl-11">
                       {lines.map((e) => (
                         <li key={e.id} className="flex justify-between gap-4">
                           <span>

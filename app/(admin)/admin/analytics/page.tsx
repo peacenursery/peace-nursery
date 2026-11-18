@@ -8,7 +8,6 @@ import {
   getDeliverySlaAnalytics,
   getFunnel,
 } from "@/lib/actions/analytics";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -18,8 +17,14 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { IndianRupee, ShoppingBag, TrendingUp } from "lucide-react";
-import { statusBarClass } from "@/components/admin/status-pill";
-import { PageHeader } from "@/components/admin/page-header";
+import { statusBarClass } from "@/components/shared/status-pill";
+import {
+  EmptyRow,
+  PageHeader,
+  Panel,
+  StatTile,
+} from "@/components/admin/page-header";
+import { orderStatusLabel } from "@/lib/constants";
 import { requirePermissionOrRedirect } from "@/lib/auth-guard";
 
 function formatCurrency(amount: number) {
@@ -65,91 +70,54 @@ export default async function AnalyticsPage() {
   const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
   const maxStatusCount = Math.max(...byStatus.map((s) => s.count), 1);
 
-
-  const topProducts = productAnalytics.map((p) => ({
-    productName: p.name,
-    totalRevenue: p.revenue,
-    orderCount: p.unitsSold,
-  }));
-
   return (
-    <div className="space-y-6">
-      <PageHeader title="Analytics" />
+    <>
+      <PageHeader title="Analytics" description="The last 30 days." />
 
-      {/* Stats cards */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
-          <CardContent className="flex items-center gap-4 p-6">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-              <ShoppingBag className="h-5 w-5 text-primary" />
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Total Orders</p>
-              <p className="text-2xl font-semibold">{totalOrders}</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex items-center gap-4 p-6">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-pn-success-tint">
-              <IndianRupee className="h-5 w-5 text-pn-success-ink" />
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Revenue (30d)</p>
-              <p className="text-2xl font-semibold">
-                {formatCurrency(totalRevenue)}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex items-center gap-4 p-6">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-pn-info-tint">
-              <TrendingUp className="h-5 w-5 text-pn-info-ink" />
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Avg Order Value</p>
-              <p className="text-2xl font-semibold">
-                {formatCurrency(avgOrderValue)}
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <StatTile
+          label="Orders"
+          value={totalOrders}
+          icon={<ShoppingBag aria-hidden />}
+        />
+        <StatTile
+          label="Revenue"
+          value={formatCurrency(totalRevenue)}
+          icon={<IndianRupee aria-hidden />}
+        />
+        <StatTile
+          label="Avg order value"
+          value={formatCurrency(avgOrderValue)}
+          icon={<TrendingUp aria-hidden />}
+        />
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Shopping funnel, 30 days</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ol className="grid gap-4 sm:grid-cols-4">
-            {funnel.map((f, i) => (
-              <li key={f.step}>
-                <p className="text-sm text-muted-foreground">{f.step}</p>
-                <p className="text-2xl font-semibold tabular-nums">{f.count.toLocaleString("en-IN")}</p>
-                {i > 0 && funnel[i - 1].count > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    {Math.round((f.count / funnel[i - 1].count) * 100)}% of the step before
-                  </p>
-                )}
-              </li>
-            ))}
-          </ol>
-        </CardContent>
-      </Card>
+      <Panel title="Shopping funnel">
+        <ol className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {funnel.map((f, i) => (
+            <li key={f.step}>
+              <p className="text-sm text-muted-foreground">{f.step}</p>
+              <p className="text-2xl font-semibold tabular-nums">{f.count.toLocaleString("en-IN")}</p>
+              {i > 0 && funnel[i - 1].count > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {Math.round((f.count / funnel[i - 1].count) * 100)}% of the step before
+                </p>
+              )}
+            </li>
+          ))}
+        </ol>
+      </Panel>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Orders by Status */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Orders by Status</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {byStatus.map((item) => (
+        <Panel title="Orders by status" bodyClassName={byStatus.length ? "space-y-3 p-5" : "p-0"}>
+          {byStatus.length === 0 ? (
+            <EmptyRow message="No orders yet" />
+          ) : (
+            byStatus.map((item) => (
               <div key={item.status} className="space-y-1">
                 <div className="flex items-center justify-between text-sm">
-                  <span>{item.status}</span>
-                  <span className="text-muted-foreground">{item.count}</span>
+                  <span>{orderStatusLabel(item.status)}</span>
+                  <span className="text-muted-foreground tabular-nums">{item.count}</span>
                 </div>
                 <div className="h-2 w-full rounded-full bg-muted">
                   <div
@@ -160,60 +128,13 @@ export default async function AnalyticsPage() {
                   />
                 </div>
               </div>
-            ))}
-            {byStatus.length === 0 && (
-              <p className="text-sm text-muted-foreground">No data</p>
-            )}
-          </CardContent>
-        </Card>
-
-      </div>
-
-      {/* Top Products */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Top Products (30d)</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {topProducts.length === 0 ? (
-            <p className="py-4 text-center text-sm text-muted-foreground">
-              No product data
-            </p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Product</TableHead>
-                  <TableHead className="text-right">Revenue</TableHead>
-                  <TableHead className="text-right">Orders</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {topProducts.map((p, i) => (
-                  <TableRow key={i}>
-                    <TableCell className="font-medium">{p.productName}</TableCell>
-                    <TableCell className="text-right">
-                      {formatCurrency(Number(p.totalRevenue))}
-                    </TableCell>
-                    <TableCell className="text-right">{p.orderCount}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            ))
           )}
-        </CardContent>
-      </Card>
+        </Panel>
 
-      {/* Delivery SLA */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Delivery Performance (30d)</CardTitle>
-        </CardHeader>
-        <CardContent>
+        <Panel title="Delivery performance" bodyClassName="p-0">
           {deliverySla.length === 0 ? (
-            <p className="py-4 text-center text-sm text-muted-foreground">
-              No orders delivered yet
-            </p>
+            <EmptyRow message="No orders delivered yet" />
           ) : (
             <Table>
               <TableHeader>
@@ -228,13 +149,13 @@ export default async function AnalyticsPage() {
                 {deliverySla.map((row) => (
                   <TableRow key={row.label}>
                     <TableCell>{row.label}</TableCell>
-                    <TableCell className="text-right">{row.delivered}</TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right tabular-nums">{row.delivered}</TableCell>
+                    <TableCell className="text-right tabular-nums">
                       {row.averageMinutes < 90
                         ? `${row.averageMinutes} min`
                         : `${(row.averageMinutes / 60).toFixed(1)} h`}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right tabular-nums">
                       {row.onTimePercent === null ? (
                         <span className="text-muted-foreground">
                           no promise set
@@ -248,19 +169,38 @@ export default async function AnalyticsPage() {
               </TableBody>
             </Table>
           )}
-        </CardContent>
-      </Card>
+        </Panel>
 
-      {/* Coupon performance */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Coupon Performance</CardTitle>
-        </CardHeader>
-        <CardContent>
+        <Panel title="Top products" bodyClassName="p-0">
+          {productAnalytics.length === 0 ? (
+            <EmptyRow message="No products sold yet" />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Product</TableHead>
+                  <TableHead className="text-right">Revenue</TableHead>
+                  <TableHead className="text-right">Units</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {productAnalytics.map((p, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="font-medium">{p.name}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCurrency(Number(p.revenue))}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{p.unitsSold}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </Panel>
+
+        <Panel title="Coupons" bodyClassName="p-0">
           {coupons.length === 0 ? (
-            <p className="py-4 text-center text-sm text-muted-foreground">
-              No coupon has been redeemed yet
-            </p>
+            <EmptyRow message="No coupon has been redeemed yet" />
           ) : (
             <Table>
               <TableHeader>
@@ -277,11 +217,11 @@ export default async function AnalyticsPage() {
                     <TableCell className="font-mono text-sm font-medium">
                       {c.code}
                     </TableCell>
-                    <TableCell className="text-right">{c.count}</TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right tabular-nums">{c.count}</TableCell>
+                    <TableCell className="text-right tabular-nums">
                       {formatCurrency(c.totalDiscount)}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right tabular-nums">
                       {formatCurrency(c.count > 0 ? c.totalDiscount / c.count : 0)}
                     </TableCell>
                   </TableRow>
@@ -289,113 +229,91 @@ export default async function AnalyticsPage() {
               </TableBody>
             </Table>
           )}
-        </CardContent>
-      </Card>
+        </Panel>
 
-      {/* Search */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">
-              Top Searches (30d) · {searchAnalytics.totalSearches} searches,{" "}
-              {searchAnalytics.distinctQueries} distinct
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {searchAnalytics.top.length === 0 ? (
-              <p className="py-4 text-center text-sm text-muted-foreground">
-                No searches recorded
-              </p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Query</TableHead>
-                    <TableHead className="text-right">Searches</TableHead>
+        <Panel
+          title="Top searches"
+          description={`${searchAnalytics.totalSearches} searches, ${searchAnalytics.distinctQueries} distinct`}
+          bodyClassName="p-0"
+        >
+          {searchAnalytics.top.length === 0 ? (
+            <EmptyRow message="No searches recorded" />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Query</TableHead>
+                  <TableHead className="text-right">Searches</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {searchAnalytics.top.map((q) => (
+                  <TableRow key={q.query}>
+                    <TableCell className="max-w-0 truncate" title={q.query}>{q.query}</TableCell>
+                    <TableCell className="text-right tabular-nums">{q.searches}</TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {searchAnalytics.top.map((q) => (
-                    <TableRow key={q.query}>
-                      <TableCell>{q.query}</TableCell>
-                      <TableCell className="text-right">{q.searches}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </Panel>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Searches With No Results</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {/* The demand the catalogue is not meeting — each row is someone
-                who looked for something and was shown nothing. */}
-            {searchAnalytics.zeroResult.length === 0 ? (
-              <p className="py-4 text-center text-sm text-muted-foreground">
-                Every search returned something
-              </p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Query</TableHead>
-                    <TableHead className="text-right">Empty results</TableHead>
+        <Panel
+          title="Searches with no results"
+          description="Someone looked for these and was shown nothing."
+          bodyClassName="p-0"
+        >
+          {searchAnalytics.zeroResult.length === 0 ? (
+            <EmptyRow message="Every search returned something" />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Query</TableHead>
+                  <TableHead className="text-right">Empty results</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {searchAnalytics.zeroResult.map((q) => (
+                  <TableRow key={q.query}>
+                    <TableCell className="max-w-0 truncate" title={q.query}>{q.query}</TableCell>
+                    <TableCell className="text-right tabular-nums">{q.zeroResults}</TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {searchAnalytics.zeroResult.map((q) => (
-                    <TableRow key={q.query}>
-                      <TableCell>{q.query}</TableCell>
-                      <TableCell className="text-right">{q.zeroResults}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </Panel>
       </div>
 
-      {/* Daily Orders */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Daily Orders (Last 30 Days)</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {dailyOrders.length === 0 ? (
-            <p className="py-4 text-center text-sm text-muted-foreground">
-              No daily data
-            </p>
-          ) : (
-            <div className="max-h-100 overflow-y-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead className="text-right">Orders</TableHead>
-                    <TableHead className="text-right">Revenue</TableHead>
+      <Panel title="Daily orders" bodyClassName="p-0">
+        {dailyOrders.length === 0 ? (
+          <EmptyRow message="No orders in the last 30 days" />
+        ) : (
+          <div className="max-h-100 overflow-y-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date</TableHead>
+                  <TableHead className="text-right">Orders</TableHead>
+                  <TableHead className="text-right">Revenue</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {dailyOrders.map((day, i) => (
+                  <TableRow key={i}>
+                    <TableCell>{day.date}</TableCell>
+                    <TableCell className="text-right tabular-nums">{day.count}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {formatCurrency(Number(day.revenue))}
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {dailyOrders.map((day, i) => (
-                    <TableRow key={i}>
-                      <TableCell className="text-sm">{day.date}</TableCell>
-                      <TableCell className="text-right">{day.count}</TableCell>
-                      <TableCell className="text-right">
-                        {formatCurrency(Number(day.revenue))}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </Panel>
+    </>
   );
 }

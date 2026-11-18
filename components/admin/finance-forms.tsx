@@ -74,11 +74,11 @@ export function AdjustForm({ outletId }: { outletId: string }) {
         onChange={(e) => setNote(e.target.value)}
         required
       />
-      <Button type="submit" size="sm" disabled={pending || !Number(amount) || !note.trim()}>
+      <Button type="submit" disabled={pending || !Number(amount) || !note.trim()}>
         <ButtonSpinner pending={pending} />
         Save
       </Button>
-      <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
+      <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
         Back
       </Button>
     </form>
@@ -114,7 +114,7 @@ export function CommissionInput({
         value={value}
         onChange={(e) => setValue(e.target.value)}
       />
-      <Button type="submit" size="sm" variant="outline" disabled={pending || next === percent || Number.isNaN(next)}>
+      <Button type="submit" variant="outline" disabled={pending || next === percent || Number.isNaN(next)}>
         <ButtonSpinner pending={pending} />
         Save
       </Button>
@@ -165,11 +165,11 @@ export function PayWithdrawalForm({ requestId, amountLabel }: { requestId: strin
           onChange={(e) => setReason(e.target.value)}
           required
         />
-        <Button type="submit" size="sm" variant="destructive" disabled={pending || !reason.trim()}>
+        <Button type="submit" variant="destructive" disabled={pending || !reason.trim()}>
           <ButtonSpinner pending={pending} />
           Reject
         </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(null)}>
+        <Button type="button" variant="ghost" onClick={() => setOpen(null)}>
           Back
         </Button>
       </form>
@@ -190,7 +190,7 @@ export function PayWithdrawalForm({ requestId, amountLabel }: { requestId: strin
     >
       <select
         aria-label="How it was paid"
-        className="h-8 rounded-md border bg-transparent px-2 text-sm"
+        className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
         value={method}
         onChange={(e) => setMethod(e.target.value as keyof typeof WITHDRAWAL_METHODS)}
       >
@@ -215,11 +215,11 @@ export function PayWithdrawalForm({ requestId, amountLabel }: { requestId: strin
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />
-      <Button type="submit" size="sm" disabled={pending || !reference.trim()}>
+      <Button type="submit" disabled={pending || !reference.trim()}>
         <ButtonSpinner pending={pending} />
         Paid {amountLabel}
       </Button>
-      <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(null)}>
+      <Button type="button" variant="ghost" onClick={() => setOpen(null)}>
         Back
       </Button>
     </form>

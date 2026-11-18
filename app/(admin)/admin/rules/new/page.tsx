@@ -8,9 +8,9 @@ export default async function NewRulePage() {
   const options = await getRuleFormOptions()
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="New rule" />
+    <>
+      <PageHeader back={{ href: "/admin/rules", label: "Rules" }} title="New rule" />
       <RuleEditForm mode="create" options={options} />
-    </div>
+    </>
   )
 }

@@ -118,7 +118,7 @@ export function PushOptIn({ initiallySubscribed }: { initiallySubscribed: boolea
   return (
     <Button
       variant="outline"
-      size="sm"
+      size="lg"
       disabled={pending}
       onClick={() => (subscribed ? disable() : enable())}
     >

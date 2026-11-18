@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ImagePlus, X } from "lucide-react";
 import { toast } from "sonner";
+import { uploadFile } from "@/lib/upload-client";
 import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { MEDIA_FOLDERS } from "@/lib/constants";
@@ -36,25 +37,8 @@ export function ImageUploadField({
     const added: string[] = [];
     try {
       for (const file of Array.from(files).slice(0, max - value.length)) {
-        const presign = await fetch("/api/upload", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ filename: file.name, contentType: file.type, folder }),
-        });
-        if (!presign.ok) {
-          const body = (await presign.json().catch(() => null)) as { error?: string } | null;
-          throw new Error(body?.error ?? "Could not start the upload");
-        }
-        const { uploadUrl, publicUrl } = (await presign.json()) as {
-          uploadUrl: string;
-          publicUrl: string | null;
-        };
-        const put = await fetch(uploadUrl, {
-          method: "PUT",
-          body: file,
-          headers: { "Content-Type": file.type },
-        });
-        if (!put.ok || !publicUrl) throw new Error("Upload to storage failed");
+        const { publicUrl } = await uploadFile(file, folder);
+        if (!publicUrl) throw new Error("Upload to storage failed");
         added.push(publicUrl);
       }
     } catch (error) {

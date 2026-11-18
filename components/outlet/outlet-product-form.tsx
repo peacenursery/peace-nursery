@@ -16,7 +16,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Panel } from "@/components/admin/page-header";
 import { ImageUploadField } from "@/components/outlet/image-upload-field";
+import { ProductPreview } from "@/components/admin/product-preview";
 import {
   createOutletCategory,
   createOutletProduct,
@@ -49,12 +51,18 @@ export function OutletProductForm({
   initial,
   platformCategories,
   storeCategories,
+  outletName,
+  prices = [],
 }: {
   slug: string;
   productId?: string;
   initial?: Content;
   platformCategories: Option[];
   storeCategories: Option[];
+  /** For the preview card's "Sold by". */
+  outletName: string;
+  /** An existing product's prices, for the preview (new ones come from the form). */
+  prices?: { price: number; comparePrice: number | null }[];
 }) {
   const [content, setContent] = useState<Content>(
     initial ?? {
@@ -69,7 +77,7 @@ export function OutletProductForm({
     }
   );
   const [variants, setVariants] = useState<NewVariant[]>([
-    { name: "", price: "", comparePrice: "", stock: "0" },
+    { name: "", price: "", comparePrice: "", stock: "" },
   ]);
   const [categories, setCategories] = useState(storeCategories);
   const [newCategory, setNewCategory] = useState("");
@@ -125,8 +133,9 @@ export function OutletProductForm({
   }
 
   return (
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
     <form onSubmit={submit} className="space-y-6">
-      <section className="pn-card space-y-4 p-5">
+      <Panel title="Details" bodyClassName="space-y-4 p-5">
         <div className="space-y-2">
           <Label htmlFor="op-name">Name</Label>
           <Input id="op-name" value={content.name} onChange={(e) => set("name", e.target.value)} required />
@@ -158,9 +167,9 @@ export function OutletProductForm({
           />
         </div>
         <ImageUploadField value={content.images} onChange={(urls) => set("images", urls)} />
-      </section>
+      </Panel>
 
-      <section className="pn-card grid gap-4 p-5 md:grid-cols-3">
+      <Panel title="Where it shows" bodyClassName="grid gap-4 p-5 md:grid-cols-3">
         <div className="space-y-2">
           <Label id="op-platform-cat">Shop category</Label>
           <Select
@@ -168,7 +177,7 @@ export function OutletProductForm({
             value={content.platformCategoryId || null}
             onValueChange={(v) => v && set("platformCategoryId", v)}
           >
-            <SelectTrigger aria-labelledby="op-platform-cat">
+            <SelectTrigger aria-labelledby="op-platform-cat" className="w-full">
               <SelectValue placeholder="Where shoppers find it" />
             </SelectTrigger>
             <SelectContent>
@@ -190,7 +199,7 @@ export function OutletProductForm({
             value={content.outletCategoryId ?? NO_STORE_CATEGORY}
             onValueChange={(v) => set("outletCategoryId", !v || v === NO_STORE_CATEGORY ? null : v)}
           >
-            <SelectTrigger aria-labelledby="op-store-cat">
+            <SelectTrigger aria-labelledby="op-store-cat" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -209,7 +218,7 @@ export function OutletProductForm({
               value={newCategory}
               onChange={(e) => setNewCategory(e.target.value)}
             />
-            <Button type="button" variant="outline" onClick={addCategory} disabled={pending}>
+            <Button type="button" variant="outline" className="h-11 md:h-8" onClick={addCategory} disabled={pending}>
               Add
             </Button>
           </div>
@@ -221,7 +230,7 @@ export function OutletProductForm({
             value={content.deliveryRestriction}
             onValueChange={(v) => v && set("deliveryRestriction", v as Content["deliveryRestriction"])}
           >
-            <SelectTrigger aria-labelledby="op-delivery">
+            <SelectTrigger aria-labelledby="op-delivery" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -230,16 +239,27 @@ export function OutletProductForm({
             </SelectContent>
           </Select>
         </div>
-      </section>
+      </Panel>
 
       {!productId && (
-        <section className="pn-card space-y-3 p-5">
-          <p className="font-medium">Sizes, prices and stock</p>
+        <Panel title="Sizes, prices and stock" bodyClassName="space-y-3 p-5">
+          {/* Column names on a desk; phones keep the placeholders. */}
+          <div
+            aria-hidden
+            className="hidden gap-2 text-xs font-medium text-muted-foreground sm:grid sm:grid-cols-[2fr_1fr_1fr_1fr_auto]"
+          >
+            <span>Size</span>
+            <span>Price (₹)</span>
+            <span>MRP (₹)</span>
+            <span>In stock</span>
+            <span className="w-11 md:w-8" />
+          </div>
           {variants.map((v, i) => (
             <div key={i} className="grid grid-cols-2 gap-2 sm:grid-cols-[2fr_1fr_1fr_1fr_auto]">
               <Input
                 aria-label={`Size ${i + 1} name`}
                 placeholder="e.g. Medium (6 inch)"
+                className="col-span-2 sm:col-span-1"
                 value={v.name}
                 onChange={(e) => setVariants((all) => all.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
                 required
@@ -274,6 +294,7 @@ export function OutletProductForm({
                 type="button"
                 variant="ghost"
                 size="icon"
+                className="size-11 md:size-8"
                 aria-label={`Remove size ${i + 1}`}
                 disabled={variants.length === 1}
                 onClick={() => setVariants((all) => all.filter((_, j) => j !== i))}
@@ -285,13 +306,13 @@ export function OutletProductForm({
           <Button
             type="button"
             variant="outline"
-            size="sm"
-            onClick={() => setVariants((all) => [...all, { name: "", price: "", comparePrice: "", stock: "0" }])}
+            className="h-11 md:h-8"
+            onClick={() => setVariants((all) => [...all, { name: "", price: "", comparePrice: "", stock: "" }])}
           >
             <Plus data-icon="inline-start" />
             Add a size
           </Button>
-        </section>
+        </Panel>
       )}
 
       <Button type="submit" size="lg" disabled={pending} aria-busy={pending}>
@@ -299,5 +320,18 @@ export function OutletProductForm({
         {pending ? "Saving…" : productId ? "Send changes for review" : "Send for review"}
       </Button>
     </form>
+
+    {/* Follows the form as it's filled in. */}
+    <aside className="xl:sticky xl:top-20">
+      <ProductPreview
+        name={content.name}
+        slug={content.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}
+        shortDescription={content.shortDescription}
+        sellerName={outletName}
+        prices={productId ? prices : variants.map((x) => ({ price: Number(x.price), comparePrice: x.comparePrice ? Number(x.comparePrice) : null }))}
+        images={content.images}
+      />
+    </aside>
+    </div>
   );
 }

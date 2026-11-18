@@ -1,5 +1,6 @@
 "use server";
 
+import { randomInt } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { cache } from "react";
@@ -309,6 +310,7 @@ export async function createOrder(raw: {
     const createdOrder = await tx.order.create({
       data: {
         orderNumber: generateOrderNumber(),
+        deliveryOtp: String(randomInt(0, 10_000)).padStart(4, "0"),
         userId,
         addressId: data.addressId,
         subtotal: checkout.subtotal / 100,

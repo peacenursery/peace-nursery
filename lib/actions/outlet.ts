@@ -701,6 +701,30 @@ export async function setOutletCod(slug: string, enabled: boolean) {
   refresh(slug);
 }
 
+/**
+ * Whether this outlet takes cash on delivery for one product it stocks —
+ * its own or a platform one. Off: a cart sending that product from here
+ * can't be paid in cash (lib/routing.ts codAllowed). Same authority as the
+ * outlet-wide switch above, which still applies on top.
+ */
+export async function setProductCod(slug: string, variantId: string, enabled: boolean) {
+  const access = await requireOutlet(slug, "outlet_delivery", "update");
+  const id = guardInput(idSchema, variantId);
+  const codEnabled = guardInput(z.boolean(), enabled);
+  const won = await prisma.inventory.updateMany({
+    where: { outletId: access.outlet.id, variantId: id },
+    data: { codEnabled },
+  });
+  if (won.count === 0) throw new Error("You don't stock that product");
+  await recordAudit({
+    action: "UPDATED",
+    resource: "outlet_product_cod",
+    resourceId: access.outlet.id,
+    newData: { variantId: id, codEnabled },
+  });
+  refresh(slug);
+}
+
 // ─── Team ───────────────────────────────────────
 
 const INVITE_DAYS = 14;

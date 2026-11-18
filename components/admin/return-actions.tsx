@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { resolveComplaint } from "@/lib/actions/returns"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { ButtonSpinner } from "@/components/ui/loaders"
 import {
@@ -105,7 +106,7 @@ export function ReturnActions({
       )}
       {resolution !== "REJECT" && (
         <label className="flex items-center gap-2 text-xs">
-          <input type="checkbox" checked={atFault} onChange={(e) => setAtFault(e.target.checked)} />
+          <Checkbox checked={atFault} onCheckedChange={(checked: boolean) => setAtFault(checked)} />
           Outlet at fault{partner ? " (charged back)" : ""}
         </label>
       )}

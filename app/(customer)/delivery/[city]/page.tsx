@@ -68,7 +68,7 @@ export default async function CityPage(props: PageProps<"/delivery/[city]">) {
             ))}
           </p>
         )}
-        <Button asChild>
+        <Button size="lg" asChild>
           <Link href="/shop">Set your pincode and shop</Link>
         </Button>
       </header>

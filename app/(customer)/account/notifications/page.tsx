@@ -20,7 +20,7 @@ export default async function NotificationsPage() {
       <h1 className="mt-3">
         Notifications
       </h1>
-      <p className="mt-2 text-sm text-muted-foreground">
+      <p className="mt-3 text-muted-foreground">
         What we tell you about, and where it reaches you.
       </p>
 

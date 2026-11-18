@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { bundleAvailability } from "@/lib/bundles";
+import { sellableStock } from "@/lib/outlet-products";
 import { isValidPincode, resolveCustomerLocation } from "@/lib/location";
 import { coverageStatus, resolveCoverage, type Coverage, type OutletRef } from "@/lib/coverage";
 import { marketPrices } from "@/lib/market-prices";
@@ -9,7 +10,6 @@ import { calculateDelivery, decimalToPaise, toRupees } from "@/lib/commerce";
 import type { CommerceContext } from "@/lib/commerce";
 import {
   DELIVERY_RESTRICTIONS,
-  LISTING_STATUSES,
   OUTLET_STATUSES,
   OUTLET_TYPES,
   PRODUCT_KINDS,
@@ -38,8 +38,8 @@ function sellableAt(outletIds: string[]): Prisma.ProductVariantWhereInput {
         inventory: {
           some: {
             outletId: { in: outletIds },
-            listingStatus: LISTING_STATUSES.APPROVED,
             available: { gt: 0 },
+            ...sellableStock(),
           },
         },
       },
@@ -161,7 +161,7 @@ async function stockAt(
         where: {
           variantId: { in: plainIds },
           outletId,
-          listingStatus: LISTING_STATUSES.APPROVED,
+          ...sellableStock(),
         },
         _sum: { available: true },
       })

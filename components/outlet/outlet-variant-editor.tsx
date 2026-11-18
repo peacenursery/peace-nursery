@@ -27,7 +27,7 @@ export function OutletVariantEditor({ slug, productId, variants }: { slug: strin
     Object.fromEntries(variants.map((v) => [v.id, { price: String(v.price), compare: v.comparePrice?.toString() ?? "" }]))
   );
   const [busy, setBusy] = useState<string | null>(null);
-  const [added, setAdded] = useState({ name: "", price: "", stock: "0" });
+  const [added, setAdded] = useState({ name: "", price: "", stock: "" });
   const [, startTransition] = useTransition();
   const router = useRouter();
 
@@ -60,7 +60,7 @@ export function OutletVariantEditor({ slug, productId, variants }: { slug: strin
           price: Number(added.price),
           stock: Number(added.stock || 0),
         });
-        setAdded({ name: "", price: "", stock: "0" });
+        setAdded({ name: "", price: "", stock: "" });
         toast.success("Size added");
         router.refresh();
       } catch (error) {
@@ -107,7 +107,7 @@ export function OutletVariantEditor({ slug, productId, variants }: { slug: strin
               </TableCell>
               <TableCell className="text-right tabular-nums">{v.stock}</TableCell>
               <TableCell>
-                <Button size="sm" variant="outline" onClick={() => save(v.id)} disabled={busy !== null}>
+                <Button variant="outline" className="h-11 md:h-8" onClick={() => save(v.id)} disabled={busy !== null}>
                   <ButtonSpinner pending={busy === v.id} />
                   Save
                 </Button>
@@ -143,7 +143,7 @@ export function OutletVariantEditor({ slug, productId, variants }: { slug: strin
           value={added.stock}
           onChange={(e) => setAdded((a) => ({ ...a, stock: e.target.value.replace(/\D/g, "") }))}
         />
-        <Button type="submit" variant="outline" disabled={busy !== null}>
+        <Button type="submit" variant="outline" className="h-11 md:h-8" disabled={busy !== null}>
           <ButtonSpinner pending={busy === "new"} />
           Add size
         </Button>

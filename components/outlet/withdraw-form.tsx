@@ -28,7 +28,8 @@ export function WithdrawForm({
   const [pending, startTransition] = useTransition();
   const router = useRouter();
   const value = Number(amount);
-  const valid = value >= minRupees && value <= withdrawableRupees && details.trim().length > 0;
+  const amountOk = value >= minRupees && value <= withdrawableRupees;
+  const valid = amountOk && details.trim().length > 0;
 
   return (
     <form
@@ -77,9 +78,9 @@ export function WithdrawForm({
         <Label htmlFor="pn-withdraw-note">Note (optional)</Label>
         <Input id="pn-withdraw-note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
-      <Button type="submit" disabled={pending || !valid} aria-busy={pending}>
+      <Button type="submit" className="h-11 md:h-8" disabled={pending || !valid} aria-busy={pending}>
         <ButtonSpinner pending={pending} />
-        Request ₹{(valid ? value : 0).toLocaleString("en-IN")}
+        Request ₹{(amountOk ? value : 0).toLocaleString("en-IN")}
       </Button>
     </form>
   );
@@ -91,7 +92,7 @@ export function CancelWithdrawalButton({ slug, requestId }: { slug: string; requ
   return (
     <Button
       variant="outline"
-      size="sm"
+      className="h-11 md:h-8"
       disabled={pending}
       onClick={() =>
         startTransition(async () => {

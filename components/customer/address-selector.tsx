@@ -89,7 +89,7 @@ export function AddressSelector({
         trigger={
           <Button variant="outline" size="lg" className="w-full">
             <Plus data-icon="inline-start" />
-            Add another address
+            {addresses.length > 0 ? "Add another address" : "Add an address"}
           </Button>
         }
         onSaved={(id) => {

@@ -10,6 +10,7 @@ export function toCheckoutData(quote: CartQuote | null, fallbackSubtotal = 0) {
     deliveries: quote?.plan?.deliveries ?? [],
     unavailable: quote?.plan?.unavailable ?? [],
     codAvailable: quote?.plan?.codAvailable ?? false,
+    codBlockedBy: quote?.plan?.codBlockedBy ?? [],
     subtotal: quote?.subtotal ?? fallbackSubtotal,
     promotionDiscount: quote?.promotionDiscount ?? 0,
     couponDiscount: quote?.couponDiscount ?? 0,

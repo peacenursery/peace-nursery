@@ -261,11 +261,11 @@ describe("payment.failed", () => {
     });
   });
 
-  test("fails the payment, cancels the order, and releases the reservation", async () => {
+  test("marks the attempt FAILED but keeps the order and reservation open for a retry", async () => {
     const { status, body } = await postWebhook({
       event: "payment.failed",
       payload: {
-        payment: { entity: { id: testId("rzp_pay"), order_id: fx.razorpayOrderId, method: "card" } },
+        payment: { entity: { id: testId("rzp_pay"), order_id: fx.razorpayOrderId, method: "upi" } },
       },
     });
     expect(status, JSON.stringify(body)).toBe(200);
@@ -274,13 +274,42 @@ describe("payment.failed", () => {
     expect(payment.status, "Payment.status after payment.failed").toBe("FAILED");
 
     const order = await prisma.order.findUniqueOrThrow({ where: { id: fx.orderId } });
-    expect(order.status, "a failed payment must never leave the order CONFIRMED").not.toBe("CONFIRMED");
-    expect(order.status).toBe("CANCELLED");
-    expect(order.inventoryStatus, "Order.inventoryStatus after payment.failed").toBe("RELEASED");
+    expect(order.status, "one failed attempt must not cancel a retryable order").toBe("PENDING");
+    expect(order.inventoryStatus, "stock stays reserved for the retry").toBe("RESERVED");
 
     const inv = await prisma.inventory.findFirstOrThrow({ where: { variantId: fx.variantId } });
-    expect(inv.available, "released reservation should return to available").toBe(7);
+    expect(inv.available).toBe(5);
+    expect(inv.reserved).toBe(2);
+  });
+
+  test("a retry captured on the same Razorpay order confirms it and takes the stock", async () => {
+    const retryId = testId("rzp_pay");
+    const { status, body } = await postWebhook({
+      event: "payment.captured",
+      payload: { payment: { entity: { id: retryId, order_id: fx.razorpayOrderId, method: "upi" } } },
+    });
+    expect(status, JSON.stringify(body)).toBe(200);
+
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: fx.orderId } });
+    expect(order.status).toBe("CONFIRMED");
+    expect(order.inventoryStatus, "MONEY BUG CHECK: a paid retry must capture the stock").toBe("CAPTURED");
+
+    const inv = await prisma.inventory.findFirstOrThrow({ where: { variantId: fx.variantId } });
     expect(inv.reserved).toBe(0);
+    expect(inv.available).toBe(5);
+  });
+
+  test("a late failure for the earlier attempt can't un-capture the payment", async () => {
+    const { status } = await postWebhook({
+      event: "payment.failed",
+      payload: { payment: { entity: { id: testId("rzp_pay"), order_id: fx.razorpayOrderId, method: "upi" } } },
+    });
+    expect(status).toBe(200);
+
+    const payment = await prisma.payment.findUniqueOrThrow({ where: { id: fx.paymentId } });
+    expect(payment.status).toBe("CAPTURED");
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: fx.orderId } });
+    expect(order.status).toBe("CONFIRMED");
   });
 });
 

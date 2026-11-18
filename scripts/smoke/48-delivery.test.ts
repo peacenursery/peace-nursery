@@ -54,6 +54,15 @@ async function placeCod() {
   return callAction("lib/actions/payments.ts", "initiatePayment", [{ addressId, paymentMethod: "COD" }], as(customer));
 }
 
+/** The checkout quote's COD verdict for the cart at the test address. */
+async function codQuote() {
+  await fillCart();
+  const quote = await callAction("lib/actions/commerce.ts", "calculateCartTotalForAddress", [addressId], as(customer));
+  expect(quote.error, quote.raw.slice(0, 300)).toBeNull();
+  const plan = (quote.value as { plan?: { codAvailable: boolean; codBlockedBy: string[] } }).plan;
+  return { codAvailable: plan?.codAvailable, blockedBy: plan?.codBlockedBy.length };
+}
+
 const delivery = (id: string) => prisma.delivery.findUniqueOrThrow({ where: { id } });
 const stock = () =>
   prisma.inventory.findUniqueOrThrow({
@@ -202,6 +211,28 @@ describe("cash on delivery switch", () => {
     expect(on.error, on.raw.slice(0, 300)).toBeNull();
   }, 60_000);
 
+  test("an outlet turns COD off for one product: carts with it must pay online", async () => {
+    const OUTLET = "lib/actions/outlet.ts";
+    // The dev server compiles the action with the page that uses it.
+    await renderCheck(`/outlet/${A.slug}/stock`, as(owner));
+    expect(isUnauthorized(await callAction(OUTLET, "setProductCod", [A.slug, variantId, false], as(staff)))).toBe(true);
+    const off = await callAction(OUTLET, "setProductCod", [A.slug, variantId, false], as(owner));
+    expect(off.error, off.raw.slice(0, 300)).toBeNull();
+    try {
+      const before = await prisma.order.count({ where: { userId: customer.userId } });
+      const refused = await placeCod();
+      expect((refused.value as { error?: string }).error).toContain("Cash on delivery isn't available");
+      expect(await prisma.order.count({ where: { userId: customer.userId } })).toBe(before);
+
+      // Checkout says which product is the reason.
+      expect(await codQuote()).toEqual({ codAvailable: false, blockedBy: 1 });
+    } finally {
+      const on = await callAction(OUTLET, "setProductCod", [A.slug, variantId, true], as(owner));
+      expect(on.error, on.raw.slice(0, 300)).toBeNull();
+    }
+    expect(await codQuote()).toEqual({ codAvailable: true, blockedBy: 0 });
+  }, 60_000);
+
   test("COD is refused where the market doesn't offer it", async () => {
     await prisma.market.update({ where: { id: marketId }, data: { codEnabled: false } });
     try {
@@ -247,7 +278,10 @@ describe("a rider's drop", () => {
     expect(row.status).toBe("OUT_FOR_DELIVERY");
     expect(row.otp).toMatch(/^\d{4}$/);
     expect(row.attempts).toBe(1);
-    expect((await prisma.order.findUniqueOrThrow({ where: { id: d.orderId } })).status).toBe("OUT_FOR_DELIVERY");
+    const placed = await prisma.order.findUniqueOrThrow({ where: { id: d.orderId } });
+    expect(placed.status).toBe("OUT_FOR_DELIVERY");
+    // One code per order: the one the customer got on WhatsApp.
+    expect(row.otp).toBe(placed.deliveryOtp);
   }, 60_000);
 
   test("the outlet can't mark its rider's drop delivered", async () => {
@@ -337,7 +371,7 @@ describe("handing over without the OTP", () => {
 });
 
 describe("failed delivery and refund", () => {
-  test("fail → send again (new attempt, new OTP) → fail → take back: stock returned, nothing owed", async () => {
+  test("fail → send again (new attempt, same code) → fail → take back: stock returned, nothing owed", async () => {
     const { orderId, deliveryId } = await readyDelivery();
     const stockBefore = await stock();
     await callAction(RIDER, "startRiderDelivery", [deliveryId], as(rider));
@@ -356,7 +390,7 @@ describe("failed delivery and refund", () => {
     await callAction(RIDER, "startRiderDelivery", [deliveryId], as(rider));
     row = await delivery(deliveryId);
     expect(row.attempts).toBe(2);
-    expect(row.otp).toMatch(/^\d{4}$/);
+    expect(row.otp).toBe((await prisma.order.findUniqueOrThrow({ where: { id: orderId } })).deliveryOtp);
 
     await callAction(RIDER, "failRiderDelivery", [deliveryId, { reason: "Customer refused the order" }], as(rider));
     const byStaff = await callAction(ORDERS, "returnOutletDelivery", [A.slug, deliveryId], as(staff));

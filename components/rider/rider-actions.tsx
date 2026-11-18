@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { CheckCircle2, Loader2, QrCode } from "lucide-react";
+import { useEffect, useId, useState, useTransition } from "react";
+import { CheckCircle2, KeyRound, Loader2, QrCode } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -14,18 +14,22 @@ import {
   checkCodOnlinePaid,
   completeRiderDelivery,
   failRiderDelivery,
+  resendRiderDeliveryCode,
   sendCodPaymentLink,
   showCodQr,
   startRiderDelivery,
 } from "@/lib/actions/rider";
 import { DELIVERY_FAIL_REASONS, DELIVERY_PROOF_REASONS, MEDIA_FOLDERS } from "@/lib/constants";
 
+/** DESIGN.md "Rider app": 56px primary actions — one hand, outdoors, on the move. */
+const PRIMARY = "h-14 w-full text-base";
+
 const asItems = (list: readonly string[]) => Object.fromEntries(list.map((r) => [r, r]));
 
 function ReasonSelect({ label, reasons, value, onChange }: { label: string; reasons: readonly string[]; value: string; onChange: (v: string) => void }) {
   return (
     <Select items={asItems(reasons)} value={value} onValueChange={(v) => v && onChange(v)}>
-      <SelectTrigger aria-label={label} className="w-full">
+      <SelectTrigger aria-label={label} className="w-full data-[size=default]:h-11 md:data-[size=default]:h-11">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -61,6 +65,7 @@ export function RiderActions({
   const [paidOnline, setPaidOnline] = useState(false);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+  const otpId = useId();
 
   function run(task: () => Promise<unknown>, done: string) {
     startTransition(async () => {
@@ -76,7 +81,7 @@ export function RiderActions({
 
   if (status === "READY") {
     return (
-      <Button className="w-full" disabled={pending} onClick={() => run(() => startRiderDelivery(deliveryId), "On the way")}>
+      <Button className={PRIMARY} disabled={pending} onClick={() => run(() => startRiderDelivery(deliveryId), "On the way")}>
         <ButtonSpinner pending={pending} />
         Picked up, start delivery
       </Button>
@@ -91,14 +96,14 @@ export function RiderActions({
         <div className="flex gap-2">
           <Button
             variant="destructive"
-            className="flex-1"
+            className="h-14 flex-1 text-base"
             disabled={pending}
             onClick={() => run(() => failRiderDelivery(deliveryId, { reason: failReason }), "Reported. Take it back to the nursery.")}
           >
             <ButtonSpinner pending={pending} />
             Couldn&apos;t deliver
           </Button>
-          <Button variant="ghost" onClick={() => setMode("otp")}>
+          <Button variant="ghost" className="h-14 px-5 text-base" onClick={() => setMode("otp")}>
             Back
           </Button>
         </div>
@@ -124,7 +129,8 @@ export function RiderActions({
       {codDue > 0 && (
         <div className="space-y-3">
           <ChoiceGroup
-            label={`Collect ₹${(codDue / 100).toLocaleString("en-IN")}`}
+            // The amount is in the cash notice right above; this asks the question.
+            label="How are they paying?"
             value={cod}
             // Once the money has come in online, it can't become cash too.
             onChange={(v) => !paidOnline && setCod(v as "CASH" | "UPI")}
@@ -140,18 +146,33 @@ export function RiderActions({
       )}
 
       {mode === "otp" ? (
-        <Input
-          aria-label="Delivery OTP from the customer"
-          placeholder="OTP from the customer"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          pattern="\d{4}"
-          maxLength={4}
-          className="text-center text-2xl tracking-[0.5em] placeholder:text-base placeholder:tracking-normal"
-          value={otp}
-          onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-          required
-        />
+        <div className="space-y-2">
+          {/* Right above the box it's about (it used to sit above the payment choice). */}
+          <label htmlFor={otpId} className="flex gap-2 text-sm text-muted-foreground">
+            <KeyRound className="mt-0.5 size-4 shrink-0" aria-hidden />
+            Ask for their 4-digit delivery OTP. It came on WhatsApp with their order, and it&apos;s on their order page.
+          </label>
+          <Input
+            id={otpId}
+            placeholder="OTP from the customer"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="\d{4}"
+            maxLength={4}
+            className="h-14 text-center text-2xl tracking-[0.5em] placeholder:text-base placeholder:tracking-normal md:h-14 md:text-2xl"
+            value={otp}
+            onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+            required
+          />
+          <button
+            type="button"
+            disabled={pending}
+            className="min-h-11 px-1 text-sm font-medium text-primary underline underline-offset-4 disabled:opacity-50"
+            onClick={() => run(() => resendRiderDeliveryCode(deliveryId), "Code sent to their WhatsApp")}
+          >
+            They can&apos;t find it? Resend the code
+          </button>
+        </div>
       ) : (
         <div className="space-y-2">
           <ImageUpload folder={MEDIA_FOLDERS.PROOFS} value={photo} onChange={setPhoto} max={1} label="Photo at the door" />
@@ -161,7 +182,7 @@ export function RiderActions({
 
       <Button
         type="submit"
-        className="w-full"
+        className={PRIMARY}
         disabled={
           pending ||
           (mode === "otp" ? otp.length !== 4 : photo.length === 0) ||
@@ -174,10 +195,10 @@ export function RiderActions({
         {codDue > 0 ? (cod === "CASH" ? "Cash collected, delivered" : "Paid online, delivered") : "Delivered"}
       </Button>
       <div className="flex justify-between text-sm">
-        <button type="button" className="text-primary underline" onClick={() => setMode(mode === "otp" ? "photo" : "otp")}>
+        <button type="button" className="min-h-11 px-1 font-medium text-primary underline underline-offset-4" onClick={() => setMode(mode === "otp" ? "photo" : "otp")}>
           {mode === "otp" ? "Can't get the OTP?" : "Use the OTP instead"}
         </button>
-        <button type="button" className="text-muted-foreground underline" onClick={() => setMode("fail")}>
+        <button type="button" className="min-h-11 px-1 text-muted-foreground underline underline-offset-4" onClick={() => setMode("fail")}>
           Couldn&apos;t deliver
         </button>
       </div>
@@ -297,7 +318,7 @@ function CodOnline({
           <Waiting />
         </>
       ) : (
-        <Button type="button" size="lg" className="w-full" disabled={busy} onClick={showQr}>
+        <Button type="button" className={PRIMARY} disabled={busy} onClick={showQr}>
           <ButtonSpinner pending={busy}>
             <QrCode data-icon="inline-start" />
           </ButtonSpinner>
@@ -310,13 +331,13 @@ function CodOnline({
           type="button"
           disabled={busy}
           onClick={qr ? sendLink : showQr}
-          className="text-sm text-primary underline underline-offset-4 disabled:opacity-50"
+          className="min-h-11 text-sm text-primary underline underline-offset-4 disabled:opacity-50"
         >
           {qr ? "Can't scan? Text a payment link instead" : "Show the QR code instead"}
         </button>
       )}
       {!qr && !linkSent && (
-        <button type="button" disabled={busy} onClick={sendLink} className="block w-full text-sm text-muted-foreground underline underline-offset-4">
+        <button type="button" disabled={busy} onClick={sendLink} className="block min-h-11 w-full text-sm text-muted-foreground underline underline-offset-4">
           Or text a payment link to their phone
         </button>
       )}

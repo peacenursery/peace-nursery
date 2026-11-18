@@ -1,14 +1,10 @@
 export const dynamic = "force-dynamic";
 
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
 import { getTicket, getAssignableStaff } from "@/lib/actions/support";
-import { Button } from "@/components/ui/button";
 import { TicketConversation } from "@/components/admin/ticket-conversation";
 import { TicketAssign } from "@/components/admin/ticket-assign";
 import { PageHeader, Panel } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
 import { SUPPORT_CHAT_ENABLED } from "@/lib/constants";
 
 export default async function TicketPage(props: PageProps<"/admin/support/[id]">) {
@@ -26,15 +22,9 @@ export default async function TicketPage(props: PageProps<"/admin/support/[id]">
 
   return (
     <>
-      <Button variant="ghost" size="sm" asChild className="-ml-2 w-fit">
-        <Link href="/admin/support">
-          <ChevronLeft data-icon="inline-start" />
-          All tickets
-        </Link>
-      </Button>
-
       <PageHeader
         title={ticket.subject}
+        back={{ href: "/admin/support", label: "Support" }}
         description={[
           ticket.outlet ? `${ticket.outlet.name} (outlet)` : null,
           ticket.user.name ?? ticket.user.email,
@@ -42,39 +32,21 @@ export default async function TicketPage(props: PageProps<"/admin/support/[id]">
         ]
           .filter(Boolean)
           .join(" · ")}
-        actions={
-          <StatusPill
-            status={ticket.status}
-            label={
-              ticket.status === "WAITING_CUSTOMER"
-                ? "Waiting on customer"
-                : ticket.status === "ASSIGNED"
-                  ? "Assigned"
-                  : undefined
-            }
-            tone={
-              ticket.status === "WAITING_CUSTOMER"
-                ? "info"
-                : ticket.status === "ASSIGNED"
-                  ? "progress"
-                  : undefined
-            }
-          />
-        }
       />
 
-      {/* `assignTicket` had no caller anywhere, so a queue shared across
-          twelve staff roles could not record who was dealing with what. */}
-      <Panel title="Ownership">
-        <TicketAssign
-          ticketId={ticket.id}
-          assignedTo={ticket.assignedTo}
-          staff={staff}
-        />
-      </Panel>
-
-      <Panel title="Conversation">
+      <Panel
+        title="Conversation"
+        bodyClassName="p-0"
+        actions={
+          <TicketAssign
+            ticketId={ticket.id}
+            assignedTo={ticket.assignedTo}
+            staff={staff}
+          />
+        }
+      >
         <TicketConversation
+          className="rounded-none border-0"
           ticketId={ticket.id}
           status={ticket.status}
           messages={ticket.messages}

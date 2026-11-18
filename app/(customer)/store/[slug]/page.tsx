@@ -6,12 +6,11 @@ import {
   BadgeCheck,
   Banknote,
   CalendarDays,
-  Clock,
   MapPin,
+  Clock,
   PackageCheck,
   ShieldCheck,
   Star,
-  Store,
   Truck,
   Users,
 } from "lucide-react";
@@ -25,6 +24,7 @@ import { QUALITY_MIN_DELIVERIES, QUALITY_WINDOW_DAYS } from "@/lib/constants";
 import { ProductCard } from "@/components/customer/product-card";
 import { EmptyState } from "@/components/customer/empty-state";
 import { StarRating } from "@/components/customer/star-rating";
+import { StoreHeader } from "@/components/customer/store-header";
 
 const DAY = 86_400_000;
 
@@ -207,42 +207,28 @@ export default async function StorePage(props: { params: Promise<{ slug: string 
 
   return (
     <div className="pb-16">
-      <section className="relative isolate overflow-hidden bg-pn-sage-100">
-        {store.banner && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={store.banner} alt="" className="absolute inset-0 -z-10 size-full object-cover opacity-30" />
-        )}
-        <div className="pn-container flex flex-col gap-4 py-10 sm:flex-row sm:items-center">
-          {store.logo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={store.logo} alt="" className="size-20 shrink-0 rounded-full bg-pn-ivory object-cover ring-4 ring-pn-neutral-0" />
-          ) : (
-            <span className="flex size-20 shrink-0 items-center justify-center rounded-full bg-pn-ivory ring-4 ring-pn-neutral-0">
-              <Store className="size-8 text-pn-green-700" aria-hidden />
+      <StoreHeader
+        name={store.name}
+        logo={store.logo}
+        banner={store.banner}
+        own={own}
+        city={store.city}
+        state={store.state}
+        meta={
+          <>
+            {record.average && (
+              <span className="inline-flex items-center gap-1.5">
+                <StarRating value={Math.round(record.average)} readonly size="sm" />
+                {record.average.toFixed(1)} ({record.reviews.length})
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5">
+              <CalendarDays className="size-4" aria-hidden />
+              On Peace Nursery since {store.createdAt.toLocaleDateString("en-IN", { month: "short", year: "numeric" })}
             </span>
-          )}
-          <div className="min-w-0">
-            <p className="pn-eyebrow text-pn-green-700">{own ? "Peace Nursery's own nursery" : "Partner nursery"}</p>
-            <h1 className="mt-1">{store.name}</h1>
-            <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5">
-                <MapPin className="size-4" aria-hidden />
-                {store.city}, {store.state}
-              </span>
-              {record.average && (
-                <span className="inline-flex items-center gap-1.5">
-                  <StarRating value={Math.round(record.average)} readonly size="sm" />
-                  {record.average.toFixed(1)} ({record.reviews.length})
-                </span>
-              )}
-              <span className="inline-flex items-center gap-1.5">
-                <CalendarDays className="size-4" aria-hidden />
-                On Peace Nursery since {store.createdAt.toLocaleDateString("en-IN", { month: "short", year: "numeric" })}
-              </span>
-            </p>
-          </div>
-        </div>
-      </section>
+          </>
+        }
+      />
 
       <div className="pn-container mt-8 space-y-10">
         <section aria-labelledby="track-record">

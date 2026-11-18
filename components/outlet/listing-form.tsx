@@ -138,7 +138,7 @@ export function ListingForm({
         </div>
       </div>
       <ImageUploadField value={photos} onChange={setPhotos} max={4} label="Photos of your plant (for review only)" />
-      <Button type="submit" disabled={pending} aria-busy={pending}>
+      <Button type="submit" className="h-11 md:h-8" disabled={pending} aria-busy={pending}>
         <ButtonSpinner pending={pending} />
         {pending ? "Saving…" : initial ? "Save listing" : "List it"}
       </Button>

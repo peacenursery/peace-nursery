@@ -10,7 +10,6 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
-import { Bell } from "lucide-react";
 import { SectionLoader } from "@/components/ui/loaders";
 
 interface Preferences {
@@ -93,18 +92,14 @@ export function NotificationSettings() {
 
   return (
     <Card>
+      {/* No title of its own: the page's h1 is "Notifications", and a second
+          "Notification Preferences" heading directly under it said it twice.
+          The section labels are the card's headings. */}
       <CardContent>
-        <div className="flex items-center gap-2">
-          <Bell className="size-5 text-muted-foreground" />
-          <h2 className="font-display text-lg font-semibold">
-            Notification Preferences
-          </h2>
-        </div>
-
         {SETTINGS.map((section, si) => (
           <div key={section.section}>
-            {si > 0 && <Separator className="my-4" />}
-            <p className="mt-4 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            {si > 0 && <Separator className="my-5" />}
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
               {section.section}
             </p>
             <div className="mt-3 space-y-4">

@@ -1,0 +1,127 @@
+import Link from "next/link";
+import { ArrowRight, Megaphone } from "lucide-react";
+import { ImagePlaceholder } from "@/components/shared/image-placeholder";
+
+/**
+ * How a content block looks on the storefront. Shared by the shop
+ * (content-blocks.tsx) and the admin block editor's preview, so the preview
+ * can't drift from the real thing.
+ */
+export type BlockView = {
+  type: string;
+  title: string;
+  subtitle: string | null;
+  image: string | null;
+  link: string | null;
+  content?: unknown;
+};
+type Block = BlockView;
+
+/** One line, full width, quiet. Marigold is the accent, not the ground. */
+export function Announcement({ block }: { block: Block }) {
+  const body = (
+    <>
+      <Megaphone className="size-4 shrink-0 text-pn-green-700" aria-hidden />
+      <span>
+        <span className="font-medium">{block.title}</span>
+        {block.subtitle && (
+          <span className="text-muted-foreground"> — {block.subtitle}</span>
+        )}
+      </span>
+      {block.link && (
+        <ArrowRight className="size-4 shrink-0 text-primary" aria-hidden />
+      )}
+    </>
+  );
+
+  return (
+    <div className="bg-pn-gold-100">
+      <div className="pn-container flex min-h-11 items-center justify-center gap-2 py-2 text-center text-sm">
+        {block.link ? (
+          <Link
+            href={block.link}
+            className="flex items-center gap-2 hover:underline"
+          >
+            {body}
+          </Link>
+        ) : (
+          body
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * PROMO, BANNER, HERO and SECTION all render as one band, on one of three
+ * grounds. A PROMO is an offer, so it takes the Marigold-tinted ground where
+ * the accent is allowed to be the surface; a HERO takes the deep Forest Pine;
+ * everything else sits on Sage. Emphasis, not decoration.
+ */
+export function Band({ block }: { block: Block }) {
+  const promo = block.type === "PROMO";
+  const hero = block.type === "HERO";
+
+  // The block's own CTA wording. An offer band saying "Take a look" wastes
+  // the one line a customer actually reads, but the admin form has only ever
+  // written title/subtitle/link, so the fallback has to stay.
+  const cta =
+    typeof (block.content as Record<string, unknown> | null)?.ctaLabel === "string"
+      ? ((block.content as Record<string, string>).ctaLabel as string)
+      : "Take a look";
+
+  return (
+    <section
+      className={
+        hero
+          ? "pn-band-pine pn-section"
+          : promo
+            ? "bg-pn-gold-50 pn-section"
+            : "bg-pn-sage-100 pn-section"
+      }
+    >
+      <div className="pn-container grid items-center gap-8 md:grid-cols-[1.1fr_0.9fr]">
+        <div>
+          <p className="pn-eyebrow text-pn-green-700 md:text-current md:opacity-70">
+            {promo ? "Bundle & save" : "From the nursery"}
+          </p>
+          <h2 className="mt-3">
+            {block.title}
+          </h2>
+          {block.subtitle && (
+            <p className="pn-lede mt-4">
+              {block.subtitle}
+            </p>
+          )}
+          {block.link && (
+            <Link
+              href={block.link}
+              className="mt-6 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-[color-mix(in_oklch,var(--primary),black_14%)]"
+            >
+              {cta}
+              <ArrowRight className="size-4" aria-hidden />
+            </Link>
+          )}
+        </div>
+
+        <div className="pn-arch relative aspect-4/3 bg-pn-sage-200">
+          {block.image ? (
+            /* Deliberately a plain <img>: this URL is typed in by an admin
+               and need not be on the storage host, and `next/image` answers 400
+               for any host absent from `images.remotePatterns`. A CMS field
+               must not be able to break the page it sits on. */
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={block.image}
+              alt=""
+              loading="lazy"
+              className="size-full object-cover"
+            />
+          ) : (
+            <ImagePlaceholder label="Banner photo" hint="Set an image for this block in the admin" />
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { getCurrentUser } from "@/lib/actions/users";
 import { getMyPointsSummary } from "@/lib/actions/loyalty";
 import { signOut } from "@/lib/auth";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProfileForm } from "@/components/customer/profile-form";
 import { Reveal } from "@/components/customer/reveal";
@@ -54,20 +54,15 @@ export default async function AccountPage() {
 
   return (
     <Reveal className="max-w-3xl">
-      <h1 className="pn-rise">
-        {user.name ? `Hello, ${user.name.split(" ")[0]}` : "Hello"}
-      </h1>
-
-      <section className="pn-card pn-lift mt-8 flex flex-wrap items-center gap-4 p-5">
-        <Avatar size="lg">
-          {user.image && <AvatarImage src={user.image} alt="" aria-hidden />}
-          <AvatarFallback>
-            {user.name?.charAt(0)?.toUpperCase() ?? "U"}
-          </AvatarFallback>
-        </Avatar>
-        <div className="min-w-0 flex-1">
-          <p className="font-medium">{user.name ?? "Your account"}</p>
-          <p className="truncate text-sm text-muted-foreground">{user.email}</p>
+      {/* Name and email are not repeated in a card here: the sidebar shows
+          them, and so does the form below. Sign out sits on the title's row,
+          the one action on this page that is not part of the form. */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="pn-eyebrow text-pn-green-700">Profile</p>
+          <h1 className="pn-rise mt-3 break-words">
+            {user.name ? `Hello, ${user.name.split(" ")[0]}` : "Hello"}
+          </h1>
         </div>
         <form
           action={async () => {
@@ -76,10 +71,11 @@ export default async function AccountPage() {
           }}
         >
           <Button type="submit" variant="outline" size="lg">
+            <LogOut data-icon="inline-start" />
             Sign out
           </Button>
         </form>
-      </section>
+      </div>
 
       {points && points.balance > 0 && (
         <p className="mt-4 text-sm text-muted-foreground">

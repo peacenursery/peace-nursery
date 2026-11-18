@@ -3,13 +3,12 @@ import { prisma } from "@/lib/prisma";
 import { bundleAvailability } from "@/lib/bundles";
 import type { Coverage, OutletRef } from "@/lib/coverage";
 import { candidateSources } from "@/lib/delivery-availability";
-import { staleStockCutoff } from "@/lib/outlet-products";
+import { sellableStock } from "@/lib/outlet-products";
 import { qualityScores } from "@/lib/quality";
 import {
   COD_MAX_ORDER_RUPEES,
   DELIVERY_RESTRICTIONS,
   GATEWAY_FEE_RATE,
-  LISTING_STATUSES,
   MIN_CONTRIBUTION_MARGIN_RUPEES,
   OUTLET_TYPES,
   QUALITY_ALERT_SCORE,
@@ -52,6 +51,8 @@ export type DeliveryGroup = {
   outlet: OutletRef;
   mode: "LOCAL" | "COURIER";
   variantIds: string[];
+  /** Lines this outlet won't take cash on delivery for (Inventory.codEnabled). */
+  noCod?: string[];
 };
 
 export type RoutePlan = {
@@ -62,7 +63,8 @@ export type RoutePlan = {
 /**
  * May this order be paid in cash at the door? Only when the market offers
  * it, every delivery goes with a local outlet's riders who take cash (no
- * courier collects for us), and the total is under the COD cap.
+ * courier collects for us), each outlet takes cash for every product it is
+ * sending (its own choice, per product), and the total is under the COD cap.
  */
 export function codAllowed(coverage: Coverage, plan: RoutePlan, totalRupees: number): boolean {
   return (
@@ -70,8 +72,13 @@ export function codAllowed(coverage: Coverage, plan: RoutePlan, totalRupees: num
     plan.groups.length > 0 &&
     plan.unavailable.length === 0 &&
     totalRupees <= COD_MAX_ORDER_RUPEES &&
-    plan.groups.every((g) => g.mode === "LOCAL" && g.outlet.codEnabled === true)
+    plan.groups.every((g) => g.mode === "LOCAL" && g.outlet.codEnabled === true && !g.noCod?.length)
   );
+}
+
+/** The lines that rule cash on delivery out, by the outlet's per-product choice. */
+export function noCodVariants(plan: RoutePlan): string[] {
+  return plan.groups.flatMap((g) => g.noCod ?? []);
 }
 
 /** Is a partner's supply price still worth routing a platform line to? (plan §5) */
@@ -110,15 +117,15 @@ export async function route(
         where: {
           variantId: { in: plainIds },
           outletId: { in: outletIds },
-          listingStatus: LISTING_STATUSES.APPROVED,
           // A partner's count nobody confirmed lately isn't trusted (PRD §5.1 rule 10).
-          OR: [{ outlet: { type: OUTLET_TYPES.OWN } }, { confirmedAt: { gte: staleStockCutoff() } }],
+          ...sellableStock(),
         },
         select: {
           variantId: true,
           outletId: true,
           available: true,
           supplyPrice: true,
+          codEnabled: true,
           outlet: { select: { type: true } },
         },
       })
@@ -156,8 +163,11 @@ export async function route(
       outlet,
       mode: coverage.local.some((l) => l.id === outlet.id) ? "LOCAL" : "COURIER",
       variantIds: [],
+      noCod: [],
     };
     group.variantIds.push(variantId);
+    const row = stock.find((s) => s.variantId === variantId && s.outletId === outlet.id);
+    if (row && !row.codEnabled) group.noCod!.push(variantId);
     groups.set(outlet.id, group);
   };
 

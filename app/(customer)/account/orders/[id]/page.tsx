@@ -10,6 +10,7 @@ import { auth } from "@/lib/auth";
 import { getOrderByIdForCustomer } from "@/lib/actions/orders";
 import { Button } from "@/components/ui/button";
 import { PriceDisplay } from "@/components/customer/price-display";
+import { formatDate } from "@/lib/utils";
 import { OrderStatusTimeline } from "@/components/customer/order-status-timeline";
 import { CancelOrderDialog } from "@/components/customer/cancel-order-dialog";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
@@ -106,7 +107,8 @@ export default async function OrderDetailPage(props: {
               ? null
               : formatArrival(d.etaDaysMin, d.etaDaysMax, order.createdAt),
         tracking: d.trackingNumber ? `${d.courierName ?? "Courier"} AWB ${d.trackingNumber}` : null,
-        otp: d.status === "OUT_FOR_DELIVERY" ? d.otp : null,
+        // The order's code, for a box a rider will bring, until it's handed over.
+        otp: d.mode === "LOCAL" && !["AWAITING_PAYMENT", "DELIVERED", "CANCELLED"].includes(d.status) ? (order.deliveryOtp ?? d.otp) : null,
         // The rider's name and number from pickup until handover: a plain
         // tel: link, no masking — the phone's own dialler does the calling.
         rider: d.riderId && ["READY", "OUT_FOR_DELIVERY", "DELIVERY_FAILED"].includes(d.status) ? d.rider : null,
@@ -152,9 +154,11 @@ export default async function OrderDetailPage(props: {
         </Link>
       </Button>
 
-      {/* No visible title block; the page still needs a heading for screen
-          readers and the heading outline. */}
-      <h1 className="sr-only">Order {order.orderNumber}</h1>
+      {/* Same eyebrow + heading as the other account pages, so you can see
+          which order this is (it used to be screen-reader only). */}
+      <p className="pn-eyebrow text-pn-green-700">Order</p>
+      <h1 className="mt-3 font-mono text-3xl">{order.orderNumber}</h1>
+      <p className="mt-2 mb-6 text-muted-foreground">Placed {formatDate(order.createdAt)}</p>
 
       {/* Progress and then the order details on the left, the facts you check
           them against on the right. The sidebar spans both rows, and the
@@ -195,12 +199,12 @@ export default async function OrderDetailPage(props: {
             </section>
           )}
 
-          <Panel title={`Items in shipment (${order.items.length})`}>
+          <Panel title={`Items (${order.items.length})`}>
             <div className="space-y-5">
             {boxes.map((box) => (
             <div key={box.key}>
             {(boxes.length > 1 || box.detail || box.tracking || box.otp || box.failed || box.chatId || box.rider) && (
-              <div className="mb-2 text-sm">
+              <div className="mb-3 text-sm">
                 <p className="font-medium">{box.title}</p>
                 <p className="text-muted-foreground">
                   {box.status}
@@ -262,12 +266,16 @@ export default async function OrderDetailPage(props: {
                       )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{item.name}</p>
+                      <p className="text-sm leading-snug font-medium">{item.name}</p>
                       <p className="text-xs text-muted-foreground">
                         Qty {item.quantity}
                         {item.cancelledAt && " · cancelled, refunded"}
                       </p>
                     </div>
+                    <PriceDisplay
+                      price={Number(item.effectivePrice) * item.quantity}
+                      comparePrice={Number(item.unitDiscount) > 0 ? Number(item.price) * item.quantity : undefined}
+                    />
                   </li>
                 );
               })}
@@ -292,12 +300,6 @@ export default async function OrderDetailPage(props: {
             </div>
             ))}
             </div>
-
-            {/* Anchors to the full breakdown further down this same page —
-                totals, payment and delivery address all already live below. */}
-            <Button variant="outline" size="lg" className="mt-4 w-full" asChild>
-              <a href="#order-details">View order details</a>
-            </Button>
           </Panel>
 
           <section className="rounded-card bg-pn-sage-50 p-5 text-center">
@@ -326,47 +328,6 @@ export default async function OrderDetailPage(props: {
 
       <div id="order-details" className="scroll-mt-24 space-y-4">
 
-        <Panel title={`Items (${order.items.length})`}>
-          <ul className="space-y-4">
-            {order.items.map((item) => {
-              const media = item.variant.product.media[0];
-              return (
-                <li key={item.id} className="flex items-center gap-3">
-                  <div className="pn-arch relative size-16 shrink-0 bg-pn-sage-100">
-                    {media ? (
-                      <Image
-                        src={media.url}
-                        alt=""
-                        fill
-                        className="object-cover"
-                        sizes="64px"
-                      />
-                    ) : (
-                      <ImagePlaceholder label="Product photo" compact />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm leading-snug font-medium">
-                      {item.name}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {item.quantity}
-                      {item.quantity === 1 ? " unit" : " units"}
-                    </p>
-                  </div>
-                  <PriceDisplay
-                    price={Number(item.effectivePrice) * item.quantity}
-                    comparePrice={
-                      Number(item.unitDiscount) > 0
-                        ? Number(item.price) * item.quantity
-                        : undefined
-                    }
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        </Panel>
 
         {order.address && (
           <Panel title="Delivering to">

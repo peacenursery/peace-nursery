@@ -73,6 +73,8 @@ export function CouponInput({
         onChange={(e) => setCode(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && handleApply()}
         disabled={isPending}
+        // The input drops to 32px from `md`; the lg button does not, so the
+        // pair sat at two heights on desktop.
         className="flex-1"
       />
       <Button

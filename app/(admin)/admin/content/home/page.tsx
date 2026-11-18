@@ -15,7 +15,8 @@ export default async function HomeContentPage() {
     <>
       <PageHeader
         title="Home page"
-        description="Every heading, line of copy, link and photo on the storefront home page. Products and prices stay live from the catalogue."
+        back={{ href: "/admin/content", label: "Content" }}
+        description="Click any part of the preview to edit it. Products and prices stay live from the catalogue."
       />
       <HomeContentForm initial={content} />
     </>

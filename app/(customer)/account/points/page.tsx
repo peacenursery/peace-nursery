@@ -19,6 +19,7 @@ import {
   MIN_REDEEMABLE_POINTS,
   MAX_POINTS_SHARE_OF_SUBTOTAL,
 } from "@/lib/constants";
+import { formatDate } from "@/lib/utils";
 import { Sparkles, TrendingDown, TrendingUp } from "lucide-react";
 
 export const metadata = { title: "Peace Points" };
@@ -119,7 +120,7 @@ export default async function PointsPage() {
                           )}
                         </TableCell>
                         <TableCell className="text-sm text-muted-foreground">
-                          {row.createdAt.toLocaleDateString("en-IN")}
+                          {formatDate(row.createdAt)}
                         </TableCell>
                         <TableCell className="text-right">
                           {/* Direction carried by icon and sign, never colour alone. */}

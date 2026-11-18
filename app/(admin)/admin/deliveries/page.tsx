@@ -6,7 +6,7 @@ import { resolveCoverage } from "@/lib/coverage";
 import { expireDeliveryDeadlines } from "@/lib/deliveries";
 import { DELIVERY_STATUS_LABELS, OPEN_DELIVERY_STATUSES } from "@/lib/constants";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
+import { StatusPill } from "@/components/shared/status-pill";
 import { DeliveryOverride } from "@/components/admin/delivery-override";
 
 const time = new Intl.DateTimeFormat("en-IN", {
@@ -81,7 +81,7 @@ export default async function DeliveriesPage() {
   }
 
   const row = (d: (typeof held)[number], note?: string) => (
-    <li key={d.id} className="space-y-2 p-4">
+    <li key={d.id} className="space-y-2 px-5 py-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="font-medium">
@@ -118,7 +118,7 @@ export default async function DeliveriesPage() {
     <>
       <PageHeader
         title="Deliveries"
-        description="Each order travels as one delivery per outlet. Outlets have a deadline to accept; what nobody takes waits here before it is cancelled and refunded."
+        description="One delivery per outlet per order. What no outlet accepts in time waits here, then is cancelled and refunded."
       />
 
       <Panel title={`Nobody could take these (${held.length})`} bodyClassName="p-0">
@@ -144,7 +144,13 @@ export default async function DeliveriesPage() {
       </Panel>
 
       <Panel title={`On their way (${live.length})`} bodyClassName="p-0">
-        {live.length === 0 ? <EmptyRow message="Nothing in progress" /> : <ul className="divide-y">{live.map((d) => row(d, d.status === "DELIVERY_FAILED" ? `Attempt failed: ${d.failReason}` : undefined))}</ul>}
+        {live.length === 0 ? (
+          <EmptyRow message="Nothing in progress" />
+        ) : (
+          <ul className="divide-y">
+            {live.map((d) => row(d, d.status === "DELIVERY_FAILED" ? `Attempt failed: ${d.failReason}` : undefined))}
+          </ul>
+        )}
       </Panel>
 
       {cash.length > 0 && (
@@ -155,7 +161,7 @@ export default async function DeliveriesPage() {
         >
           <ul className="divide-y">
             {cash.map((c) => (
-              <li key={c.outletId} className="flex flex-wrap justify-between gap-3 p-4 text-sm">
+              <li key={c.outletId} className="flex flex-wrap justify-between gap-3 px-5 py-4 text-sm">
                 <span className="font-medium">{cashOutlets.get(c.outletId) ?? c.outletId}</span>
                 <span>
                   ₹{Number(c._sum.amount ?? 0).toLocaleString("en-IN")}
@@ -177,7 +183,7 @@ export default async function DeliveriesPage() {
         >
           <ul className="divide-y">
             {refunds.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm">
                 <span>
                   <span className="font-medium">{r.order.orderNumber}</span> · ₹{Number(r.amount).toLocaleString("en-IN")} ·{" "}
                   {r.reason}

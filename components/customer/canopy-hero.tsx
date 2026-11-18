@@ -131,7 +131,7 @@ export function CanopyHero({
             {content.secondaryLabel ? (
               <Link
                 href={content.secondaryHref || "/plant-match"}
-                className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-primary"
+                className="inline-flex min-h-11 items-center text-sm font-semibold text-primary sm:px-2"
               >
                 <span className="pn-underline-accent pb-0.5">{content.secondaryLabel}</span>
               </Link>

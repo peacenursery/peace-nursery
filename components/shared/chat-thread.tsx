@@ -184,14 +184,14 @@ export function ChatComposer({
   return (
     <div className="space-y-2 border-t border-border bg-card p-3">
       {quickReplies && quickReplies.length > 0 && (
-        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        <div className="flex flex-wrap gap-2 pb-1">
           {quickReplies.map((q) => (
             <button
               key={q}
               type="button"
               disabled={pending}
               onClick={() => void send(q)}
-              className="shrink-0 rounded-full border border-border bg-background px-3 py-1.5 text-xs transition-colors hover:bg-pn-sage-100 disabled:opacity-50"
+              className="rounded-full border border-border bg-background px-3 py-1.5 text-xs transition-colors hover:bg-pn-sage-100 disabled:opacity-50"
             >
               {q}
             </button>

@@ -13,7 +13,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/admin/status-pill";
+import { StatusPill } from "@/components/shared/status-pill";
 import { OutletFormDialog } from "@/components/admin/outlet-form-dialog";
 
 export default async function OutletsPage() {
@@ -38,12 +38,12 @@ export default async function OutletsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Outlet</TableHead>
-                  <TableHead>Type</TableHead>
+                  <TableHead className="hidden md:table-cell">Type</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>City</TableHead>
-                  <TableHead>Delivers</TableHead>
-                  <TableHead className="text-right">Stock lines</TableHead>
-                  <TableHead className="text-right">Own products</TableHead>
+                  <TableHead className="hidden md:table-cell">City</TableHead>
+                  <TableHead className="hidden md:table-cell">Delivers</TableHead>
+                  <TableHead className="hidden text-right md:table-cell">Stock lines</TableHead>
+                  <TableHead className="hidden text-right md:table-cell">Own products</TableHead>
                   <TableHead className="text-right">Quality, 60 days</TableHead>
                 </TableRow>
               </TableHeader>
@@ -55,7 +55,7 @@ export default async function OutletsPage() {
                         {outlet.name}
                       </Link>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden md:table-cell">
                       <StatusPill
                         status={outlet.type}
                         tone={outlet.type === "OWN" ? "progress" : "neutral"}
@@ -65,15 +65,15 @@ export default async function OutletsPage() {
                     <TableCell>
                       <StatusPill status={outlet.status} />
                     </TableCell>
-                    <TableCell>{outlet.city}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
+                    <TableCell className="hidden md:table-cell">{outlet.city}</TableCell>
+                    <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
                       {outlet._count.serviceAreas}{" "}
                       {outlet._count.serviceAreas === 1 ? "area" : "areas"}
                       {outlet.courierEnabled && " · courier"}
                     </TableCell>
-                    <TableCell className="text-right">{outlet._count.inventory}</TableCell>
-                    <TableCell className="text-right">{outlet._count.products}</TableCell>
-                    <TableCell className="text-right text-sm">
+                    <TableCell className="hidden text-right tabular-nums md:table-cell">{outlet._count.inventory}</TableCell>
+                    <TableCell className="hidden text-right tabular-nums md:table-cell">{outlet._count.products}</TableCell>
+                    <TableCell className="text-right text-sm tabular-nums">
                       {(() => {
                         const q = quality.get(outlet.id)!;
                         return q.score === null ? (

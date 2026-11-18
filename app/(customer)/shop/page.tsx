@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { EmptyState } from "@/components/customer/empty-state";
 import { Suspense } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
 import { ProductCard } from "@/components/customer/product-card";
 import { SectionHeading } from "@/components/customer/section-heading";
 import { Button } from "@/components/ui/button";
@@ -289,9 +289,16 @@ export default async function ShopPage(props: {
         {/* On a phone the rail sits above the grid in a disclosure rather
             than as a permanently open column — seven filter groups would push
             the first product two screens down. */}
-        <details className="pn-card p-4 md:hidden">
-          <summary className="cursor-pointer list-none text-sm font-semibold">
+        <details className="group pn-card p-4 md:hidden">
+          {/* An icon and a chevron, so the bar reads as something that opens
+              rather than as an empty card with one word in it. */}
+          <summary className="-m-4 flex min-h-11 cursor-pointer list-none items-center gap-2 p-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+            <SlidersHorizontal className="size-4 text-pn-green-700" aria-hidden />
             Filters
+            <ChevronDown
+              className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180"
+              aria-hidden
+            />
           </summary>
           <div className="mt-5">
             <ShopFilters

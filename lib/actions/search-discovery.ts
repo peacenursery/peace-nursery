@@ -133,7 +133,7 @@ export async function getSearchDiscoveryConfig() {
     }),
     prisma.product.findMany({
       where: { status: "PUBLISHED" },
-      select: { id: true, name: true, slug: true, isFeatured: true },
+      select: { ...PRODUCT_SELECT, isFeatured: true },
       orderBy: { name: "asc" },
     }),
   ]);
@@ -142,7 +142,8 @@ export async function getSearchDiscoveryConfig() {
     selected: block ? readContent(block.content) : { categorySlugs: [], productSlugs: [] },
     isActive: block?.isActive ?? true,
     allCategories,
-    allProducts,
+    // Photo and price too, for the admin's preview of the panel.
+    allProducts: allProducts.map((p) => ({ ...toResult(p), isFeatured: p.isFeatured })),
   };
 }
 

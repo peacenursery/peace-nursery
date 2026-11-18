@@ -27,6 +27,9 @@ const COLUMNS = [
   },
   {
     heading: "Explore",
+    // Two rows tall on phones: the short Shop and Account columns stack
+    // beside it instead of Account sitting alone on a third row.
+    className: "row-span-2 sm:row-span-1",
     links: [
       { href: "/our-story", label: "Our story" },
       { href: "/stores", label: "Our nurseries" },
@@ -46,26 +49,9 @@ const COLUMNS = [
   },
 ];
 
-/**
- * One large frond rooted in the bottom-right corner at low opacity, so it
- * reads as a tone-on-tone silhouette on the Pine rather than a picture — the
- * way the reference footer is laid out. Decorative — aria-hidden, ignores the
- * pointer — and nature/README allows it to sit outside the band.
- */
-function FooterFoliage() {
-  return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute inset-0 z-0 hidden overflow-hidden md:block"
-    >
-    </div>
-  );
-}
-
 export function SiteFooter() {
   return (
     <footer className="pn-band-pine relative isolate mt-10 overflow-x-clip md:mt-16">
-      <FooterFoliage />
       <div className="pn-container pn-section relative z-10">
         <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_auto] md:gap-16">
           <div className="max-w-sm">
@@ -83,7 +69,7 @@ export function SiteFooter() {
 
           <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 sm:gap-16">
             {COLUMNS.map((column) => (
-              <nav key={column.heading} aria-label={column.heading}>
+              <nav key={column.heading} aria-label={column.heading} className={column.className}>
                 <h2 className="pn-eyebrow text-pn-sage-300">
                   {column.heading}
                 </h2>
