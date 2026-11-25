@@ -9,6 +9,7 @@ import { daysAgo } from "@/lib/outlet-products";
 import {
   LEDGER_KIND_EXPLAINED,
   LEDGER_KIND_LABELS,
+  LEDGER_LINE_ORDER,
   MIN_WITHDRAWAL_RUPEES,
   WITHDRAWAL_METHODS,
 } from "@/lib/constants";
@@ -20,12 +21,6 @@ import { DailyBars, perDay } from "@/components/shared/charts";
 const rupees = (paise: number) => `₹${(Math.abs(paise) / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const signed = (paise: number) => `${paise < 0 ? "−" : "+"}${rupees(paise)}`;
 const date = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
-
-/** Statement order within one delivery: what came in, then what came off. */
-const LINE_ORDER = [
-  "SALE", "SUPPLY", "DELIVERY_FEE", "SHOP_COUPON", "PLATFORM_DISCOUNT", "COMMISSION", "COMMISSION_GST",
-  "TCS", "TDS", "GATEWAY_FEE", "COD_CASH", "RECOVERY", "EARNING", "TRANSFER", "REVERSAL",
-];
 
 /** What an order earned you: the statement lines, less cash kept and payouts. */
 const EARNED_KINDS = [
@@ -196,7 +191,7 @@ export default async function OutletEarningsPage(props: { params: Promise<{ slug
                 );
               }
               const release = first.releaseAt;
-              const lines = [...g.entries].sort((a, b) => LINE_ORDER.indexOf(a.kind) - LINE_ORDER.indexOf(b.kind));
+              const lines = [...g.entries].sort((a, b) => LEDGER_LINE_ORDER.indexOf(a.kind) - LEDGER_LINE_ORDER.indexOf(b.kind));
               return (
                 <li key={g.key}>
                   <details className="group">

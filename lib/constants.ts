@@ -172,6 +172,12 @@ export const LEDGER_KIND_LABELS: Record<string, string> = {
   REVERSAL: "Payment pulled back",
 };
 
+/** Statement order within one delivery: what came in, then what came off. */
+export const LEDGER_LINE_ORDER = [
+  "SALE", "SUPPLY", "DELIVERY_FEE", "SHOP_COUPON", "PLATFORM_DISCOUNT", "COMMISSION", "COMMISSION_GST",
+  "TCS", "TDS", "GATEWAY_FEE", "COD_CASH", "RECOVERY", "EARNING", "TRANSFER", "REVERSAL",
+];
+
 /** One sentence per kind: why the line is on the statement. */
 export const LEDGER_KIND_EXPLAINED: Record<string, string> = {
   SALE: "What the customer was charged for your own products in this order, before any coupon.",

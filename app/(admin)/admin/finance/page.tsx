@@ -5,7 +5,14 @@ import { prisma } from "@/lib/prisma";
 import { can, requirePermissionOrRedirect } from "@/lib/auth-guard";
 import { walletSummary } from "@/lib/settlement";
 import { byOutlet, reportLines, reportRange } from "@/lib/finance-report";
-import { DEFAULT_COMMISSION_PERCENT, LEDGER_KIND_LABELS, WITHDRAWAL_METHODS } from "@/lib/constants";
+import { ChevronDown } from "lucide-react";
+import {
+  DEFAULT_COMMISSION_PERCENT,
+  LEDGER_KIND_EXPLAINED,
+  LEDGER_KIND_LABELS,
+  LEDGER_LINE_ORDER,
+  WITHDRAWAL_METHODS,
+} from "@/lib/constants";
 import { EmptyRow, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { Input } from "@/components/ui/input";
@@ -24,6 +31,12 @@ const TABS = [
   { value: "ledger", label: "Ledger" },
 ] as const;
 type Tab = (typeof TABS)[number]["value"];
+
+const signed = (paise: number) => `${paise < 0 ? "−" : "+"}${rupees(Math.abs(paise))}`;
+const pct = (part: number, of: number) => `${Number(((Math.abs(part) / of) * 100).toFixed(2))}%`;
+/** Deductions charged at a rate: what the rate is a share of, so the % can be checked at a glance. */
+const RATE_BASE: Record<string, "SALE" | "COMMISSION"> = { COMMISSION: "SALE", TCS: "SALE", TDS: "SALE", COMMISSION_GST: "COMMISSION" };
+const LEDGER_LINES = 300;
 
 const num = "px-4 py-2.5 text-right tabular-nums";
 const select = "h-8 rounded-lg border border-input bg-transparent px-2 text-sm";
@@ -56,9 +69,10 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
     }),
     tab === "ledger"
       ? prisma.outletLedgerEntry.findMany({
+          where: filters.outlet ? { outletId: filters.outlet } : {},
           include: { outlet: { select: { name: true } }, delivery: { select: { order: { select: { orderNumber: true } } } } },
           orderBy: { createdAt: "desc" },
-          take: 100,
+          take: LEDGER_LINES,
         })
       : [],
     tab === "report" ? reportLines(range.start, range.end, filters) : [],
@@ -98,6 +112,35 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
     { sales: 0, fees: 0, supply: 0, commission: 0 }
   );
   const csv = `/api/admin/finance/export?${new URLSearchParams({ from: range.from, to: range.to, ...filters })}`;
+
+  // Ledger: one group per delivered order; withdrawals and adjustments stand alone.
+  type Entry = (typeof recent)[number];
+  const groups: Array<{ key: string; orderNumber: string | null; entries: Entry[] }> = [];
+  const byDelivery = new Map<string, (typeof groups)[number]>();
+  for (const e of recent) {
+    if (e.deliveryId && e.kind !== "WITHDRAWAL" && e.kind !== "ADJUSTMENT") {
+      let g = byDelivery.get(e.deliveryId);
+      if (!g) {
+        g = { key: e.deliveryId, orderNumber: e.delivery?.order.orderNumber ?? null, entries: [] };
+        byDelivery.set(e.deliveryId, g);
+        groups.push(g);
+      }
+      g.entries.push(e);
+    } else {
+      groups.push({ key: e.id, orderNumber: null, entries: [e] });
+    }
+  }
+  const moneyIn = recent.reduce((t, e) => t + Math.max(0, e.amount), 0);
+  const moneyOut = recent.reduce((t, e) => t + Math.min(0, e.amount), 0);
+  const actorIds = [...new Set(recent.map((e) => e.createdBy).filter((id): id is string => !!id))];
+  const actors = new Map(
+    actorIds.length
+      ? (await prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true, email: true } })).map(
+          (u) => [u.id, u.name ?? u.email ?? "an admin"] as const
+        )
+      : []
+  );
+  const now = new Date();
 
   return (
     <>
@@ -367,40 +410,128 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
       )}
 
       {tab === "ledger" && (
-        <Panel title="Ledger" description="The last 100 money movements across partner wallets." bodyClassName="p-0">
-          {recent.length === 0 ? (
+        <Panel
+          title="Ledger"
+          description={`The last ${LEDGER_LINES} money movements in partner wallets, one row per delivered order. Open an order to see where every rupee went.`}
+          bodyClassName="p-0"
+        >
+          <form className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">
+            <input type="hidden" name="tab" value="ledger" />
+            <select name="outlet" defaultValue={filters.outlet} aria-label="Outlet" className={select}>
+              <option value="">All partners</option>
+              {partners.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <Button type="submit" variant="outline">
+              Show
+            </Button>
+            {recent.length > 0 && (
+              <p className="text-sm text-muted-foreground tabular-nums sm:ml-auto">
+                In <span className="font-medium text-pn-green-700">{signed(moneyIn)}</span> · Out{" "}
+                <span className="font-medium text-foreground">{signed(moneyOut)}</span> · Net{" "}
+                <span className="font-semibold text-foreground">{signed(moneyIn + moneyOut)}</span>
+              </p>
+            )}
+          </form>
+          {groups.length === 0 ? (
             <EmptyRow message="No money has moved yet" />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-left text-xs text-muted-foreground">
-                  <tr className="border-b">
-                    <th className="px-4 py-2 font-medium">Date</th>
-                    <th className="px-4 py-2 font-medium">Outlet</th>
-                    <th className="px-4 py-2 font-medium">What</th>
-                    <th className="px-4 py-2 font-medium">Order</th>
-                    <th className="px-4 py-2 text-right font-medium">Amount</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {recent.map((e) => (
-                    <tr key={e.id}>
-                      <td className="px-4 py-2.5 whitespace-nowrap text-muted-foreground">{date.format(e.createdAt)}</td>
-                      <td className="px-4 py-2.5 whitespace-nowrap">{e.outlet.name}</td>
-                      <td className="px-4 py-2.5">
-                        {LEDGER_KIND_LABELS[e.kind] ?? e.kind}
-                        {e.note && <span className="block text-xs text-muted-foreground">{e.note}</span>}
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap">{e.delivery?.order.orderNumber ?? "—"}</td>
-                      <td className={`${num} whitespace-nowrap ${e.amount < 0 ? "text-muted-foreground" : "font-medium text-pn-green-700"}`}>
-                        {e.amount < 0 ? "−" : "+"}
-                        {rupees(Math.abs(e.amount))}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ul className="divide-y text-sm">
+              {groups.map((g) => {
+                const net = g.entries.reduce((s, e) => s + e.amount, 0);
+                const first = g.entries[g.entries.length - 1];
+                if (!g.orderNumber) {
+                  const by = first.createdBy ? actors.get(first.createdBy) : null;
+                  return (
+                    <li key={g.key} className="flex flex-wrap justify-between gap-3 px-5 py-3">
+                      <span>
+                        <span className="text-muted-foreground">{date.format(first.createdAt)}</span> · {first.outlet.name} ·{" "}
+                        <span className="font-medium">{LEDGER_KIND_LABELS[first.kind] ?? first.kind}</span>
+                        {first.note && <span className="text-muted-foreground"> · {first.note}</span>}
+                        <span className="block text-xs text-muted-foreground">
+                          {LEDGER_KIND_EXPLAINED[first.kind]}
+                          {by && ` Recorded by ${by}.`}
+                        </span>
+                      </span>
+                      <span className={`tabular-nums ${net < 0 ? "text-muted-foreground" : "font-semibold text-pn-green-700"}`}>
+                        {signed(net)}
+                      </span>
+                    </li>
+                  );
+                }
+                const lines = [...g.entries].sort((a, b) => LEDGER_LINE_ORDER.indexOf(a.kind) - LEDGER_LINE_ORDER.indexOf(b.kind));
+                const total = (kind: string) => g.entries.filter((e) => e.kind === kind).reduce((s, e) => s + Math.abs(e.amount), 0);
+                // Rates apply to what the customer paid for the partner's products: sale less its own coupon.
+                const coupon = total("SHOP_COUPON");
+                const base = { SALE: total("SALE") - coupon, COMMISSION: total("COMMISSION") };
+                const gross = g.entries.reduce((s, e) => s + Math.max(0, e.amount), 0);
+                const off = gross - net;
+                const cod = g.entries.some((e) => e.kind === "COD_CASH");
+                const release = g.entries.find((e) => e.releaseAt)?.releaseAt;
+                return (
+                  <li key={g.key}>
+                    <details className="group">
+                      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-3 hover:bg-muted/40">
+                        <span className="flex items-center gap-2">
+                          <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+                          <span>
+                            <span className="text-muted-foreground">{date.format(first.createdAt)}</span> · {first.outlet.name} · Order{" "}
+                            <span className="font-mono text-xs">{g.orderNumber}</span>
+                            <span className="block text-xs text-muted-foreground">
+                              {cod ? "Cash on delivery" : "Paid online"}
+                              {release && (release > now ? ` · withdrawable from ${date.format(release)}` : " · withdrawable")}
+                            </span>
+                          </span>
+                        </span>
+                        <span className="text-right tabular-nums">
+                          <span className={net < 0 ? "text-muted-foreground" : "font-semibold text-pn-green-700"}>{signed(net)}</span>
+                          {gross > 0 && (
+                            <span className="block text-xs text-muted-foreground">
+                              {rupees(gross)} in, {rupees(off)} off ({pct(off, gross)})
+                            </span>
+                          )}
+                        </span>
+                      </summary>
+                      <ul className="space-y-2 bg-muted/30 py-3 pr-5 pl-11">
+                        {lines.map((e) => {
+                          const of = RATE_BASE[e.kind];
+                          return (
+                            <li key={e.id} className="flex justify-between gap-4">
+                              <span>
+                                {LEDGER_KIND_LABELS[e.kind] ?? e.kind}
+                                {of && base[of] > 0 && (
+                                  <span className="text-muted-foreground">
+                                    {" "}
+                                    · {pct(e.amount, base[of])} of {of === "COMMISSION" ? "commission" : coupon ? "sale after coupon" : "sale"}
+                                  </span>
+                                )}
+                                {e.note && <span className="text-muted-foreground"> · {e.note}</span>}
+                                <span className="block text-xs text-muted-foreground">{LEDGER_KIND_EXPLAINED[e.kind]}</span>
+                              </span>
+                              <span className={`shrink-0 tabular-nums ${e.amount < 0 ? "text-muted-foreground" : ""}`}>
+                                {e.kind === "PLATFORM_DISCOUNT" ? "₹0" : signed(e.amount)}
+                              </span>
+                            </li>
+                          );
+                        })}
+                        <li className="flex justify-between gap-4 border-t border-border pt-2 font-medium">
+                          <span>Net to wallet</span>
+                          <span className="tabular-nums">{signed(net)}</span>
+                        </li>
+                        <li>
+                          <Link href={`/admin/orders?search=${encodeURIComponent(g.orderNumber)}`} className="text-xs underline">
+                            Open order {g.orderNumber}
+                          </Link>
+                        </li>
+                      </ul>
+                    </details>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </Panel>
       )}
