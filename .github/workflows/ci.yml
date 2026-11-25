@@ -91,10 +91,21 @@ jobs:
       - run: bun prisma db seed
       - name: Start next dev
         run: |
-          nohup bun run dev > dev.log 2>&1 &
+          # A heap cap makes Node collect before the small runner runs out of memory.
+          NODE_OPTIONS=--max-old-space-size=4096 nohup bun run dev > dev.log 2>&1 &
           for i in $(seq 1 90); do curl -fs -o /dev/null http://localhost:3000/robots.txt && exit 0; sleep 2; done
           cat dev.log; exit 1
-      - run: bun test scripts/smoke
+      - name: Smoke suite, one file at a time in name order
+        # Linux lists directories unsorted, and the suite needs 00-preflight
+        # (warms every route) first and 99-teardown (sweeps test rows) last.
+        run: |
+          fail=0
+          for f in $(ls scripts/smoke/*.test.ts | sort); do
+            echo "::group::$f"
+            bun test "./$f" || { fail=1; echo "::error file=$f::failed"; }
+            echo "::endgroup::"
+          done
+          exit $fail
       - if: failure()
         run: tail -200 dev.log
 

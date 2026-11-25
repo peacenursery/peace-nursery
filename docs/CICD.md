@@ -11,7 +11,7 @@ push / PR ──► check ──┐
 | Job | What it proves | Time |
 |---|---|---|
 | `check` | `tsc --noEmit` and `eslint` pass | ~2 min |
-| `smoke` | The whole smoke suite (`bun test scripts/smoke`) passes against a throwaway Postgres 17, an S3 server standing in for R2 (RustFS), and `next dev` | ~10 min |
+| `smoke` | The whole smoke suite passes against a throwaway Postgres 17, an S3 server standing in for R2 (RustFS), and `next dev`. Files run one at a time in name order: Linux lists directories unsorted, and `00-preflight` must warm the server first and `99-teardown` clean up last. | ~10 min |
 | `build` | The production Docker image builds (amd64 here; the server builds its own arm64) | ~5 min |
 | `deploy` | SSH to the server, which runs `infra/deploy.sh` | ~5 min |
 
