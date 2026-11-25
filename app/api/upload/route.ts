@@ -86,9 +86,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid content type" }, { status: 400 });
   }
 
-  // Required: the size is signed into the upload URL, and R2 refuses a body
-  // of any other length, which is what makes the cap hold. JSON has no
-  // Infinity, so `size: Infinity` arrives as null and is refused here too.
+  // Required: it's signed into the URL, so R2 enforces the cap.
   if (typeof size !== "number" || !Number.isInteger(size) || size <= 0) {
     return NextResponse.json({ error: "Invalid file size" }, { status: 400 });
   }

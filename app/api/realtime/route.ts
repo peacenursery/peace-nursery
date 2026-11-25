@@ -2,11 +2,8 @@ import { auth } from "@/lib/auth";
 import { subscribe } from "@/lib/realtime";
 
 /**
- * The signed-in user's nudges as Server-Sent Events (lib/realtime.ts).
- * Only ever their own: the user comes from the session, never the URL.
- * Events: `support`, `notification`, each with no data. A comment line every
- * 25 s keeps proxies from closing an idle stream; EventSource reconnects by
- * itself if it drops.
+ * The signed-in user's nudges as Server-Sent Events. The user comes from the
+ * session, never the URL. A ping every 25 s keeps proxies from closing it.
  */
 export const dynamic = "force-dynamic";
 

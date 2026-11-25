@@ -1,7 +1,8 @@
 # CI/CD. Every push and pull request: typecheck, lint, the smoke suite
 # against a throwaway Postgres and an S3 server standing in for R2, and a
 # production build. A push to main that
-# passes all three deploys to the server over SSH (infra/deploy.sh).
+# passes all three deploys to the server over SSH (infra/deploy.sh), once
+# the repo variable DEPLOY_ENABLED is true. Full guide: docs/CICD.md.
 #
 # Repository secrets for the deploy job (Settings → Secrets → Actions):
 #   DEPLOY_HOST          the server's public IP or hostname
@@ -108,7 +109,8 @@ jobs:
           docker buildx build --target run --secret id=dotenv,src=/tmp/ci.env -t peacenursery-app:ci .
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Off until the server exists: Settings → Variables → DEPLOY_ENABLED=true (docs/CICD.md).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
     needs: [check, smoke, build]
     runs-on: ubuntu-latest
     environment: production

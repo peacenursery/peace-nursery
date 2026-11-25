@@ -14,7 +14,7 @@ import { invalidateOrders } from "@/lib/cache/invalidate";
 import { isRiderAt } from "@/lib/outlet-guard";
 import { settleDelivery } from "@/lib/settlement";
 import { addBusinessHours } from "@/lib/datetime";
-import { sendSms, type SmsEvent } from "@/lib/sms";
+import { sendOrderUpdate, type OrderUpdateEvent } from "@/lib/order-updates";
 import { sendWhatsAppOtp } from "@/lib/phone-otp";
 import {
   BUSINESS_HOURS_IST,
@@ -123,7 +123,7 @@ async function notifyOutletTeam(outletId: string, title: string, message: string
 }
 
 /** In-app (and push); with `sms`, a text too — the order number is always var1. */
-async function notifyCustomer(orderId: string, title: string, message: string, sms?: { event: SmsEvent; vars: string[] }) {
+async function notifyCustomer(orderId: string, title: string, message: string, sms?: { event: OrderUpdateEvent; vars: string[] }) {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     select: { userId: true, orderNumber: true, address: { select: { phone: true } }, user: { select: { phone: true } } },
@@ -136,7 +136,7 @@ async function notifyCustomer(orderId: string, title: string, message: string, s
     message,
     link: `/account/orders/${orderId}`,
   });
-  if (sms) await sendSms(order.address?.phone ?? order.user.phone, sms.event, [order.orderNumber, ...sms.vars]);
+  if (sms) await sendOrderUpdate(order.address?.phone ?? order.user.phone, sms.event, [order.orderNumber, ...sms.vars]);
 }
 
 /**
@@ -343,7 +343,7 @@ async function settle(deliveryId: string) {
     where: { id: deliveryId },
     select: { order: { select: { orderNumber: true, address: { select: { phone: true } }, user: { select: { phone: true } } } } },
   });
-  if (d) await sendSms(d.order.address?.phone ?? d.order.user.phone, "DELIVERED", [d.order.orderNumber]);
+  if (d) await sendOrderUpdate(d.order.address?.phone ?? d.order.user.phone, "DELIVERED", [d.order.orderNumber]);
   await settleDelivery(deliveryId).catch((error) => console.error("[deliveries] settlement failed", deliveryId, error));
 }
 

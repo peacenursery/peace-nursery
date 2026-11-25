@@ -55,8 +55,8 @@ A plant commerce platform from Hazaribagh, Jharkhand.
   paid online.
 - **After-sale (Phase 6):** self-cancel until packing, complaints with
   photos decided at `/admin/returns` (replace / refund / partial / reject,
-  partner charge-back), outlet quality score and auto-suspension, SMS via
-  MSG91.
+  partner charge-back), outlet quality score and auto-suspension, order
+  updates on WhatsApp.
 - **Reports and SEO (Phase 7):** ops dashboard at `/admin`, finance report
   filters, `/delivery/[city]` pages for served cities only, sitemap with
   stores and cities, shop "Sold by", funnel events at `/admin/analytics`.
@@ -82,7 +82,7 @@ A plant commerce platform from Hazaribagh, Jharkhand.
 | Admin map | Leaflet + OpenStreetMap | no API key needed |
 | Realtime | Postgres `LISTEN/NOTIFY` → Server-Sent Events | chat and bell nudges, `lib/realtime.ts`, `/api/realtime`, `lib/use-nudge.ts` |
 | Push | Standard Web Push (VAPID, `web-push`) | no vendor; `lib/push.ts`, `public/sw.js` |
-| Hosting | Docker on one Oracle Cloud A1 VM (app + Postgres), Caddy for HTTPS, GitHub Actions CI/CD; R2 for files and offsite backups | `Dockerfile`, `infra/`, `.github/workflows/ci.yml`, `docs/DEPLOYMENT.md` |
+| Hosting | Docker on one Oracle Cloud A1 VM (app + Postgres), Caddy for HTTPS, GitHub Actions CI/CD; R2 for files and offsite backups | `Dockerfile`, `infra/`, `.github/workflows/ci.yml`, `docs/DEPLOYMENT.md`, `docs/CICD.md` |
 | Runtime | Bun 1.3.13 | `bun --bun run prisma <cmd>` |
 
 **Scale today:** 63 pages · 34 server-action modules · 153 components · 9 API routes · 55 Prisma models · 2 migrations (`init`, squashed 17 October 2026, then `outlet_panel`).
@@ -203,7 +203,6 @@ Verification is always a typed 6-digit code (5 min, 3 tries, 30 s resend gap, 5 
 | Verify peacenursery.in at resend.com/domains; set `EMAIL_FROM` (noreply@) and `EMAIL_REPLY_TO` (support@); ensure Spaceship delivers support@ | Order emails bounce or reply into an empty noreply inbox |
 | Two Maps keys — server IP-restricted (Geocoding), browser referrer-restricted (Places) | Current key is **rejected as invalid**. H3 fallback matching and Places autocomplete stay dormant |
 | Enable **QR Codes** on the Razorpay account (COD paid online at the door) | Old COD debt never switches COD off; the rider's "Online (scan QR)" fails and only the texted payment link works |
-| MSG91: register DLT templates for dispatched / delivered / failed / cancelled; set `MSG91_AUTH_KEY` and `MSG91_TPL_DISPATCHED`, `_DELIVERED`, `_FAILED`, `_CANCELLED` | No SMS goes out; `MessageLog` records each one as DRY_RUN |
 | VAPID keys in each environment (`bunx web-push generate-vapid-keys`) | Push logs `[PUSH:dry-run]` and the opt-in button hides |
 
 ---
@@ -212,7 +211,7 @@ Verification is always a typed 6-digit code (5 min, 3 tries, 30 s resend gap, 5 
 
 - **Rate limiting is in-process.** Resets on deploy, doesn't coordinate across instances. Proportionate on one server; sign-in codes also enforce a 30 s gap from the `SignInCode` table.
 - **No guest checkout.** Every order needs an account (any sign-in method).
-- **Phone-only accounts get no order emails.** `User.email` is optional; order emails are skipped when it is null. Delivery-day SMS (dispatched, delivered, failed, cancelled) reach them once MSG91 is configured.
+- **Phone-only accounts get no order emails.** `User.email` is optional; order emails are skipped when it is null. Delivery-day WhatsApp messages (dispatched, delivered, failed, cancelled) reach them once the templates are set (`lib/order-updates.ts`).
 - **Riders and COD (Phase 4).** Each order travels as one `Delivery` per outlet (plan §6). A LOCAL delivery is closed only by its assigned rider in `/rider`, with the customer's OTP or a doorstep photo, and the cash on COD; courier deliveries ship with an AWB and the outlet marks them delivered. COD needs the market and every outlet to allow it (≤ ₹3,000, no courier). UPI-at-door links are polled, not webhooked. A partner rider's cash is a ledger debit netted from the outlet's next payout (Phase 5).
 - **The admin delivery-area map has never been run by a human** — built and compiling, but it needs a session nobody has yet.
 - **Outlet deadlines need the cron.** Offers lapse and holds expire through `/api/cron/delivery-deadlines` (every 15 min from the `cron` container, `infra/crontab`) or whenever an outlet or `/admin/deliveries` opens its orders.

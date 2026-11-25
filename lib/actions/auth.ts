@@ -16,16 +16,10 @@ import { safeNext } from "@/lib/constants";
 import { emailSchema, parseOrError, stripNullBytes } from "@/lib/validation";
 
 /**
- * Sign-in, sign-up and password actions over our own sessions
- * (lib/session.ts) and codes (lib/sign-in-codes.ts).
- *
- * One identifier field takes either an email or an Indian mobile number, so
- * every flow works with both. Verification is always a typed 6-digit code:
- * by email (Resend) or WhatsApp (Meta Cloud API), with Firebase SMS as the
- * phone fallback. No third-party sign-in. A code for an address with no
- * account creates the account, like any code sign-in.
- *
- * Forgotten password = sign in with a code, then set a new one at /auth/reset.
+ * Sign-in, sign-up and passwords. One field takes an email or an Indian
+ * mobile; verification is a 6-digit code by email or WhatsApp (Firebase SMS
+ * as the phone fallback). A code for a new address creates the account.
+ * Forgotten password = sign in with a code, then /auth/reset.
  */
 
 export type AuthResult = { ok: true } | { ok: false; error: string };
@@ -39,10 +33,7 @@ const identifierSchema = z
       const email = emailSchema.safeParse(s);
       if (email.success) return { email: email.data.toLowerCase() };
     } else {
-      // Indian mobiles only, with or without +91 / 91 / 0 in front: codes go
-      // out on WhatsApp or Indian SMS, and refusing other countries shuts out
-      // SMS-pumping to premium international numbers. Spaces, dashes and
-      // brackets are dropped.
+      // Indian mobiles only: also shuts out SMS-pumping to premium numbers.
       const digits = s.replace(/[\s\-()]/g, "");
       const match = /^(?:\+?91|0)?([6-9]\d{9})$/.exec(digits);
       if (match) return { phone: `+91${match[1]}` };
@@ -104,7 +95,7 @@ async function userForTarget(t: Target, signUp?: Omit<SignUpPayload, "browser">)
       },
     });
   } catch (error) {
-    // Two tabs confirming at once: the loser reads the winner's row.
+    // Two tabs confirming at once: read the winner's row.
     if ((error as { code?: string }).code === "P2002") return (await findByTarget(t))!;
     throw error;
   }
@@ -137,6 +128,9 @@ export async function verifyCode(identifier: string, code: string, next: string)
   if (!id.success) return { ok: false, error: id.error };
   const token = parseOrError(codeSchema, code);
   if (!token.success) return { ok: false, error: token.error };
+  if (!rateLimit(`verify-ip:${await clientKey()}`, 30, 15 * 60_000)) {
+    return { ok: false, error: "Too many attempts. Please wait a few minutes and try again." };
+  }
 
   let payload: SignUpPayload | null;
   try {
@@ -175,7 +169,7 @@ export async function signInWithPassword(identifier: string, password: string, n
     return { ok: false, error: "Too many attempts. Please wait a few minutes and try again." };
   }
   const user = await findByTarget(id.data);
-  // Hash anyway on a miss, so the timing doesn't say which accounts exist.
+  // Hash on a miss too, so timing doesn't reveal which accounts exist.
   const ok = await verifyPassword(password, user?.passwordHash ?? "00:00");
   if (!user || !ok) return { ok: false, error: "That email/number and password don't match." };
   return signInAndLand(user.id, next);

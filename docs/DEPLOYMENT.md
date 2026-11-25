@@ -10,6 +10,20 @@ Decided 17 Nov 2026: **₹0 hosting for the first 6 months.** Changed 25 Nov 202
 
 Vercel can't run this app any more: realtime holds a Postgres `LISTEN` connection and a long-lived stream per browser, which needs a long-running server.
 
+## Where things stand (26 Nov 2026)
+
+| | Status |
+|---|---|
+| Code: own auth, R2, realtime, WhatsApp, Docker, CI | ✅ on `main` |
+| R2 buckets `peacenursery` (public) and `peacenursery-private` | ✅ working (`scripts/r2-check.ts` passes on the real buckets) |
+| R2 CORS (`GET, PUT` + `content-type`) on both | ⬜ "R2" Step 2 |
+| R2 `pn-backups` bucket + its own token | ⬜ "R2" Step 4, when the server exists |
+| Custom domain `media.peacenursery.in` | ⬜ before launch, "R2" Step 5 |
+| Oracle VM, DNS, first deploy | ⬜ "First deploy" |
+| CI/CD deploys | ⬜ `docs/CICD.md` (secrets + `DEPLOY_ENABLED`) |
+| WhatsApp: rotate the token (shared in a chat), Utility templates for order updates | ⬜ "Phone sign-in" |
+| Empty `WHATSAPP_ONLY_TO` and `DEV_OTP_CODE` | ⬜ before launch |
+
 ## What runs where
 
 All of it is `infra/docker-compose.yml`:
@@ -53,6 +67,28 @@ Inside the stack the app reaches Postgres as host `postgres`; compose sets that 
 | `R2_*` | Buckets `peacenursery` / `peacenursery-private`, `R2_PUBLIC_URL=https://media.peacenursery.in` | Their own buckets (`peacenursery-staging`, `peacenursery-staging-private`) and URL |
 
 ---
+
+## Local development
+
+Postgres runs in Docker; files go to the real R2 buckets (or to the `s3` stand-in, offline).
+
+```bash
+bun install
+cp .env.example .env                 # then fill it in (AUTH_SECRET, R2 keys, ...)
+cp infra/.env.example infra/.env     # set POSTGRES_PASSWORD; .env's DATABASE_URL must use it and PG_PORT
+docker compose -f infra/docker-compose.yml --env-file infra/.env up -d --wait postgres backup
+bunx prisma migrate deploy
+bun prisma db seed                   # roles, permissions and the scenario world
+bun scripts/seed-test-users.ts       # test logins, password Test@12345
+bun dev                              # http://localhost:3000
+```
+
+- **Sign in** with `admin@peacenursery.test` / `Test@12345`, or with a code. With `DEV_OTP_CODE=123456` in `.env` every code is `123456` and nothing is sent.
+- **R2 check:** `bun --preload ./scripts/harness/preload.ts scripts/r2-check.ts`.
+- **Offline (no R2):** add `--profile dev` and `s3` to the `docker compose` line, and uncomment the five stand-in lines in `.env`.
+- **Tests:** with `bun dev` running, `bun test scripts/smoke` (or one file: `bun test scripts/smoke/59-sign-in`). The storage tests upload and delete a few tiny files in whichever buckets `.env` names.
+- **Database URL:** `postgresql://peacenursery:<POSTGRES_PASSWORD>@127.0.0.1:<PG_PORT>/peacenursery`. A second database for experiments: `docker compose ... exec postgres createdb -U peacenursery pn_scratch`.
+- **Windows:** if `bun dev` dies with `EPERM ... rename ... .next\dev\...`, something (an editor, antivirus, Windows Search) is holding a file in `.next`. Stop the server, delete `.next/dev`, start again; excluding the project folder from antivirus scans stops it for good.
 
 ## First deploy (Oracle Cloud)
 
@@ -184,25 +220,7 @@ The token in the 25 Nov 2026 screenshots was shared in a chat. **Roll it first**
 
 ## CI/CD
 
-`.github/workflows/ci.yml`, on every push and pull request:
-
-1. `check`: typecheck and lint.
-2. `smoke`: the whole smoke suite against a throwaway Postgres, an S3 server standing in for R2, and `next dev`.
-3. `build`: the production Docker image.
-4. `deploy` (pushes to `main` only, after all three pass): SSH to the server, which runs `infra/deploy.sh`. That script pulls `main`, builds the image on the server (native arm64), runs migrations, and swaps the app container. Expect a few seconds of 502.
-
-Setup:
-
-1. On your machine: `ssh-keygen -t ed25519 -f pn-deploy -N ""`.
-2. On the server, add `pn-deploy.pub` to `~/.ssh/authorized_keys`, **locked to the deploy script**:
-   ```
-   command="/srv/peacenursery/app/infra/deploy.sh",no-port-forwarding,no-agent-forwarding,no-pty ssh-ed25519 AAAA... github-deploy
-   ```
-   With the lock, a leaked key can only redeploy `main`.
-3. GitHub → Settings → Secrets → Actions: `DEPLOY_HOST`, `DEPLOY_USER` (`ubuntu`), `DEPLOY_SSH_KEY` (contents of `pn-deploy`), `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan <host>`).
-4. GitHub → Settings → Environments → `production`: optionally require a reviewer before each deploy.
-
-**Rollback:** `ssh ubuntu@<host> rollback` with the deploy key, or `infra/deploy.sh rollback` on the server. This restarts the image from before the last deploy. Migrations aren't undone, so keep them additive.
+The full guide is `docs/CICD.md`. In short: every push and pull request runs typecheck, lint, the whole smoke suite and the image build. A push to `main` then deploys over SSH, once the repo variable `DEPLOY_ENABLED` is `true` and the four `DEPLOY_*` secrets are set. The deploy key is locked to `infra/deploy.sh`. **Rollback:** `infra/deploy.sh rollback` on the server.
 
 ## Backups
 
@@ -220,13 +238,13 @@ Setup:
   ```
 - **Test a restore once a month** into a scratch database. A backup you've never restored isn't a backup.
 
-## Phone sign-in (WhatsApp code, SMS backup)
+## Phone sign-in and WhatsApp messages
 
 1. The user enters a +91 number. Only Indian mobiles are accepted, which also blocks SMS-pumping fraud.
 2. The server makes a code (`lib/sign-in-codes.ts`) and sends it as a WhatsApp **authentication template** through Meta's Cloud API, at about ₹0.115 + GST per code.
 3. After 60 seconds the form offers **"Send by SMS instead"**. Firebase Phone Auth sends and checks an SMS in the browser, and the server verifies Firebase's token and signs the user in.
 
-Order updates (dispatched, delivered, failed, cancelled) go on WhatsApp too when `WHATSAPP_TPL_<EVENT>` is set (a **Utility** template each), else by MSG91 SMS (`lib/sms.ts`).
+Order updates (dispatched, delivered, failed, cancelled) go on WhatsApp when `WHATSAPP_TPL_<EVENT>` is set, one **Utility** template each (`lib/order-updates.ts`). There is no SMS for order updates: in-app notifications, push and email carry the same news. Firebase sends only sign-in SMS.
 
 Setup:
 
@@ -236,7 +254,8 @@ Setup:
    - **Authentication** templates, each with a **Copy code** button (Meta caps each value at 15 characters):
      - sign-in: `{{1}}` the code, `{{2}}` what it's for (the app sends `login`)
      - delivery handover: `{{1}}` the order's delivery code only
-   - **Utility** templates for order updates, with the variables listed in `lib/sms.ts`.
+   - **Utility** templates for order updates, with the variables listed in `lib/order-updates.ts`.
+   - **Rotate the token** shared in a chat on 26 Nov 2026 (System Users → Generate new token).
    - Set `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_OTP_TEMPLATE`, `WHATSAPP_DELIVERY_TEMPLATE`, `WHATSAPP_TPL_*`, and `WHATSAPP_OTP_LANGUAGE` (`en_US` for English (US)).
    - Without these, dev prints codes to the server log (`[auth:dry-run]`), and production refuses phone sign-in.
    - `WHATSAPP_OTP_TEXT` (default `login`) fills the sign-in template's `{{2}}`.

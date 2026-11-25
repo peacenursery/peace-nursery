@@ -2,10 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
 
 /**
- * Optimistically bounces signed-out visitors away from /account, /admin and
- * /outlet: only "is there a session cookie", no database. The real checks
- * are auth() and lib/auth-guard.ts, which every page and action calls itself
- * (Server Actions are reachable without passing through any matcher).
+ * Bounces visitors with no session cookie to the login page. No database:
+ * auth() and lib/auth-guard.ts do the real checks on every page and action.
  */
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

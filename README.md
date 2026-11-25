@@ -39,7 +39,7 @@ bunx tsx scripts/grant-admin.ts you@example.com SUPER_ADMIN
 
 Setup that code can't do (R2 buckets, WhatsApp templates, email domain,
 Maps keys, VAPID keys) is listed in `docs/PROJECT_CONTEXT.md` §6. Deploying,
-CI/CD and backups: `docs/DEPLOYMENT.md`.
+backups: `docs/DEPLOYMENT.md`. CI/CD: `docs/CICD.md`.
 
 ## Checks
 

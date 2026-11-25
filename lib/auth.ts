@@ -5,15 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { endSession, sessionUserId } from "@/lib/session";
 
 /**
- * The signed-in user, from our own session cookie (lib/session.ts).
- *
- * ~40 call sites read `(await auth())?.user.id`; this keeps that shape.
- * Everything about the user (roles, addresses, orders) lives in Postgres
- * under the same id.
- *
- * Route protection: proxy.ts redirects signed-out visitors away from
- * /account, /admin and /outlet optimistically (cookie present or not); the
- * real checks are auth() here and the role guards in lib/auth-guard.ts.
+ * The signed-in user, from the session cookie (lib/session.ts). proxy.ts only
+ * checks the cookie exists; this and lib/auth-guard.ts are the real checks.
  */
 
 export type Session = {
@@ -25,7 +18,7 @@ export type Session = {
   };
 };
 
-/** One session lookup + one user lookup per request, however many callers. */
+/** Memoised per request. */
 export const auth = cache(async (): Promise<Session | null> => {
   const userId = await sessionUserId();
   if (!userId) return null;

@@ -5,6 +5,10 @@
 	@compressible not header Accept text/event-stream
 	encode @compressible zstd gzip
 	reverse_proxy app:3000 {
+		# The app rate-limits by the first X-Forwarded-For entry
+		# (lib/rate-limit.ts clientKey): make it the real client, never a
+		# value the client sent.
+		header_up X-Forwarded-For {remote_host}
 		# Server-Sent Events (/api/realtime): pass every byte through at once.
 		flush_interval -1
 	}

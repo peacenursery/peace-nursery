@@ -5,19 +5,15 @@ import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
 
 /**
- * Our own sessions, in Postgres. The cookie holds 32 random bytes; the
- * Session row holds only their SHA-256, so a stolen database dump signs
- * nobody in. A plain hash (no key) is enough because the token is random,
- * not guessable like a password.
- *
- * Fixed 30-day life, no sliding: signing in again is a code away.
- * Sign-out deletes the row, so a copied cookie dies with it.
+ * Sessions in Postgres. The cookie holds 32 random bytes, the row only their
+ * SHA-256, so a database dump signs nobody in. 30 days, no sliding; sign-out
+ * deletes the row.
  */
 const SESSION_DAYS = 30;
 
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-/** A session row and its raw token. Callers outside a request (tests) use this directly. */
+/** A session row and its raw token (tests call this directly). */
 export async function issueSession(userId: string) {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
@@ -25,7 +21,7 @@ export async function issueSession(userId: string) {
   return { token, expiresAt };
 }
 
-/** Signs this browser in as `userId`. Server actions and route handlers only. */
+/** Server actions and route handlers only: sets the cookie. */
 export async function startSession(userId: string) {
   const { token, expiresAt } = await issueSession(userId);
   (await cookies()).set(SESSION_COOKIE, token, {
@@ -56,7 +52,7 @@ export async function endSession() {
   jar.delete(SESSION_COOKIE);
 }
 
-/** Every browser this user is signed in on (password change, suspension). */
+/** Signs the user out everywhere. */
 export async function endAllSessions(userId: string) {
   await prisma.session.deleteMany({ where: { userId } });
 }

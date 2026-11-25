@@ -159,7 +159,7 @@ export async function verifyFirebasePhoneToken(idToken: string): Promise<string 
 }
 
 /**
- * A utility template (order updates, lib/sms.ts): body variables only.
+ * A utility template (order updates, lib/order-updates.ts): body variables only.
  * `phone` is digits with country code, no "+". Throws on failure.
  */
 export async function sendWhatsAppTemplate(phone: string, template: string, vars: string[]): Promise<void> {

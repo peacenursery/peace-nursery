@@ -3,11 +3,8 @@
 import { useEffect, useRef } from "react";
 
 /**
- * Calls `onNudge` whenever the server nudges this user with `kind`
- * (lib/realtime.ts), and after every reconnect, which covers anything that
- * changed while the stream was down. With `initial` (default) it also runs
- * once on subscribing, so a widget can use it as its first load.
- * One EventSource per tab, shared by every widget that listens.
+ * Runs `onNudge` on each nudge of `kind`, after every reconnect, and (with
+ * `initial`) once on subscribing. One EventSource per tab, shared.
  */
 type Kind = "support" | "notification";
 type Fn = () => void;

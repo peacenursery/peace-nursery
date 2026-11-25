@@ -3,23 +3,13 @@ import { AwsClient } from "aws4fetch";
 import { STAFF_MEDIA_FOLDERS } from "@/lib/constants";
 
 /**
- * Files in Cloudflare R2 (S3 API, signed with aws4fetch). Two buckets, split
- * by a key's first path segment:
+ * Cloudflare R2 over the S3 API (aws4fetch). Catalogue folders go to the
+ * public bucket (served at R2_PUBLIC_URL); everything else to the private
+ * one, read through short-lived signed GETs.
  *
- *  - catalogue folders (STAFF_MEDIA_FOLDERS) → R2_PUBLIC_BUCKET, public through
- *    R2_PUBLIC_URL (a custom domain or r2.dev). Product, category, collection
- *    and banner media: CDN-cached, crawlable, usable in Product JSON-LD.
- *  - everything else (review photos, return evidence, chat attachments) →
- *    R2_PRIVATE_BUCKET, readable only through a short-lived signed GET
- *    (lib/actions/media.ts).
- *
- * The browser PUTs straight to R2 with a signed URL. Content-Type and
- * Content-Length are inside the signature, so the upload must be exactly the
- * allowlisted type and the declared (capped) size; R2 refuses anything else.
- * That is what stops a signed URL planting text/html on the public bucket.
- *
- * S3_ENDPOINT overrides the R2 endpoint (local dev and CI run an
- * S3-compatible server; see docs/DEPLOYMENT.md).
+ * Upload URLs sign Content-Type and Content-Length, so R2 refuses any other
+ * type or size: that's what stops a signed URL planting text/html.
+ * S3_ENDPOINT points at an S3-compatible stand-in for dev and CI.
  */
 const UPLOAD_TTL_S = 2 * 3600;
 
@@ -52,7 +42,7 @@ function config() {
 const bucketFor = (key: string) =>
   isPublicKey(key) ? process.env.R2_PUBLIC_BUCKET ?? "peacenursery" : process.env.R2_PRIVATE_BUCKET ?? "peacenursery-private";
 
-/** Path-style object URL: works on R2 and every S3-compatible server. */
+/** Path-style: works on R2 and any S3 server. */
 const objectUrl = (endpoint: string, key: string) =>
   `${endpoint}/${bucketFor(key)}/${key.split("/").map(encodeURIComponent).join("/")}`;
 
@@ -64,7 +54,7 @@ async function presign(method: "GET" | "PUT", key: string, ttlS: number, headers
   return signed.url;
 }
 
-/** A URL the browser PUTs the file to, with exactly this type and size. Valid 2 hours. */
+/** Browser PUT URL for exactly this type and size, valid 2 hours. */
 export function getUploadUrl(key: string, contentType: string, size: number): Promise<string> {
   return presign("PUT", key, UPLOAD_TTL_S, { "content-type": contentType, "content-length": String(size) });
 }
@@ -87,9 +77,7 @@ export function getObjectUrl(key: string, expiresIn = 3600): Promise<string> {
 }
 
 export function generateStorageKey(folder: string, filename: string): string {
-  // Defence in depth: callers allowlist `folder` against MEDIA_FOLDERS
-  // (app/api/upload/route.ts) before this runs, but strip anything
-  // path-traversal-shaped here too.
+  // Callers allowlist `folder` already; this is defence in depth.
   const sanitizedFolder = folder.replace(/[^a-zA-Z0-9_-]/g, "");
   if (!sanitizedFolder) {
     throw new Error("Invalid folder");

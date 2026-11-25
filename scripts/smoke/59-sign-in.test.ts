@@ -1,8 +1,8 @@
 /**
  * Our own sign-in (lib/session.ts, lib/sign-in-codes.ts, lib/actions/auth.ts):
  *
- * - codes: right code once, wrong tries counted across live codes, an
- *   earlier code still works after a new one, the resend gap, per-IP quotas
+ * - codes: right code once, a new code replaces the old, wrong tries per code
+ *   and per address per day, the resend gap, per-IP quotas
  * - code sign-in over HTTP sets a session cookie that opens /account
  * - sign-up: never changes an existing account; applies only in the browser
  *   that asked for it
@@ -89,26 +89,37 @@ describe("sign-in codes", () => {
     await backdateCodes();
   });
 
-  test("an earlier code still works after a new one is sent; using one ends the rest", async () => {
+  test("a new code replaces the old one", async () => {
     const first = await codeFor(target);
     await backdateCodes();
     const second = await codeFor(target);
-    expect(await checkSignInCode(target, first)).toBeNull();
-    if (second !== first) await expect(checkSignInCode(target, second)).rejects.toThrow("no longer valid");
+    if (second !== first) await expect(checkSignInCode(target, first)).rejects.toThrow(CodeError);
+    expect(await checkSignInCode(target, second)).toBeNull();
     await backdateCodes();
   });
 
-  test("wrong tries count against every live code; the third stops them all", async () => {
-    const a = await codeFor(target);
-    await backdateCodes();
-    const b = await codeFor(target);
-    const wrong = ["000000", "111111", "222222"].find((w) => w !== a && w !== b)!;
+  test("wrong tries are counted and the third kills the code", async () => {
+    const code = await codeFor(target);
+    const wrong = code === "000000" ? "111111" : "000000";
     await expect(checkSignInCode(target, wrong)).rejects.toThrow("2 tries left");
     await expect(checkSignInCode(target, wrong)).rejects.toThrow("1 try left");
     await expect(checkSignInCode(target, wrong)).rejects.toThrow("Too many wrong tries");
-    await expect(checkSignInCode(target, a)).rejects.toThrow(CodeError);
-    await expect(checkSignInCode(target, b)).rejects.toThrow(CodeError);
+    await expect(checkSignInCode(target, code)).rejects.toThrow(CodeError);
     await backdateCodes();
+  });
+
+  test("the tenth wrong try of the day stops code sign-in for the address", async () => {
+    const t = { email: testEmail("wrongday") };
+    for (let batch = 0; batch < 4; batch++) {
+      const code = await codeFor(t, undefined, `wrongday-ip-${batch}`);
+      const wrong = code === "000000" ? "111111" : "000000";
+      for (let i = 0; i < 3; i++) await checkSignInCode(t, wrong).catch(() => {});
+      await backdateCodes();
+    }
+    // 12 wrong tries recorded (3 per code): even the right code is refused now.
+    const code = await codeFor(t, undefined, "wrongday-ip-last");
+    await expect(checkSignInCode(t, code)).rejects.toThrow("today");
+    await prisma.signInCode.deleteMany({ where: { createdAt: { gt: new Date(Date.now() - 3_600_000) }, attempts: { gt: 0 } } });
   });
 
   test("the payload comes back with its code", async () => {
