@@ -352,7 +352,9 @@ describe("shop price filter uses the visitor's market price", () => {
       "lib/actions/products.ts",
       "getProducts",
       [{ ...filter, available: { id: { in: [cheapInMarket, plain] } }, limit: 10 }],
-      { ip: IP }
+      // Posted to the page warmed in beforeAll: on a fresh dev server only its
+      // bundle holds this action.
+      { ip: IP, cookie: admin.cookie, postTo: "/admin/products" }
     );
     ok(r);
     return (r.value as { data: Array<{ id: string }> }).data.map((p) => p.id).sort();
