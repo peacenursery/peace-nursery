@@ -197,6 +197,19 @@ describe("what a delivery earns", () => {
     expect(discounted.earning).toBe(plain.earning);
     expect(discounted.platformDiscount).toBe(15_000);
   });
+
+  test("paid online, the gateway fee is on what the customer paid, not on Peace Nursery's coupon", () => {
+    const line = { kind: "OUTLET", unitPaise: 100_000, quantity: 1, supplyPaise: null, commissionPercent: 10 };
+    const plain = deliveryEarning([line], 0, true);
+    const discounted = deliveryEarning([{ ...line, platformDiscountPaise: 15_000 }], 0, true);
+    // Customer paid 850 of the 1000: 2% of 850 = 17, not 2% of 1000 = 20.
+    expect(plain.gateway).toBe(2_000);
+    expect(discounted.gateway).toBe(1_700);
+    expect(discounted.earning).toBe(plain.earning + 300);
+    // Sale, commission and taxes are on the full price either way.
+    const s = Object.fromEntries(discounted.statement.map((x) => [x.kind, x.amount]));
+    expect(s).toMatchObject({ SALE: 100_000, COMMISSION: -10_000, PLATFORM_DISCOUNT: 0 });
+  });
 });
 
 describe("a partner's cash-on-delivery order", () => {

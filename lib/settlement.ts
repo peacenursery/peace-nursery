@@ -61,10 +61,11 @@ export type StatementLine = { kind: string; amount: number };
  *   − commission, GST on it, TCS and TDS — on what the customer paid for them
  *   + Peace Nursery products supplied (supply price × qty)
  *   + the delivery fee
- *   − gateway fee on your share (online payments only)
+ *   − gateway fee on what the customer paid for your share (online only)
  *
  * Peace Nursery's own coupon and points never reduce it: they show as a ₹0
- * PLATFORM_DISCOUNT line for the record. `earning` is the sum.
+ * PLATFORM_DISCOUNT line for the record, and no gateway fee is charged on
+ * them, since they were never collected. `earning` is the sum.
  */
 export function deliveryEarning(lines: EarningLine[], feePaise: number, online: boolean) {
   const total: Record<string, number> = {};
@@ -84,8 +85,11 @@ export function deliveryEarning(lines: EarningLine[], feePaise: number, online: 
       add(L.TCS, -Math.round(paid * TCS_RATE));
       add(L.TDS, -Math.round(paid * TDS_RATE));
       add(L.PLATFORM_DISCOUNT, 0);
-      gatewayBase += paid;
-      return { commission, supplyPaise: null, platformDiscount: Math.max(0, l.platformDiscountPaise ?? 0) };
+      // The gateway only charged on what the customer actually paid: Peace
+      // Nursery's coupon and points were never collected, so no fee on them.
+      const platform = Math.min(paid, Math.max(0, l.platformDiscountPaise ?? 0));
+      gatewayBase += paid - platform;
+      return { commission, supplyPaise: null, platformDiscount: platform };
     }
     add(L.SUPPLY, (l.supplyPaise ?? 0) * l.quantity);
     return { commission: null, supplyPaise: l.supplyPaise, platformDiscount: 0 };
