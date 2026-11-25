@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { FilterTabs } from "@/components/admin/admin-pagination";
+import { SearchInput } from "@/components/admin/search-input";
+import { prisma } from "@/lib/prisma";
 import {
   Table,
   TableBody,
@@ -40,7 +42,21 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
   const searchParams = (await props.searchParams) ?? {};
   const status = (searchParams?.status as string) ?? undefined;
 
-  const tickets = await getSupportQueue(status);
+  const search = typeof searchParams?.search === "string" ? searchParams.search.trim().toLowerCase() : "";
+
+  const [queue, counts] = await Promise.all([
+    getSupportQueue(status),
+    prisma.supportTicket.groupBy({ by: ["status"], _count: true }),
+  ]);
+  const countOf = new Map(counts.map((c) => [c.status, c._count]));
+  // ponytail: searched in memory over the open queue; move into getSupportQueue if it grows large.
+  const tickets = search
+    ? queue.filter((t) =>
+        `${t.subject} ${t.user?.name ?? ""} ${t.user?.email ?? ""} ${t.order?.orderNumber ?? ""} ${t.outlet?.name ?? ""}`
+          .toLowerCase()
+          .includes(search)
+      )
+    : queue;
 
   return (
     <>
@@ -50,11 +66,13 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
       />
 
       <Panel bodyClassName="p-0">
-        <div className="border-b border-border px-5 py-4">
+        <div className="space-y-3 border-b border-border px-5 py-4">
+          <SearchInput placeholder="Subject, customer, order or outlet…" label="Search conversations" />
+          {/* "All" means everything not closed: getSupportQueue hides closed ones. */}
           <FilterTabs
             param="status"
             label="Filter by ticket status"
-            options={STATUS_FILTERS}
+            options={STATUS_FILTERS.map((f) => ({ ...f, count: countOf.get(f.value) ?? 0 }))}
             active={status}
             pathname="/admin/support"
             searchParams={searchParams}
@@ -63,10 +81,10 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
 
         {tickets.length === 0 ? (
           <EmptyRow
-            message={status ? "Nothing in this queue" : "No conversations yet"}
+            message={status || search ? "Nothing matches that" : "No conversations yet"}
             hint={
-              status
-                ? "No tickets in that state. Clear the filter to see the rest."
+              status || search
+                ? "Clear the search or the filter to see the rest."
                 : "Tickets appear here when a customer opens the chat widget."
             }
           />

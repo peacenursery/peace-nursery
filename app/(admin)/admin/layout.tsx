@@ -19,7 +19,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
     <SidebarProvider className="pn-admin">
       <AdminSidebar />
-      <SidebarInset className="bg-pn-cream">
+      <SidebarInset className="min-w-0 bg-pn-cream">
         {/* Staff bounce between the admin and the storefront constantly. */}
         <WorkHeader title="Admin" external={{ href: "/", label: "View shop" }}>
           {user && (

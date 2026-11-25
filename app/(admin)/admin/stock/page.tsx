@@ -10,22 +10,37 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AdjustStockDialog } from "@/components/admin/adjust-stock-dialog";
-import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
+import { EmptyRow, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
+import { SearchInput } from "@/components/admin/search-input";
 import { StatusPill } from "@/components/shared/status-pill";
 import { FilterTabs } from "@/components/admin/admin-pagination";
 
 export default async function StockPage(props: PageProps<"/admin/stock">) {
   const searchParams = (await props.searchParams) ?? {};
   const outletId = (searchParams?.outlet as string) ?? undefined;
+  const level = searchParams?.level === "low" || searchParams?.level === "out" ? searchParams.level : undefined;
+  const search = typeof searchParams?.search === "string" ? searchParams.search.trim().toLowerCase() : "";
 
   const [inventory, outlets] = await Promise.all([
     getInventory(outletId),
     getOutlets(),
   ]);
 
-  const lowCount = inventory.filter(
-    (row) => row.available <= row.lowStockThreshold
-  ).length;
+  const isLow = (row: (typeof inventory)[number]) => row.available <= row.lowStockThreshold;
+  const lowCount = inventory.filter(isLow).length;
+  const outCount = inventory.filter((row) => row.available <= 0).length;
+  const units = inventory.reduce((n, row) => n + row.available, 0);
+
+  // ponytail: filtered in memory; getInventory already returns every line. Move to the query if it grows past a few thousand.
+  const rows = inventory
+    .filter((row) => (level === "out" ? row.available <= 0 : level === "low" ? isLow(row) : true))
+    .filter(
+      (row) =>
+        !search ||
+        `${row.variant.product.name} ${row.variant.name} ${row.variant.sku}`.toLowerCase().includes(search)
+    )
+    // What needs restocking first.
+    .sort((a, b) => Number(isLow(b)) - Number(isLow(a)));
 
   return (
     <>
@@ -38,8 +53,32 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
         }
       />
 
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="Stock lines" value={inventory.length} hint={outletId ? "At this outlet" : "Across all outlets"} />
+        <StatTile label="Units available" value={units.toLocaleString("en-IN")} />
+        <StatTile label="Running low" value={lowCount} tone={lowCount ? "warning" : "default"} hint="At or under the threshold" />
+        <StatTile label="Out of stock" value={outCount} tone={outCount ? "warning" : "default"} hint="Can't be sold here" />
+      </div>
+
       <Panel bodyClassName="p-0">
-        <div className="border-b border-border px-5 py-4">
+        <div className="space-y-3 border-b border-border px-5 py-4">
+          <SearchInput placeholder="Product or SKU…" label="Search stock" />
+          <div className="flex items-baseline gap-3">
+            <span className="w-12 shrink-0 text-xs text-muted-foreground">Level</span>
+            <FilterTabs
+              param="level"
+              label="Filter by stock level"
+              options={[
+                { value: "low", label: "Running low", count: lowCount },
+                { value: "out", label: "Out of stock", count: outCount },
+              ]}
+              active={level}
+              pathname="/admin/stock"
+              searchParams={searchParams}
+            />
+          </div>
+          <div className="flex items-baseline gap-3">
+            <span className="w-12 shrink-0 text-xs text-muted-foreground">Outlet</span>
           <FilterTabs
             param="outlet"
             label="Filter by outlet"
@@ -51,13 +90,16 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
             pathname="/admin/stock"
             searchParams={searchParams}
           />
+          </div>
         </div>
 
-        {inventory.length === 0 ? (
+        {rows.length === 0 ? (
           <EmptyRow
-            message="No stock lines"
+            message={level || search ? "Nothing matches that" : "No stock lines"}
             hint={
-              outletId
+              level || search
+                ? "Clear the search or the level filter to see every line."
+                : outletId
                 ? "This outlet holds nothing yet. Clear the filter to see the rest."
                 : "An outlet gets a stock line for each variant it holds."
             }
@@ -78,14 +120,15 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {inventory.map((row) => {
-                  const low = row.available <= row.lowStockThreshold;
+                {rows.map((row) => {
+                  const low = isLow(row);
                   return (
                     <TableRow key={row.id}>
                       <TableCell className="font-medium">
                         {row.variant.product.name}
                         <span className="block text-xs text-muted-foreground">
                           {row.variant.name}
+                          <span className="md:hidden"> · {row.outlet.name}</span>
                         </span>
                       </TableCell>
                       <TableCell className="hidden font-mono text-xs md:table-cell">
@@ -108,7 +151,7 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
                           <StatusPill
                             status="LOW_STOCK"
                             tone="warning"
-                            label={`Low · ${row.lowStockThreshold} or fewer`}
+                            label={row.available <= 0 ? "Out of stock" : `Low · ${row.lowStockThreshold} or fewer`}
                           />
                         ) : (
                           <StatusPill

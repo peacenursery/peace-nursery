@@ -22,6 +22,7 @@ function revalidateRulesSurfaces() {
   updateTag(RULE_FORM_OPTIONS_TAG);
   // Layout scope covers /admin/rules, /new, /[id], /simulate.
   revalidatePath("/admin/rules", "layout");
+  revalidatePath("/admin/coupons");
 }
 
 function revalidateProductSurfaces() {
@@ -109,7 +110,7 @@ export function invalidateReturns() {
 
 /** Gift cards admin. */
 export function invalidateGiftCards() {
-  revalidatePath("/admin/gift-cards", "layout");
+  revalidatePath("/admin/coupons");
 }
 
 /** Support tickets. */

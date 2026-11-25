@@ -686,7 +686,7 @@ describe("validateCoupon", () => {
   test("an unknown code is rejected", async () => {
     const result = await validateCoupon("PNTEST_DOES_NOT_EXIST", ctx(), 100_000);
     expect(result.valid).toBe(false);
-    expect(result.error).toBe("Coupon not found");
+    expect(result.error).toBe("That code isn't valid. Check it and try again.");
     expect(result.discount).toBe(0);
   });
 
@@ -766,7 +766,7 @@ describe("validateCoupon", () => {
     });
     const result = await validateCoupon(cc.code, belowMin, 10_000);
     expect(result.valid).toBe(false);
-    expect(result.error).toBe("Cart does not meet coupon requirements");
+    expect(result.error).toBe("Spend ₹500 or more to use this coupon.");
 
     const aboveMin = ctx({
       cart: { items: [], subtotal: 60_000, totalQuantity: 1 },

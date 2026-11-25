@@ -5,7 +5,7 @@ import { EmptyState } from "@/components/customer/empty-state";
 import Link from "next/link";
 import { Check, CircleAlert, Truck } from "lucide-react";
 import { getCart } from "@/lib/actions/cart";
-import { calculateCartTotal } from "@/lib/actions/commerce";
+import { calculateCartTotal, getEligibleCouponsForCart } from "@/lib/actions/commerce";
 import { Button } from "@/components/ui/button";
 import { CartItemControls } from "@/components/customer/cart-item-controls";
 import { PriceDisplay } from "@/components/customer/price-display";
@@ -27,7 +27,9 @@ import { Reveal, Stagger, StaggerItem } from "@/components/customer/reveal";
 
 export const metadata = { title: "Cart" };
 
-export default async function CartPage() {
+export default async function CartPage(props: PageProps<"/cart">) {
+  const { coupon: couponParam } = await props.searchParams;
+  const coupon = typeof couponParam === "string" ? couponParam : undefined;
   const cart = await getCart();
   const items = cart?.items ?? [];
 
@@ -51,9 +53,10 @@ export default async function CartPage() {
 
   // A planter is offered beside each plant only while the cart holds none:
   // once the customer has chosen one, suggesting another is noise.
-  const [checkout, planters] = await Promise.all([
-    calculateCartTotal(),
+  const [checkout, planters, coupons] = await Promise.all([
+    calculateCartTotal(coupon),
     !hasPlanter && items.some(isPlantLine) ? getPlanterOffers(1) : Promise.resolve([]),
+    getEligibleCouponsForCart(),
   ]);
   // The engine's unit price is the visitor's city price; the variant's own
   // price is only the national one.
@@ -323,7 +326,12 @@ export default async function CartPage() {
           )}
 
           <div className="mt-6 border-t border-border pt-5">
-            <CouponInput appliedCoupon={checkout?.couponCode} />
+            <CouponInput
+              key={coupon ?? ""}
+              appliedCoupon={checkout?.couponCode}
+              rejected={coupon && !checkout?.couponCode ? checkout?.rejectedRules.find((r) => r.ruleType === "COUPON_RULE")?.reason : undefined}
+              offers={coupons?.eligible}
+            />
           </div>
 
           <div className="mt-6 flex items-baseline justify-between border-t border-border pt-5">

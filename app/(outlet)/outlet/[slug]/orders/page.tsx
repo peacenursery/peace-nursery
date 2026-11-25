@@ -7,7 +7,7 @@ import { outletCan, outletRiders, requireOutletPage } from "@/lib/outlet-guard";
 import { expireDeliveryDeadlines } from "@/lib/deliveries";
 import { daysAgo } from "@/lib/outlet-products";
 import { DELIVERY_STATUS_LABELS, OPEN_DELIVERY_STATUSES, formatArrival } from "@/lib/constants";
-import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
+import { EmptyRow, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { DeliveryActions } from "@/components/outlet/delivery-actions";
 import { ConfirmCashButton } from "@/components/outlet/confirm-cash-button";
@@ -182,9 +182,20 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
         title="Orders"
         description="Accept each new order before its deadline. One you can't do goes to another nursery, so the customer still gets it."
       />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="New, to accept" value={offered.length} tone={offered.length ? "warning" : "default"} />
+        <StatTile label="In progress" value={working.length} />
+        <StatTile label="Delivered this week" value={done.length} />
+        <StatTile
+          label="Cash with riders"
+          value={`₹${cash.reduce((n, c) => n + Number(c._sum.amount ?? 0), 0).toLocaleString("en-IN")}`}
+          hint={cash.length ? "Confirm once counted" : "All handed in"}
+        />
+      </div>
       <Panel title={`Waiting for you (${offered.length})`} bodyClassName="p-0">
         {offered.length === 0 ? (
-          <EmptyRow message="No new orders" hint="A new order shows up here with the time you have to answer it." />
+          // A line, not a 200px empty block above the orders that need work.
+          <p className="px-5 py-4 text-sm text-muted-foreground">No new orders. Each one shows up here with the time you have to answer it.</p>
         ) : (
           <ul className="divide-y">{offered.map(card)}</ul>
         )}

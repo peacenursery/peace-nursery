@@ -12,13 +12,36 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
+import { EmptyRow, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
+import { FilterTabs } from "@/components/admin/admin-pagination";
+import { SearchInput } from "@/components/admin/search-input";
 import { StatusPill } from "@/components/shared/status-pill";
 import { OutletFormDialog } from "@/components/admin/outlet-form-dialog";
 
-export default async function OutletsPage() {
+const STATUS_LABELS: Record<string, string> = {
+  ACTIVE: "Active",
+  APPLIED: "Applied",
+  PAUSED: "Paused",
+  SUSPENDED: "Suspended",
+  REJECTED: "Rejected",
+  CLOSED: "Closed",
+};
+
+export default async function OutletsPage(props: PageProps<"/admin/outlets">) {
   await requirePermissionOrRedirect("outlet", "read");
-  const outlets = await getOutlets();
+  const searchParams = await props.searchParams;
+  const all = await getOutlets();
+  const type = searchParams.type === "OWN" || searchParams.type === "PARTNER" ? searchParams.type : undefined;
+  const status = typeof searchParams.status === "string" ? searchParams.status : undefined;
+  const search = typeof searchParams.search === "string" ? searchParams.search.trim().toLowerCase() : "";
+  const outlets = all.filter(
+    (o) =>
+      (!type || o.type === type) &&
+      (!status || o.status === status) &&
+      (!search || `${o.name} ${o.city}`.toLowerCase().includes(search))
+  );
+  const count = (f: (o: (typeof all)[number]) => boolean) => all.filter(f).length;
+  const statuses = [...new Set(all.map((o) => o.status))];
   const quality = new Map(await Promise.all(outlets.map(async (o) => [o.id, await qualityScore(o.id)] as const)));
 
   return (
@@ -29,9 +52,54 @@ export default async function OutletsPage() {
         actions={<OutletFormDialog />}
       />
 
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="Live" value={count((o) => o.status === "ACTIVE")} hint="Taking orders" />
+        <StatTile label="Own nurseries" value={count((o) => o.type === "OWN")} />
+        <StatTile label="Partners" value={count((o) => o.type === "PARTNER")} />
+        <StatTile
+          label="Applications"
+          value={count((o) => o.status === "APPLIED")}
+          tone={count((o) => o.status === "APPLIED") ? "warning" : "default"}
+          hint="Waiting on a visit"
+          href="/admin/approvals"
+        />
+      </div>
+
       <Panel bodyClassName="p-0">
+        <div className="space-y-3 border-b border-border px-5 py-4">
+          <SearchInput placeholder="Outlet name or city…" label="Search outlets" />
+          <div className="flex items-baseline gap-3">
+            <span className="w-12 shrink-0 text-xs text-muted-foreground">Type</span>
+            <FilterTabs
+              param="type"
+              label="Filter by outlet type"
+              options={[
+                { value: "OWN", label: "Own", count: count((o) => o.type === "OWN") },
+                { value: "PARTNER", label: "Partner", count: count((o) => o.type === "PARTNER") },
+              ]}
+              active={type}
+              pathname="/admin/outlets"
+              searchParams={searchParams}
+            />
+          </div>
+          <div className="flex items-baseline gap-3">
+            <span className="w-12 shrink-0 text-xs text-muted-foreground">Status</span>
+            <FilterTabs
+              param="status"
+              label="Filter by status"
+              options={statuses.map((s) => ({ value: s, label: STATUS_LABELS[s] ?? s, count: count((o) => o.status === s) }))}
+              active={status}
+              pathname="/admin/outlets"
+              searchParams={searchParams}
+            />
+          </div>
+        </div>
         {outlets.length === 0 ? (
-          <EmptyRow message="No outlets yet" hint="Add Peace Nursery's own nursery first." />
+          all.length === 0 ? (
+            <EmptyRow message="No outlets yet" hint="Add Peace Nursery's own nursery first." />
+          ) : (
+            <EmptyRow message="No outlets match that" hint="Clear the search or filters to see them all." />
+          )
         ) : (
           <div className="overflow-x-auto">
             <Table>
@@ -43,17 +111,20 @@ export default async function OutletsPage() {
                   <TableHead className="hidden md:table-cell">City</TableHead>
                   <TableHead className="hidden md:table-cell">Delivers</TableHead>
                   <TableHead className="hidden text-right md:table-cell">Stock lines</TableHead>
-                  <TableHead className="hidden text-right md:table-cell">Own products</TableHead>
+                  <TableHead className="hidden text-right xl:table-cell">Own products</TableHead>
                   <TableHead className="text-right">Quality, 60 days</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {outlets.map((outlet) => (
                   <TableRow key={outlet.id}>
-                    <TableCell className="font-medium">
+                    <TableCell className="min-w-44 font-medium whitespace-normal">
                       <Link href={`/admin/outlets/${outlet.id}`} className="hover:underline">
                         {outlet.name}
                       </Link>
+                      <span className="block text-xs font-normal text-muted-foreground md:hidden">
+                        {outlet.type === "OWN" ? "Own" : "Partner"} · {outlet.city}
+                      </span>
                     </TableCell>
                     <TableCell className="hidden md:table-cell">
                       <StatusPill
@@ -72,7 +143,7 @@ export default async function OutletsPage() {
                       {outlet.courierEnabled && " · courier"}
                     </TableCell>
                     <TableCell className="hidden text-right tabular-nums md:table-cell">{outlet._count.inventory}</TableCell>
-                    <TableCell className="hidden text-right tabular-nums md:table-cell">{outlet._count.products}</TableCell>
+                    <TableCell className="hidden text-right tabular-nums xl:table-cell">{outlet._count.products}</TableCell>
                     <TableCell className="text-right text-sm tabular-nums">
                       {(() => {
                         const q = quality.get(outlet.id)!;

@@ -49,3 +49,7 @@ next-env.d.ts
 .element-survey
 
 firebase-service-account.json
+
+# Local tool output, never source
+.playwright-mcp/
+session-*.md

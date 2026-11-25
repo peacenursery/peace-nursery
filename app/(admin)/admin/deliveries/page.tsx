@@ -5,7 +5,10 @@ import { can, requirePermissionOrRedirect } from "@/lib/auth-guard";
 import { resolveCoverage } from "@/lib/coverage";
 import { expireDeliveryDeadlines } from "@/lib/deliveries";
 import { DELIVERY_STATUS_LABELS, OPEN_DELIVERY_STATUSES } from "@/lib/constants";
-import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
+import Link from "next/link";
+import { EmptyRow, Notice, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
+import { FilterTabs } from "@/components/admin/admin-pagination";
+import { SearchInput } from "@/components/admin/search-input";
 import { StatusPill } from "@/components/shared/status-pill";
 import { DeliveryOverride } from "@/components/admin/delivery-override";
 
@@ -21,7 +24,13 @@ const time = new Intl.DateTimeFormat("en-IN", {
  * The deliveries that need a person (plan §6.5, §9.2): ones nobody could
  * take, offers still waiting on an outlet, and refunds the gateway refused.
  */
-export default async function DeliveriesPage() {
+const LIVE_STATUSES = OPEN_DELIVERY_STATUSES.filter((s) => s !== "OFFERED");
+
+export default async function DeliveriesPage(props: PageProps<"/admin/deliveries">) {
+  const searchParams = await props.searchParams;
+  const status =
+    typeof searchParams.status === "string" && LIVE_STATUSES.includes(searchParams.status) ? searchParams.status : undefined;
+  const search = typeof searchParams.search === "string" ? searchParams.search.trim().slice(0, 40) : "";
   await requirePermissionOrRedirect("order", "read");
   await expireDeliveryDeadlines().catch((error) => console.error("[deliveries] deadline sweep failed", error));
   const [canReassign, canCancel] = await Promise.all([can("order", "reassign"), can("order", "cancel")]);
@@ -38,11 +47,14 @@ export default async function DeliveriesPage() {
     },
   } as const;
 
-  const [held, offered, live, refunds, cash] = await Promise.all([
+  const [held, offered, live, refunds, cash, liveCounts] = await Promise.all([
     prisma.delivery.findMany({ where: { status: "ON_HOLD" }, include, orderBy: { holdExpiresAt: "asc" } }),
     prisma.delivery.findMany({ where: { status: "OFFERED" }, include, orderBy: { offerExpiresAt: "asc" } }),
     prisma.delivery.findMany({
-      where: { status: { in: OPEN_DELIVERY_STATUSES.filter((s) => s !== "OFFERED") } },
+      where: {
+        status: status ?? { in: LIVE_STATUSES },
+        ...(search ? { order: { orderNumber: { contains: search, mode: "insensitive" as const } } } : {}),
+      },
       include,
       orderBy: { createdAt: "asc" },
       take: 50,
@@ -58,7 +70,11 @@ export default async function DeliveriesPage() {
       _sum: { amount: true },
       _min: { createdAt: true },
     }),
+    prisma.delivery.groupBy({ by: ["status"], where: { status: { in: LIVE_STATUSES } }, _count: true }),
   ]);
+  const countOf = new Map(liveCounts.map((c) => [c.status, c._count]));
+  const liveTotal = liveCounts.reduce((n, c) => n + c._count, 0);
+  const cashTotal = cash.reduce((n, c) => n + Number(c._sum.amount ?? 0), 0);
   const cashOutlets = new Map(
     (
       await prisma.outlet.findMany({ where: { id: { in: cash.map((c) => c.outletId) } }, select: { id: true, name: true } })
@@ -81,28 +97,26 @@ export default async function DeliveriesPage() {
   }
 
   const row = (d: (typeof held)[number], note?: string) => (
-    <li key={d.id} className="space-y-2 px-5 py-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+    <li key={d.id} className="space-y-2 px-5 py-3.5">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+        <div className="min-w-0">
           <p className="font-medium">
-            {d.order.orderNumber}
+            <Link href={`/admin/orders?search=${encodeURIComponent(d.order.orderNumber)}`} className="font-mono hover:underline">
+              {d.order.orderNumber}
+            </Link>
             <span className="text-sm font-normal text-muted-foreground">
               {" "}
-              · {d.outlet?.name ?? "No outlet"} · {d.mode === "COURIER" ? "courier" : "local"} · {d.order.address?.pincode}
+              · {d.outlet?.name ?? "No outlet"} · {d.mode === "COURIER" ? "Courier" : "Local"} · {d.order.address?.pincode}
             </span>
           </p>
-          {note && <p className="text-sm text-muted-foreground">{note}</p>}
+          {/* One line of items: the list was a row each, which made 30 deliveries a 5,000px page. */}
+          <p className="truncate text-sm text-muted-foreground">
+            {d.items.map((i) => `${i.quantity} × ${i.name}${i.kind === "OUTLET" ? " (outlet product)" : ""}`).join(", ")}
+          </p>
+          {note && <p className="text-sm text-pn-warning-ink">{note}</p>}
         </div>
         <StatusPill status={d.status} label={DELIVERY_STATUS_LABELS[d.status]} />
       </div>
-      <ul className="text-sm">
-        {d.items.map((i) => (
-          <li key={i.id}>
-            {i.quantity} × {i.name}
-            {i.kind === "OUTLET" && <span className="text-muted-foreground"> (outlet product)</span>}
-          </li>
-        ))}
-      </ul>
       {(options.has(d.id) || canCancel) && (
         <DeliveryOverride
           deliveryId={d.id}
@@ -121,37 +135,39 @@ export default async function DeliveriesPage() {
         description="One delivery per outlet per order. What no outlet accepts in time waits here, then is cancelled and refunded."
       />
 
-      <Panel title={`Nobody could take these (${held.length})`} bodyClassName="p-0">
-        {held.length === 0 ? (
-          <EmptyRow message="Nothing on hold" />
-        ) : (
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile label="Nobody could take" value={held.length} tone={held.length ? "warning" : "default"} hint="Cancelled and refunded if left" />
+        <StatTile label="Waiting to accept" value={offered.length} hint="Offered to an outlet" />
+        <StatTile label="On their way" value={liveTotal} hint="Accepted, packing or out" />
+        <StatTile
+          label="Cash not handed in"
+          value={`₹${cashTotal.toLocaleString("en-IN")}`}
+          tone={cashTotal ? "warning" : "default"}
+          hint={cash.length ? `${cash.length} outlet${cash.length > 1 ? "s" : ""}` : "All settled"}
+        />
+      </div>
+
+      {held.length === 0 && offered.length === 0 && refunds.length === 0 ? (
+        <Notice tone="success">Nothing needs you right now: every delivery has an outlet.</Notice>
+      ) : null}
+
+      {held.length > 0 && (
+        <Panel title={`Nobody could take these (${held.length})`} description="Give each to another outlet, or cancel and refund." bodyClassName="p-0">
           <ul className="divide-y">
             {held.map((d) =>
               row(d, d.holdExpiresAt ? `Cancelled and refunded automatically at ${time.format(d.holdExpiresAt)}` : undefined)
             )}
           </ul>
-        )}
-      </Panel>
+        </Panel>
+      )}
 
-      <Panel title={`Waiting for an outlet to accept (${offered.length})`} bodyClassName="p-0">
-        {offered.length === 0 ? (
-          <EmptyRow message="No open offers" />
-        ) : (
+      {offered.length > 0 && (
+        <Panel title={`Waiting for an outlet to accept (${offered.length})`} bodyClassName="p-0">
           <ul className="divide-y">
             {offered.map((d) => row(d, d.offerExpiresAt ? `Moves on at ${time.format(d.offerExpiresAt)}` : undefined))}
           </ul>
-        )}
-      </Panel>
-
-      <Panel title={`On their way (${live.length})`} bodyClassName="p-0">
-        {live.length === 0 ? (
-          <EmptyRow message="Nothing in progress" />
-        ) : (
-          <ul className="divide-y">
-            {live.map((d) => row(d, d.status === "DELIVERY_FAILED" ? `Attempt failed: ${d.failReason}` : undefined))}
-          </ul>
-        )}
-      </Panel>
+        </Panel>
+      )}
 
       {cash.length > 0 && (
         <Panel
@@ -195,6 +211,28 @@ export default async function DeliveriesPage() {
           </ul>
         </Panel>
       )}
+
+      <Panel title="On their way" bodyClassName="p-0">
+        <div className="space-y-3 border-b border-border px-5 py-4">
+          <SearchInput placeholder="Order number…" label="Search deliveries by order number" />
+          <FilterTabs
+            param="status"
+            label="Filter by delivery status"
+            options={LIVE_STATUSES.map((s) => ({ value: s, label: DELIVERY_STATUS_LABELS[s], count: countOf.get(s) ?? 0 }))}
+            active={status}
+            pathname="/admin/deliveries"
+            searchParams={searchParams}
+          />
+        </div>
+        {live.length === 0 ? (
+          <EmptyRow message={status || search ? "No deliveries match that" : "Nothing in progress"} />
+        ) : (
+          <ul className="divide-y">
+            {live.map((d) => row(d, d.status === "DELIVERY_FAILED" ? `Attempt failed: ${d.failReason}` : undefined))}
+          </ul>
+        )}
+        {live.length === 50 && <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">Showing the oldest 50. Filter or search to narrow it.</p>}
+      </Panel>
     </>
   );
 }

@@ -5,6 +5,7 @@ import { ChevronDown } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
 import { walletSummary } from "@/lib/settlement";
+import { daysAgo } from "@/lib/outlet-products";
 import {
   LEDGER_KIND_EXPLAINED,
   LEDGER_KIND_LABELS,
@@ -14,6 +15,7 @@ import {
 import { EmptyRow, Notice, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { CancelWithdrawalButton, WithdrawForm } from "@/components/outlet/withdraw-form";
+import { DailyBars, perDay } from "@/components/shared/charts";
 
 const rupees = (paise: number) => `₹${(Math.abs(paise) / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const signed = (paise: number) => `${paise < 0 ? "−" : "+"}${rupees(paise)}`;
@@ -23,6 +25,11 @@ const date = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "
 const LINE_ORDER = [
   "SALE", "SUPPLY", "DELIVERY_FEE", "SHOP_COUPON", "PLATFORM_DISCOUNT", "COMMISSION", "COMMISSION_GST",
   "TCS", "TDS", "GATEWAY_FEE", "COD_CASH", "RECOVERY", "EARNING", "TRANSFER", "REVERSAL",
+];
+
+/** What an order earned you: the statement lines, less cash kept and payouts. */
+const EARNED_KINDS = [
+  "SALE", "SUPPLY", "DELIVERY_FEE", "SHOP_COUPON", "COMMISSION", "COMMISSION_GST", "TCS", "TDS", "GATEWAY_FEE", "RECOVERY", "EARNING",
 ];
 
 /**
@@ -49,7 +56,7 @@ export default async function OutletEarningsPage(props: { params: Promise<{ slug
     );
   }
 
-  const [wallet, entries, requests] = await Promise.all([
+  const [wallet, entries, requests, earned] = await Promise.all([
     walletSummary(outletId),
     prisma.outletLedgerEntry.findMany({
       where: { outletId },
@@ -58,6 +65,10 @@ export default async function OutletEarningsPage(props: { params: Promise<{ slug
       take: 200,
     }),
     prisma.withdrawalRequest.findMany({ where: { outletId }, orderBy: { createdAt: "desc" }, take: 10 }),
+    prisma.outletLedgerEntry.findMany({
+      where: { outletId, kind: { in: EARNED_KINDS }, createdAt: { gte: daysAgo(30) } },
+      select: { createdAt: true, amount: true },
+    }),
   ]);
   const open = requests.find((r) => r.status === "REQUESTED");
 
@@ -102,6 +113,10 @@ export default async function OutletEarningsPage(props: { params: Promise<{ slug
           <StatTile key={t.label} {...t} />
         ))}
       </div>
+
+      <Panel title="Earned, last 30 days" description="Your share of each delivered order, after commission, taxes and fees.">
+        <DailyBars label="Earned" money points={perDay(earned.map((e) => ({ at: e.createdAt, value: e.amount / 100 })), 30)} />
+      </Panel>
 
       <Panel title="Withdraw">
         {open ? (

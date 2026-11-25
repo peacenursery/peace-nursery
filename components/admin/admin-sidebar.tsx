@@ -58,8 +58,8 @@ const navSections = [
     items: [
       { title: "Orders", href: "/admin/orders", icon: ShoppingBag },
       { title: "Deliveries", href: "/admin/deliveries", icon: Truck },
-      { title: "Rules & coupons", href: "/admin/rules", icon: Scale },
-      { title: "Gift cards", href: "/admin/gift-cards", icon: Gift },
+      { title: "Coupons & gift cards", href: "/admin/coupons", icon: Gift },
+      { title: "Pricing rules", href: "/admin/rules", icon: Scale },
     ],
   },
   {

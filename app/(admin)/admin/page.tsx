@@ -25,6 +25,7 @@ import { orderStatusLabel } from "@/lib/constants"
 import { can } from "@/lib/auth-guard"
 import { demandByMarket, moneySplit, opsCounts, owedToPartnersPaise } from "@/lib/ops-metrics"
 import { byOutlet, deliveredLines, reportRange } from "@/lib/finance-report"
+import { BarList, DailyBars, perDay } from "@/components/shared/charts"
 
 const rupees = (paise: number) => formatCurrency(paise / 100)
 
@@ -113,7 +114,7 @@ export default async function AdminDashboardPage() {
         </div>
       )}
 
-      {money && (
+      {money && lines && (
         <Panel title="Delivered, last 30 days">
           <dl className="grid grid-cols-2 gap-4 text-sm lg:grid-cols-4">
             <div>
@@ -134,46 +135,39 @@ export default async function AdminDashboardPage() {
               <dd className="text-lg font-semibold tabular-nums">{owed === null ? "—" : rupees(owed)}</dd>
             </div>
           </dl>
+          <div className="mt-6">
+            <DailyBars
+              label="Delivered sales"
+              money
+              points={perDay(lines.map((l) => ({ at: l.deliveredAt, value: l.paidPaise / 100 })), 30)}
+            />
+          </div>
         </Panel>
       )}
 
       {(lines || demand) && (
         <div className="grid gap-4 lg:grid-cols-2">
           {lines && (
-          <Panel title="By outlet, 30 days" bodyClassName="p-0">
+          <Panel title="Sales by outlet, 30 days" bodyClassName={partners.length ? undefined : "p-0"}>
             {partners.length === 0 ? (
               <EmptyRow message="Nothing delivered yet" />
             ) : (
-              <Table>
-                <TableBody>
-                  {partners.map((o) => (
-                    <TableRow key={o.outlet}>
-                      <TableCell>{o.outlet}</TableCell>
-                      <TableCell className="text-muted-foreground">{o.type === "PARTNER" ? "Partner" : "Own"}</TableCell>
-                      <TableCell className="text-right tabular-nums">{rupees(o.sales)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <BarList
+                format={rupees}
+                rows={partners.map((o) => ({ label: o.outlet, note: o.type === "PARTNER" ? "Partner" : "Own", value: o.sales }))}
+              />
             )}
           </Panel>
           )}
           {demand && (
-          <Panel title="Demand by city, 30 days" bodyClassName="p-0">
+          <Panel title="Demand by city, 30 days" bodyClassName={demand.length ? undefined : "p-0"}>
             {demand.length === 0 ? (
               <EmptyRow message="No orders yet" />
             ) : (
-              <Table>
-                <TableBody>
-                  {demand.map((d) => (
-                    <TableRow key={d.area}>
-                      <TableCell>{d.area}</TableCell>
-                      <TableCell className="text-right tabular-nums">{d.orders} orders</TableCell>
-                      <TableCell className="text-right tabular-nums">{rupees(d.valuePaise)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <BarList
+                rows={demand.map((d) => ({ label: d.area, note: rupees(d.valuePaise), value: d.orders }))}
+                format={(n) => `${n} order${n === 1 ? "" : "s"}`}
+              />
             )}
           </Panel>
           )}

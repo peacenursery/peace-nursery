@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { can, requireAdminOrRedirect } from "@/lib/auth-guard";
 import { listingMargins } from "@/lib/viability";
 import { MIN_CONTRIBUTION_MARGIN_RUPEES } from "@/lib/constants";
-import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
+import { Notice, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { Button } from "@/components/ui/button";
 import { ReviewDecision } from "@/components/admin/review-decision";
@@ -97,14 +97,26 @@ export default async function ApprovalsPage() {
         description="What outlets have submitted, waiting on a decision. The outlet is told either way."
       />
 
+      {/* What's waiting at a glance; each tile jumps to its list. */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {canOutlet && <StatTile label="Nursery applications" value={applications.length} href="#applications" tone={applications.length ? "warning" : "default"} />}
+        {canPublish && <StatTile label="New outlet products" value={products.length} href="#products" tone={products.length ? "warning" : "default"} />}
+        {canPublish && <StatTile label="Partner listings" value={listings.length} href="#listings" tone={listings.length ? "warning" : "default"} />}
+        <StatTile label="Outlet requests" value={requests.length} href="#requests" tone={requests.length ? "warning" : "default"} />
+      </div>
+      {applications.length + products.length + listings.length + requests.length === 0 && (
+        <Notice tone="success">All caught up: nothing is waiting on a decision.</Notice>
+      )}
+
       {canOutlet && (
+        <section id="applications" className="scroll-mt-20">
         <Panel
           title={`Nursery applications (${applications.length})`}
           description="Visit, check the plants and paperwork, then set the outlet Active and give it a delivery area."
           bodyClassName="p-0"
         >
           {applications.length === 0 ? (
-            <EmptyRow message="No applications waiting" />
+            <p className="px-5 py-4 text-sm text-muted-foreground">Nothing waiting.</p>
           ) : (
             <ul className="divide-y">
               {applications.map((o) => (
@@ -128,12 +140,14 @@ export default async function ApprovalsPage() {
             </ul>
           )}
         </Panel>
+        </section>
       )}
 
       {canPublish && (
+        <section id="products" className="scroll-mt-20">
         <Panel title={`New outlet products (${products.length})`} bodyClassName="p-0">
           {products.length === 0 ? (
-            <EmptyRow message="Nothing to review" />
+            <p className="px-5 py-4 text-sm text-muted-foreground">Nothing waiting.</p>
           ) : (
             <ul className="divide-y">
               {products.map((p) => (
@@ -159,16 +173,18 @@ export default async function ApprovalsPage() {
             </ul>
           )}
         </Panel>
+        </section>
       )}
 
       {canPublish && (
+        <section id="listings" className="scroll-mt-20">
         <Panel
           title={`Partner listings (${listings.length})`}
           description={`Check the plant fits its size band and we keep at least ₹${MIN_CONTRIBUTION_MARGIN_RUPEES} a unit after the supply price and gateway fee.`}
           bodyClassName="p-0"
         >
           {listings.length === 0 ? (
-            <EmptyRow message="Nothing to review" />
+            <p className="px-5 py-4 text-sm text-muted-foreground">Nothing waiting.</p>
           ) : (
             <ul className="divide-y">
               {listings.map((l, i) => {
@@ -225,11 +241,13 @@ export default async function ApprovalsPage() {
             </ul>
           )}
         </Panel>
+        </section>
       )}
 
+      <section id="requests" className="scroll-mt-20">
       <Panel title={`Outlet requests (${requests.length})`} bodyClassName="p-0">
         {requests.length === 0 ? (
-          <EmptyRow message="Nothing to review" />
+          <p className="px-5 py-4 text-sm text-muted-foreground">Nothing waiting.</p>
         ) : (
           <ul className="divide-y">
             {requests.map((r) => {
@@ -260,6 +278,7 @@ export default async function ApprovalsPage() {
           </ul>
         )}
       </Panel>
+      </section>
     </>
   );
 }

@@ -5,7 +5,8 @@ import { evaluateSegmentsForUsers } from "@/lib/segments";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { SearchInput } from "@/components/admin/search-input";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
-import { AdminPagination } from "@/components/admin/admin-pagination";
+import { AdminPagination, FilterTabs } from "@/components/admin/admin-pagination";
+import { prisma } from "@/lib/prisma";
 import {
   Table,
   TableBody,
@@ -18,9 +19,11 @@ import { formatDate } from "@/lib/utils";
 import { requirePermissionOrRedirect } from "@/lib/auth-guard";
 
 function segmentLabel(slug: string) {
+  if (slug.toUpperCase() === "VIP") return "VIP";
   const words = slug.replace(/_/g, " ").toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
 
 export default async function CustomersPage(
   props: PageProps<"/admin/customers">
@@ -36,7 +39,14 @@ export default async function CustomersPage(
   const page = Number(searchParams?.page ?? 1);
   const search = (searchParams?.search as string) ?? undefined;
 
-  const result = await getUsers({ page, search });
+  const kind =
+    searchParams?.kind === "shoppers" || searchParams?.kind === "staff" ? searchParams.kind : undefined;
+
+  const [result, staffCount, everyone] = await Promise.all([
+    getUsers({ page, search, kind }),
+    prisma.user.count({ where: { memberships: { some: {} } } }),
+    prisma.user.count(),
+  ]);
 
   // Batched deliberately: one pair of grouped queries for the whole page
   // rather than two per row. Surfaced here so an admin writing a
@@ -53,11 +63,23 @@ export default async function CustomersPage(
       />
 
       <Panel bodyClassName="p-0">
-        <div className="border-b border-border px-5 py-4">
+        <div className="space-y-3 border-b border-border px-5 py-4">
           {/* Was a bare form that reloaded on submit and lost the page. */}
           <SearchInput
             placeholder="Name, email or phone…"
             label="Search customers"
+          />
+          {/* Riders, packers and managers are users too; they swamped the shoppers. */}
+          <FilterTabs
+            param="kind"
+            label="Shoppers or staff"
+            options={[
+              { value: "shoppers", label: "Shoppers", count: everyone - staffCount },
+              { value: "staff", label: "Staff", count: staffCount },
+            ]}
+            active={kind}
+            pathname="/admin/customers"
+            searchParams={searchParams}
           />
         </div>
 
@@ -80,7 +102,7 @@ export default async function CustomersPage(
                     <TableHead className="hidden md:table-cell">Email</TableHead>
                     <TableHead className="hidden md:table-cell">Phone</TableHead>
                     <TableHead className="text-right">Orders</TableHead>
-                    <TableHead className="hidden md:table-cell">Segments</TableHead>
+                    <TableHead className="hidden md:table-cell">Segments / role</TableHead>
                     <TableHead className="hidden md:table-cell">Joined</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -97,8 +119,13 @@ export default async function CustomersPage(
                               {user.name?.charAt(0)?.toUpperCase() ?? "U"}
                             </AvatarFallback>
                           </Avatar>
-                          <span className="font-medium">
-                            {user.name ?? "No name given"}
+                          <span className="min-w-0">
+                            <span className="block font-medium">
+                              {user.name ?? "No name given"}
+                            </span>
+                            <span className="block truncate text-xs text-muted-foreground md:hidden">
+                              {user.email}
+                            </span>
                           </span>
                         </div>
                       </TableCell>
@@ -111,7 +138,16 @@ export default async function CustomersPage(
                       </TableCell>
                       <TableCell className="hidden md:table-cell">
                         <div className="flex flex-wrap gap-1">
-                          {(segmentsByUser.get(user.id) ?? []).length === 0 ? (
+                          {user.memberships.map((m) => (
+                            <span
+                              key={m.id}
+                              className="inline-flex rounded-full bg-pn-neutral-200 px-2 py-0.5 text-xs text-pn-neutral-700"
+                            >
+                              {m.role.name.replace(/^Outlet /, "")}
+                              {m.outlet ? ` · ${m.outlet.name}` : ""}
+                            </span>
+                          ))}
+                          {user.memberships.length > 0 ? null : (segmentsByUser.get(user.id) ?? []).length === 0 ? (
                             <span className="text-sm text-muted-foreground">
                               None
                             </span>

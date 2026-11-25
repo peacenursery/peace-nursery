@@ -26,6 +26,7 @@ import {
 } from "@/components/admin/page-header";
 import { orderStatusLabel } from "@/lib/constants";
 import { requirePermissionOrRedirect } from "@/lib/auth-guard";
+import { BarList, DailyBars, perDay } from "@/components/shared/charts";
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-IN", {
@@ -69,6 +70,11 @@ export default async function AnalyticsPage() {
   const totalRevenue = dailyOrders.reduce((sum, d) => sum + d.revenue, 0);
   const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
   const maxStatusCount = Math.max(...byStatus.map((s) => s.count), 1);
+  // Days with no orders are missing from dailyOrders; perDay fills them in.
+  const byDay = new Map(dailyOrders.map((d) => [d.date, d]));
+  const days = perDay([], 30);
+  const ordersPerDay = days.map((d) => ({ ...d, value: byDay.get(d.date)?.count ?? 0 }));
+  const salesPerDay = days.map((d) => ({ ...d, value: Number(byDay.get(d.date)?.revenue ?? 0) }));
 
   return (
     <>
@@ -90,6 +96,15 @@ export default async function AnalyticsPage() {
           value={formatCurrency(avgOrderValue)}
           icon={<TrendingUp aria-hidden />}
         />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Panel title="Orders per day">
+          <DailyBars label="Orders" points={ordersPerDay} />
+        </Panel>
+        <Panel title="Sales per day" description="Order value, by the day it was placed.">
+          <DailyBars label="Sales" money points={salesPerDay} />
+        </Panel>
       </div>
 
       <Panel title="Shopping funnel">
@@ -171,30 +186,14 @@ export default async function AnalyticsPage() {
           )}
         </Panel>
 
-        <Panel title="Top products" bodyClassName="p-0">
+        <Panel title="Top products" description="By sales." bodyClassName={productAnalytics.length ? undefined : "p-0"}>
           {productAnalytics.length === 0 ? (
             <EmptyRow message="No products sold yet" />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Product</TableHead>
-                  <TableHead className="text-right">Revenue</TableHead>
-                  <TableHead className="text-right">Units</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {productAnalytics.map((p, i) => (
-                  <TableRow key={i}>
-                    <TableCell className="font-medium">{p.name}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCurrency(Number(p.revenue))}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{p.unitsSold}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <BarList
+              format={formatCurrency}
+              rows={productAnalytics.map((p) => ({ label: p.name, note: `${p.unitsSold} sold`, value: Number(p.revenue) }))}
+            />
           )}
         </Panel>
 
@@ -286,34 +285,6 @@ export default async function AnalyticsPage() {
         </Panel>
       </div>
 
-      <Panel title="Daily orders" bodyClassName="p-0">
-        {dailyOrders.length === 0 ? (
-          <EmptyRow message="No orders in the last 30 days" />
-        ) : (
-          <div className="max-h-100 overflow-y-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead className="text-right">Orders</TableHead>
-                  <TableHead className="text-right">Revenue</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {dailyOrders.map((day, i) => (
-                  <TableRow key={i}>
-                    <TableCell>{day.date}</TableCell>
-                    <TableCell className="text-right tabular-nums">{day.count}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatCurrency(Number(day.revenue))}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-      </Panel>
     </>
   );
 }

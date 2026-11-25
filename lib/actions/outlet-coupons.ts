@@ -5,8 +5,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireOutlet } from "@/lib/outlet-guard";
 import { recordAudit } from "@/lib/audit";
-import { idSchema, optionalTextSchema, parseOrThrow } from "@/lib/validation";
-import { toPaise } from "@/lib/commerce/money";
+import { idSchema, parseOrThrow } from "@/lib/validation";
+import { simpleCouponRule, simpleCouponSchema, type SimpleCouponInput } from "@/lib/coupon-rule";
 
 /**
  * A partner's own coupons. They discount only the shop's own products (the
@@ -18,28 +18,6 @@ import { toPaise } from "@/lib/commerce/money";
  * usage limits and the per-customer limit work exactly as for Peace
  * Nursery's own.
  */
-
-const createSchema = z
-  .object({
-    code: z
-      .string()
-      .trim()
-      .toUpperCase()
-      .regex(/^[A-Z0-9_-]{3,20}$/, "Use 3–20 letters, numbers, - or _"),
-    type: z.enum(["PERCENT", "FLAT"]),
-    /** Percent (1–90) or rupees off. */
-    value: z.number().finite().positive("Enter the discount"),
-    /** Rupees spent on this shop's products before it applies. */
-    minOrder: z.number().finite().min(0).max(1_000_000).nullable().optional(),
-    /** Cap on a percentage discount, in rupees. */
-    maxDiscount: z.number().finite().positive().max(100_000).nullable().optional(),
-    usageLimit: z.number().int().positive().max(1_000_000).nullable().optional(),
-    perUserLimit: z.number().int().positive().max(100).nullable().optional(),
-    endAt: z.string().datetime({ offset: true }).nullable().optional(),
-    description: optionalTextSchema(200).optional(),
-  })
-  .refine((d) => d.type !== "PERCENT" || d.value <= 90, { message: "At most 90% off", path: ["value"] })
-  .refine((d) => d.type !== "FLAT" || d.value <= 10_000, { message: "At most ₹10,000 off", path: ["value"] });
 
 export async function getOutletCoupons(slug: string) {
   const access = await requireOutlet(slug, "outlet_coupon", "manage");
@@ -64,22 +42,9 @@ export async function getOutletCoupons(slug: string) {
   }));
 }
 
-export async function createOutletCoupon(
-  slug: string,
-  input: {
-    code: string;
-    type: "PERCENT" | "FLAT";
-    value: number;
-    minOrder?: number | null;
-    maxDiscount?: number | null;
-    usageLimit?: number | null;
-    perUserLimit?: number | null;
-    endAt?: string | null;
-    description?: string;
-  }
-) {
+export async function createOutletCoupon(slug: string, input: SimpleCouponInput) {
   const access = await requireOutlet(slug, "outlet_coupon", "manage");
-  const data = parseOrThrow(createSchema, input);
+  const data = parseOrThrow(simpleCouponSchema, input);
   if (access.outlet.type !== "PARTNER") throw new Error("Peace Nursery's own outlets use Peace Nursery's coupons");
   if (access.outlet.status !== "ACTIVE") throw new Error("Your shop has to be live to run coupons");
   if (await prisma.couponCode.findUnique({ where: { code: data.code } })) {
@@ -91,18 +56,10 @@ export async function createOutletCoupon(
       name: `${access.outlet.name}: ${data.code}`,
       slug: `shop-${access.outlet.slug}-${data.code.toLowerCase()}`.slice(0, 120),
       description: data.description ?? `${data.type === "PERCENT" ? `${data.value}%` : `₹${data.value}`} off ${access.outlet.name}'s products`,
-      type: "COUPON_RULE",
-      status: "ACTIVE",
+      ...simpleCouponRule(data),
+      // A shop hands out its own codes; the cart never lists them.
       visibility: "COUPON_REQUIRED",
-      // cart.subtotal here means this shop's products only (lib/commerce/coupon.ts).
-      conditions: data.minOrder
-        ? { operator: "AND", rules: [{ field: "cart.subtotal", operator: "GREATER_THAN_OR_EQUAL", value: toPaise(data.minOrder) }] }
-        : {},
-      actions: { type: data.type === "PERCENT" ? "PERCENT_DISCOUNT" : "FLAT_DISCOUNT", value: data.value },
-      maximumDiscount: data.type === "PERCENT" ? (data.maxDiscount ?? null) : null,
-      usageLimit: data.usageLimit ?? null,
-      perUserLimit: data.perUserLimit ?? 1,
-      endAt: data.endAt ? new Date(data.endAt) : null,
+      status: "ACTIVE",
       ownerOutletId: access.outlet.id,
       createdBy: access.userId,
       couponCode: { create: { code: data.code } },

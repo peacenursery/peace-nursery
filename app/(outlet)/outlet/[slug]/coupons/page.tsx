@@ -2,13 +2,10 @@ export const dynamic = "force-dynamic";
 
 import { notFound } from "next/navigation";
 import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
-import { getOutletCoupons } from "@/lib/actions/outlet-coupons";
-import { EmptyRow, Notice, PageHeader, Panel } from "@/components/admin/page-header";
-import { StatusPill } from "@/components/shared/status-pill";
-import { CouponStatusButton, NewCouponForm } from "@/components/outlet/coupon-forms";
-
-const date = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
-const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+import { createOutletCoupon, getOutletCoupons, setOutletCouponStatus } from "@/lib/actions/outlet-coupons";
+import { Notice, PageHeader, Panel } from "@/components/admin/page-header";
+import { NewCouponForm } from "@/components/outlet/coupon-forms";
+import { CouponList } from "@/components/shared/coupon-list";
 
 /**
  * The shop's own coupons: codes it hands out that take money off its own
@@ -39,45 +36,23 @@ export default async function OutletCouponsPage(props: { params: Promise<{ slug:
 
       {access.outlet.status === "ACTIVE" ? (
         <Panel title="New coupon">
-          <NewCouponForm slug={slug} />
+          <NewCouponForm
+            create={createOutletCoupon.bind(null, slug)}
+            spendLabel="Minimum spend on your products (₹)"
+            note="Works only on your own products. Commission is charged on the price after the discount."
+          />
         </Panel>
       ) : (
         <Notice>You can create coupons once your shop is live.</Notice>
       )}
 
       <Panel title="Your coupons" bodyClassName="p-0">
-        {coupons.length === 0 ? (
-          <EmptyRow message="No coupons yet" hint="Create one above, then give the code to your customers." />
-        ) : (
-          <ul className="divide-y text-sm">
-            {coupons.map((c) => {
-              const off = c.action.type === "PERCENT_DISCOUNT" ? `${c.action.value}% off` : `${rupees(c.action.value)} off`;
-              const min = c.conditions.rules?.[0]?.value;
-              const expired = c.endAt && c.endAt < new Date();
-              return (
-                <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-                  <div className="min-w-0">
-                    <p>
-                      <span className="font-mono font-semibold">{c.code}</span> · {off}
-                      {c.maximumDiscount && <span className="text-muted-foreground"> up to {rupees(c.maximumDiscount)}</span>}
-                      {min ? <span className="text-muted-foreground"> · on {rupees(min / 100)}+ of your products</span> : null}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Used {c.usedCount}
-                      {c.usageLimit ? ` of ${c.usageLimit}` : ""} times · {c.perUserLimit ?? "unlimited"} per customer · discount
-                      given {rupees(c.discountGiven)}
-                      {c.endAt && ` · ${expired ? "ended" : "ends"} ${date.format(c.endAt)}`}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <StatusPill status={expired ? "EXPIRED" : c.status} />
-                    {!expired && <CouponStatusButton slug={slug} ruleId={c.id} active={c.status === "ACTIVE"} />}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        <CouponList
+          coupons={coupons}
+          toggleFor={(c) => setOutletCouponStatus.bind(null, slug, { ruleId: c.id, status: c.status === "ACTIVE" ? "PAUSED" : "ACTIVE" })}
+          spendSuffix=" of your products"
+          emptyHint="Create one above, then give the code to your customers."
+        />
       </Panel>
     </>
   );

@@ -3,17 +3,35 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { TicketPercent } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { ChoiceGroup } from "@/components/customer/choice-group";
-import { createOutletCoupon, setOutletCouponStatus } from "@/lib/actions/outlet-coupons";
+import type { SimpleCouponInput } from "@/lib/coupon-rule";
 
 const num = (s: string) => (s.trim() === "" ? null : Number(s));
+const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
-/** A new coupon for this shop's own products. The shop funds the discount. */
-export function NewCouponForm({ slug }: { slug: string }) {
+/**
+ * A new discount code: shops for their own products, admins for the whole
+ * store. `create` is the server action that saves it; an admin's comes back
+ * with `live: false` when the discount is big enough to need a second admin.
+ */
+export function NewCouponForm({
+  create,
+  note,
+  spendLabel = "Minimum spend (₹)",
+  canShowInCart,
+}: {
+  create: (input: SimpleCouponInput) => Promise<unknown>;
+  note: string;
+  spendLabel?: string;
+  /** Offer "list it in the cart" (Peace Nursery's coupons only). */
+  canShowInCart?: boolean;
+}) {
   const [code, setCode] = useState("");
   const [type, setType] = useState<"PERCENT" | "FLAT">("PERCENT");
   const [value, setValue] = useState("");
@@ -22,6 +40,7 @@ export function NewCouponForm({ slug }: { slug: string }) {
   const [usageLimit, setUsageLimit] = useState("");
   const [perUser, setPerUser] = useState("1");
   const [endDate, setEndDate] = useState("");
+  const [showInCart, setShowInCart] = useState(true);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
 
@@ -35,6 +54,21 @@ export function NewCouponForm({ slug }: { slug: string }) {
     setEndDate("");
   }
 
+  // The coupon in one sentence, as a shopper would hear it.
+  const v = Number(value) || 0;
+  const summary = v
+    ? [
+        type === "PERCENT" ? `${v}% off` : `${inr(v)} off`,
+        type === "PERCENT" && num(maxDiscount) ? `up to ${inr(Number(maxDiscount))}` : null,
+        num(minOrder) ? `on ${inr(Number(minOrder))} or more` : null,
+        `${num(perUser) ?? "any number of"} use${num(perUser) === 1 ? "" : "s"} per customer`,
+        num(usageLimit) ? `first ${num(usageLimit)} uses only` : null,
+        endDate ? `until ${new Date(endDate).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : null,
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : null;
+
   return (
     <form
       className="space-y-4"
@@ -42,7 +76,7 @@ export function NewCouponForm({ slug }: { slug: string }) {
         e.preventDefault();
         startTransition(async () => {
           try {
-            await createOutletCoupon(slug, {
+            const result = await create({
               code,
               type,
               value: Number(value),
@@ -52,8 +86,13 @@ export function NewCouponForm({ slug }: { slug: string }) {
               perUserLimit: num(perUser),
               // End of that day in India.
               endAt: endDate ? new Date(`${endDate}T23:59:59+05:30`).toISOString() : null,
+              ...(canShowInCart ? { showInCart } : {}),
             });
-            toast.success(`Coupon ${code.toUpperCase()} is live`);
+            if (result && typeof result === "object" && "live" in result && !result.live) {
+              toast.info(`${code.toUpperCase()} is saved. A discount this big needs a second admin to approve it: open it under Pricing rules.`);
+            } else {
+              toast.success(`Coupon ${code.toUpperCase()} is live`);
+            }
             reset();
             router.refresh();
           } catch (error) {
@@ -80,7 +119,7 @@ export function NewCouponForm({ slug }: { slug: string }) {
             id="pn-coupon-code"
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ""))}
-            placeholder="GREENLEAF10"
+            placeholder="DIWALI10"
             maxLength={20}
             required
           />
@@ -96,7 +135,7 @@ export function NewCouponForm({ slug }: { slug: string }) {
           </div>
         )}
         <div className="space-y-1.5">
-          <Label htmlFor="pn-coupon-min">Minimum spend on your products (₹)</Label>
+          <Label htmlFor="pn-coupon-min">{spendLabel}</Label>
           <Input id="pn-coupon-min" inputMode="decimal" value={minOrder} onChange={(e) => setMinOrder(e.target.value)} placeholder="None" />
         </div>
         <div className="space-y-1.5">
@@ -112,9 +151,21 @@ export function NewCouponForm({ slug }: { slug: string }) {
           <Input id="pn-coupon-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">
-        Works only on your own products. Commission is charged on the price after the discount.
-      </p>
+      {canShowInCart && (
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox checked={showInCart} onCheckedChange={(c) => setShowInCart(c === true)} />
+          Show it in the cart, so shoppers can tap to apply it
+          <span className="text-muted-foreground">(untick for a secret code you hand out)</span>
+        </label>
+      )}
+
+      {/* How it reads to a shopper. */}
+      <div className="flex items-center gap-2 rounded-lg border border-dashed border-pn-green-700 bg-pn-sage-100 px-3 py-2 text-sm">
+        <TicketPercent className="size-4 shrink-0 text-pn-green-700" aria-hidden />
+        <span className="font-mono font-semibold">{code || "CODE"}</span>
+        <span className="text-muted-foreground">· {summary ?? "fill in the discount to see it here"}</span>
+      </div>
+      <p className="text-xs text-muted-foreground">{note}</p>
       <Button type="submit" className="h-11 md:h-8" disabled={pending || !code || !Number(value)} aria-busy={pending}>
         <ButtonSpinner pending={pending} />
         Create coupon
@@ -123,7 +174,8 @@ export function NewCouponForm({ slug }: { slug: string }) {
   );
 }
 
-export function CouponStatusButton({ slug, ruleId, active }: { slug: string; ruleId: string; active: boolean }) {
+/** Pause a coupon or switch it back on; `toggle` is the bound server action. */
+export function CouponStatusButton({ toggle, active }: { toggle: () => Promise<unknown>; active: boolean }) {
   const [pending, startTransition] = useTransition();
   const router = useRouter();
   return (
@@ -134,7 +186,7 @@ export function CouponStatusButton({ slug, ruleId, active }: { slug: string; rul
       onClick={() =>
         startTransition(async () => {
           try {
-            await setOutletCouponStatus(slug, { ruleId, status: active ? "PAUSED" : "ACTIVE" });
+            await toggle();
             toast.success(active ? "Coupon paused" : "Coupon switched back on");
             router.refresh();
           } catch (error) {

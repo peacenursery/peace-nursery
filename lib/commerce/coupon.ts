@@ -35,7 +35,7 @@ export async function validateCoupon(
   });
 
   if (!couponCode) {
-    return { valid: false, discount: 0, error: "Coupon not found" };
+    return { valid: false, discount: 0, error: "That code isn't valid. Check it and try again." };
   }
 
   return validateRuleBasedCoupon(couponCode, context, subtotalPaise, lineTotals);
@@ -120,6 +120,20 @@ async function validateRuleBasedCoupon(
 
   const conditions = rule.conditions as unknown as ConditionGroup;
   if (!evaluateConditions(conditions, context)) {
+    // The common case, a minimum spend, said in numbers the shopper can act on.
+    const min = conditions?.rules?.find(
+      (r) => "field" in r && r.field === "cart.subtotal" && r.operator === "GREATER_THAN_OR_EQUAL"
+    ) as { value?: number } | undefined;
+    if (typeof min?.value === "number" && subtotalPaise < min.value) {
+      const need = `₹${Math.ceil(min.value / 100).toLocaleString("en-IN")}`;
+      return {
+        valid: false,
+        discount: 0,
+        error: ownerOutletId
+          ? `Spend ${need} or more on that shop's products to use this coupon.`
+          : `Spend ${need} or more to use this coupon.`,
+      };
+    }
     return { valid: false, discount: 0, error: "Cart does not meet coupon requirements" };
   }
 

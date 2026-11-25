@@ -5,10 +5,11 @@ import { ChevronRight, Clock } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { qualityScore } from "@/lib/quality";
 import { QUALITY_MIN_DELIVERIES, QUALITY_WINDOW_DAYS } from "@/lib/constants";
-import { requireOutletPage } from "@/lib/outlet-guard";
-import { staleStockCutoff } from "@/lib/outlet-products";
+import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
+import { daysAgo, staleStockCutoff } from "@/lib/outlet-products";
 import { Notice, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
+import { DailyBars, perDay } from "@/components/shared/charts";
 
 export default async function OutletDashboard(props: { params: Promise<{ slug: string }> }) {
   const { slug } = await props.params;
@@ -17,7 +18,8 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
   const staleBefore = staleStockCutoff();
   const base = `/outlet/${slug}`;
 
-  const [offers, products, listings, stockLines, stale, low, requests, areas, rejected, quality] = await Promise.all([
+  const canSeeOrders = outletCan(access, "outlet_order", "read");
+  const [offers, products, listings, stockLines, stale, low, requests, areas, rejected, quality, delivered] = await Promise.all([
     prisma.delivery.count({ where: { outletId, status: "OFFERED" } }),
     prisma.product.groupBy({
       by: ["status"],
@@ -45,6 +47,12 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
       take: 5,
     }),
     qualityScore(outletId),
+    canSeeOrders
+      ? prisma.delivery.findMany({
+          where: { outletId, status: "DELIVERED", deliveredAt: { gte: daysAgo(30) } },
+          select: { deliveredAt: true },
+        })
+      : null,
   ]);
 
   const count = (rows: { _count: { _all: number } }[], key: string, field: "status" | "listingStatus") =>
@@ -99,6 +107,12 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
           <StatTile key={n.label} {...n} tone={n.value > 0 ? "warning" : "default"} />
         ))}
       </section>
+
+      {delivered && (
+        <Panel title="Orders delivered, last 30 days">
+          <DailyBars label="Orders delivered" points={perDay(delivered.map((d) => ({ at: d.deliveredAt })), 30)} />
+        </Panel>
+      )}
 
       {rejected.length > 0 && (
         <Panel title="Sent back by the catalogue team" description="Fix these and send them for review again." bodyClassName="p-0">

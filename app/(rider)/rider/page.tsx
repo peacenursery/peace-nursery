@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { EmptyRow, Notice, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
 import { RunMap } from "@/components/rider/run-map-loader";
 import { StatusPill } from "@/components/shared/status-pill";
+import { DailyBars, perDay } from "@/components/shared/charts";
 import { RiderActions } from "@/components/rider/rider-actions";
 import { DeliveryChat } from "@/components/shared/delivery-chat";
 import { getDeliveryChatUnread } from "@/lib/actions/delivery-chat";
@@ -55,7 +56,7 @@ export default async function RiderPage() {
   const session = await auth();
   const riderId = session!.user!.id!;
 
-  const [run, history, cash] = await Promise.all([
+  const [run, history, cash, doneDays] = await Promise.all([
     prisma.delivery.findMany({
       // Only while they still ride for that outlet: a removed rider loses the addresses.
       where: {
@@ -104,6 +105,11 @@ export default async function RiderPage() {
     prisma.cashCollection.findMany({
       where: { riderId, mode: "CASH", depositedAt: null },
       select: { amount: true, outlet: { select: { name: true } } },
+    }),
+    // Every one, for the chart: the list below stops at 30.
+    prisma.delivery.findMany({
+      where: { riderId, status: "DELIVERED", deliveredAt: { gt: daysAgo(14) } },
+      select: { deliveredAt: true },
     }),
   ]);
   const [dueRows, unread] = await Promise.all([
@@ -329,6 +335,12 @@ export default async function RiderPage() {
           </section>
         );
       })}
+
+      {doneDays.length > 0 && (
+        <Panel title="Your deliveries, last 14 days">
+          <DailyBars label="Deliveries" points={perDay(doneDays.map((d) => ({ at: d.deliveredAt })), 14)} />
+        </Panel>
+      )}
 
       <Panel title="Delivered in the last 14 days" bodyClassName="p-0">
         {history.length === 0 ? (

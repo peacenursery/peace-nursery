@@ -126,14 +126,14 @@ export default async function ProductsPage(
                                 alt=""
                                 width={40}
                                 height={40}
-                                className="size-10 rounded-md object-cover"
+                                className="size-10 shrink-0 rounded-md object-cover"
                               />
                             ) : (
                               // Says which products still need photography,
                               // rather than a grey square that reads as a
                               // loading state.
                               <span
-                                className="flex size-10 items-center justify-center rounded-md bg-pn-sage-100 text-pn-sage-400"
+                                className="flex size-10 shrink-0 items-center justify-center rounded-md bg-pn-sage-100 text-pn-sage-400"
                                 title="No image yet"
                               >
                                 <LeafMark className="size-4" />
@@ -141,7 +141,8 @@ export default async function ProductsPage(
                             )}
                             <Link
                               href={`/admin/products/${product.id}`}
-                              className="font-medium hover:underline"
+                              // Cells don't wrap; a long name ran into the SKU column.
+                              className="min-w-40 font-medium whitespace-normal hover:underline"
                             >
                               {product.name}
                             </Link>

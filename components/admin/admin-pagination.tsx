@@ -79,7 +79,8 @@ export function FilterTabs({
   label,
 }: {
   param: string;
-  options: { value: string; label: string }[];
+  /** `count`, when given, shows beside the label (how many are in it). */
+  options: { value: string; label: string; count?: number }[];
   active?: string;
   pathname: string;
   searchParams: Record<string, string | string[] | undefined>;
@@ -108,6 +109,9 @@ export function FilterTabs({
             }
           >
             {option.label}
+            {"count" in option && option.count !== undefined && (
+              <span className="ml-1.5 tabular-nums opacity-70">{option.count}</span>
+            )}
           </Link>
         );
       })}

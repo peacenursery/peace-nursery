@@ -19,6 +19,7 @@ import {
   FilterTabs,
 } from "@/components/admin/admin-pagination";
 import { formatDate } from "@/lib/utils";
+import { prisma } from "@/lib/prisma";
 
 /**
  * Request type is a category, not a state, so it renders as a neutral pill
@@ -50,7 +51,11 @@ export default async function ReturnsPage(props: PageProps<"/admin/returns">) {
   const page = Number(searchParams?.page ?? 1);
   const status = (searchParams?.status as string) ?? undefined;
 
+  // getReturnRequests checks the permission, so the counts run after it.
   const result = await getReturnRequests({ page, status });
+  const countOf = new Map(
+    (await prisma.returnRequest.groupBy({ by: ["status"], _count: true })).map((c) => [c.status as string, c._count])
+  );
 
   return (
     <>
@@ -64,7 +69,7 @@ export default async function ReturnsPage(props: PageProps<"/admin/returns">) {
           <FilterTabs
             param="status"
             label="Filter by status"
-            options={STATUS_FILTERS}
+            options={STATUS_FILTERS.map((f) => ({ ...f, count: countOf.get(f.value) ?? 0 }))}
             active={status}
             pathname="/admin/returns"
             searchParams={searchParams}

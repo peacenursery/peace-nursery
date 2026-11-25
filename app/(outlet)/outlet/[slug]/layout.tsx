@@ -33,7 +33,7 @@ export default async function OutletLayout(props: {
   return (
     <SidebarProvider className="pn-admin">
       <OutletSidebar slug={access.outlet.slug} permissions={nav} offers={offers} />
-      <SidebarInset className="bg-pn-cream">
+      <SidebarInset className="min-w-0 bg-pn-cream">
         <WorkHeader
           title={access.outlet.name}
           badge={access.outlet.status !== "ACTIVE" && <StatusPill status={access.outlet.status} />}

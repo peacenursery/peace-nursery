@@ -24,7 +24,8 @@ export async function getOrderAnalytics(days = 30) {
   for (const order of orders) {
     ordersByStatus[order.status] = (ordersByStatus[order.status] ?? 0) + 1;
 
-    const day = order.createdAt.toISOString().split("T")[0];
+    // The India day, so a 1 a.m. order isn't counted on the day before.
+    const day = order.createdAt.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
     if (!dailyMap[day]) dailyMap[day] = { count: 0, revenue: 0 };
     dailyMap[day].count += 1;
     dailyMap[day].revenue += Number(order.total);
@@ -128,7 +129,8 @@ export async function getRevenueByDay(days = 30) {
 
   const dailyRevenue: Record<string, number> = {};
   for (const order of orders) {
-    const day = order.createdAt.toISOString().split("T")[0];
+    // The India day, so a 1 a.m. order isn't counted on the day before.
+    const day = order.createdAt.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
     dailyRevenue[day] = (dailyRevenue[day] ?? 0) + Number(order.total);
   }
 

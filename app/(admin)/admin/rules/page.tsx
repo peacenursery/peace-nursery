@@ -77,8 +77,8 @@ export default async function RulesPage(props: {
   return (
     <>
       <PageHeader
-        title="Commerce rules"
-        description="Pricing, delivery, promotions and coupons all evaluate through one engine."
+        title="Pricing rules"
+        description="The full rule builder: city prices, delivery fees, promotions and conditional coupons. For a simple discount code, use Coupons & gift cards."
         actions={
           <>
             <Button variant="outline" size="sm" asChild>

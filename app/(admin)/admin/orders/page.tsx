@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { getOrders } from "@/lib/actions/orders";
+import { prisma } from "@/lib/prisma";
 import { formatDate } from "@/lib/utils";
 
 import { OrderStatusDropdown } from "@/components/admin/order-status-dropdown";
@@ -29,18 +30,22 @@ function formatCurrency(amount: number) {
   }).format(amount);
 }
 
-const STATUS_FILTERS = Object.values(ORDER_STATUSES).map((status) => ({
-  value: status,
-  label: orderStatusLabel(status),
-}));
-
 export default async function OrdersPage(props: PageProps<"/admin/orders">) {
   const searchParams = (await props.searchParams) ?? {};
   const page = Number(searchParams?.page ?? 1);
   const search = (searchParams?.search as string) ?? undefined;
   const status = (searchParams?.status as string) ?? undefined;
 
+  // getOrders checks the permission, so the counts run after it.
   const result = await getOrders({ page, search, status });
+  const counts = new Map(
+    (await prisma.order.groupBy({ by: ["status"], _count: true })).map((c) => [c.status as string, c._count])
+  );
+  const statusFilters = Object.values(ORDER_STATUSES).map((value) => ({
+    value,
+    label: orderStatusLabel(value),
+    count: counts.get(value) ?? 0,
+  }));
 
   return (
     <>
@@ -50,7 +55,8 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
       />
 
       <Panel bodyClassName="p-0">
-        <div className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-4">
+        {/* Search on its own row: beside nine status chips it was squeezed to "Order nur". */}
+        <div className="space-y-3 border-b border-border px-5 py-4">
           <SearchInput
             placeholder="Order number, name or email…"
             label="Search orders"
@@ -60,7 +66,7 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
           <FilterTabs
             param="status"
             label="Filter by status"
-            options={STATUS_FILTERS}
+            options={statusFilters}
             active={status}
             pathname="/admin/orders"
             searchParams={searchParams}
@@ -94,8 +100,12 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                 <TableBody>
                   {result.data.map((order) => (
                     <TableRow key={order.id}>
-                      <TableCell className="font-mono text-sm whitespace-nowrap">
-                        {order.orderNumber}
+                      <TableCell className="whitespace-nowrap">
+                        <span className="font-mono text-sm">{order.orderNumber}</span>
+                        {/* Customer and date columns hide on a phone; keep them here. */}
+                        <p className="text-xs text-muted-foreground md:hidden">
+                          {order.user.name ?? order.user.email} · {formatDate(order.createdAt)}
+                        </p>
                       </TableCell>
                       <TableCell className="hidden md:table-cell">
                         <p className="text-sm font-medium">

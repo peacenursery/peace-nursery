@@ -24,11 +24,14 @@ export async function getCurrentUser() {
   });
 }
 
-export async function getUsers(params: PaginationParams = {}) {
+export async function getUsers(params: PaginationParams & { kind?: "shoppers" | "staff" } = {}) {
   await requirePermission("user", "read");
-  const { page = 1, limit = ADMIN_ITEMS_PER_PAGE, search } = params;
+  const { page = 1, limit = ADMIN_ITEMS_PER_PAGE, search, kind } = params;
 
   const where: Record<string, unknown> = {};
+  // Staff hold a membership (platform or outlet role); shoppers hold none.
+  if (kind === "staff") where.memberships = { some: {} };
+  if (kind === "shoppers") where.memberships = { none: {} };
   if (search) {
     where.OR = [
       { name: { contains: search, mode: "insensitive" } },
