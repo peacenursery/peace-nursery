@@ -239,6 +239,10 @@ Setup:
    - **Utility** templates for order updates, with the variables listed in `lib/sms.ts`.
    - Set `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_OTP_TEMPLATE`, `WHATSAPP_DELIVERY_TEMPLATE`, `WHATSAPP_TPL_*`, and `WHATSAPP_OTP_LANGUAGE` (`en_US` for English (US)).
    - Without these, dev prints codes to the server log (`[auth:dry-run]`), and production refuses phone sign-in.
+   - `WHATSAPP_OTP_TEXT` (default `login`) fills the sign-in template's `{{2}}`.
+   - **Testing switches.** Keep both empty in production:
+     - `WHATSAPP_ONLY_TO=917631189755,…`: WhatsApp goes only to these numbers; every other send (codes, delivery codes, order updates) is skipped and logged.
+     - `DEV_OTP_CODE=123456`: every sign-in code is that one and nothing is sent. The code ignores it when `NODE_ENV=production`, so it can't become a master code on the live site.
 2. **Firebase** (SMS backup; optional, because the button stays hidden without it): enable Authentication → Phone, switch to Blaze (the first 10 SMS a day are free), set the SMS region policy to India only, add your domains, and set the three `NEXT_PUBLIC_FIREBASE_*` values.
 3. **Email codes**: Resend (`RESEND_API_KEY`, with a verified sending domain).
 

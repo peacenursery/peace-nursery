@@ -1,13 +1,15 @@
 "use server";
 
+import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { landingFor } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
 import { verifyFirebasePhoneToken } from "@/lib/phone-otp";
 import { auth } from "@/lib/auth";
 import { hashPassword, verifyPassword } from "@/lib/password";
-import { startSession } from "@/lib/session";
+import { endAllSessions, startSession } from "@/lib/session";
 import { CodeError, checkSignInCode, sendSignInCode, type Target } from "@/lib/sign-in-codes";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { safeNext } from "@/lib/constants";
@@ -65,23 +67,30 @@ const nameSchema = z
   .transform((s) => s.trim())
   .pipe(z.string().min(2, "Please enter your name").max(100, "Please enter your name"));
 
-type SignUpPayload = { name: string; passwordHash: string };
+/**
+ * A pending sign-up rides on its code. `browser` is the SHA-256 of a random
+ * value in this browser's SIGNUP_COOKIE: the name and password apply only
+ * when the code is confirmed in the browser that asked for them, so nobody
+ * can plant their password on an address by starting a sign-up for it.
+ */
+type SignUpPayload = { name: string; passwordHash: string; browser: string };
+const SIGNUP_COOKIE = "pn_signup";
+const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
 
 const findByTarget = (t: Target) =>
   prisma.user.findFirst({ where: "email" in t ? { email: { equals: t.email, mode: "insensitive" } } : { loginPhone: t.phone } });
 
-/** The account for a proven email or phone, created on first sign-in. */
-async function userForTarget(t: Target, signUp?: SignUpPayload) {
+/**
+ * The account for a proven email or phone, created on first sign-in. A
+ * sign-up's name and password only ever go into a NEW account: an existing
+ * one is just signed in, unchanged (its owner changes a password through
+ * "forgot password" → /auth/reset, signed in).
+ */
+async function userForTarget(t: Target, signUp?: Omit<SignUpPayload, "browser">) {
   const existing = await findByTarget(t);
   if (existing) {
-    if (!signUp && ("phone" in t || existing.emailVerified)) return existing;
-    return prisma.user.update({
-      where: { id: existing.id },
-      data: {
-        ...("email" in t && !existing.emailVerified ? { emailVerified: new Date() } : {}),
-        ...(signUp ? { passwordHash: signUp.passwordHash, name: existing.name ?? signUp.name } : {}),
-      },
-    });
+    if ("phone" in t || existing.emailVerified) return existing;
+    return prisma.user.update({ where: { id: existing.id }, data: { emailVerified: new Date() } });
   }
   try {
     return await prisma.user.create({
@@ -129,13 +138,17 @@ export async function verifyCode(identifier: string, code: string, next: string)
   const token = parseOrError(codeSchema, code);
   if (!token.success) return { ok: false, error: token.error };
 
-  let payload: unknown;
+  let payload: SignUpPayload | null;
   try {
-    payload = await checkSignInCode(id.data, token.data);
+    payload = (await checkSignInCode(id.data, token.data)) as SignUpPayload | null;
   } catch (error) {
     return failed(error);
   }
-  const user = await userForTarget(id.data, (payload as SignUpPayload | null) ?? undefined);
+  const jar = await cookies();
+  const mine = jar.get(SIGNUP_COOKIE)?.value;
+  jar.delete(SIGNUP_COOKIE);
+  const signUp = payload?.browser && mine && sha256(mine) === payload.browser ? payload : undefined;
+  const user = await userForTarget(id.data, signUp);
   return signInAndLand(user.id, next);
 }
 
@@ -177,9 +190,17 @@ export async function signUp(input: { name: string; identifier: string; password
   const password = parseOrError(passwordSchema, input.password);
   if (!password.success) return { ok: false, error: password.error };
 
-  // The account is only created (or its password set) once the code proves
-  // the address is theirs. Whether it already exists is never said.
-  const payload: SignUpPayload = { name: name.data, passwordHash: await hashPassword(password.data) };
+  // The account is only created once the code proves the address is theirs,
+  // in this browser. Whether it already exists is never said.
+  const browser = randomBytes(24).toString("base64url");
+  (await cookies()).set(SIGNUP_COOKIE, browser, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 15 * 60,
+  });
+  const payload: SignUpPayload = { name: name.data, passwordHash: await hashPassword(password.data), browser: sha256(browser) };
   try {
     await sendSignInCode(id.data, await clientKey(), payload);
     return { ok: true };
@@ -188,12 +209,17 @@ export async function signUp(input: { name: string; identifier: string; password
   }
 }
 
-/** Sets a new password for the signed-in user (the end of "forgot password"). */
+/**
+ * Sets a new password for the signed-in user (the end of "forgot password"),
+ * and signs out every other browser: whoever knew the old one is out.
+ */
 export async function updatePassword(password: string): Promise<AuthResult> {
   const parsed = parseOrError(passwordSchema, password);
   if (!parsed.success) return { ok: false, error: parsed.error };
   const session = await auth();
   if (!session) return { ok: false, error: "Your session has ended. Sign in with a code first." };
   await prisma.user.update({ where: { id: session.user.id }, data: { passwordHash: await hashPassword(parsed.data) } });
+  await endAllSessions(session.user.id);
+  await startSession(session.user.id);
   redirect("/account");
 }

@@ -92,8 +92,20 @@ describe("signed in but roleless -> never ok (privilege escalation check)", () =
 
 // ── 3. SUPER_ADMIN -> every static admin route renders ok with content ────
 
+/** Old addresses that now forward on purpose, and where to. */
+const MOVED: Record<string, string> = {
+  // Gift cards live on the coupons page now (app/(admin)/admin/gift-cards/page.tsx).
+  "/admin/gift-cards": "/admin/coupons#gift-cards",
+};
+
 describe("SUPER_ADMIN -> static admin routes render ok", () => {
-  for (const route of staticRoutes) {
+  for (const [from, to] of Object.entries(MOVED)) {
+    test(`${from} as SUPER_ADMIN -> forwards to ${to}`, async () => {
+      const r = await renderCheck(from, { cookie: admin.cookie, ip: IP });
+      expect(r.kind === "redirect" && r.to, explain(r)).toBe(to);
+    });
+  }
+  for (const route of staticRoutes.filter((r) => !(r.url in MOVED))) {
     // /admin/support redirects to /admin on purpose while the support chat is
     // deferred (SUPPORT_CHAT_ENABLED, lib/constants.ts).
     test.skipIf(route.url.startsWith("/admin/support") && !SUPPORT_CHAT_ENABLED)(

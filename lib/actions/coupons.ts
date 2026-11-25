@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requirePermission } from "@/lib/auth-guard";
+import { can, requirePermission } from "@/lib/auth-guard";
 import { invalidateRules } from "@/lib/cache/invalidate";
 import { isHighRiskRule } from "@/lib/constants";
 import { parseOrThrow } from "@/lib/validation";
@@ -22,7 +22,10 @@ export async function createStoreCoupon(input: SimpleCouponInput) {
   }
 
   const fields = simpleCouponRule(data);
-  const needsApproval = isHighRiskRule({
+  // Going live is publishing, which takes coupon:update (publishRule). Without
+  // it the coupon waits as a draft, like a high-risk one.
+  const canPublish = await can("coupon", "update");
+  const needsApproval = !canPublish || isHighRiskRule({
     actions: fields.actions,
     conditions: fields.conditions,
     maximumDiscount: fields.maximumDiscount,

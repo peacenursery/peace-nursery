@@ -32,11 +32,29 @@ export function whatsAppConfigured(): boolean {
 }
 
 /**
+ * WHATSAPP_ONLY_TO: comma-separated numbers (country code, no "+", e.g.
+ * 917631189755). When set, WhatsApp goes to those numbers only; anything
+ * else is skipped and logged, so a test setup never messages a real
+ * customer. Leave it empty in production. Covers every send in this file:
+ * sign-in codes, delivery codes and order updates.
+ */
+function skippedByAllowlist(phone: string, what: string): boolean {
+  const only = (process.env.WHATSAPP_ONLY_TO ?? "")
+    .split(",")
+    .map((n) => n.replace(/\D/g, ""))
+    .filter(Boolean);
+  const to = phone.replace(/\D/g, "");
+  if (only.length === 0 || only.includes(to)) return false;
+  console.info(`[whatsapp:only-to] skipped ${what} to …${to.slice(-4)} (not in WHATSAPP_ONLY_TO)`);
+  return true;
+}
+
+/**
  * Sends `otp` to `phone` (digits with country code, no "+") using an
  * approved authentication template with a copy-code button. Throws on failure
  * so the caller can tell the user (or log it).
  *
- *   WHATSAPP_OTP_TEMPLATE       sign-in  — {{1}} the code, {{2}} `detail` (what it's for)
+ *   WHATSAPP_OTP_TEMPLATE       sign-in  — {{1}} the code, {{2}} `detail` (WHATSAPP_OTP_TEXT, default "login")
  *   WHATSAPP_DELIVERY_TEMPLATE  handover — {{1}} the code only (pass no `detail`)
  * Meta caps every authentication-template value at 15 characters (error
  * 132018), so `detail` must fit.
@@ -45,8 +63,13 @@ export async function sendWhatsAppOtp(
   phone: string,
   otp: string,
   template = process.env.WHATSAPP_OTP_TEMPLATE,
-  detail: string | null = "login"
+  detail: string | null = process.env.WHATSAPP_OTP_TEXT || "login"
 ): Promise<void> {
+  if (skippedByAllowlist(phone, "a code")) {
+    // Outside production the code is still visible, for testing with other numbers.
+    if (process.env.NODE_ENV !== "production") console.info(`[whatsapp:only-to] the code was ${otp}`);
+    return;
+  }
   const res = await fetch(
     `https://graph.facebook.com/${GRAPH_VERSION}/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`,
     {
@@ -140,6 +163,7 @@ export async function verifyFirebasePhoneToken(idToken: string): Promise<string 
  * `phone` is digits with country code, no "+". Throws on failure.
  */
 export async function sendWhatsAppTemplate(phone: string, template: string, vars: string[]): Promise<void> {
+  if (skippedByAllowlist(phone, template)) return;
   const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
     method: "POST",
     headers: { authorization: `Bearer ${process.env.WHATSAPP_TOKEN}`, "content-type": "application/json" },

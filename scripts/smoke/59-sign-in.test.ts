@@ -1,10 +1,13 @@
 /**
  * Our own sign-in (lib/session.ts, lib/sign-in-codes.ts, lib/actions/auth.ts):
  *
- * - codes: right code once, wrong code counted, third try kills it, a new
- *   code kills the old one, the resend gap, sign-up payload round-trip
+ * - codes: right code once, wrong tries counted across live codes, an
+ *   earlier code still works after a new one, the resend gap, per-IP quotas
  * - code sign-in over HTTP sets a session cookie that opens /account
- * - password sign-in, wrong password, expired and deleted sessions
+ * - sign-up: never changes an existing account; applies only in the browser
+ *   that asked for it
+ * - password sign-in, wrong password, expired and deleted sessions; a
+ *   password change signs out every other browser
  * - the Firebase SMS fallback refuses forged tokens; phone sign-in is India-only
  *
  * Codes are captured from the dry-run log line: this process runs with no
@@ -21,19 +24,20 @@ import { testEmail } from "../harness/env";
 import { hashPassword } from "@/lib/password";
 import { issueSession, hashToken } from "@/lib/session";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
-import { verifyFirebasePhoneToken } from "@/lib/phone-otp";
+import { sendWhatsAppOtp, sendWhatsAppTemplate, verifyFirebasePhoneToken } from "@/lib/phone-otp";
+import { createHash } from "node:crypto";
 import { checkSignInCode, sendSignInCode, CodeError } from "@/lib/sign-in-codes";
 
 const IP = fileIp(import.meta.url);
 const AUTH = "lib/actions/auth.ts";
 
-for (const k of ["WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_OTP_TEMPLATE", "RESEND_API_KEY"]) delete process.env[k];
+for (const k of ["WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_OTP_TEMPLATE", "RESEND_API_KEY", "DEV_OTP_CODE", "WHATSAPP_ONLY_TO"]) delete process.env[k];
 
-/** Sends a code in-process and returns it from the dry-run log line. */
-async function codeFor(target: { email: string } | { phone: string }, payload?: object): Promise<string> {
+/** Sends a code in-process (from `ip`) and returns it from the dry-run log line. */
+async function codeFor(target: { email: string } | { phone: string }, payload?: object, ip = "test-ip-a"): Promise<string> {
   const spy = spyOn(console, "info").mockImplementation(() => {});
   try {
-    await sendSignInCode(target, `test-${Math.random()}`, payload);
+    await sendSignInCode(target, ip, payload);
     const line = String(spy.mock.calls.at(-1)?.[0] ?? "");
     const code = /: (\d{6})$/.exec(line)?.[1];
     if (!code) throw new Error(`no code in log line: ${line}`);
@@ -53,7 +57,18 @@ const sessionCookieFrom = (res: Response) =>
     ?.split(";")[0];
 
 // One address per concern: the 5-codes-an-hour limit is real here too.
-const emails = [testEmail("codes"), testEmail("httpcode"), testEmail("pw"), testEmail("expired")];
+const emails = [
+  testEmail("codes"),
+  testEmail("httpcode"),
+  testEmail("pw"),
+  testEmail("expired"),
+  testEmail("quota"),
+  testEmail("taken"),
+  testEmail("newsignup"),
+  testEmail("othersignup"),
+  testEmail("pwchange"),
+];
+const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
 const PHONE = "+919000000101";
 
 afterAll(async () => {
@@ -74,24 +89,32 @@ describe("sign-in codes", () => {
     await backdateCodes();
   });
 
-  test("wrong tries are counted and the third kills the code", async () => {
-    const code = await codeFor(target);
-    const wrong = code === "000000" ? "111111" : "000000";
-    await expect(checkSignInCode(target, wrong)).rejects.toThrow("2 tries left");
-    await expect(checkSignInCode(target, wrong)).rejects.toThrow("1 try left");
-    await expect(checkSignInCode(target, wrong)).rejects.toThrow("Too many wrong tries");
-    await expect(checkSignInCode(target, code)).rejects.toThrow(CodeError);
+  test("an earlier code still works after a new one is sent; using one ends the rest", async () => {
+    const first = await codeFor(target);
+    await backdateCodes();
+    const second = await codeFor(target);
+    expect(await checkSignInCode(target, first)).toBeNull();
+    if (second !== first) await expect(checkSignInCode(target, second)).rejects.toThrow("no longer valid");
     await backdateCodes();
   });
 
-  test("a new code kills the old one; the payload comes back", async () => {
-    const old = await codeFor(target);
+  test("wrong tries count against every live code; the third stops them all", async () => {
+    const a = await codeFor(target);
     await backdateCodes();
-    const fresh = await codeFor(target, { name: "Sign Up", passwordHash: "x:y" });
-    if (old !== fresh) await expect(checkSignInCode(target, old)).rejects.toThrow(CodeError);
+    const b = await codeFor(target);
+    const wrong = ["000000", "111111", "222222"].find((w) => w !== a && w !== b)!;
+    await expect(checkSignInCode(target, wrong)).rejects.toThrow("2 tries left");
+    await expect(checkSignInCode(target, wrong)).rejects.toThrow("1 try left");
+    await expect(checkSignInCode(target, wrong)).rejects.toThrow("Too many wrong tries");
+    await expect(checkSignInCode(target, a)).rejects.toThrow(CodeError);
+    await expect(checkSignInCode(target, b)).rejects.toThrow(CodeError);
     await backdateCodes();
-    const again = await codeFor(target, { name: "Sign Up", passwordHash: "x:y" });
-    expect(await checkSignInCode(target, again)).toEqual({ name: "Sign Up", passwordHash: "x:y" });
+  });
+
+  test("the payload comes back with its code", async () => {
+    const other = { email: emails[3] };
+    const code = await codeFor(other, { name: "Sign Up", passwordHash: "x:y", browser: "b" });
+    expect(await checkSignInCode(other, code)).toEqual({ name: "Sign Up", passwordHash: "x:y", browser: "b" });
     await backdateCodes();
   });
 
@@ -103,14 +126,109 @@ describe("sign-in codes", () => {
     await backdateCodes();
   });
 
-  test("the sixth code in an hour for one address is refused", async () => {
-    await expect(codeFor(target)).rejects.toThrow("Too many codes");
+  test("a stranger using up one IP's quota for an address doesn't block its owner", async () => {
+    const victim = { email: emails[4] };
+    for (let i = 0; i < 5; i++) {
+      await codeFor(victim, undefined, "stranger-ip");
+      await backdateCodes();
+    }
+    await expect(codeFor(victim, undefined, "stranger-ip")).rejects.toThrow("Too many codes");
+    const own = await codeFor(victim, undefined, "owner-ip");
+    expect(await checkSignInCode(victim, own)).toBeNull();
+    await backdateCodes();
   });
 
   test("only hashes are stored", async () => {
     const row = await prisma.signInCode.findFirstOrThrow({ orderBy: { createdAt: "desc" } });
-    expect(row.targetHash).not.toContain(emails[0]);
+    expect(row.targetHash).not.toContain("@");
     expect(row.codeHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("development and testing switches", () => {
+  const withEnv = async (vars: Record<string, string | undefined>, fn: () => Promise<void>) => {
+    const before = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, vars);
+    for (const [k, v] of Object.entries(vars)) if (v === undefined) delete process.env[k];
+    try {
+      await fn();
+    } finally {
+      for (const [k, v] of Object.entries(before)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  };
+
+  test("DEV_OTP_CODE makes every code that one, and sends nothing", async () => {
+    await withEnv({ DEV_OTP_CODE: "123456" }, async () => {
+      const t = { email: testEmail("devcode") };
+      expect(await codeFor(t)).toBe("123456");
+      expect(await checkSignInCode(t, "123456")).toBeNull();
+    });
+    await backdateCodes();
+  });
+
+  test("DEV_OTP_CODE is ignored in production", async () => {
+    await withEnv({ DEV_OTP_CODE: "123456", NODE_ENV: "production", RESEND_API_KEY: undefined }, async () => {
+      // A real code goes out; with no mail provider in production that fails, as it must.
+      await expect(sendSignInCode({ email: testEmail("prodcode") }, "test-ip-prod")).rejects.toThrow("not set up");
+    });
+  });
+
+  test("WHATSAPP_ONLY_TO skips every other number without calling Meta", async () => {
+    const calls = spyOn(globalThis, "fetch");
+    try {
+      await withEnv({ WHATSAPP_ONLY_TO: "919999999999" }, async () => {
+        const log = spyOn(console, "info").mockImplementation(() => {});
+        try {
+          await sendWhatsAppOtp("919000000101", "424242");
+          await sendWhatsAppTemplate("919000000101", "order_dispatched", ["PN-1", "Ravi"]);
+          expect(log.mock.calls.some((c) => String(c[0]).includes("only-to] skipped"))).toBe(true);
+        } finally {
+          log.mockRestore();
+        }
+      });
+      expect(calls.mock.calls.filter((c) => String(c[0]).includes("graph.facebook.com")).length).toBe(0);
+    } finally {
+      calls.mockRestore();
+    }
+  });
+});
+
+describe("sign-up", () => {
+  test("a sign-up for an address that already has an account changes nothing on it", async () => {
+    const email = emails[5];
+    const original = await hashPassword("Owners-password-1");
+    await prisma.user.create({ data: { email, name: "Owner", emailVerified: new Date(), passwordHash: original } });
+    // What a stranger's sign-up leaves behind, even confirmed from their own browser.
+    const code = await codeFor({ email }, { name: "Mallory", passwordHash: await hashPassword("Mallory-1234"), browser: sha256("mallory") });
+    const r = await callAction(AUTH, "verifyCode", [email, code, "/"], { ip: IP, cookie: "pn_signup=mallory" });
+    expect(sessionCookieFrom(r.res)).toBeTruthy();
+    const after = await prisma.user.findFirstOrThrow({ where: { email } });
+    expect(after.passwordHash).toBe(original);
+    expect(after.name).toBe("Owner");
+  });
+
+  test("a new account gets its name and password in the browser that signed up", async () => {
+    const email = emails[6];
+    const code = await codeFor({ email }, { name: "New Person", passwordHash: await hashPassword("New-person-1"), browser: sha256("this-browser") });
+    const r = await callAction(AUTH, "verifyCode", [email, code, "/"], { ip: IP, cookie: "pn_signup=this-browser" });
+    expect(sessionCookieFrom(r.res)).toBeTruthy();
+    const user = await prisma.user.findFirstOrThrow({ where: { email } });
+    expect(user.name).toBe("New Person");
+    const login = await callAction(AUTH, "signInWithPassword", [email, "New-person-1", "/"], { ip: IP });
+    expect(sessionCookieFrom(login.res)).toBeTruthy();
+  });
+
+  test("confirmed in another browser, a sign-up's password isn't applied", async () => {
+    const email = emails[7];
+    const code = await codeFor({ email }, { name: "Planted", passwordHash: await hashPassword("Planted-123"), browser: sha256("attacker") });
+    const r = await callAction(AUTH, "verifyCode", [email, code, "/"], { ip: IP });
+    expect(sessionCookieFrom(r.res)).toBeTruthy();
+    const user = await prisma.user.findFirstOrThrow({ where: { email } });
+    expect(user.passwordHash).toBeNull();
+    expect(user.name).toBeNull();
   });
 });
 
@@ -179,6 +297,18 @@ describe("password and sessions", () => {
     const other = await issueSession(userId);
     await prisma.session.deleteMany({ where: { tokenHash: hashToken(other.token) } });
     expect((await renderCheck("/account", { cookie: `${SESSION_COOKIE}=${other.token}`, ip: IP })).kind).toBe("redirect");
+  }, 60_000);
+
+  test("changing the password signs out every other browser", async () => {
+    const other = await prisma.user.create({ data: { email: emails[8], emailVerified: new Date() } });
+    const here = await issueSession(other.id);
+    const elsewhere = await issueSession(other.id);
+    const r = await callAction(AUTH, "updatePassword", ["Brand-new-pass-1"], { ip: IP, cookie: `${SESSION_COOKIE}=${here.token}` });
+    const fresh = sessionCookieFrom(r.res);
+    expect(fresh, r.raw.slice(0, 300)).toBeTruthy();
+    expect(await prisma.session.count({ where: { tokenHash: { in: [hashToken(here.token), hashToken(elsewhere.token)] } } })).toBe(0);
+    expect((await renderCheck("/account", { cookie: fresh, ip: IP })).kind).toBe("ok");
+    expect((await renderCheck("/account", { cookie: `${SESSION_COOKIE}=${elsewhere.token}`, ip: IP })).kind).toBe("redirect");
   }, 60_000);
 
   test("no cookie at all is bounced by the proxy to the login page", async () => {
