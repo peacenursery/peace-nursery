@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ChatComposer, ChatMessages } from "@/components/shared/chat-thread";
-import { supportTopic } from "@/lib/constants";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useNudge } from "@/lib/use-nudge";
 import { getDeliveryChat, sendDeliveryMessage } from "@/lib/actions/delivery-chat";
 import { cn } from "@/lib/utils";
 
@@ -20,19 +19,19 @@ const QUICK = {
 
 /**
  * Customer ↔ rider chat for one delivery, as a bottom sheet. Live while
- * open: the user's private support channel rings on every new message and
+ * open: the user's realtime stream (lib/use-nudge.ts) rings on every new message and
  * the sheet refetches through the authorised server action.
  */
 export function DeliveryChat({
   deliveryId,
-  userId,
   as,
   label,
   unread = 0,
   className,
 }: {
   deliveryId: string;
-  userId: string;
+  /** Unused since realtime keys on the session; kept so callers needn't change. */
+  userId?: string;
   as: "rider" | "customer";
   label: string;
   unread?: number;
@@ -53,20 +52,7 @@ export function DeliveryChat({
     }
   }
 
-  useEffect(() => {
-    if (!open) return;
-    const supabase = createSupabaseBrowserClient();
-    const channel = supabase
-      .channel(supportTopic(userId), { config: { private: true } })
-      .on("broadcast", { event: "changed" }, () => void refresh())
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") void refresh();
-      });
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, userId, deliveryId]);
+  useNudge("support", () => void refresh(), open);
 
   function send(body: string): Promise<boolean> {
     setError(null);

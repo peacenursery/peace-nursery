@@ -1,0 +1,11 @@
+# HTTPS in front of the app. Caddy gets and renews the certificate itself
+# once DOMAIN's DNS points at this server and ports 80/443 are open.
+{$DOMAIN:localhost} {
+	# Not the realtime stream: compression would sit on each small event.
+	@compressible not header Accept text/event-stream
+	encode @compressible zstd gzip
+	reverse_proxy app:3000 {
+		# Server-Sent Events (/api/realtime): pass every byte through at once.
+		flush_interval -1
+	}
+}

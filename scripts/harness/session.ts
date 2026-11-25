@@ -1,30 +1,15 @@
 /**
- * Test actors: real Supabase users with real sessions, driven through the real
- * auth stack.
- *
- * Each actor is created with the admin API (pre-confirmed, random password),
- * then signed in through @supabase/ssr with an in-memory cookie jar. The jar
- * ends up holding exactly the cookies a browser would after logging in —
- * name, base64 encoding and chunking all decided by the library rather than
- * re-implemented here — so the tests exercise proxy.ts -> auth() ->
+ * Test actors: real users with real sessions, driven through the real auth
+ * stack. Each actor is a User row plus a Session row made by the same
+ * issueSession() sign-in uses; the cookie is exactly what a browser holds
+ * after signing in, so the tests exercise proxy.ts -> auth() ->
  * requireAdmin() for real.
- *
- * Sign-ins count against the project's auth rate limit. A full run makes a few
- * dozen, so the dev project's "sign-ups and sign-ins" limit (Auth → Rate
- * Limits) must allow that; makeActor backs off and retries on a 429 anyway.
  */
 
-import { randomUUID } from "node:crypto";
-import { createServerClient } from "@supabase/ssr";
-import { createClient } from "@supabase/supabase-js";
 import { prisma } from "@/lib/prisma";
+import { issueSession } from "@/lib/session";
+import { SESSION_COOKIE } from "@/lib/session-cookie";
 import { NS, testEmail } from "./env";
-
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-
-const admin = createClient(SUPABASE_URL, process.env.SUPABASE_SECRET_KEY!, {
-  auth: { autoRefreshToken: false, persistSession: false },
-});
 
 export type Actor = {
   userId: string;
@@ -34,35 +19,6 @@ export type Actor = {
   roleSlug?: string;
 };
 
-/** Signs in and returns the auth cookies @supabase/ssr would set, as a header. */
-async function sessionCookie(email: string, password: string): Promise<string> {
-  let jar: { name: string; value: string }[] = [];
-  const client = createServerClient(
-    SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    {
-      cookies: {
-        getAll: () => jar,
-        setAll: (toSet) => {
-          const names = new Set(toSet.map((c) => c.name));
-          jar = [...jar.filter((c) => !names.has(c.name)), ...toSet.filter((c) => c.value)];
-        },
-      },
-    },
-  );
-
-  for (let attempt = 0; ; attempt++) {
-    const { error } = await client.auth.signInWithPassword({ email, password });
-    if (!error) break;
-    if (error.status !== 429 || attempt >= 4) {
-      throw new Error(`[harness] sign-in failed for ${email}: ${error.message}`);
-    }
-    await new Promise((r) => setTimeout(r, 2000 * 2 ** attempt));
-  }
-
-  return jar.map((c) => `${c.name}=${c.value}`).join("; ");
-}
-
 /**
  * `roleSlug` is a PLATFORM Role.slug from prisma/seed.ts ("SUPER_ADMIN", …),
  * granted as a platform membership. Omit it for a plain customer: no
@@ -71,19 +27,8 @@ async function sessionCookie(email: string, password: string): Promise<string> {
  */
 export async function makeActor(label: string, roleSlug?: string): Promise<Actor> {
   const email = testEmail(label);
-  const password = `${randomUUID()}Aa1!`;
-
-  const { data, error } = await admin.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-  });
-  if (error || !data.user) {
-    throw new Error(`[harness] could not create auth user ${email}: ${error?.message}`);
-  }
-
   const user = await prisma.user.create({
-    data: { id: data.user.id, email, name: `${NS}${label}`, emailVerified: new Date() },
+    data: { email, name: `${NS}${label}`, emailVerified: new Date() },
   });
 
   if (roleSlug) {
@@ -95,8 +40,8 @@ export async function makeActor(label: string, roleSlug?: string): Promise<Actor
     await prisma.membership.create({ data: { userId: user.id, roleId: role.id } });
   }
 
-  const cookie = await sessionCookie(email, password);
-  return { userId: user.id, email, cookie, roleSlug };
+  const { token } = await issueSession(user.id);
+  return { userId: user.id, email, cookie: `${SESSION_COOKIE}=${token}`, roleSlug };
 }
 
 /**
@@ -124,9 +69,6 @@ export async function destroyActor(actor: Pick<Actor, "userId">): Promise<void> 
   // user delete (it is money, so Restrict on purpose).
   await prisma.cashCollection.deleteMany({ where: { riderId: actor.userId } });
   await prisma.user.deleteMany({ where: { id: actor.userId } });
-  // Not found is fine: sweepNamespace may be cleaning up after a run that
-  // never got as far as creating the auth user.
-  await admin.auth.admin.deleteUser(actor.userId).catch(() => {});
 }
 
 /**
@@ -151,13 +93,6 @@ export async function sweepNamespace(): Promise<{
     } catch (err) {
       console.warn(`[harness] could not delete ${u.id}: ${(err as Error).message}`);
     }
-  }
-
-  // Auth users whose Postgres row was never created (a run that died between
-  // the two inserts) are invisible to the loop above.
-  const { data: authUsers } = await admin.auth.admin.listUsers({ perPage: 1000 });
-  for (const u of authUsers?.users ?? []) {
-    if (u.email?.startsWith(NS)) await admin.auth.admin.deleteUser(u.id);
   }
 
   const coupons = await prisma.couponCode.deleteMany({

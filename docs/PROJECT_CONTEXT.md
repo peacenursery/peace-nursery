@@ -72,16 +72,17 @@ A plant commerce platform from Hazaribagh, Jharkhand.
 | Framework | Next.js 16.3.4 (App Router) | **Differs from training data** — read `node_modules/next/dist/docs/` |
 | Language | TypeScript 5 · React 19.2.8 | |
 | UI | shadcn/ui (base-nova) + Tailwind v4 | |
-| DB | Supabase Postgres + Prisma 7.10 | client at `generated/prisma`, adapter-pg; transaction pooler at runtime, session pooler (`DIRECT_URL`) for migrations |
-| Auth | Supabase Auth | email/phone OTP, email/phone + password, Google. `lib/auth.ts` |
+| DB | Postgres 17 in Docker + Prisma 7.10 | client at `generated/prisma`, adapter-pg; `infra/docker-compose.yml`, backups every 12 h kept 30 days |
+| Auth | Our own sessions + codes | email (Resend) / WhatsApp codes, scrypt passwords, Firebase SMS fallback; no third-party sign-in. `lib/session.ts`, `lib/sign-in-codes.ts`, `lib/actions/auth.ts` |
 | Payments | Razorpay | |
-| Storage | Supabase Storage | bucket `catalogue` (public) + `customer-media` (private) |
+| Storage | Cloudflare R2 (`aws4fetch`) | public `peacenursery` at `R2_PUBLIC_URL`, private `peacenursery-private` via signed GETs; `lib/storage.ts` |
 | Email | Resend + React Email | |
 | Maps | Google Geocoding + Places | Distance Matrix **removed** |
 | Geo | Uber H3 (`h3-js`), res 8 | outlet delivery-area coverage |
 | Admin map | Leaflet + OpenStreetMap | no API key needed |
-| Realtime | Supabase Realtime (Broadcast) | support-chat nudges only, `lib/realtime.ts` |
+| Realtime | Postgres `LISTEN/NOTIFY` → Server-Sent Events | chat and bell nudges, `lib/realtime.ts`, `/api/realtime`, `lib/use-nudge.ts` |
 | Push | Standard Web Push (VAPID, `web-push`) | no vendor; `lib/push.ts`, `public/sw.js` |
+| Hosting | Docker on one Oracle Cloud A1 VM (app + Postgres), Caddy for HTTPS, GitHub Actions CI/CD; R2 for files and offsite backups | `Dockerfile`, `infra/`, `.github/workflows/ci.yml`, `docs/DEPLOYMENT.md` |
 | Runtime | Bun 1.3.13 | `bun --bun run prisma <cmd>` |
 
 **Scale today:** 63 pages · 34 server-action modules · 153 components · 9 API routes · 55 Prisma models · 2 migrations (`init`, squashed 17 October 2026, then `outlet_panel`).
@@ -112,11 +113,10 @@ These have each caused a real bug. Treat them as rules.
 - Every admin action calls **`requirePermission(resource, action)`** naming the permission it needs (`lib/auth-guard.ts`), not the coarse `requireAdmin()`. Two deliberate exceptions, both commented in place: `createAuditLog` and the staff probe inside `getTicket`. Pages that must degrade rather than throw use the non-throwing `can()`. Every customer action scopes by session user id **in the WHERE clause**, not fetch-then-compare.
 - **Outlet actions take the outlet's slug first and call `requireOutlet(slug, resource, action)`** (`lib/outlet-guard.ts`), which resolves it through the caller's own membership. Every other id is then queried together with that outlet's id (`findFirst({ where: { id, ownerOutletId } })`) — never fetched alone. Outlet permissions are `outlet_*` resources and never count platform-wide. Outlet writes audit through `recordAudit` (`lib/audit.ts`), not the admin-gated `createAuditLog`.
 - **Role → permission mappings live in `prisma/seed.ts`.** A staff member with no matching mapping is refused, by design — if someone cannot do their job the fix is a `RolePermission` row, not a weaker guard.
-- **`User.id` is the Supabase `auth.users.id`.** `auth()` creates the Postgres row (no role — customers need none) on first sign-in. Never create a `User` without a matching Supabase user — outside the test harness, nothing should.
-- **Data never goes through supabase-js / PostgREST.** Supabase is used for auth, storage and realtime; every query is Prisma. The Data API grants nothing on our tables — keep it that way (or turn it off).
+- **A `User` is created by a proven sign-in** (code or Firebase SMS) in `lib/actions/auth.ts`, with no role — customers need none. Email and `loginPhone` (E.164) are unique identities; `User.phone` is only the editable contact number.
+- **Sessions are rows.** The cookie `pn_session` holds a random token; `Session.tokenHash` its SHA-256. Deleting rows signs people out (`endAllSessions`). `AUTH_SECRET` keys codes and file signatures; changing it voids both.
 - **After any `prisma generate`, restart `next dev`.** `lib/prisma.ts` caches the client on `globalThis` across hot reloads, so a running server keeps the old generated client and fails on new or dropped columns until restarted.
-- **Migrations touching Supabase-only schemas (`auth`, `realtime`, `storage`) must be guarded** with `to_regclass(...) IS NOT NULL`: Prisma's shadow database is plain Postgres and `migrate dev` replays every migration there. See `*_support_realtime`.
-- **Catalogue images must be public URLs.** `next.config.ts` derives `images.remotePatterns` from `NEXT_PUBLIC_SUPABASE_URL` (public `catalogue` bucket only); without a matching entry every `next/image` on the storefront answers 400. Admin-entered CMS image URLs use a plain `<img>` for that reason.
+- **Catalogue images are public R2 URLs** under `R2_PUBLIC_URL`. `next.config.ts` derives `images.remotePatterns` from it, so `next/image` refuses any other host. Outlet image fields only accept `<R2_PUBLIC_URL>/products/…` and `/banners/…` (`catalogueImageUrl`). Admin-entered CMS image URLs use a plain `<img>`.
 
 ---
 
@@ -157,18 +157,18 @@ One `Inventory` row per (outlet, variant); only `listingStatus = APPROVED` is se
 ### Media
 - **Catalogue** (`products/`, `categories/`, `collections/`, `banners/`) — admin-only upload, **public** URLs. Public on purpose: signed URLs can't be CDN-cached and are useless to crawlers and the Product JSON-LD.
 - **Customer** (`reviews/`, `returns/`, `support/`, `avatars/`) — any signed-in user, **private**. Stored as **storage keys, not URLs**; signed on read with a 15-minute TTL via `lib/actions/media.ts`.
-- The bucket follows from the key's first folder (`lib/storage.ts`). Both buckets enforce the upload MIME allowlist and 10 MB cap themselves, mirroring `ALLOWED_UPLOAD_CONTENT_TYPES` / `MAX_UPLOAD_BYTES` — change both together.
+- The bucket follows from the key's first folder (`lib/storage.ts`). `/api/upload` picks the key (its extension comes from the declared type) and signs `Content-Type` and `Content-Length` into the PUT URL, so R2 itself refuses another type or a size over the 10 MB cap. Change `ALLOWED_UPLOAD_CONTENT_TYPES` and `EXT_TYPES` together.
 
 ### Auth (`lib/auth.ts`, `proxy.ts`, `lib/actions/auth.ts`)
 ```
-proxy.ts — refresh Supabase cookies on every request; bounce signed-out /account, /admin -> /auth/login?next=
-auth()   — getClaims() (JWT verified locally via JWKS) -> Prisma User (provisioned on first sight) -> { user }
+proxy.ts — no pn_session cookie on /account, /admin, /outlet -> /auth/login?next=  (no DB)
+auth()   — cookie -> Session row by SHA-256 (not expired) -> User -> { user }, memoised per request
 guards   — lib/auth-guard.ts, unchanged: roles and permissions live in Postgres
 ```
-Verification is always a typed 6-digit code; links work as a fallback via `/auth/callback`. Forgotten password = sign in with a code, then `/auth/reset` — one path for email and phone. `User.phone` is the editable contact number (profile form), **not** the sign-in phone; it is only pre-filled at phone signup.
+Verification is always a typed 6-digit code (5 min, 3 tries, 30 s resend gap, 5 an hour per address). No third-party sign-in (Google was removed 25 Nov 2026). Forgotten password = sign in with a code, then `/auth/reset` — one path for email and phone. `User.phone` is the editable contact number (profile form), **not** the sign-in phone; it is only pre-filled at phone signup.
 
-### Support chat realtime
-Each customer has one private Broadcast channel, `support:<auth uid>`; an RLS policy on `realtime.messages` admits only its owner. Staff replies and status changes ring it with a data-free `changed` event and the widget refetches through the server actions. Realtime never carries message content.
+### Realtime
+`nudge(userId, kind)` runs `pg_notify('pn_nudge', '<userId>:<kind>')`. Each app process holds one `LISTEN` connection and fans nudges out to that user's open `/api/realtime` streams (the user comes from the session, never the URL). Kinds: `support` (support and delivery chat) and `notification` (the bell). The widget refetches through the server actions; realtime never carries content.
 
 ---
 
@@ -181,7 +181,7 @@ Each customer has one private Broadcast channel, `support:<auth uid>`; an RLS po
 | **H3 res 8** (~460 m/hex) | Res 7 too coarse for a delivery boundary; res 9 stores ~3,000 cells for precision nobody can act on. |
 | **Area coverage: RADIUS, MANUAL or PINCODES** | Hand-drawn coverage refuses radius regeneration rather than being silently overwritten; listed pincodes always match, even without a Maps key. |
 | **Delivery fees are OUTLET-scoped DELIVERY_RULEs** (17 Oct 2026) | One fee engine. The nearest local outlet's rule applies; with none, the unscoped courier fee. |
-| **Supabase for auth, hosting, storage and realtime; Prisma stays** (13 Oct 2026) | One vendor for the platform pieces, auth that covers email, phone and Google, and RLS-scoped realtime that Firebase could not give us (it couldn't identify NextAuth users). Prisma remains the only query and migration layer. |
+| **Oracle VM for app + Postgres, R2 for files, no Supabase** (25 Nov 2026; replaced "Supabase for auth, storage and realtime", 13 Oct) | ₹0 at any size the free tiers hold, no pausing, no egress or connection caps, the database next to the app. Files in R2 survive losing the VM and cost nothing to serve. Auth and realtime are a few hundred lines each, on Postgres. |
 | **Postgres is the source of truth for support chat** | Realtime is a doorbell (`changed`), not a data path: authorisation stays in the server actions. |
 | **Web Push without a vendor** | The standard Push API + our own VAPID keys does everything FCM did here, with no SDK, no service account and no third-party project. |
 | **Coupon rate limiting keyed by user id, not IP** | The path requires a session, and a user id can't be rotated like an IP — an attacker needs a fresh account per bucket. |
@@ -195,14 +195,14 @@ Each customer has one private Broadcast channel, `support:<auth uid>`; an RLS po
 | Action | Consequence until done |
 |---|---|
 | `bunx tsx scripts/grant-admin.ts <email> SUPER_ADMIN` (after signing in once) | **Nobody can open `/admin`** — no platform memberships exist |
-| Supabase dashboard: Auth → URL Configuration (site URL + `/**` redirect for each origin), Phone provider + Send SMS Hook to `/api/auth/sms-hook` (WhatsApp codes, Firebase SMS backup — `docs/DEPLOYMENT.md` "Phone sign-in"), Google provider, `{{ .Token }}` in email templates, custom SMTP = Resend, raise "sign-ups and sign-ins" rate limit on dev (smoke suite) | Google/phone sign-in fail; emails carry no code; Supabase's built-in mailer sends only a few emails an hour |
-| Disable Realtime "Allow public access" and the Data API (or keep `public` unexposed) | Defence in depth — neither is relied on today |
-| Create the prod Supabase project in **ap-south-1 (Mumbai)**; rotate the dev DB password and secret key (they were shared in a chat) | Dev project is in Singapore |
+| Server, DNS, secrets and CI keys: `docs/DEPLOYMENT.md` "First deploy" and "CI/CD" | Nothing is live |
+| R2: three buckets, CORS, custom domain, two API tokens (`docs/DEPLOYMENT.md` "R2") | Uploads fail; no product image can be added |
+| WhatsApp templates and token, Resend domain | Phone codes are refused in production; email codes fail |
+| Offsite backups: `rclone config` (R2 + crypt remote `pn-offsite` on `pn-backups`) | Backups exist only on the VM's own disk |
+| Move data off Supabase if wanted (`infra/migrate-from-supabase.sh`), then delete the Supabase projects; rotate anything that was shared in a chat | Old copies of customer data stay around |
 | Verify peacenursery.in at resend.com/domains; set `EMAIL_FROM` (noreply@) and `EMAIL_REPLY_TO` (support@); ensure Spaceship delivers support@ | Order emails bounce or reply into an empty noreply inbox |
 | Two Maps keys — server IP-restricted (Geocoding), browser referrer-restricted (Places) | Current key is **rejected as invalid**. H3 fallback matching and Places autocomplete stay dormant |
-| Schedule the reservation cron (`CRON_SECRET`-gated) | Abandoned checkouts hold stock indefinitely |
-| Schedule `/api/cron/delivery-deadlines` every 15 min | Unanswered offers and on-hold deliveries only move when someone opens their orders page |
-| Schedule `/api/cron/settlements` daily; enable **QR Codes** on the Razorpay account (COD paid online at the door) | Old COD debt never switches COD off; the rider's "Online (scan QR)" fails and only the texted payment link works |
+| Enable **QR Codes** on the Razorpay account (COD paid online at the door) | Old COD debt never switches COD off; the rider's "Online (scan QR)" fails and only the texted payment link works |
 | MSG91: register DLT templates for dispatched / delivered / failed / cancelled; set `MSG91_AUTH_KEY` and `MSG91_TPL_DISPATCHED`, `_DELIVERED`, `_FAILED`, `_CANCELLED` | No SMS goes out; `MessageLog` records each one as DRY_RUN |
 | VAPID keys in each environment (`bunx web-push generate-vapid-keys`) | Push logs `[PUSH:dry-run]` and the opt-in button hides |
 
@@ -210,12 +210,12 @@ Each customer has one private Broadcast channel, `support:<auth uid>`; an RLS po
 
 ## 7. Known limitations, stated plainly
 
-- **Rate limiting is in-process.** Resets on deploy, doesn't coordinate across instances. Proportionate now; not a security boundary.
+- **Rate limiting is in-process.** Resets on deploy, doesn't coordinate across instances. Proportionate on one server; sign-in codes also enforce a 30 s gap from the `SignInCode` table.
 - **No guest checkout.** Every order needs an account (any sign-in method).
 - **Phone-only accounts get no order emails.** `User.email` is optional; order emails are skipped when it is null. Delivery-day SMS (dispatched, delivered, failed, cancelled) reach them once MSG91 is configured.
 - **Riders and COD (Phase 4).** Each order travels as one `Delivery` per outlet (plan §6). A LOCAL delivery is closed only by its assigned rider in `/rider`, with the customer's OTP or a doorstep photo, and the cash on COD; courier deliveries ship with an AWB and the outlet marks them delivered. COD needs the market and every outlet to allow it (≤ ₹3,000, no courier). UPI-at-door links are polled, not webhooked. A partner rider's cash is a ledger debit netted from the outlet's next payout (Phase 5).
 - **The admin delivery-area map has never been run by a human** — built and compiling, but it needs a session nobody has yet.
-- **Outlet deadlines need the cron.** Offers lapse and holds expire through `/api/cron/delivery-deadlines` (every 15 min from the production server's crontab, see `docs/DEPLOYMENT.md`; Vercel Hobby only allows daily crons, so it is not in `vercel.json`) or whenever an outlet or `/admin/deliveries` opens its orders.
+- **Outlet deadlines need the cron.** Offers lapse and holds expire through `/api/cron/delivery-deadlines` (every 15 min from the `cron` container, `infra/crontab`) or whenever an outlet or `/admin/deliveries` opens its orders.
 - **No admin screen has ever been rendered by a human.** Same cause: zero role assignments, so `/admin` cannot be opened. The whole admin redesign and the permission model are covered by the type checker, the linter and the production build only. Granting the first admin is the highest-value thing anyone can do here.
 - **No product photography exists.** `ProductMedia` has zero rows. Until 7 September 2026 it could not have had any: the uploader was rendered nowhere and `next/image` had no `remotePatterns` entry for the R2 host. Both are fixed, so this is now simply work nobody has done rather than something the software prevents.
 - **Roughly the last 25 commits before 6 September had no independent review**, and everything since — the frontend redesign, the admin redesign, and the permission model — was written and self-verified by the same agent. The money and auth paths deserve a second opinion before real customers.
@@ -229,7 +229,9 @@ Each customer has one private Broadcast channel, `support:<auth uid>`; an RLS po
 
 ```bash
 bun install
-cp .env.example .env          # fill in values (Supabase project + buckets first)
+cp .env.example .env          # fill in values; AUTH_SECRET at least
+cp infra/.env.example infra/.env   # set POSTGRES_PASSWORD; DATABASE_URL in .env must match
+docker compose -f infra/docker-compose.yml --env-file infra/.env --profile dev up -d --wait postgres backup s3
 bun --bun run prisma migrate deploy
 bun --bun run prisma db seed
 bun dev                        # http://localhost:3000

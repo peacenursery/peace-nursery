@@ -17,7 +17,8 @@ import { Label } from "@/components/ui/label";
  * business held was whatever you typed into a delivery address.
  *
  * Email is deliberately read-only: it is the sign-in identity, owned by
- * Supabase Auth, so editing it here would be a lie about what happens next.
+ * the code it was proven with, so editing it here would be a lie about what
+ * happens next.
  */
 export function ProfileForm({
   name,

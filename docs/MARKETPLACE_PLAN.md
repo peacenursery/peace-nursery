@@ -95,9 +95,10 @@ Starting values, all owner-to-confirm:
 
 ## 2. Architecture
 
-Stack unchanged (PROJECT_CONTEXT §2): Next.js 16 App Router, Supabase (Auth,
-Postgres, Storage, Realtime), Prisma 7 as the only query layer, Razorpay
-(+ Route), Resend, Web Push, H3. One deployable app; modules are folders.
+Stack (PROJECT_CONTEXT §2): Next.js 16 App Router, self-hosted Postgres with
+our own auth and realtime, files in Cloudflare R2 (25 Nov 2026, was Supabase), Prisma 7 as
+the only query layer, Razorpay (+ Route), Resend, Web Push, H3. One
+deployable app in Docker; modules are folders.
 
 | PRD §17.1 module | Lives in | Status |
 |---|---|---|
@@ -655,9 +656,9 @@ products stop immediately; open deliveries continue).
 - Rate limiting moves from in-process to Postgres-backed before outlets go live.
 - Customer data minimised and masked for outlets; DPDP Act 2023 notice and
   consent at signup; WhatsApp only with opt-in.
-- **Backups:** Supabase Pro daily (7 days), PITR once orders are real, plus a
-  weekly `pg_dump` and storage sync from a scheduled GitHub Action to a
-  separate provider. Quarterly restore drill, written up in `docs/RUNBOOK.md`.
+- **Backups:** `pg_dump` every 12 hours kept 30 days (infra/docker-compose.yml),
+  copied daily to Cloudflare R2, encrypted (infra/offsite.sh); uploads live in R2.
+  Monthly restore drill (docs/DEPLOYMENT.md "Backups").
 
 ---
 
@@ -864,7 +865,7 @@ Phase 6.
 
 | Service | Used for | Cost at launch |
 |---|---|---|
-| Supabase Pro | DB, auth, storage, realtime | ~$25/month + PITR later |
+| Oracle Cloud Always Free | Server: app, Postgres, files, backups | ₹0 (A1, 2–4 OCPU) |
 | Vercel Pro | Hosting | ~$20/month per member |
 | Razorpay | Collection, refunds, payment links | ~2% per transaction |
 | Razorpay Route | Outlet transfers | Small fee per transfer — confirm with Razorpay |

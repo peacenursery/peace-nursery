@@ -1,211 +1,263 @@
 # Deployment
 
-Decided 17 Nov 2026. The client wants **₹0 hosting for the first 6 months**.
+Decided 17 Nov 2026: **₹0 hosting for the first 6 months.** Changed 25 Nov 2026: Supabase is gone. The app and Postgres run in Docker on one Oracle Cloud VM; files and offsite backups live in Cloudflare R2.
 
-| Environment | Runs on | Database / auth / storage | Who uses it |
-|---|---|---|---|
-| **Production** | Oracle Cloud Always Free, one **VM.Standard.A1.Flex** (4 OCPU, 24 GB, Ubuntu 24.04) | Supabase project **`prod`** (free) | Real customers |
-| **Testing / preview** | Vercel Hobby (free) | Supabase project **`test`** (free) | Team, client demos |
-| **Local dev** | `bun dev` | Your own Supabase project, or `test` | Developers |
+| Environment | Runs on | Who uses it |
+|---|---|---|
+| **Production** | Oracle Cloud Always Free, **VM.Standard.A1.Flex** (2 OCPU, 12 GB, Ubuntu 24.04, arm64) | Real customers |
+| **Testing** | A second A1 VM (the other 2 OCPU / 12 GB of the free allowance), same setup, deploying a `staging` branch | Team, client demos |
+| **Local dev** | `bun dev` + the Postgres and `s3` containers (`--profile dev`) | Developers |
 
-Supabase free allows 2 projects, so `prod` and `test` use both. **Never point Vercel at the `prod` database.** Vercel runs the daily crons as well, and the settlements, points-expiry and reservation crons would then run twice against real money and stock.
+Vercel can't run this app any more: realtime holds a Postgres `LISTEN` connection and a long-lived stream per browser, which needs a long-running server.
 
-## Why the split
+## What runs where
 
-- **Vercel Hobby can't carry production.** It allows 4 hours of Active CPU a month, and every storefront page renders on the server per request (`force-dynamic`, because the customer layout reads the session). The team was paused on 2 Nov 2026 for exceeding that limit, and the pause lifts on 2 Dec 2026. Hobby is also non-commercial only, and crons can run only once a day.
-- **Oracle A1 is free with no CPU-time meter**, allows commercial use, and its 4 cores are enough for 30–50 users at once, with spikes to 2–3k. Under a spike the bottleneck is the Supabase free database (tiny CPU, about 200 pooler clients), not the server.
-- **Render free** (sleeps after 15 minutes, 0.1 CPU), **Railway** and **Fly.io** (no free plan) were rejected.
+All of it is `infra/docker-compose.yml`:
+
+| Service | Image | Job |
+|---|---|---|
+| `postgres` | `postgres:17-alpine` | The database. Listens on 127.0.0.1 only. |
+| `backup` | `prodrigestivill/postgres-backup-local:17-alpine` | `pg_dump` every 12 h into `infra/backups/`, kept 30 days |
+| `app` | built from `Dockerfile` (Next.js standalone) | The site, on 127.0.0.1:3000 |
+| `migrate` | built from `Dockerfile` (`migrate` stage) | `prisma migrate deploy`, run by each deploy |
+| `caddy` | `caddy:2-alpine` | HTTPS on 80/443, certificate from Let's Encrypt |
+| `cron` | `alpine` | The 5 scheduled jobs in `infra/crontab` |
+| `s3` | `rustfs/rustfs` | Laptops and CI only (`--profile dev`): an S3 server standing in for R2 |
+
+What replaced Supabase:
+
+| Was | Now | Code |
+|---|---|---|
+| Supabase Auth | Our own sessions (random token in an HttpOnly cookie, SHA-256 in `Session`) and 6-digit codes (`SignInCode`, keyed hashes, 5 min, 3 tries) | `lib/session.ts`, `lib/sign-in-codes.ts`, `lib/actions/auth.ts` |
+| Supabase password login | scrypt from `node:crypto` | `lib/password.ts` |
+| Send SMS Hook → WhatsApp | WhatsApp sent directly (Meta Cloud API) | `lib/phone-otp.ts` |
+| Supabase Storage | Cloudflare R2: public catalogue bucket, private customer bucket, SigV4-signed PUT and GET URLs (`aws4fetch`) | `lib/storage.ts`, `app/api/upload` |
+| Supabase Realtime | Postgres `LISTEN/NOTIFY` → Server-Sent Events | `lib/realtime.ts`, `app/api/realtime`, `lib/use-nudge.ts` |
+
+Tests: `scripts/smoke/57-storage-realtime.test.ts`, `scripts/smoke/59-sign-in.test.ts`.
 
 ## Environment variables
 
-Every variable in `.env.example` is needed in both environments. These ones differ:
+Two files on the server, both gitignored:
 
-| Variable | Production (Oracle) | Testing (Vercel) |
+- **`.env`** (repo root, from `.env.example`): the app's settings. `NEXT_PUBLIC_*` values are baked in at build time, so a change needs a deploy.
+- **`infra/.env`** (from `infra/.env.example`): Postgres password, `DOMAIN`, backup schedule, and the same `CRON_SECRET`.
+
+Inside the stack the app reaches Postgres as host `postgres`; compose sets that over whatever `.env` says. `.env`'s `DATABASE_URL` (127.0.0.1) is used by the build and by scripts run on the host.
+
+| Variable | Production | Testing |
 |---|---|---|
-| `DATABASE_URL`, `DIRECT_URL` | `prod` project | `test` project |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` | `prod` project | `test` project |
-| `RAZORPAY_*`, `NEXT_PUBLIC_RAZORPAY_KEY_ID` | Live keys (test keys until launch) | **Test keys only** |
-| `NEXT_PUBLIC_SITE_URL` | `https://<prod domain>` | `https://<app>.vercel.app` |
-| `CRON_SECRET` | Its own value | A different value |
-| `SEND_SMS_HOOK_SECRET` | From the `prod` project's hook | From the `test` project's hook |
-
-`NEXT_PUBLIC_*` values are baked in at build time, so rebuild after changing them.
+| `AUTH_SECRET` | Its own value. Changing it signs everyone out. | A different value |
+| `RAZORPAY_*` | Live keys (test keys until launch) | **Test keys only** |
+| `NEXT_PUBLIC_SITE_URL` | `https://peacenursery.in` | `https://staging.peacenursery.in` |
+| `R2_*` | Buckets `peacenursery` / `peacenursery-private`, `R2_PUBLIC_URL=https://media.peacenursery.in` | Their own buckets (`peacenursery-staging`, `peacenursery-staging-private`) and URL |
 
 ---
+
+## First deploy (Oracle Cloud)
+
+1. **Server.** Create the A1 instance: Ubuntu 24.04 (aarch64), 2 OCPU, 12 GB, 100 GB boot volume, public IPv4. Region: Mumbai or Hyderabad (your home region is permanent). In the VCN security list, allow TCP 80 and 443 (and UDP 443).
+2. **Setup.** SSH in and run (private repo: `scp infra/server-setup.sh` over first and run it with `bash`):
+   ```bash
+   bash <(curl -fsSL https://raw.githubusercontent.com/sameerkrdev/peace-nursery/main/infra/server-setup.sh) git@github.com:sameerkrdev/peace-nursery.git
+   ```
+   It installs Docker and rclone, opens the firewall, clones to `/srv/peacenursery/app`, makes `infra/.env` with a random Postgres password, and adds the daily offsite cron. The server needs read access to the repo: add its `~/.ssh/id_ed25519.pub` as a read-only deploy key on GitHub.
+3. **Config.** Fill in `/srv/peacenursery/app/.env` and `infra/.env` (the script prints what goes where).
+4. **DNS.** An `A` record for the domain → the server's IP. Caddy can't get a certificate until that resolves.
+5. **Deploy.** `infra/deploy.sh`. The first build takes ~5 minutes.
+6. **Data from Supabase** (once, if you want it): `OLD_URL='<supabase session pooler url>' infra/migrate-from-supabase.sh`. Users keep their ids and orders. Passwords can't move, so everyone signs in with a code once. Otherwise seed: `docker compose -f infra/docker-compose.yml --env-file infra/.env run --rm migrate bun prisma db seed`.
+7. **First admin.** `docker compose ... run --rm migrate bunx tsx scripts/grant-admin.ts <email> SUPER_ADMIN` after that person has signed in once.
+
+## R2 (files and offsite backups)
+
+One Cloudflare account, three buckets, two API tokens. The free tier covers 10 GB stored, a million writes and ten million reads a month, with no egress fees.
+
+| Bucket | Public access | Holds | Token |
+|---|---|---|---|
+| `peacenursery` | **On**, through `media.peacenursery.in` (the `r2.dev` URL until then) | Product, category, collection and banner images | app |
+| `peacenursery-private` | **Off** | Review photos, complaint evidence, chat attachments, avatars, delivery proofs | app |
+| `pn-backups` | **Off** | Encrypted database backups (`infra/offsite.sh`) | backups |
+
+The app token can't reach `pn-backups`, and the backups token can't reach the app's buckets. So a leaked `.env` can't delete the backups, and a leaked server rclone config can't touch customer photos.
+
+### Step 1: the private bucket
+
+1. Cloudflare dashboard → **R2 Object Storage** → **Create bucket**.
+2. Name `peacenursery-private`, location **Asia-Pacific (APAC)** (same as `peacenursery`), storage class Standard → **Create bucket**.
+3. Open it → **Settings**:
+   - **Public Development URL**: leave **disabled**.
+   - **Custom Domains**: add none.
+
+### Step 2: CORS on both app buckets
+
+The browser uploads straight to R2, so each app bucket must allow a cross-origin `PUT` from the site. Do this on `peacenursery` **and** on `peacenursery-private`:
+
+1. R2 → the bucket → **Settings** → **CORS Policy** → **Edit**.
+2. Replace the policy with this, then **Save**:
+   ```json
+   [
+     {
+       "AllowedOrigins": ["http://localhost:3000", "https://peacenursery.in", "https://www.peacenursery.in"],
+       "AllowedMethods": ["GET", "PUT"],
+       "AllowedHeaders": ["content-type"],
+       "ExposeHeaders": ["ETag"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+   Add the staging origin (`https://staging.peacenursery.in`) once that site exists. `localhost:5173` and `localhost:5174` in the current policy belong to other projects and can stay.
+3. Check: the policy shows `GET, PUT` under Allowed Methods.
+
+### Step 3: the app's API token
+
+The token in the 25 Nov 2026 screenshots was shared in a chat. **Roll it first**: R2 → **Manage API tokens** → that token → **Roll**, or delete it.
+
+1. R2 → **Manage API tokens** → **Create API token** (R2 token, not a general Cloudflare token).
+2. Name `peacenursery-app`. Permissions **Object Read & Write**. **Specify bucket(s)**: `peacenursery` and `peacenursery-private`. TTL: forever.
+3. **Create**, then copy into the server's `.env` (shown only once):
+   ```bash
+   R2_ACCOUNT_ID="<the hex id in the S3 API URL, https://<id>.r2.cloudflarestorage.com>"
+   R2_ACCESS_KEY_ID="<Access Key ID>"
+   R2_SECRET_ACCESS_KEY="<Secret Access Key>"
+   R2_PUBLIC_BUCKET="peacenursery"
+   R2_PRIVATE_BUCKET="peacenursery-private"
+   R2_PUBLIC_URL="https://pub-<…>.r2.dev"   # until Step 5; no trailing slash
+   ```
+   The `cfut_…` "Token value" isn't used. Only the S3 Access Key ID and Secret are.
+4. Make sure `.env` has **no** `S3_ENDPOINT` line. That's for the local stand-in only.
+5. Check:
+   ```bash
+   bun --preload ./scripts/harness/preload.ts scripts/r2-check.ts
+   # on the server:
+   docker compose -f infra/docker-compose.yml --env-file infra/.env run --rm migrate \
+     bun --preload ./scripts/harness/preload.ts scripts/r2-check.ts
+   ```
+   It uploads and deletes two 12-byte files and should end with `R2 is set up correctly.` Then check CORS in a browser by uploading a product photo in `/admin`.
+
+### Step 4: the backups bucket and its token
+
+1. **Create bucket** `pn-backups`, APAC, public access **off**.
+2. Optional but worth it: on `pn-backups`, **Settings** → **Object Lifecycle Rules** → **Add**: delete objects after **35 days**. `offsite.sh` already mirrors the server's 30 days; this is a second safety net.
+3. **Manage API tokens** → **Create API token**: name `peacenursery-backups`, **Object Read & Write**, bucket `pn-backups` only.
+4. On the server, configure rclone with that token (two remotes: `r2` talks to Cloudflare, `pn-offsite` encrypts on top of it):
+   ```bash
+   rclone config create r2 s3 provider=Cloudflare \
+     access_key_id=<backups Access Key ID> secret_access_key=<backups Secret> \
+     endpoint=https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com acl=private no_check_bucket=true
+
+   P1=$(openssl rand -base64 32); P2=$(openssl rand -base64 32)
+   echo "pn-offsite password: $P1"; echo "pn-offsite salt: $P2"
+   rclone config create pn-offsite crypt remote=r2:pn-backups \
+     password=$(rclone obscure "$P1") password2=$(rclone obscure "$P2")
+   ```
+   **Write both printed values in a password manager, not on the server.** Without them the backups in R2 can't be decrypted. If the VM is lost, a new server needs the same two values to read them.
+5. Run it once and look:
+   ```bash
+   /srv/peacenursery/app/infra/offsite.sh
+   rclone ls pn-offsite:backups | head    # readable names, through rclone
+   rclone ls r2:pn-backups | head         # scrambled names: what Cloudflare sees
+   ```
+   After that, cron runs it daily at 04:00 UTC (`server-setup.sh` added it).
+
+### Step 5: the custom domain (before launch)
+
+`r2.dev` is rate-limited and uncached, so production images need `media.peacenursery.in`. R2 custom domains need the **domain's DNS on Cloudflare**.
+
+1. **Move DNS to Cloudflare** (skip this if `peacenursery.in` is already a Cloudflare zone):
+   1. Cloudflare dashboard → **Add a domain** → `peacenursery.in` → **Free** plan.
+   2. Cloudflare imports the existing records. **Check that every email record came across** before changing anything: `MX` and `TXT` (SPF) for the Spaceship mailbox, and Resend's `TXT`/`CNAME` (DKIM). If one is missing, mail stops.
+   3. Set the site's `A` record (`peacenursery.in` → the Oracle server's IP) to **DNS only** (grey cloud). Caddy gets its own certificate and needs to be reached directly.
+   4. At the registrar (Spaceship → Domain → Nameservers), replace the nameservers with the two Cloudflare gives you. It takes minutes to a few hours; Cloudflare emails when the zone is active.
+2. R2 → `peacenursery` → **Settings** → **Custom Domains** → **Add** → `media.peacenursery.in` → **Continue** → **Connect domain**. Cloudflare creates the DNS record and certificate; wait for status **Active**.
+3. Still on that bucket: **Public Development URL** → **Disable**, so images are only served through the cached domain.
+4. Optional: Caching → Cache Rules → for `media.peacenursery.in`, **Eligible for cache**, edge TTL 1 month. Keys are timestamped, so a file never changes under the same URL.
+5. In the server's `.env`: `R2_PUBLIC_URL="https://media.peacenursery.in"`, then run `infra/deploy.sh`. `next/image` reads its allowed image host at build time, so this needs a deploy, not just a restart.
+6. Images already uploaded keep their old `r2.dev` URLs in the database. With none uploaded yet that's nothing to do. Otherwise rewrite them once:
+   ```sql
+   UPDATE "ProductMedia" SET url = replace(url, 'https://pub-<…>.r2.dev', 'https://media.peacenursery.in');
+   ```
+   Do the same for any other table holding those image URLs (outlet logo and banner, store images).
+
+### How an upload works
+
+`/api/upload` checks who's asking, the folder, the type and the size, then signs a PUT URL with that exact `Content-Type` and `Content-Length`. The browser sends the file straight to R2, and R2 refuses any other type or size. Private files are read through signed GET URLs that expire after 15 minutes (`lib/actions/media.ts`).
+
+## CI/CD
+
+`.github/workflows/ci.yml`, on every push and pull request:
+
+1. `check`: typecheck and lint.
+2. `smoke`: the whole smoke suite against a throwaway Postgres, an S3 server standing in for R2, and `next dev`.
+3. `build`: the production Docker image.
+4. `deploy` (pushes to `main` only, after all three pass): SSH to the server, which runs `infra/deploy.sh`. That script pulls `main`, builds the image on the server (native arm64), runs migrations, and swaps the app container. Expect a few seconds of 502.
+
+Setup:
+
+1. On your machine: `ssh-keygen -t ed25519 -f pn-deploy -N ""`.
+2. On the server, add `pn-deploy.pub` to `~/.ssh/authorized_keys`, **locked to the deploy script**:
+   ```
+   command="/srv/peacenursery/app/infra/deploy.sh",no-port-forwarding,no-agent-forwarding,no-pty ssh-ed25519 AAAA... github-deploy
+   ```
+   With the lock, a leaked key can only redeploy `main`.
+3. GitHub → Settings → Secrets → Actions: `DEPLOY_HOST`, `DEPLOY_USER` (`ubuntu`), `DEPLOY_SSH_KEY` (contents of `pn-deploy`), `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan <host>`).
+4. GitHub → Settings → Environments → `production`: optionally require a reviewer before each deploy.
+
+**Rollback:** `ssh ubuntu@<host> rollback` with the deploy key, or `infra/deploy.sh rollback` on the server. This restarts the image from before the last deploy. Migrations aren't undone, so keep them additive.
+
+## Backups
+
+- **Every 12 hours**, `backup` writes `infra/backups/last/peacenursery-<stamp>.sql.gz` and deletes anything older than 30 days.
+- **Daily at 04:00 UTC**, `infra/offsite.sh` mirrors those backups, encrypted, to the `pn-backups` R2 bucket, so R2 also keeps 30 days. One-time setup: "R2" → Step 4.
+- Uploaded files are already in R2 and aren't in these backups. R2 keeps them durable; deleting a product's photo deletes it for good.
+- **Restore from the server's disk:**
+  ```bash
+  gunzip -c infra/backups/last/<file>.sql.gz | docker compose -f infra/docker-compose.yml --env-file infra/.env exec -T postgres psql -U peacenursery -d peacenursery
+  ```
+- **Restore from R2** (server lost): on a new server with the same rclone remotes (Step 4, same two passwords):
+  ```bash
+  rclone copy pn-offsite:backups/<file>.sql.gz /tmp/
+  gunzip -c /tmp/<file>.sql.gz | docker compose -f infra/docker-compose.yml --env-file infra/.env exec -T postgres psql -U peacenursery -d peacenursery
+  ```
+- **Test a restore once a month** into a scratch database. A backup you've never restored isn't a backup.
 
 ## Phone sign-in (WhatsApp code, SMS backup)
 
-Supabase Auth still creates and checks every code. The flow:
-
 1. The user enters a +91 number. Only Indian mobiles are accepted, which also blocks SMS-pumping fraud.
-2. Supabase's **Send SMS Hook** posts the code to `/api/auth/sms-hook`.
-3. The hook sends it as a WhatsApp **authentication template** through Meta's Cloud API, at about ₹0.115 + GST per code.
-4. After 60 seconds the form offers **"Send by SMS instead"**:
-   - **Firebase Phone Auth** sends and checks an SMS in the browser. The first 10 SMS a day are free, then about $0.07 each.
-   - The server verifies Firebase's token, asks Supabase for a code, and the hook hands that code back to the server instead of WhatsApp (table `PhoneOtpIntercept`).
-   - The server then signs the user in, so the session is always a Supabase one.
+2. The server makes a code (`lib/sign-in-codes.ts`) and sends it as a WhatsApp **authentication template** through Meta's Cloud API, at about ₹0.115 + GST per code.
+3. After 60 seconds the form offers **"Send by SMS instead"**. Firebase Phone Auth sends and checks an SMS in the browser, and the server verifies Firebase's token and signs the user in.
 
-Code: `lib/phone-otp.ts`, `app/api/auth/sms-hook/route.ts`, `signInWithFirebasePhone` in `lib/actions/auth.ts`, `lib/firebase-phone.ts`. Tests: `scripts/smoke/59-phone-otp.test.ts`.
+Order updates (dispatched, delivered, failed, cancelled) go on WhatsApp too when `WHATSAPP_TPL_<EVENT>` is set (a **Utility** template each), else by MSG91 SMS (`lib/sms.ts`).
 
-Setup, once per Supabase project (`prod` and `test`):
+Setup:
 
 1. **Meta (WhatsApp)**
    - Create a Meta Business account and a WhatsApp Business app at developers.facebook.com.
-   - Add a phone number that is not already on WhatsApp, and create a **permanent** access token (System User).
-   - Create two templates in the **Authentication** category, each with a **Copy code** button, and wait for approval. Both take two body values, and Meta caps each value at 15 characters:
-     - sign-in (e.g. `general_usecases_code`): `{{1}}` the code, `{{2}}` what it's for (the app sends `login`)
-     - delivery handover (e.g. `delivery_code`): `{{1}}` the order's delivery code, nothing else. It's sent once the order is confirmed (paid, or COD placed), and again when the rider taps "Resend the code".
-   - Set `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_OTP_TEMPLATE` and `WHATSAPP_DELIVERY_TEMPLATE`, plus `WHATSAPP_OTP_LANGUAGE` with the templates' language code (`en_US` for English (US)).
-2. **Supabase**
-   - Auth → Sign In / Providers → **Phone**: enable it. Provider credentials aren't needed once the hook is on.
-   - Auth → **Hooks** → **Send SMS**: type HTTPS, URL `https://<site>/api/auth/sms-hook`. Copy the generated secret into `SEND_SMS_HOOK_SECRET`.
-   - Supabase must be able to reach the URL, so `localhost` can't be used. Locally, either use Supabase's test phone numbers or watch for `[whatsapp:dry-run]` codes in the dev log when calling the hook yourself.
-3. **Firebase** (SMS backup; optional, because the button stays hidden without it)
-   - Create a Firebase project, enable **Authentication → Phone**, and switch to the **Blaze** plan (required for SMS; the first 10 a day are free). Set a budget alert.
-   - Authentication → Settings:
-     - **SMS region policy**: allow India only.
-     - **Authorized domains**: add the Vercel and production domains.
-   - Set `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID` and `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` from Project settings → Web app.
+   - Add a phone number that isn't already on WhatsApp, and create a **permanent** access token (System User).
+   - **Authentication** templates, each with a **Copy code** button (Meta caps each value at 15 characters):
+     - sign-in: `{{1}}` the code, `{{2}}` what it's for (the app sends `login`)
+     - delivery handover: `{{1}}` the order's delivery code only
+   - **Utility** templates for order updates, with the variables listed in `lib/sms.ts`.
+   - Set `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_OTP_TEMPLATE`, `WHATSAPP_DELIVERY_TEMPLATE`, `WHATSAPP_TPL_*`, and `WHATSAPP_OTP_LANGUAGE` (`en_US` for English (US)).
+   - Without these, dev prints codes to the server log (`[auth:dry-run]`), and production refuses phone sign-in.
+2. **Firebase** (SMS backup; optional, because the button stays hidden without it): enable Authentication → Phone, switch to Blaze (the first 10 SMS a day are free), set the SMS region policy to India only, add your domains, and set the three `NEXT_PUBLIC_FIREBASE_*` values.
+3. **Email codes**: Resend (`RESEND_API_KEY`, with a verified sending domain).
 
-The WhatsApp phone number, the template and the Firebase project can be shared by `prod` and `test`. The hook secret is per Supabase project.
+There is no third-party sign-in. People sign in with an email or a mobile number, using a code or a password.
 
----
-
-## Production: Oracle Cloud
-
-### 1. Account and server
-
-1. Sign up for Oracle Cloud. It needs an international Visa or Mastercard; RuPay is usually refused.
-2. If creating the A1 server keeps failing with **"Out of capacity"**, upgrade to **Pay As You Go**:
-   - Always Free resources stay ₹0, A1 capacity is easier to get, and idle free servers are not reclaimed.
-   - Create only resources labelled **"Always Free-eligible"**.
-   - Set **Billing → Budgets → ₹100** with an email alert.
-3. Create the instance:
-   - Shape **VM.Standard.A1.Flex**, **4 OCPU / 24 GB**. Don't go higher, because above that is billed.
-   - Image **Canonical Ubuntu 24.04**, not 20.04, which is past end of standard support.
-   - Keep the 50 GB boot volume (200 GB total is free).
-   - Add your SSH key.
-4. Open ports 80 and 443 in **both** firewalls. Oracle's Ubuntu image blocks everything except SSH in iptables, as well as in the VCN.
-   - In the VCN: **Security List → Ingress**, add TCP 80 and TCP 443 from `0.0.0.0/0`.
-   - On the server:
-     ```bash
-     sudo iptables -I INPUT 6 -p tcp --dport 80 -j ACCEPT
-     sudo iptables -I INPUT 6 -p tcp --dport 443 -j ACCEPT
-     sudo netfilter-persistent save
-     ```
-5. Domain: point an A record at the server's public IP. A free `<name>.duckdns.org` works until a real domain is bought.
-
-### 2. Software
-
-```bash
-sudo apt update && sudo apt -y upgrade && sudo apt -y install git unattended-upgrades caddy
-curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash - && sudo apt -y install nodejs
-curl -fsSL https://bun.sh/install | bash        # repo pins bun via packageManager
-sudo npm i -g pm2
-```
-
-`next start` runs on Node, and Bun runs install and the scripts. Everything used here works on ARM64.
-
-### 3. App
-
-```bash
-git clone git@github.com:sameerkrdev/peace-nursery.git ~/app && cd ~/app
-cp .env.example .env    # fill with the prod values, chmod 600 .env
-bun install
-bun --bun run prisma migrate deploy
-bun run build
-pm2 start "bun run start" --name pn
-pm2 save && pm2 startup  # run the command it prints, so the app starts on boot
-```
-
-The pg pool keeps its default of 10 connections here, because `lib/prisma.ts` only caps it at 3 on Vercel. One long-lived process also makes the in-process rate limiter behave as intended.
-
-### 4. HTTPS
-
-Put this in `/etc/caddy/Caddyfile`, then run `sudo systemctl reload caddy`. Caddy gets and renews the certificate itself.
-
-```
-<prod domain> {
-    encode zstd gzip
-    reverse_proxy 127.0.0.1:3000
-}
-```
-
-Set the Razorpay webhook to `https://<prod domain>/api/razorpay/webhook`.
-
-### 5. Crons
-
-Same schedules as `vercel.json`, plus the 15-minute job Vercel Hobby can't run. The times are UTC, like Vercel's. Oracle images run on UTC; check with `timedatectl`.
-
-`~/cron.sh` (then `chmod 700 ~/cron.sh`) calls the app locally, so it skips Caddy:
-
-```bash
-#!/bin/sh
-curl -fsS -m 120 -H "Authorization: Bearer <CRON_SECRET>" "http://127.0.0.1:3000/api/cron/$1" >/dev/null
-```
-
-Add these with `crontab -e`:
-
-```
-*/15 * * * * ~/cron.sh delivery-deadlines
-0 1  * * *   ~/cron.sh expire-points
-0 2  * * *   ~/cron.sh release-reservations
-30 3 * * *   ~/cron.sh settlements
-0 6  * * *   ~/cron.sh plant-care
-```
-
-A failing call prints an error, which ends up in cron's log (`grep CRON /var/log/syslog`).
-
-### 6. Deploying a new version
-
-```bash
-cd ~/app && git pull && bun install && bun --bun run prisma migrate deploy && bun run build && pm2 reload pn
-```
-
-Production deploys from `main`. The build runs while the old version keeps serving, and `pm2 reload` then switches over.
-
-### 7. Backups
-
-Supabase free has **no backups**. Take a daily dump on the server:
-
-```bash
-# pg_dump must be the same major version as Supabase's Postgres or newer
-# (Supabase → Settings → Infrastructure). Install it from the PGDG apt repo if
-# Ubuntu's is older.
-mkdir -p ~/backups
-crontab -e   # add:
-0 21 * * * pg_dump "<DIRECT_URL>" -Fc -f ~/backups/pn-$(date +\%F).dump && find ~/backups -name '*.dump' -mtime +14 -delete
-```
-
-That's 02:30 IST, keeping 14 days. Restore with `pg_restore -d <url> --clean <file>`. Copy a dump off the server now and then, because a lost VM takes its backups with it.
-
-### 8. Load test
-
-Production is the only place to load-test, since it has no CPU quota to burn:
+## Load test
 
 ```bash
 PN_BASE_URL=https://<prod domain> USERS=2000 RAMP=60 DURATION=120 bun scripts/load-test.ts
 ```
 
-It is read-only (see the header of `scripts/load-test.ts`). Run it before launch and before any big promotion. Watch the Supabase dashboard's CPU and connection count while it runs.
+It's read-only (see the header of `scripts/load-test.ts`). Run it before launch and before any big promotion. Watch `docker stats` while it runs.
 
----
+## Limits to watch
 
-## Testing: Vercel
-
-1. Import the GitHub repo into Vercel. It deploys every push, and each branch gets a preview URL.
-2. Set the environment variables from the `test` Supabase project and Razorpay **test** keys.
-3. Crons: the 4 daily jobs in `vercel.json` run on Vercel's production deployment. The 15-minute `delivery-deadlines` job is not there, because Hobby refuses sub-daily crons. In testing, the outlet panel and `/admin/deliveries` run it whenever they're opened. For a timed check, call it by hand with the `Authorization: Bearer <CRON_SECRET>` header.
-4. Save the 4 h/month Active CPU quota:
-   - **Never run `scripts/load-test.ts` against Vercel.**
-   - Keep previews for demos and QA, not as a long-running public site.
-   - Check **Usage** in the Vercel dashboard before a demo.
-
-## Limits to watch (free plans)
-
-| Service | Limit | When it bites |
+| What | Limit | When it bites |
 |---|---|---|
-| Supabase free (each project) | 500 MB DB, 1 GB storage, 5 GB egress, ~200 pooler clients, pauses after 7 idle days | Spike with many checkouts, or a big catalogue. Pro is $25/mo. |
-| Vercel Hobby | 4 h Active CPU, 10 GB origin transfer, 1M CDN requests per month | Any real traffic on the testing site |
-| Oracle Always Free | 4 OCPU / 24 GB / 200 GB in total | Not soon. Oracle can change the free tier at any time. |
-| Resend free | 3,000 emails a month, 100 a day | Order emails once orders exceed about 50 a day |
+| Oracle Always Free | 4 OCPU / 24 GB / 200 GB in total, 10 TB out a month | Not soon. Idle free instances can be reclaimed; Pay-As-You-Go stops that and keeps Always Free at ₹0. |
+| The VM's disk | 100 GB: database and 30 days of backups | Not soon. Check `df -h` monthly. |
+| Cloudflare R2 free | 10 GB stored, 1M writes and 10M reads a month | Photos at scale. Then $0.015 per GB a month, with no egress fees. |
+| Resend free | 3,000 emails a month, 100 a day | Order emails once orders pass ~50 a day |
+| Meta WhatsApp | Paid per template message; new numbers start at 250 business-initiated chats a day | Order updates at volume |

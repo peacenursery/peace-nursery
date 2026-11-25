@@ -34,8 +34,8 @@ export default function PrivacyPage() {
         <p>Depending on how you use the site, we may hold:</p>
         <ul>
           <li>
-            <strong>Account details</strong> — name, email address and profile
-            photo from Google Sign-In, plus any phone number you add later.
+            <strong>Account details</strong> — name, the email address or
+            mobile number you sign in with, and any phone number you add later.
           </li>
           <li>
             <strong>Delivery details</strong> — shipping addresses, phone
@@ -102,9 +102,6 @@ export default function PrivacyPage() {
         </p>
         <ul>
           <li>
-            <strong>Google</strong> — sign-in authentication.
-          </li>
-          <li>
             <strong>Razorpay</strong> — payment processing and refunds.
           </li>
           <li>
@@ -112,8 +109,16 @@ export default function PrivacyPage() {
             messages).
           </li>
           <li>
-            <strong>Supabase</strong> — account sign-in, our database, and
-            storage for product images and files you upload.
+            <strong>Oracle Cloud</strong> — hosts our servers, where our
+            database and sign-in are kept.
+          </li>
+          <li>
+            <strong>Cloudflare</strong> — stores product images and the files
+            you upload, and an encrypted copy of our backups.
+          </li>
+          <li>
+            <strong>Meta (WhatsApp)</strong> — sign-in codes and order updates
+            on WhatsApp.
           </li>
           <li>
             <strong>Twilio</strong> — text messages carrying sign-in codes.

@@ -53,3 +53,7 @@ firebase-service-account.json
 # Local tool output, never source
 .playwright-mcp/
 session-*.md
+
+# self-hosted (infra/)
+infra/.env
+infra/backups/

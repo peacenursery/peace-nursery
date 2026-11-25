@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ImageUpload } from "@/components/customer/image-upload";
 import { ChatComposer, ChatMessages } from "@/components/shared/chat-thread";
-import { MEDIA_FOLDERS, supportTopic } from "@/lib/constants";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { MEDIA_FOLDERS } from "@/lib/constants";
+import { useNudge } from "@/lib/use-nudge";
 import { createTicket, getMyTickets, getTicket, sendTicketMessage } from "@/lib/actions/support";
 import { cn } from "@/lib/utils";
 
@@ -46,12 +46,13 @@ const STATUS_LABEL: Record<string, string> = {
  * that order's open conversation or starts one.
  *
  * Every read and write goes through server actions, which are the only place
- * authorisation exists. Live updates come from the customer's private
- * Supabase Realtime channel: when staff reply or change a ticket the server
+ * authorisation exists. Live updates come from the customer's realtime
+ * stream (lib/use-nudge.ts): when staff reply or change a ticket the server
  * rings it (lib/realtime.ts) and the widget refetches. The ring carries no
- * message data, so the channel is a doorbell, not a data path.
+ * message data, so the stream is a doorbell, not a data path.
  */
-export function ChatWidget({ userId, unreadCount }: { userId: string; unreadCount: number }) {
+// `userId` stays in the props for callers; realtime keys on the session now.
+export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: number }) {
   const [open, setOpen] = useState(false);
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [view, setView] = useState<View>({ kind: "list" });
@@ -118,28 +119,18 @@ export function ChatWidget({ userId, unreadCount }: { userId: string; unreadCoun
     };
   }, [chatParam]);
 
-  // Live while the panel is open. SUBSCRIBED refetches too, covering anything
-  // that landed while the socket was connecting (a broadcast sent then is
-  // gone, not queued).
+  // Live while the panel is open. Each (re)connect refetches too, covering
+  // anything that landed while the stream was down.
   const activeId = active?.id;
-  useEffect(() => {
-    if (!open) return;
-    const supabase = createSupabaseBrowserClient();
-    const refresh = () =>
+  useNudge(
+    "support",
+    () =>
       void getMyTickets().then((mine) => {
         setTickets(mine);
         if (activeId) void markRead(mine.find((t) => t.id === activeId));
-      });
-    const channel = supabase
-      .channel(supportTopic(userId), { config: { private: true } })
-      .on("broadcast", { event: "changed" }, refresh)
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") refresh();
-      });
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [open, userId, activeId]);
+      }),
+    open
+  );
 
   function send(body: string): Promise<boolean> {
     setError(null);

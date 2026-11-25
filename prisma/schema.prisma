@@ -17,13 +17,18 @@ datasource db {
 // USER & ROLES
 // ─────────────────────────────────────────────
 
-/// `id` is the Supabase auth.users id — the row is created on first sign-in
-/// by lib/auth.ts. `email` is optional because phone-only accounts exist.
+/// Created by the first proven sign-in (lib/actions/auth.ts). `email` is
+/// optional because phone-only accounts exist.
 model User {
-  id            String    @id
+  id            String    @id @default(uuid())
   name          String?
   email         String?   @unique
   emailVerified DateTime?
+  /// The +91 number the user signs in with (E.164), proven by a code. Not
+  /// `phone`, which is the editable contact number on the profile.
+  loginPhone    String?   @unique
+  /// scrypt, "salt:hash" in hex (lib/password.ts). Null: codes only.
+  passwordHash  String?
   phone         String?
   image         String?
   createdAt     DateTime  @default(now())
@@ -44,6 +49,36 @@ model User {
   giftCardTransactions   GiftCardTransaction[]
   riderDeliveries        Delivery[]             @relation("RiderDeliveries")
   cashCollections        CashCollection[]       @relation("RiderCash")
+  sessions               Session[]
+}
+
+/// A signed-in browser (lib/session.ts). The cookie holds a random token;
+/// only its SHA-256 is stored, so a database leak signs nobody in.
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// A 6-digit code sent by email or WhatsApp (lib/sign-in-codes.ts). Target
+/// and code are stored as keyed hashes only. `payload` carries a pending
+/// sign-up (name, password hash) until its code is confirmed.
+model SignInCode {
+  id         String    @id @default(cuid())
+  targetHash String
+  codeHash   String
+  attempts   Int       @default(0)
+  payload    Json?
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([targetHash, createdAt])
 }
 
 // ─────────────────────────────────────────────
@@ -1459,7 +1494,7 @@ model ReturnRequest {
 /// audits. The phone is masked; an OTP is never sent this way.
 model MessageLog {
   id        String   @id @default(cuid())
-  channel   String   // SMS
+  channel   String   // SMS, WHATSAPP
   /// Last four digits only.
   to        String
   template  String
@@ -1471,17 +1506,6 @@ model MessageLog {
   @@index([createdAt])
 }
 
-/// Hands a Supabase sign-in code to the server instead of WhatsApp, for the
-/// "send by SMS" fallback (lib/actions/auth.ts signInWithFirebasePhone).
-/// Firebase has already proven the phone; the action opens a row, asks
-/// Supabase for a code, and the send-SMS hook drops the code here instead of
-/// sending it. Lives for seconds and is deleted straight after.
-model PhoneOtpIntercept {
-  /// As Supabase stores it: country code + number, no "+" (919876543210).
-  phone     String   @id
-  otp       String?
-  expiresAt DateTime
-}
 
 // ─────────────────────────────────────────────
 // SEARCH ANALYTICS
@@ -1549,8 +1573,8 @@ model AuditLog {
 ///
 /// The ticket is the issue's lifecycle, the messages are the talking.
 /// Both live in Postgres here because that is where the app's authorisation
-/// actually works. Supabase Realtime only nudges the customer's open chat to
-/// refetch (lib/realtime.ts); it never carries or stores messages.
+/// actually works. Realtime (LISTEN/NOTIFY, lib/realtime.ts) only nudges the
+/// customer's open chat to refetch; it never carries or stores messages.
 model SupportTicket {
   id         String    @id @default(cuid())
   userId     String

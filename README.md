@@ -13,7 +13,7 @@ and rider dashboards and Razorpay Route payouts. The plan is
 ## Stack
 
 Next.js 16 (App Router) · React 19 · TypeScript · Tailwind v4 + shadcn/ui ·
-Supabase (Auth, Postgres, Storage, Realtime) · Prisma 7 · Razorpay · Resend ·
+Postgres 17 (Docker) · Cloudflare R2 · Prisma 7 · Razorpay · Resend · WhatsApp Cloud API ·
 Web Push · H3 · Bun.
 
 > Next.js 16 differs from older versions. Read `AGENTS.md` and
@@ -23,7 +23,9 @@ Web Push · H3 · Bun.
 
 ```bash
 bun install
-cp .env.example .env                 # Supabase project + buckets first
+cp .env.example .env                 # AUTH_SECRET at least
+cp infra/.env.example infra/.env     # POSTGRES_PASSWORD; match DATABASE_URL
+docker compose -f infra/docker-compose.yml --env-file infra/.env --profile dev up -d --wait postgres backup s3
 bun --bun run prisma migrate deploy
 bun --bun run prisma db seed
 bun dev                              # http://localhost:3000
@@ -35,8 +37,9 @@ Sign in once, then grant yourself admin:
 bunx tsx scripts/grant-admin.ts you@example.com SUPER_ADMIN
 ```
 
-Dashboard setup that code can't do (Supabase auth providers, email domain,
-Maps keys, VAPID keys, cron) is listed in `docs/PROJECT_CONTEXT.md` §6.
+Setup that code can't do (R2 buckets, WhatsApp templates, email domain,
+Maps keys, VAPID keys) is listed in `docs/PROJECT_CONTEXT.md` §6. Deploying,
+CI/CD and backups: `docs/DEPLOYMENT.md`.
 
 ## Checks
 

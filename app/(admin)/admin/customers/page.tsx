@@ -89,7 +89,7 @@ export default async function CustomersPage(
             hint={
               search
                 ? "Clear the search to see everyone."
-                : "Anyone who signs in with Google appears here."
+                : "Anyone who signs up appears here."
             }
           />
         ) : (
