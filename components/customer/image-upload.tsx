@@ -11,7 +11,7 @@ import { uploadFile } from "@/lib/upload-client";
 /**
  * Customer-side image picker used by reviews, return requests and chat.
  *
- * Uploads straight to Supabase Storage with a signed PUT, then hands the caller the
+ * Uploads straight to R2 (lib/storage.ts) with a signed PUT, then hands the caller the
  * storage KEYS — not URLs. Customer media is private, so a URL would expire;
  * the key is what gets stored and signed on read.
  *

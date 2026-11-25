@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useNudge } from "@/lib/use-nudge";
 import { Bell, CheckCheck } from "lucide-react";
 import {
   Popover,
@@ -46,6 +47,8 @@ export function NotificationBell({
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+  // A new notification re-renders the server-fed list and badge.
+  useNudge("notification", () => router.refresh(), true, { initial: false });
 
   function openAndRead(id: string, isRead: boolean) {
     if (isRead) return;

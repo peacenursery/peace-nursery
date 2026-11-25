@@ -1,8 +1,15 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { sendWhatsAppTemplate, whatsAppConfigured } from "@/lib/phone-otp";
 
 /**
- * SMS through MSG91's Flow API (plan §9.5). Indian DLT rules mean every
+ * Order updates to the customer's phone: WhatsApp first, SMS second.
+ *
+ * WhatsApp (Meta Cloud API): a utility template per event, named in
+ * WHATSAPP_TPL_<EVENT>, taking the same variables in the same order. Used
+ * whenever WhatsApp is configured and the event has a template.
+ *
+ * Otherwise SMS through MSG91's Flow API (plan §9.5). Indian DLT rules mean every
  * message is a template registered with the operator, so each event here is
  * an env var holding its MSG91 template id, with the variables it fills:
  *
@@ -27,6 +34,22 @@ export async function sendSms(phone: string | null | undefined, event: SmsEvent,
     prisma.messageLog
       .create({ data: { channel: "SMS", to: `…${digits.slice(-4)}`, template: event, status, error } })
       .catch((e) => console.warn("[sms] could not log", e));
+
+  const waTemplate = process.env[`WHATSAPP_TPL_${event}`];
+  if (waTemplate && whatsAppConfigured()) {
+    const logWa = (status: string, error?: string) =>
+      prisma.messageLog
+        .create({ data: { channel: "WHATSAPP", to: `…${digits.slice(-4)}`, template: event, status, error } })
+        .catch((e) => console.warn("[whatsapp] could not log", e));
+    try {
+      await sendWhatsAppTemplate(`91${digits}`, waTemplate, vars.map((v) => v.slice(0, 60)));
+      await logWa("SENT");
+      return;
+    } catch (error) {
+      // Fall through to SMS: the customer should still hear.
+      await logWa("FAILED", error instanceof Error ? error.message.slice(0, 200) : "send failed");
+    }
+  }
 
   if (!key || !template) {
     await log("DRY_RUN");

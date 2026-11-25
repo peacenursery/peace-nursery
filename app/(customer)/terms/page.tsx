@@ -33,9 +33,9 @@ export default function TermsPage() {
 
       <LegalSection id="account" title="Your account">
         <p>
-          Checkout requires a Google account. You are responsible for activity
-          under your signed-in session and for keeping that Google account
-          secure. Give us accurate name, phone and address details so we can
+          Checkout requires an account, opened with your email or mobile
+          number. You are responsible for activity under your signed-in session
+          and for keeping your password and sign-in codes to yourself. Give us accurate name, phone and address details so we can
           deliver and contact you about an order.
         </p>
         <p>

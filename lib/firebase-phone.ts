@@ -56,7 +56,7 @@ export function firebaseSmsError(error: unknown): string {
   if (code.includes("invalid-verification-code")) return "That code is wrong. Check the SMS and try again.";
   if (code.includes("code-expired")) return "That code has expired. Request a new SMS.";
   if (code.includes("too-many-requests") || code.includes("quota-exceeded"))
-    return "Too many SMS requests. Please wait a while, or use email or Google.";
+    return "Too many SMS requests. Please wait a while, or use your email instead.";
   if (code.includes("invalid-phone-number")) return "That mobile number doesn't look right.";
-  return "We couldn't send the SMS. Please try again, or use email or Google.";
+  return "We couldn't send the SMS. Please try again, or use your email instead.";
 }

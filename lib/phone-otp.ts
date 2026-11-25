@@ -1,56 +1,21 @@
 import "server-only";
-import crypto from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
 /**
- * Phone sign-in codes. Supabase Auth makes and checks every code; this module
- * only carries them:
+ * Phone sign-in codes. lib/sign-in-codes.ts makes and checks every code;
+ * this module only carries them:
  *
- * - WhatsApp (default): Supabase's Send SMS Hook posts each code to
- *   app/api/auth/sms-hook, which sends it as a WhatsApp authentication
- *   template through Meta's Cloud API (~₹0.14 a code, no DLT).
+ * - WhatsApp (default): an authentication template through Meta's Cloud API
+ *   (~₹0.14 a code, no DLT).
  * - SMS (fallback, user's choice after 60s): Firebase Phone Auth sends and
  *   checks an SMS in the browser; the server verifies Firebase's ID token here
- *   and then signs the same phone into Supabase (signInWithFirebasePhone).
+ *   (signInWithFirebasePhone in lib/actions/auth.ts).
  *
  * Only Indian mobiles (+91) are accepted anywhere, which also shuts out
  * SMS-pumping to premium international numbers.
  */
 
 export const INDIAN_MOBILE = /^\+91[6-9]\d{9}$/;
-
-// ---------------------------------------------------------------------------
-// Supabase hook signature (Standard Webhooks: HMAC-SHA256 over
-// "<id>.<timestamp>.<body>", secret given as "v1,whsec_<base64>").
-// ---------------------------------------------------------------------------
-
-const HOOK_TOLERANCE_S = 5 * 60;
-
-export function verifyHookSignature(
-  body: string,
-  headers: { id: string | null; timestamp: string | null; signature: string | null },
-  secret: string | undefined,
-  nowS = Math.floor(Date.now() / 1000)
-): boolean {
-  if (!secret || !headers.id || !headers.timestamp || !headers.signature) return false;
-  const ts = Number(headers.timestamp);
-  if (!Number.isFinite(ts) || Math.abs(nowS - ts) > HOOK_TOLERANCE_S) return false;
-
-  const key = Buffer.from(secret.replace(/^v1,whsec_/, ""), "base64");
-  const expected = crypto
-    .createHmac("sha256", key)
-    .update(`${headers.id}.${headers.timestamp}.${body}`)
-    .digest();
-
-  // The header may carry several space-separated "v1,<base64>" signatures
-  // (secret rotation); any one matching is enough.
-  return headers.signature.split(" ").some((part) => {
-    const [version, sig] = part.split(",");
-    if (version !== "v1" || !sig) return false;
-    const given = Buffer.from(sig, "base64");
-    return given.length === expected.length && crypto.timingSafeEqual(given, expected);
-  });
-}
 
 // ---------------------------------------------------------------------------
 // WhatsApp (Meta Cloud API)
@@ -114,7 +79,7 @@ export async function sendWhatsAppOtp(
           ],
         },
       }),
-      signal: AbortSignal.timeout(4000), // Supabase gives the hook 5s in all
+      signal: AbortSignal.timeout(10_000),
     }
   );
   if (!res.ok) {
@@ -168,4 +133,27 @@ export async function verifyFirebasePhoneToken(idToken: string): Promise<string 
   } catch {
     return null;
   }
+}
+
+/**
+ * A utility template (order updates, lib/sms.ts): body variables only.
+ * `phone` is digits with country code, no "+". Throws on failure.
+ */
+export async function sendWhatsAppTemplate(phone: string, template: string, vars: string[]): Promise<void> {
+  const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${process.env.WHATSAPP_TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      to: phone,
+      type: "template",
+      template: {
+        name: template,
+        language: { code: process.env.WHATSAPP_OTP_LANGUAGE ?? "en" },
+        components: vars.length ? [{ type: "body", parameters: vars.map((text) => ({ type: "text", text })) }] : [],
+      },
+    }),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) throw new Error(`WhatsApp send failed: HTTP ${res.status}`);
 }

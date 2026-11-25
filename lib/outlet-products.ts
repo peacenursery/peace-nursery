@@ -37,18 +37,19 @@ export function sellableStock(): Prisma.InventoryWhereInput {
 }
 
 /**
- * An image an outlet uploaded through /api/upload: a public URL in our own
- * catalogue bucket. Anything else — someone else's site, a tracking pixel —
+ * An image an outlet uploaded through /api/upload: a public R2 URL in one
+ * of the two catalogue folders outlets may upload to. Anything else — someone else's site, a tracking pixel —
  * is refused, and next/image would not render it anyway.
  */
 export const catalogueImageUrl = z
   .string()
   .max(500)
   .refine(
-    (url) =>
-      url.startsWith(
-        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/catalogue/`
-      ),
+    // getPublicUrl() in lib/storage.ts: <R2_PUBLIC_URL>/<folder>/<file>.
+    (url) => {
+      const base = process.env.R2_PUBLIC_URL?.replace(/\/$/, "");
+      return !!base && url.startsWith(`${base}/`) && /^(products|banners)\/[a-zA-Z0-9._-]+$/.test(url.slice(base.length + 1));
+    },
     "Upload photos here rather than linking to them"
   );
 

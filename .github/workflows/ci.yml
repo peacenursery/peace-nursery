@@ -1,0 +1,129 @@
+# CI/CD. Every push and pull request: typecheck, lint, the smoke suite
+# against a throwaway Postgres and an S3 server standing in for R2, and a
+# production build. A push to main that
+# passes all three deploys to the server over SSH (infra/deploy.sh).
+#
+# Repository secrets for the deploy job (Settings → Secrets → Actions):
+#   DEPLOY_HOST          the server's public IP or hostname
+#   DEPLOY_USER          ubuntu
+#   DEPLOY_SSH_KEY       private key whose public half is in the server's
+#                        authorized_keys, locked to infra/deploy.sh (server-setup.sh)
+#   DEPLOY_KNOWN_HOSTS   output of `ssh-keyscan <host>`, so the runner can
+#                        tell it's talking to the real server
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DATABASE_URL: postgresql://pn:pn@127.0.0.1:5432/pn
+  DIRECT_URL: postgresql://pn:pn@127.0.0.1:5432/pn
+  NEXT_PUBLIC_SITE_URL: http://localhost:3000
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bunx next typegen
+      - run: bunx tsc --noEmit
+      - run: bun run lint
+
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: pn
+          POSTGRES_PASSWORD: pn
+          POSTGRES_DB: pn
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pn" --health-interval 5s --health-timeout 3s --health-retries 20
+      # R2 stand-in (S3 API). The storage tests create its buckets.
+      s3:
+        image: rustfs/rustfs:latest
+        env:
+          RUSTFS_ACCESS_KEY: pnlocal
+          RUSTFS_SECRET_KEY: pnlocalsecret
+        ports: ["9000:9000"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: .env for the dev server and the tests
+        run: |
+          {
+            echo "DATABASE_URL=$DATABASE_URL"
+            echo "DIRECT_URL=$DIRECT_URL"
+            echo "AUTH_SECRET=$(openssl rand -base64 32)"
+            echo "CRON_SECRET=ci-cron-secret"
+            echo "RAZORPAY_KEY_ID=rzp_test_ci"
+            echo "RAZORPAY_KEY_SECRET=ci"
+            echo "RAZORPAY_WEBHOOK_SECRET=ci-webhook-secret"
+            echo "NEXT_PUBLIC_RAZORPAY_KEY_ID=rzp_test_ci"
+            echo "NEXT_PUBLIC_SITE_URL=http://localhost:3000"
+            echo "S3_ENDPOINT=http://127.0.0.1:9000"
+            echo "S3_REGION=us-east-1"
+            echo "R2_ACCESS_KEY_ID=pnlocal"
+            echo "R2_SECRET_ACCESS_KEY=pnlocalsecret"
+            echo "R2_PUBLIC_BUCKET=peacenursery"
+            echo "R2_PRIVATE_BUCKET=peacenursery-private"
+            echo "R2_PUBLIC_URL=http://127.0.0.1:9000/peacenursery"
+          } > .env
+      - run: bunx prisma migrate deploy
+      - run: bun prisma db seed
+      - name: Start next dev
+        run: |
+          nohup bun run dev > dev.log 2>&1 &
+          for i in $(seq 1 90); do curl -fs -o /dev/null http://localhost:3000/robots.txt && exit 0; sleep 2; done
+          cat dev.log; exit 1
+      - run: bun test scripts/smoke
+      - if: failure()
+        run: tail -200 dev.log
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the production image (amd64 here; the server builds its own arm64)
+        run: |
+          printf 'NEXT_PUBLIC_SITE_URL=https://example.invalid\nAUTH_SECRET=ci\n' > /tmp/ci.env
+          docker buildx build --target run --secret id=dotenv,src=/tmp/ci.env -t peacenursery-app:ci .
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, smoke, build]
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Deploy over SSH
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The key can only run infra/deploy.sh; "deploy" is just a label.
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes "$TARGET" deploy

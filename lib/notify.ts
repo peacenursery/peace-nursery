@@ -1,4 +1,5 @@
 import "server-only";
+import { nudge } from "@/lib/realtime";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -80,6 +81,7 @@ export async function createNotification(input: {
     });
 
     revalidatePath("/account");
+    await nudge(fields.userId, "notification");
   } catch (error) {
     console.warn("[notifications] failed to create", parsed.data.type, error);
   }

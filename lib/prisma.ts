@@ -5,12 +5,9 @@ import { PrismaClient } from "../generated/prisma/client";
 const connectionString = `${process.env.DATABASE_URL}`;
 
 function createClient() {
-  // On Vercel every function instance gets its own pool, and a traffic spike
-  // starts many instances at once. Supabase's free pooler allows ~200 clients
-  // in total, so pg's default of 10 per instance runs out at ~20 instances.
-  // 3 per instance holds out to ~60. A long-lived server (next start) keeps
-  // pg's default.
-  // ponytail: fixed cap; raise it with the Supabase plan's pooler limit.
+  // On a serverless host every function instance gets its own pool, so it
+  // stays small there. The Docker server (one long-lived process next to
+  // Postgres, max_connections=100) keeps pg's default of 10.
   const adapter = new PrismaPg({
     connectionString,
     max: process.env.VERCEL ? 3 : 10,

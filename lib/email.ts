@@ -185,3 +185,20 @@ export async function sendContactInquiryEmail(args: {
     return false;
   }
 }
+
+/**
+ * A sign-in code (lib/sign-in-codes.ts). Unlike the order mail this one
+ * throws: the person is waiting on the screen for it, and a silent failure
+ * would leave them typing nothing.
+ */
+export async function sendSignInCodeEmail(to: string, code: string): Promise<void> {
+  const mailer = resend();
+  if (!mailer) throw new Error("Email sign-in is not set up here (RESEND_API_KEY missing)");
+  const { error } = await mailer.emails.send({
+    from: FROM,
+    to,
+    subject: `${code} is your Peace Nursery code`,
+    text: `${code} is your Peace Nursery sign-in code. It works for 5 minutes.\n\nIf you didn't ask for it, ignore this email.`,
+  });
+  if (error) throw new Error(`Could not send the code: ${error.message}`);
+}

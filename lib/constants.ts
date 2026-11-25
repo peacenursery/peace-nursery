@@ -17,12 +17,6 @@ export function safeNext(next: string | null | undefined): string {
   return next && /^\/(?![/\\])/.test(next) ? next : "/";
 }
 
-/** A customer's private realtime channel (lib/realtime.ts, chat widget). The
- * shape is load-bearing: the RLS policy in migration support_realtime only
- * admits `support:<auth uid>`. */
-export function supportTopic(userId: string): string {
-  return `support:${userId}`;
-}
 
 export const APP_DESCRIPTION =
   "Plants, pots and little things that make home feel more like yours.";
@@ -484,8 +478,8 @@ export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 /** Real image/video types accepted by app/api/upload/route.ts. Anything
  * else (notably text/html, which would be stored-XSS on the public
- * bucket) is rejected before a signed URL is ever issued. The same list is
- * set as allowed_mime_types on both Supabase buckets — change both. */
+ * bucket) is rejected before a signed URL is ever issued. Each type needs
+ * an extension in EXT_TYPES (lib/storage.ts) — change both. */
 export const ALLOWED_UPLOAD_CONTENT_TYPES = [
   "image/jpeg",
   "image/png",

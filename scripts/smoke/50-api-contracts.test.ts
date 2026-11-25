@@ -615,7 +615,7 @@ describe("POST /api/upload", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Supabase session: proxy.ts gate + /auth/callback
+// Session cookie: proxy.ts gate
 // ---------------------------------------------------------------------------
 
 describe("auth session", () => {
@@ -636,29 +636,10 @@ describe("auth session", () => {
     expect(res.status, msg("GET", url, res, body)).toBe(200);
   });
 
-  test("GET /auth/callback without a code -> back to login, not a 500", async () => {
-    const url = "/auth/callback";
-    const res = await pnFetch(url, { ip: IP });
-    const body = await bodyOf(res);
-    expect(res.status, msg("GET", url, res, body)).toBe(307);
-    expect(res.headers.get("location") ?? "", msg("GET", url, res, body)).toContain("/auth/login?error=callback");
-  });
-
-  test("GET /auth/callback with a bogus code and an off-site next -> login, never off-site", async () => {
-    const url = "/auth/callback?code=pntest-bogus&next=//evil.example";
-    const res = await pnFetch(url, { ip: IP });
-    const body = await bodyOf(res);
-    expect(res.status, msg("GET", url, res, body)).toBe(307);
-    expect(res.headers.get("location") ?? "", msg("GET", url, res, body)).not.toContain("evil.example");
-  });
-
-  test("a made-up Supabase session cookie must NOT authenticate", async () => {
+  test("a made-up session cookie must NOT authenticate", async () => {
     const url = "/account";
-    const forged = Buffer.from(
-      JSON.stringify({ access_token: "pntest.forged.jwt", refresh_token: "pntest", user: {} }),
-    ).toString("base64url");
-    const ref = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split(".")[0];
-    const res = await pnFetch(url, { ip: IP, cookie: `sb-${ref}-auth-token=base64-${forged}` });
+    // Gets past the proxy (a cookie is there) but matches no Session row.
+    const res = await pnFetch(url, { ip: IP, cookie: "pn_session=pntest-forged-token" });
     const body = await bodyOf(res);
     expect(res.status, msg("GET", url, res, body)).toBe(307);
     expect(res.headers.get("location") ?? "", msg("GET", url, res, body)).toContain("/auth/login");

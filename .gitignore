@@ -49,3 +49,8 @@ next-env.d.ts
 .element-survey
 
 firebase-service-account.json
+
+# self-hosted
+infra/.env
+infra/backups/
+/storage/

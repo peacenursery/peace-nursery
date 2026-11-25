@@ -1,0 +1,156 @@
+# The whole Peace Nursery stack. Values come from infra/.env (copy
+# infra/.env.example); the app also reads the repo's .env.
+#
+#   Laptop:  docker compose -f infra/docker-compose.yml --env-file infra/.env --profile dev up -d --wait postgres backup s3
+#   Server:  infra/deploy.sh
+#
+# Files live in Cloudflare R2, not here (lib/storage.ts). The `s3` service is
+# an S3-compatible stand-in for R2 on laptops and in CI only.
+#
+# Postgres listens on 127.0.0.1 only: nothing on the internet should ever
+# reach the database port. Only Caddy publishes ports (80/443).
+name: peacenursery
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-peacenursery}
+      POSTGRES_USER: ${POSTGRES_USER:-peacenursery}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in infra/.env}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-256MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-1GB}
+      - -c
+      - max_connections=100
+    ports:
+      - "127.0.0.1:${PG_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # prodrigestivill/postgres-backup-local: pg_dump on a schedule, gzipped,
+  # with its own retention. Every BACKUP_SCHEDULE (12h), kept 30 days.
+  # Copies stay on this machine's disk; infra/offsite.sh sends them and the
+  # uploads to Cloudflare R2 with rclone.
+  #
+  # Restore:  gunzip -c backups/last/<file>.sql.gz | psql "$DATABASE_URL"
+  backup:
+    image: prodrigestivill/postgres-backup-local:17-alpine
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-peacenursery}
+      POSTGRES_USER: ${POSTGRES_USER:-peacenursery}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_EXTRA_OPTS: "--no-owner --no-privileges"
+      SCHEDULE: ${BACKUP_SCHEDULE:-@every 12h}
+      # last/ holds every run (one per BACKUP_SCHEDULE); daily/ one per day.
+      # Both kept 30 days: 43200 minutes.
+      BACKUP_KEEP_MINS: ${BACKUP_KEEP_MINS:-43200}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+      BACKUP_KEEP_WEEKS: "0"
+      BACKUP_KEEP_MONTHS: "0"
+      BACKUP_ON_START: "TRUE"
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups
+
+  app:
+    build:
+      context: ..
+      target: run
+      # The build may read the database (static pages, sitemap) through the
+      # .env DATABASE_URL on 127.0.0.1, which the host network reaches.
+      network: host
+      secrets: [dotenv]
+    image: peacenursery-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: ../.env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-peacenursery}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-peacenursery}
+      DIRECT_URL: postgresql://${POSTGRES_USER:-peacenursery}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-peacenursery}
+    ports:
+      # For the host's own checks (curl after deploy); the internet goes via Caddy.
+      - "127.0.0.1:3000:3000"
+
+  # `docker compose run --rm migrate` (deploy.sh does it before starting the app).
+  migrate:
+    build:
+      context: ..
+      target: migrate
+    image: peacenursery-migrate
+    profiles: [tools]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-peacenursery}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-peacenursery}
+      DIRECT_URL: postgresql://${POSTGRES_USER:-peacenursery}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-peacenursery}
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  # The app's scheduled jobs (infra/crontab), busybox crond in the foreground.
+  cron:
+    image: alpine:3.22
+    restart: unless-stopped
+    depends_on: [app]
+    environment:
+      CRON_SECRET: ${CRON_SECRET:?set CRON_SECRET in infra/.env (same as the app's)}
+    volumes:
+      - ./crontab:/crontab.tpl:ro
+    # crond doesn't hand its environment to jobs, so the secret is written in.
+    command:
+      - sh
+      - -c
+      - 'sed "s|\$$CRON_SECRET|$$CRON_SECRET|g" /crontab.tpl > /etc/crontabs/root && exec crond -f -l 8'
+
+  # R2 stand-in for laptops and CI (profile `dev`; never started on the server).
+  # Set S3_ENDPOINT=http://127.0.0.1:9000 in .env to use it.
+  s3:
+    image: rustfs/rustfs:latest
+    profiles: [dev]
+    environment:
+      RUSTFS_ACCESS_KEY: pnlocal
+      RUSTFS_SECRET_KEY: pnlocalsecret
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - s3data:/data
+
+secrets:
+  dotenv:
+    file: ../.env
+
+volumes:
+  pgdata:
+  s3data:
+  caddy_data:
+  caddy_config:

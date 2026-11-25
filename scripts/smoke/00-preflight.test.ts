@@ -22,7 +22,7 @@ let admin: Actor;
 beforeAll(async () => {
   assertSafeTarget();
   admin = await makeActor("warmadmin", "SUPER_ADMIN");
-  // First contact with Supabase Auth and a cold DB pool: the 5s default is
+  // First contact with a cold dev server and DB pool: the 5s default is
   // not enough on a slow link, and every other tier allows 60s here too.
 }, 60_000);
 

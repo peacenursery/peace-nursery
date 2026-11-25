@@ -1,14 +1,14 @@
 /**
  * Test logins for local/dev only: a Super Admin, one account per platform
  * desk, an owner/manager/packer/rider team per nursery and four customers,
- * all with the same password. Creates confirmed Supabase Auth
- * users (no email is sent), the matching User rows and their memberships.
+ * all with the same password. Creates the User rows (email confirmed, a
+ * password set; no email is sent) and their memberships.
  * Safe to re-run: existing accounts get their password reset.
  *
  *   bun scripts/seed-test-users.ts      (after prisma/seed.ts + seed-demo.ts)
  */
 import "dotenv/config";
-import { createClient } from "@supabase/supabase-js";
+import { hashPassword } from "../lib/password";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../generated/prisma/client";
 
@@ -56,42 +56,20 @@ const ACCOUNTS: { email: string; name: string; role?: string; outlet?: string }[
 ];
 
 async function main() {
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SECRET_KEY!,
-    { auth: { persistSession: false, autoRefreshToken: false } }
-  );
   const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
   });
 
-  const { data: list, error: listError } = await supabase.auth.admin.listUsers({ perPage: 1000 });
-  if (listError) throw listError;
-  const byEmail = new Map(list.users.map((u) => [u.email, u.id]));
+  const passwordHash = await hashPassword(PASSWORD);
 
   for (const a of ACCOUNTS) {
-    let id = byEmail.get(a.email);
-    if (id) {
-      const { error } = await supabase.auth.admin.updateUserById(id, { password: PASSWORD, email_confirm: true });
-      if (error) throw error;
-    } else {
-      const { data, error } = await supabase.auth.admin.createUser({
-        email: a.email,
-        password: PASSWORD,
-        email_confirm: true,
-        user_metadata: { full_name: a.name },
-      });
-      if (error) throw error;
-      id = data.user.id;
-    }
-
     // A contact number for everyone, so riders and customers can call each
     // other from the order screens. Fake but well-formed (10 digits, 9…).
     const phone = `9${String(100_000_000 + ACCOUNTS.indexOf(a) * 7_654_321).slice(-9)}`;
-    await prisma.user.upsert({
-      where: { id },
-      create: { id, email: a.email, name: a.name, phone, emailVerified: new Date() },
-      update: { email: a.email, name: a.name, phone },
+    const { id } = await prisma.user.upsert({
+      where: { email: a.email },
+      create: { email: a.email, name: a.name, phone, passwordHash, emailVerified: new Date() },
+      update: { name: a.name, phone, passwordHash },
     });
 
     if (!a.role) {

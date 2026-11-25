@@ -37,7 +37,7 @@ Admin: outlets, catalogue and size standards, price book per market, offers revi
 - Money: paise in the engine, Decimal in DB, rupees at UI; `calculateCheckout()` is the only place totals are computed.
 - Unavailability has distinct reasons (not delivered to this pincode, out of stock here, not in this size here); do not collapse copy.
 - Product JSON-LD and OG tags on PDP must stay accurate; structured-data price must match rendered price.
-- Next.js 16 App Router, React 19, shadcn/ui + Tailwind v4, Prisma 7, Supabase (Auth, Postgres, Storage, Realtime), Razorpay, Web Push.
+- Next.js 16 App Router, React 19, shadcn/ui + Tailwind v4, Prisma 7, self-hosted Postgres (own auth and realtime), Cloudflare R2 for files, Razorpay, WhatsApp, Web Push.
 - Button uses custom `asChild`; Dialog/Dropdown/Select/Popover use base-ui `render`. Do not mix.
 - Never import Prisma-touching modules into client components.
 - Dropped (do not design for): Community/UGC, Services as a product line beyond existing diagnosis surfaces already in code, Inspiration/editorial hub with no content.
