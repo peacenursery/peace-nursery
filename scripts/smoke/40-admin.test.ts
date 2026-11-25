@@ -32,7 +32,7 @@
 
 import { test, expect, describe, beforeAll, afterAll } from "bun:test";
 import { routesIn, concreteUrl, BOGUS_ID } from "../harness/routes";
-import { renderCheck, explain, hasContent } from "../harness/render";
+import { renderCheck, explain, hasContent, decodeFlight } from "../harness/render";
 import { fileIp } from "../harness/net";
 import { makeActor, destroyActor, type Actor } from "../harness/session";
 import { SUPPORT_CHAT_ENABLED } from "@/lib/constants";
@@ -123,6 +123,12 @@ describe("SUPER_ADMIN -> static admin routes render ok", () => {
 
 // ── 4. Dynamic admin routes -> bogus id is not-found, never a crash ───────
 
+/** Pages whose body is a client-only editor, with a field every record has. */
+const CLIENT_RENDERED: Record<string, string> = {
+  // The visual rule editor (components/admin/rules/rule-edit-form.tsx).
+  "/admin/rules/[id]": '"stackingStrategy"',
+};
+
 describe("dynamic admin routes -> bogus id -> not-found (never error)", () => {
   for (const route of dynamicRoutes) {
     const bogusUrl = route.url.replace(/\[[^\]]+\]/, BOGUS_ID);
@@ -142,7 +148,13 @@ describe("dynamic admin routes -> bogus id -> not-found (never error)", () => {
         const ok = await renderCheck(real, { cookie: admin.cookie, ip: IP });
         console.log(`[dynamic real] ${explain(ok)}`);
         expect(ok.kind, explain(ok)).toBe("ok");
-        expect(hasContent(ok), explain(ok)).toBe(true);
+        if (route.url in CLIENT_RENDERED) {
+          // Drawn in the browser: the server HTML is a placeholder, so check
+          // the record's data reached the page instead.
+          expect(decodeFlight(ok.html), explain(ok)).toContain(CLIENT_RENDERED[route.url]);
+        } else {
+          expect(hasContent(ok), explain(ok)).toBe(true);
+        }
 
         const bogus = await renderCheck(bogusUrl, { cookie: admin.cookie, ip: IP });
         console.log(`[dynamic bogus] ${explain(bogus)}`);

@@ -1,9 +1,14 @@
 import Razorpay from "razorpay";
 import crypto from "crypto";
 
-const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID!,
-  key_secret: process.env.RAZORPAY_KEY_SECRET!,
+// Created on first use, not at import: `next build` loads this module to
+// collect route config and must not need payment keys.
+let client: Razorpay | null = null;
+const razorpay = new Proxy({} as Razorpay, {
+  get: (_, prop) =>
+    (client ??= new Razorpay({ key_id: process.env.RAZORPAY_KEY_ID!, key_secret: process.env.RAZORPAY_KEY_SECRET! }))[
+      prop as keyof Razorpay
+    ],
 });
 
 export async function createRazorpayOrder(

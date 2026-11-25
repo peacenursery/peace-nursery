@@ -43,6 +43,7 @@ let ownerB: Actor;
 let customer: Actor;
 let stranger: Actor;
 let support: Actor;
+let admin: Actor;
 
 const outletIds: string[] = [];
 const productIds: string[] = [];
@@ -151,7 +152,7 @@ const markReady = async (deliveryId: string) =>
   ok(await callAction(ORDERS, "advanceOutletDelivery", [A.slug, { deliveryId, to: "READY" }], as(staff)));
 
 beforeAll(async () => {
-  [owner, staff, rider, rider2, ownerB, customer, stranger, support] = await Promise.all([
+  [owner, staff, rider, rider2, ownerB, customer, stranger, support, admin] = await Promise.all([
     makeActor("recowner"),
     makeActor("recstaff"),
     makeActor("recrider"),
@@ -160,6 +161,7 @@ beforeAll(async () => {
     makeActor("reccustomer"),
     makeActor("recstranger"),
     makeActor("recsupport", "CUSTOMER_SUPPORT"),
+    makeActor("recadmin", "SUPER_ADMIN"),
   ]);
 
   const marketName = testId("rec-market").toLowerCase();
@@ -204,11 +206,13 @@ beforeAll(async () => {
   await renderCheck("/rider", as(rider));
   await renderCheck("/checkout", as(customer));
   await renderCheck("/admin/support", as(support));
+  // Compiles lib/actions/products.ts into the action manifest (getProducts).
+  await renderCheck("/admin/products", as(admin));
 }, 180_000);
 
 afterAll(async () => {
   // The customer first: their orders carry the deliveries the outlets are referenced by.
-  for (const a of [customer, owner, staff, rider, rider2, ownerB, stranger, support]) if (a) await destroyActor(a);
+  for (const a of [customer, owner, staff, rider, rider2, ownerB, stranger, support, admin]) if (a) await destroyActor(a);
   await prisma.commerceRule.deleteMany({ where: { id: { in: ruleIds } } });
   await prisma.product.deleteMany({ where: { id: { in: productIds } } });
   await prisma.outlet.deleteMany({ where: { id: { in: outletIds } } });
