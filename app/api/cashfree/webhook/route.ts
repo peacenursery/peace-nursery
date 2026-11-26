@@ -34,7 +34,8 @@ type CashfreeEvent = {
 };
 
 /**
- * Cashfree's payment and refund webhooks (API 2023-08-01). Every branch is
+ * Cashfree's payment and refund webhooks (webhook versions 2023-08-01 to
+ * 2026-01-01 share these fields; newer ones only add). Every branch is
  * idempotent: Cashfree retries, and verifyPayment races PAYMENT_SUCCESS.
  * Unknown orders and event types answer 200 so Cashfree stops retrying.
  */
@@ -68,9 +69,12 @@ export async function POST(request: NextRequest) {
   // delivery) is confirmed by asking Cashfree at hand-over, not here; only
   // a refund of one is recorded below.
   const payment = await prisma.payment.findUnique({ where: { gatewayOrderId } });
-  if (!payment && event.type !== "REFUND_STATUS_WEBHOOK") return NextResponse.json({ ok: true });
+  // Cashfree's docs show both "PAYMENT_SUCCESS" and "PAYMENT_SUCCESS_WEBHOOK":
+  // read the type with or without the suffix.
+  const type = event.type ? (event.type.endsWith("_WEBHOOK") ? event.type : `${event.type}_WEBHOOK`) : undefined;
+  if (!payment && type !== "REFUND_STATUS_WEBHOOK") return NextResponse.json({ ok: true });
 
-  switch (event.type) {
+  switch (type) {
     case "PAYMENT_SUCCESS_WEBHOOK": {
       if (!payment) break;
       const p = event.data?.payment;

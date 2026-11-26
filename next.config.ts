@@ -18,7 +18,20 @@ function catalogueRemotePattern() {
   }
 }
 
+/**
+ * Tunnels used to reach the dev server from outside (a phone, Cashfree's
+ * webhook): VS Code dev tunnels. Development only — in production these
+ * origins must not be trusted to call server actions.
+ */
+const DEV_TUNNELS = ["*.devtunnels.ms"];
+const isDev = process.env.NODE_ENV !== "production";
+
 const nextConfig: NextConfig = {
+  // Dev assets (HMR, page chunks) requested through a tunnel's origin.
+  ...(isDev ? { allowedDevOrigins: DEV_TUNNELS } : {}),
+  // Server actions check that the browser's Origin matches the host; through a
+  // tunnel they differ, so trust the tunnel domain — in development only.
+  ...(isDev ? { experimental: { serverActions: { allowedOrigins: DEV_TUNNELS } } } : {}),
   // A self-contained server in .next/standalone for the Docker image (Dockerfile).
   output: "standalone",
   // Caddy compresses (infra/Caddyfile); Next's gzip would also hold back the
