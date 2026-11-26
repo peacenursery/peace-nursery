@@ -62,7 +62,7 @@ Inside the stack the app reaches Postgres as host `postgres`; compose sets that 
 | Variable | Production | Testing |
 |---|---|---|
 | `AUTH_SECRET` | Its own value. Changing it signs everyone out. | A different value |
-| `RAZORPAY_*` | Live keys (test keys until launch) | **Test keys only** |
+| `CASHFREE_*` | `CASHFREE_ENV=production` and live keys (sandbox until launch); webhook `https://<domain>/api/cashfree/webhook` | **Sandbox keys only** |
 | `NEXT_PUBLIC_SITE_URL` | `https://peacenursery.in` | `https://staging.peacenursery.in` |
 | `R2_*` | Buckets `peacenursery` / `peacenursery-private`, `R2_PUBLIC_URL=https://media.peacenursery.in` | Their own buckets (`peacenursery-staging`, `peacenursery-staging-private`) and URL |
 

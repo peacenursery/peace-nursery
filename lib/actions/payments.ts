@@ -3,10 +3,9 @@
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { createOrder } from "@/lib/actions/orders";
-import { createRazorpayOrder, verifyPaymentSignature, razorpay } from "@/lib/razorpay";
+import { cashfreeMode, cashfreeOrderPaid, createCashfreeOrder } from "@/lib/cashfree";
 import { toPaise } from "@/lib/commerce";
-import type { Payments } from "razorpay/dist/types/payments";
-import { captureOrderInventory, releaseOrderInventory } from "@/lib/inventory-reservation";
+import { captureOrderInventory } from "@/lib/inventory-reservation";
 import { offerDeliveries } from "@/lib/deliveries";
 import { createNotification } from "@/lib/notify";
 import { invalidateOrders } from "@/lib/cache/invalidate";
@@ -20,18 +19,17 @@ import { parseCheckoutInput, parseVerifyPayment } from "@/lib/validation/checkou
 export type PaymentInitFailure = { error: string; priceChanged?: boolean };
 
 export interface PaymentInitResult {
-  /** True when no Razorpay charge is needed now: a gift card covered the
+  /** True when nothing is charged online now: a gift card covered the
    *  whole bill, or the customer chose cash on delivery. */
   fullySettled?: boolean;
   orderId: string;
   paymentId: string;
-  razorpayOrderId: string;
+  /** Opens Cashfree's checkout for this order. Empty when fullySettled. */
+  paymentSessionId: string;
+  /** Which Cashfree environment the browser SDK must use. */
+  mode: "sandbox" | "production";
   amount: number;
   currency: string;
-  key: string;
-  customerName: string;
-  customerEmail: string;
-  customerPhone: string;
   orderNumber: string;
 }
 
@@ -66,7 +64,7 @@ export async function initiatePayment(raw: {
     return { error: error.message.replace(/^PRICE_CHANGED: /, ""), priceChanged };
   }
 
-  // What Razorpay is actually asked for: the total, less anything already
+  // What Cashfree is actually asked for: the total, less anything already
   // settled by gift card. `order.total` stays the full price of the order —
   // a gift card is a tender, not a discount.
   const amountPaise = Math.max(
@@ -112,30 +110,42 @@ export async function initiatePayment(raw: {
     return {
       orderId: order.id,
       paymentId: payment.id,
-      razorpayOrderId: "",
+      paymentSessionId: "",
+      mode: cashfreeMode(),
       amount: 0,
       currency: "INR",
-      key: "",
-      customerName: "",
-      customerEmail: "",
-      customerPhone: "",
       orderNumber: order.orderNumber,
       fullySettled: true,
     };
   }
 
-  const razorpayOrder = await createRazorpayOrder(
+  const user = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { name: true, email: true, phone: true },
+  });
+  const address = await prisma.address.findUnique({
+    where: { id: data.addressId },
+    select: { phone: true },
+  });
+
+  // Ours, so it is unique per order and readable in the Cashfree dashboard.
+  const gatewayOrderId = `pn_${order.id}`;
+  const site = process.env.NEXT_PUBLIC_SITE_URL ?? "";
+  const cfOrder = await createCashfreeOrder({
+    orderId: gatewayOrderId,
     amountPaise,
-    "INR",
-    order.orderNumber
-  );
+    customer: { id: session.user.id, phone: address?.phone || user?.phone, name: user?.name, email: user?.email },
+    note: `Peace Nursery order ${order.orderNumber}`,
+    // A method that leaves the page comes back here; the webhook confirms it.
+    returnUrl: `${site}/order-confirmation/${order.id}`,
+  });
 
   const payment = await prisma.payment.create({
     data: {
       orderId: order.id,
-      razorpayOrderId: razorpayOrder.id,
+      gatewayOrderId,
       // What was charged, which is not the order total when a gift card paid
-      // part of it. verifyPayment compares Razorpay's captured amount against
+      // part of it. verifyPayment compares Cashfree's paid amount against
       // THIS, not against order.total.
       amount: amountPaise / 100,
       currency: "INR",
@@ -143,137 +153,66 @@ export async function initiatePayment(raw: {
     },
   });
 
-  const user = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    select: { name: true, email: true, phone: true },
-  });
-
-  const address = await prisma.address.findUnique({
-    where: { id: data.addressId },
-    select: { phone: true },
-  });
-
   return {
     orderId: order.id,
     paymentId: payment.id,
-    razorpayOrderId: razorpayOrder.id,
+    paymentSessionId: cfOrder.payment_session_id,
+    mode: cashfreeMode(),
     amount: amountPaise,
     currency: "INR",
-    key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID!,
-    customerName: user?.name || "",
-    customerEmail: user?.email || "",
-    customerPhone: address?.phone || user?.phone || "",
     orderNumber: order.orderNumber,
   };
 }
 
-export async function verifyPayment(raw: {
-  razorpayPaymentId: string;
-  razorpayOrderId: string;
-  razorpaySignature: string;
-}): Promise<{ success: boolean; orderId: string; error?: string }> {
+/**
+ * After the Cashfree window closes: is this order paid? The browser only
+ * says which order; whether it was paid, and how much, is asked of Cashfree
+ * here. The webhook does the same, so whichever arrives first confirms the
+ * order and the other is a no-op.
+ */
+export async function verifyPayment(raw: { orderId: string }): Promise<{ success: boolean; orderId: string; error?: string }> {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
   const data = parseVerifyPayment(raw);
 
   const payment = await prisma.payment.findFirst({
-    where: { razorpayOrderId: data.razorpayOrderId },
+    where: { orderId: data.orderId, gatewayOrderId: { not: null } },
     include: { order: true },
+    orderBy: { createdAt: "desc" },
   });
+  if (!payment?.gatewayOrderId) throw new Error("Payment record not found");
 
-  if (!payment) throw new Error("Payment record not found");
-
-  // Tie the caller to the payment: the signature check proves the
-  // (order_id, payment_id) pair came from Razorpay checkout, but not that
-  // the session user is the one who owns this order.
+  // Only the customer who placed the order can ask.
   if (payment.order.userId !== session.user.id) {
     throw new Error("Not authorized to verify this payment");
   }
 
-  // Idempotent: already confirmed by a previous call (or the webhook) —
-  // don't re-run signature/capture verification or re-decrement inventory.
+  // Idempotent: already confirmed by a previous call or the webhook.
   if (payment.status === "CAPTURED") {
     return { success: true, orderId: payment.orderId };
   }
 
-  const isValid = verifyPaymentSignature(
-    data.razorpayOrderId,
-    data.razorpayPaymentId,
-    data.razorpaySignature
-  );
-
-  if (!isValid) {
-    await prisma.payment.update({
-      where: { id: payment.id },
-      data: {
-        status: "FAILED",
-        razorpayPaymentId: data.razorpayPaymentId,
-      },
-    });
-
-    // Idempotent — a no-op if this order's stock was already released
-    // (e.g. by a refund or the stale-reservation sweep).
-    await releaseOrderInventory(payment.orderId);
-
-    return {
-      success: false,
-      orderId: payment.orderId,
-      error: "Payment verification failed",
-    };
-  }
-
-  // A valid signature only proves the (order_id, payment_id) pair
-  // originated from Razorpay checkout — it does NOT prove the payment was
-  // actually captured, nor that its amount matches the order. Fetch the
-  // payment from Razorpay's API server-side and assert both before
-  // confirming the order.
-  //
-  // Money: razorpayPayment.amount is in PAISE (Razorpay's native unit).
-  // payment.amount is a Decimal in RUPEES holding what we actually asked
-  // Razorpay for. We convert it to paise exactly once (toPaise) and compare
-  // integer paise to integer paise.
-  //
-  // Compared against payment.amount, NOT order.total: when a gift card paid
-  // part of an order the two differ, and asserting against the total would
-  // reject every legitimate part-gift-card payment.
-  let razorpayPayment: Payments.RazorpayPayment;
+  // Money: Cashfree reports rupees; payment.amount holds what we asked for
+  // (in rupees). Both go to integer paise before comparing. Compared against
+  // payment.amount, NOT order.total: a part-gift-card order charges less.
+  let result: Awaited<ReturnType<typeof cashfreeOrderPaid>>;
   try {
-    razorpayPayment = await razorpay.payments.fetch(data.razorpayPaymentId);
+    result = await cashfreeOrderPaid(payment.gatewayOrderId, toPaise(Number(payment.amount)));
   } catch {
-    // The API call itself failed (network/timeout/etc). We cannot confirm
-    // capture, so we must NOT mark the order CONFIRMED or capture
-    // inventory — that would trust the client-supplied signature alone,
-    // exactly the gap this fix closes. Leave payment/order as-is (PENDING)
-    // so a client retry, or the razorpay webhook's own signed
-    // payment.captured delivery, can confirm it later.
+    // Cashfree couldn't be asked (network, timeout). Don't confirm on the
+    // browser's word: leave it PENDING for a retry or the signed webhook.
     return {
       success: false,
       orderId: payment.orderId,
-      error: "Could not verify payment with Razorpay. Please try again.",
+      error: "Could not confirm the payment with Cashfree. Please try again.",
     };
   }
 
-  const capturedAmountPaise = Number(razorpayPayment.amount);
-  const expectedAmountPaise = toPaise(Number(payment.amount));
-  const isCaptured = razorpayPayment.status === "captured";
-  const amountMatches = capturedAmountPaise === expectedAmountPaise;
-
-  if (!isCaptured || !amountMatches) {
-    await prisma.payment.update({
-      where: { id: payment.id },
-      data: {
-        status: "FAILED",
-        razorpayPaymentId: data.razorpayPaymentId,
-      },
-    });
-
-    await releaseOrderInventory(payment.orderId);
-
-    return {
-      success: false,
-      orderId: payment.orderId,
-      error: "Payment could not be confirmed",
-    };
+  if (!result.paid) {
+    // Not paid (closed the window, or every attempt failed). The Cashfree
+    // order stays open for another try; an order never paid is cancelled and
+    // its stock released by sweepStaleReservations.
+    return { success: false, orderId: payment.orderId, error: "Payment not completed" };
   }
 
   await prisma.$transaction([
@@ -281,8 +220,8 @@ export async function verifyPayment(raw: {
       where: { id: payment.id },
       data: {
         status: "CAPTURED",
-        razorpayPaymentId: data.razorpayPaymentId,
-        razorpaySignature: data.razorpaySignature,
+        gatewayPaymentId: String(result.payment.cf_payment_id),
+        method: result.payment.payment_group ?? null,
       },
     }),
     prisma.order.update({
@@ -291,9 +230,8 @@ export async function verifyPayment(raw: {
     }),
   ]);
 
-  // Idempotent — the razorpay webhook's payment.captured handler can also
-  // fire for this same payment; only the first to see inventoryStatus
-  // "RESERVED" decrements `reserved`.
+  // Idempotent — the webhook's PAYMENT_SUCCESS can fire for this same
+  // payment; only the first to see inventoryStatus "RESERVED" decrements.
   await captureOrderInventory(payment.orderId);
   // Idempotent too: only deliveries still AWAITING_PAYMENT are offered.
   await offerDeliveries(payment.orderId);

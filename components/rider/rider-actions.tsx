@@ -186,7 +186,7 @@ export function RiderActions({
         disabled={
           pending ||
           (mode === "otp" ? otp.length !== 4 : photo.length === 0) ||
-          // Online: the server re-checks with Razorpay anyway; this just
+          // Online: the server re-checks with Cashfree anyway; this just
           // stops a tap before the money shows up.
           (codDue > 0 && cod === "UPI" && !paidOnline)
         }
@@ -214,9 +214,9 @@ const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN")}`;
 /**
  * COD paid online at the door. The rider shows a single-use UPI QR for the
  * exact amount (any UPI app can scan it); a customer who can't scan gets a
- * payment link by SMS instead. The screen polls until Razorpay reports the
+ * payment link by SMS instead. The screen polls until Cashfree reports the
  * money, then the rider can mark it delivered — and completeDelivery checks
- * with Razorpay again on the server.
+ * with Cashfree again on the server.
  */
 function CodOnline({
   deliveryId,
@@ -302,7 +302,7 @@ function CodOnline({
         <>
           <p className="text-sm text-muted-foreground">Ask the customer to scan with any UPI app</p>
           <p className="text-3xl font-semibold tabular-nums">{rupees(amountPaise)}</p>
-          {/* Razorpay's own QR image, fetched straight from Razorpay: not a
+          {/* Cashfree's UPI QR, a data: URL made for this one payment: not a
               candidate for next/image optimisation or caching. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img

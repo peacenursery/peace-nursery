@@ -5,7 +5,7 @@
  * A private world at a pincode nobody else serves: own outlet A (platform
  * plant) and partner P (its own bonsai), each with an owner and a rider, and
  * a customer. Orders are placed cash-on-delivery over HTTP; one is turned
- * into a paid online order by hand, since tests can't pay Razorpay.
+ * into a paid online order by hand, since tests can't pay Cashfree.
  *
  * Everything is created under the pntest_ namespace and removed in afterAll.
  */
@@ -207,10 +207,10 @@ describe("deadlines and scores", () => {
 describe("cancel after payment", () => {
   test("a paid order cancelled before packing is refunded in full and its stock comes back", async () => {
     const order = await place([[plant, 2]]);
-    // As if paid online: tests can't take a real Razorpay payment.
+    // As if paid online: tests can't take a real Cashfree payment.
     await prisma.payment.updateMany({
       where: { orderId: order.id },
-      data: { method: "upi", status: "CAPTURED", razorpayPaymentId: `pay_${testId("x").replace(/[^a-zA-Z0-9]/g, "")}` },
+      data: { method: "upi", status: "CAPTURED", gatewayOrderId: `pn_${testId("x").replace(/[^a-zA-Z0-9]/g, "")}` },
     });
     const before = await prisma.inventory.findFirstOrThrow({ where: { variantId: plant, outletId: A.id } });
 

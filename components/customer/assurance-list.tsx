@@ -10,7 +10,7 @@ export const ASSURANCES = {
   healthy: "Arrives healthy, or we replace it",
   care: "Free care help from Dr. Green",
   reminders: "Watering reminders in My Plants",
-  payment: "Payment handled by Razorpay",
+  payment: "Payment handled by Cashfree",
 } as const;
 
 export function AssuranceList({

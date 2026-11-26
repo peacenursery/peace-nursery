@@ -11,7 +11,7 @@
  *
  * Endpoints intentionally NOT exercised on their success path:
  *  - /api/cron/* — would mutate real data and requires CRON_SECRET we don't have.
- *  - /api/razorpay/webhook — forging a valid HMAC signature is not attempted.
+ *  - /api/cashfree/webhook — forging a valid HMAC signature is not attempted (78-payments-webhook does).
  *  - /api/upload — storage may be unconfigured in this dev env; the "valid request"
  *    cases assert only that the handler doesn't blow up, and report what
  *    actually came back.
@@ -355,66 +355,81 @@ for (const route of CRON_ROUTES) {
 }
 
 // ---------------------------------------------------------------------------
-// /api/razorpay/webhook
+// /api/cashfree/webhook
 // ---------------------------------------------------------------------------
 
-describe("POST /api/razorpay/webhook", () => {
-  const url = "/api/razorpay/webhook";
+describe("POST /api/cashfree/webhook", () => {
+  const url = "/api/cashfree/webhook";
+  const ts = { "x-webhook-timestamp": "1700000000000" };
 
   test("no signature header -> 400", async () => {
     const res = await pnFetch(url, {
       method: "POST",
       ip: IP,
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ event: "payment.captured" }),
+      body: JSON.stringify({ type: "PAYMENT_SUCCESS_WEBHOOK" }),
     });
     const body = await bodyOf(res);
     expect(res.status, msg("POST", url, res, body)).toBe(400);
   });
 
-  test("garbage (non-hex) signature -> 400, must not throw", async () => {
+  test("signature without a timestamp -> 400", async () => {
+    const res = await pnFetch(url, {
+      method: "POST",
+      ip: IP,
+      headers: { "content-type": "application/json", "x-webhook-signature": "c2lnbmF0dXJl" },
+      body: JSON.stringify({ type: "PAYMENT_SUCCESS_WEBHOOK" }),
+    });
+    const body = await bodyOf(res);
+    expect(res.status, msg("POST", url, res, body)).toBe(400);
+  });
+
+  test("garbage signature -> 400, must not throw", async () => {
     const res = await pnFetch(url, {
       method: "POST",
       ip: IP,
       headers: {
         "content-type": "application/json",
-        "x-razorpay-signature": "not-a-real-signature-at-all",
+        "x-webhook-signature": "not-a-real-signature-at-all",
+        ...ts,
       },
-      body: JSON.stringify({ event: "payment.captured" }),
+      body: JSON.stringify({ type: "PAYMENT_SUCCESS_WEBHOOK" }),
     });
     const body = await bodyOf(res);
     expect(res.status, msg("POST", url, res, body)).toBe(400);
   });
 
-  test("valid-looking-but-wrong-length hex signature -> 400, must not throw (timingSafeEqual length guard)", async () => {
-    // Expected signature is a 64-char hex digest (32 bytes). 20 hex chars
-    // decodes to 10 bytes — a deliberate length mismatch against
-    // crypto.timingSafeEqual, which throws on unequal-length buffers unless
-    // guarded. lib/razorpay.ts:timingSafeEqualHex checks lengths first.
+  test("wrong-length signature -> 400, must not throw (timingSafeEqual length guard)", async () => {
+    // A real signature is 44 base64 characters (32 bytes). A shorter one is a
+    // deliberate length mismatch against crypto.timingSafeEqual, which throws
+    // on unequal-length buffers unless guarded; verifyCashfreeWebhook checks
+    // lengths first.
     const res = await pnFetch(url, {
       method: "POST",
       ip: IP,
       headers: {
         "content-type": "application/json",
-        "x-razorpay-signature": "a".repeat(20),
+        "x-webhook-signature": "a".repeat(20),
+        ...ts,
       },
-      body: JSON.stringify({ event: "payment.captured" }),
+      body: JSON.stringify({ type: "PAYMENT_SUCCESS_WEBHOOK" }),
     });
     const body = await bodyOf(res);
     expect(res.status, msg("POST", url, res, body)).toBe(400);
   });
 
-  test("well-formed 64-char hex signature, wrong value -> 400, must not throw", async () => {
-    // Same length as a real sha256 hex digest, so this exercises the actual
+  test("well-formed 44-char base64 signature, wrong value -> 400, must not throw", async () => {
+    // Same length as a real base64 sha256 digest, so this exercises the actual
     // crypto.timingSafeEqual call rather than the length-mismatch shortcut.
     const res = await pnFetch(url, {
       method: "POST",
       ip: IP,
       headers: {
         "content-type": "application/json",
-        "x-razorpay-signature": "b".repeat(64),
+        "x-webhook-signature": `${"b".repeat(43)}=`,
+        ...ts,
       },
-      body: JSON.stringify({ event: "payment.captured" }),
+      body: JSON.stringify({ type: "PAYMENT_SUCCESS_WEBHOOK" }),
     });
     const body = await bodyOf(res);
     expect(res.status, msg("POST", url, res, body)).toBe(400);
@@ -429,7 +444,8 @@ describe("POST /api/razorpay/webhook", () => {
       ip: IP,
       headers: {
         "content-type": "application/json",
-        "x-razorpay-signature": "c".repeat(64),
+        "x-webhook-signature": `${"c".repeat(43)}=`,
+        ...ts,
       },
       body: "{not valid json",
     });

@@ -10,7 +10,7 @@ import { toPaise } from "@/lib/commerce";
  * A gift card is a TENDER, not a discount. It does not change what an order
  * costs — it pays part of the bill. That distinction runs through everything
  * here: `Order.total` is untouched, and `Order.giftCardAmount` reduces only
- * what Razorpay is asked to charge.
+ * what Cashfree is asked to charge.
  *
  * Balance is derived (initialAmount + SUM(transactions)), never a mutable
  * column, so the card and its history cannot disagree.

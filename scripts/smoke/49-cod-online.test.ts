@@ -2,62 +2,68 @@
  * Cash on delivery paid online at the door (lib/deliveries.ts: createCodQr,
  * codOnlineStatus, createCodPaymentLink, completeDelivery):
  *
- * - the QR is single-use and fixed to exactly what's due, and reused while open
+ * - the QR is fixed to exactly what's due, and reused while its order is open
  * - only one online way is open at a time (QR cancels the link, link closes the QR)
- * - "paid" means Razorpay holds a captured payment for at least the amount due
+ * - "paid" means Cashfree reports the order PAID for at least the amount due
  * - a delivery can't be completed "online" before the money is in, nor as
  *   "cash" after it is (the money would be counted twice)
- * - a paid QR completes the delivery as a UPI collection, already deposited
+ * - a paid QR completes the delivery as a UPI collection, already deposited,
+ *   remembering the Cashfree order a refund would go against
  *
- * In-process with a fake Razorpay (only qrCode and paymentLink are faked; the
- * dev keys can't reach Razorpay) and Next's cache calls stubbed, against a
+ * In-process with a fake Cashfree (only the calls lib/deliveries makes; the
+ * dev keys can't reach Cashfree) and Next's cache calls stubbed, against a
  * small COD order of our own at an own outlet. No HTTP server needed.
  */
 
 import { test, expect, mock, describe, beforeAll, afterAll } from "bun:test";
 
-type FakePayment = { id: string; status: string; amount: number };
+type FakeOrder = { order_id: string; order_amount: number; order_status: string; payment_session_id: string };
 const fake = {
-  created: [] as Array<Record<string, unknown>>,
-  closed: [] as string[],
+  orders: new Map<string, FakeOrder>(),
+  terminated: [] as string[],
   cancelled: [] as string[],
-  qrPayments: [] as FakePayment[],
+  /** What the QR's order has received, by the time it's asked. */
+  paidRupees: 0,
 };
 
-const qrCode = {
-  create: async (p: { payment_amount: number }) => {
-    fake.created.push(p);
-    const n = fake.created.length;
-    return { id: `qr_test_${n}`, image_url: `https://rzp.test/qr_${n}.png`, status: "active", payment_amount: p.payment_amount };
+const real = await import("@/lib/cashfree");
+mock.module("@/lib/cashfree", () => ({
+  ...real,
+  createCashfreeOrder: async (input: { orderId: string; amountPaise: number }) => {
+    const order = { order_id: input.orderId, order_amount: input.amountPaise / 100, order_status: "ACTIVE", payment_session_id: `session_${fake.orders.size + 1}` };
+    fake.orders.set(input.orderId, order);
+    return order;
   },
-  fetch: async (id: string) => ({
-    id,
-    status: fake.closed.includes(id) ? "closed" : "active",
-    payment_amount: fake.created.at(-1)?.payment_amount,
+  getCashfreeOrder: async (id: string) => {
+    const o = fake.orders.get(id)!;
+    return { ...o, order_status: fake.terminated.includes(id) ? "TERMINATED" : o.order_status };
+  },
+  terminateCashfreeOrder: async (id: string) => {
+    fake.terminated.push(id);
+    return { ...fake.orders.get(id)!, order_status: "TERMINATED" };
+  },
+  cashfreeUpiQr: async (session: string) => `data:image/png;base64,${session}`,
+  cashfreeOrderPaid: async (id: string, due: number) => {
+    const o = fake.orders.get(id);
+    const paid = !!o && Math.round(fake.paidRupees * 100) >= due;
+    return paid
+      ? { paid: true, order: o, payment: { cf_payment_id: "cf_pay_qr", payment_status: "SUCCESS", payment_amount: fake.paidRupees } }
+      : { paid: false, order: o };
+  },
+  getCashfreeLink: async (id: string) => ({
+    link_id: id,
+    link_url: "https://payments.cashfree.test/links/1",
+    link_status: fake.cancelled.includes(id) ? "CANCELLED" : "ACTIVE",
+    link_amount: 500,
+    link_amount_paid: 0,
   }),
-  close: async (id: string) => {
-    fake.closed.push(id);
-    return { id, status: "closed" };
-  },
-  fetchAllPayments: async () => ({ items: fake.qrPayments, count: fake.qrPayments.length }),
-};
-const paymentLink = {
-  fetch: async (id: string) => ({ id, status: fake.cancelled.includes(id) ? "cancelled" : "created", amount_paid: 0, payments: null }),
-  cancel: async (id: string) => {
+  cancelCashfreeLink: async (id: string) => {
     fake.cancelled.push(id);
-    return { id, status: "cancelled" };
+    return { link_id: id, link_status: "CANCELLED" };
   },
-  create: async () => {
+  createCashfreeLink: async () => {
     throw new Error("link create should not be reached in this test");
   },
-};
-
-const real = await import("@/lib/razorpay");
-mock.module("@/lib/razorpay", () => ({
-  ...real,
-  razorpay: new Proxy(real.razorpay, {
-    get: (target, key) => (key === "qrCode" ? qrCode : key === "paymentLink" ? paymentLink : Reflect.get(target, key)),
-  }),
 }));
 // revalidatePath/updateTag need a Next request; there is none in-process.
 mock.module("next/cache", () => ({
@@ -104,8 +110,8 @@ beforeAll(async () => {
       riderId: rider.userId,
       etaDaysMin: 1,
       etaDaysMax: 2,
-      codLinkId: "plink_test_1",
-      codLinkUrl: "https://rzp.test/l/1",
+      codLinkId: "cod_link_test_1",
+      codLinkUrl: "https://payments.cashfree.test/links/1",
     },
     select: { id: true },
   });
@@ -123,15 +129,17 @@ afterAll(async () => {
 });
 
 describe("COD paid online at the door", () => {
-  test("the QR is single-use, fixed to the amount due, and cancels the open payment link", async () => {
+  test("the QR is for exactly the amount due, and cancels the open payment link", async () => {
     const qr = await createCodQr(deliveryId, rider.userId);
-    expect(qr).toEqual({ image: "https://rzp.test/qr_1.png", amountPaise: DUE, paid: false });
-    expect(fake.created[0]).toMatchObject({ type: "upi_qr", usage: "single_use", fixed_amount: true, payment_amount: DUE });
-    expect(fake.cancelled).toContain("plink_test_1");
+    expect(qr).toEqual({ image: "data:image/png;base64,session_1", amountPaise: DUE, paid: false });
+    const [order] = [...fake.orders.values()];
+    expect(order.order_amount).toBe(DUE / 100);
+    expect(order.order_id.startsWith(`cod_${deliveryId}_`)).toBe(true);
+    expect(fake.cancelled).toContain("cod_link_test_1");
 
     // Shown again while open: the same QR, not a second one to pay.
     await createCodQr(deliveryId, rider.userId);
-    expect(fake.created).toHaveLength(1);
+    expect(fake.orders.size).toBe(1);
   });
 
   test("another rider can't make or read it", async () => {
@@ -146,12 +154,11 @@ describe("COD paid online at the door", () => {
     expect(await codOnlineStatus(deliveryId, rider.userId)).toEqual({ paid: false });
   });
 
-  test("a short or failed payment doesn't count; the full captured amount does", async () => {
-    fake.qrPayments.push({ id: "pay_short", status: "captured", amount: DUE - 100 });
-    fake.qrPayments.push({ id: "pay_failed", status: "failed", amount: DUE });
+  test("a short payment doesn't count; the full amount does", async () => {
+    fake.paidRupees = (DUE - 100) / 100;
     expect(await codOnlineStatus(deliveryId, rider.userId)).toEqual({ paid: false });
 
-    fake.qrPayments.push({ id: "pay_qr", status: "captured", amount: DUE });
+    fake.paidRupees = DUE / 100;
     expect(await codOnlineStatus(deliveryId, rider.userId)).toEqual({ paid: true });
   });
 
@@ -172,9 +179,10 @@ describe("COD paid online at the door", () => {
     expect(delivery.status).toBe("DELIVERED");
     const cash = await prisma.cashCollection.findUniqueOrThrow({ where: { deliveryId } });
     expect(cash.mode).toBe("UPI");
-    expect(cash.gatewayPaymentId).toBe("pay_qr");
+    // The QR's own Cashfree order: what a refund of this money goes against.
+    expect(cash.gatewayOrderId).toBe([...fake.orders.keys()][0]);
     expect(Number(cash.amount)).toBe(500);
     expect(cash.depositedAt).not.toBeNull();
-    expect(cash.confirmedBy).toBe("razorpay");
+    expect(cash.confirmedBy).toBe("cashfree");
   });
 });

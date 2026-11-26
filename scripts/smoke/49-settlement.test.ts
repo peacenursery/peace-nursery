@@ -9,7 +9,7 @@
  * commission, tax and fees, and the cash its rider kept. Then corrections,
  * a recovery, old cash debt switching COD off, and the gates around it.
  *
- * No Razorpay account is set on P, so nothing leaves for the gateway.
+ * Partners are paid offline on request, so nothing leaves for the gateway.
  * Everything is created under the pntest_ namespace and removed in afterAll.
  */
 

@@ -404,12 +404,12 @@ export function CheckoutClient({
               </p>
             ) : (
             <>
-            {/* Card details are entered inside Razorpay's own checkout, never
+            {/* Card details are entered inside Cashfree's own checkout, never
                 in this page's DOM — so this line is a statement of fact about
                 where the number goes, not decoration. */}
             <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
               <Lock className="size-3" aria-hidden />
-              Card details go straight to Razorpay, never to us.
+              Card details go straight to Cashfree, never to us.
             </p>
             </>
             )}

@@ -44,7 +44,7 @@ export default function PrivacyPage() {
           <li>
             <strong>Order and payment records</strong> — what you bought,
             amounts, status history, gift-card and Peace Points activity. Card
-            and UPI details are handled by Razorpay; we do not store full
+            and UPI details are handled by Cashfree Payments; we do not store full
             payment-instrument numbers.
           </li>
           <li>
@@ -102,7 +102,7 @@ export default function PrivacyPage() {
         </p>
         <ul>
           <li>
-            <strong>Razorpay</strong> — payment processing and refunds.
+            <strong>Cashfree Payments</strong> — payment processing and refunds.
           </li>
           <li>
             <strong>Resend</strong> — transactional email (order and account

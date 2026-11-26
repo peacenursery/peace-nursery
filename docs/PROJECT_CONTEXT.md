@@ -31,7 +31,7 @@ A plant commerce platform from Hazaribagh, Jharkhand.
   delivery per outlet; outlets accept or reject at `/outlet/[slug]/orders`;
   riders deliver from `/rider` with the customer's OTP and collect COD.
 - **Partner money (Phase 5, reworked 18 Nov 2026):** every online payment
-  lands in Peace Nursery's Razorpay account. Each partner has a wallet
+  lands in Peace Nursery's Cashfree account. Each partner has a wallet
   (`OutletLedgerEntry`, `lib/settlement.ts`). A delivered order books
   itemised, explained lines: sale, supply, fee, commission, GST on it, TCS,
   TDS, gateway fee (online only), shop coupon, a ₹0 note when Peace
@@ -49,9 +49,9 @@ A plant commerce platform from Hazaribagh, Jharkhand.
   `OrderItem.outletDiscount`, and comes off the shop's wallet as
   SHOP_COUPON. Commission and taxes are charged on the discounted price.
 - **COD paid online at the door:** the rider picks Cash or Online. Online
-  shows a single-use Razorpay UPI QR (`createCodQr`), with a texted payment
+  shows a Cashfree UPI QR for exactly what's due (`createCodQr`, a Cashfree order of its own), with a texted payment
   link as backup, and only one of them is open at a time. Delivery completes
-  only once Razorpay reports the money, and "cash" is refused once it was
+  only once Cashfree reports the money, and "cash" is refused once it was
   paid online.
 - **After-sale (Phase 6):** self-cancel until packing, complaints with
   photos decided at `/admin/returns` (replace / refund / partial / reject,
@@ -74,7 +74,7 @@ A plant commerce platform from Hazaribagh, Jharkhand.
 | UI | shadcn/ui (base-nova) + Tailwind v4 | |
 | DB | Postgres 17 in Docker + Prisma 7.10 | client at `generated/prisma`, adapter-pg; `infra/docker-compose.yml`, backups every 12 h kept 30 days |
 | Auth | Our own sessions + codes | email (Resend) / WhatsApp codes, scrypt passwords, Firebase SMS fallback; no third-party sign-in. `lib/session.ts`, `lib/sign-in-codes.ts`, `lib/actions/auth.ts` |
-| Payments | Razorpay | |
+| Payments | Cashfree Payments (PG API 2023-08-01, plain fetch) | `lib/cashfree.ts`, `app/api/cashfree/webhook` |
 | Storage | Cloudflare R2 (`aws4fetch`) | public `peacenursery` at `R2_PUBLIC_URL`, private `peacenursery-private` via signed GETs; `lib/storage.ts` |
 | Email | Resend + React Email | |
 | Maps | Google Geocoding + Places | Distance Matrix **removed** |
@@ -152,7 +152,7 @@ pn_location cookie (or user's default address)
 Platform product: `ProductVariant.price` is national; `MarketPrice` rows override it per city and are append-only (history). Outlet product: `ProductVariant.price` is the outlet's. **Every engine line is built by `toCartItemContexts` (lib/cart-context.ts)** so cart, checkout and order use the same city price. `OrderItem.price` snapshots it.
 
 ### Inventory
-One `Inventory` row per (outlet, variant); only `listingStatus = APPROVED` is sellable. Each order line carries its candidate outlets (`candidateSources`: its own outlet for an outlet product; local outlets then couriers for a platform product) and reserves at the first that can fill it. Reserve at order creation (inside the same transaction as the order and the coupon redemption), capture on payment, release on failure or cancellation. `Order.inventoryStatus` is the idempotency guard — the client `verifyPayment` and the Razorpay webhook can both fire.
+One `Inventory` row per (outlet, variant); only `listingStatus = APPROVED` is sellable. Each order line carries its candidate outlets (`candidateSources`: its own outlet for an outlet product; local outlets then couriers for a platform product) and reserves at the first that can fill it. Reserve at order creation (inside the same transaction as the order and the coupon redemption), capture on payment, release on failure or cancellation. `Order.inventoryStatus` is the idempotency guard — the client `verifyPayment` and the Cashfree webhook can both fire.
 
 ### Media
 - **Catalogue** (`products/`, `categories/`, `collections/`, `banners/`) — admin-only upload, **public** URLs. Public on purpose: signed URLs can't be CDN-cached and are useless to crawlers and the Product JSON-LD.
@@ -202,7 +202,7 @@ Verification is always a typed 6-digit code (5 min, 3 tries, 30 s resend gap, 5 
 | Move data off Supabase if wanted (`infra/migrate-from-supabase.sh`), then delete the Supabase projects; rotate anything that was shared in a chat | Old copies of customer data stay around |
 | Verify peacenursery.in at resend.com/domains; set `EMAIL_FROM` (noreply@) and `EMAIL_REPLY_TO` (support@); ensure Spaceship delivers support@ | Order emails bounce or reply into an empty noreply inbox |
 | Two Maps keys — server IP-restricted (Geocoding), browser referrer-restricted (Places) | Current key is **rejected as invalid**. H3 fallback matching and Places autocomplete stay dormant |
-| Enable **QR Codes** on the Razorpay account (COD paid online at the door) | Old COD debt never switches COD off; the rider's "Online (scan QR)" fails and only the texted payment link works |
+| Enable **Payment Links** and **Order Pay (UPI QR)** on the Cashfree account (COD paid online at the door) | Old COD debt never switches COD off; the rider's "Online (scan QR)" fails and only the texted payment link works |
 | VAPID keys in each environment (`bunx web-push generate-vapid-keys`) | Push logs `[PUSH:dry-run]` and the opt-in button hides |
 
 ---

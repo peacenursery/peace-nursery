@@ -15,17 +15,22 @@ import { DailyBars, perDay } from "@/components/shared/charts";
 import { RiderActions } from "@/components/rider/rider-actions";
 import { DeliveryChat } from "@/components/shared/delivery-chat";
 import { getDeliveryChatUnread } from "@/lib/actions/delivery-chat";
+import { AdminPagination } from "@/components/admin/admin-pagination";
+import { pageSlice } from "@/lib/validation";
 
 const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const paise = (d: unknown) => Math.round(Number(d) * 100);
 
-/** Razorpay's method names, as a rider would say them. */
+/** Cashfree's payment groups, as a rider would say them. */
 const METHOD_LABELS: Record<string, string> = {
   upi: "UPI",
-  card: "Card",
-  netbanking: "Net banking",
+  credit_card: "Card",
+  debit_card: "Card",
+  prepaid_card: "Card",
+  net_banking: "Net banking",
   wallet: "Wallet",
-  emi: "EMI",
+  pay_later: "Pay later",
+  cardless_emi: "EMI",
   GIFT_CARD: "Gift card",
 };
 
@@ -52,11 +57,13 @@ function mapsLink(a: { latitude: number | null; longitude: number | null; addres
  * Every card answers the rider's three questions before they ring the bell:
  * where, what's in the bag, and whether to take money (and how much).
  */
-export default async function RiderPage() {
+export default async function RiderPage(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await auth();
   const riderId = session!.user!.id!;
+  const search = (await props.searchParams) ?? {};
+  const historyAt = pageSlice(search.page, 20);
 
-  const [run, history, cash, doneDays] = await Promise.all([
+  const [run, history, historyTotal, cash, doneDays] = await Promise.all([
     prisma.delivery.findMany({
       // Only while they still ride for that outlet: a removed rider loses the addresses.
       where: {
@@ -91,7 +98,7 @@ export default async function RiderPage() {
       orderBy: { createdAt: "asc" },
     }),
     prisma.delivery.findMany({
-      where: { riderId, status: "DELIVERED", deliveredAt: { gt: daysAgo(14) } },
+      where: { riderId, status: "DELIVERED" },
       select: {
         id: true,
         deliveredAt: true,
@@ -99,14 +106,16 @@ export default async function RiderPage() {
         order: { select: { orderNumber: true } },
         cashCollection: { select: { amount: true, mode: true } },
       },
-      orderBy: { deliveredAt: "desc" },
-      take: 30,
+      orderBy: [{ deliveredAt: "desc" }, { id: "desc" }],
+      skip: historyAt.skip,
+      take: historyAt.take,
     }),
+    prisma.delivery.count({ where: { riderId, status: "DELIVERED" } }),
     prisma.cashCollection.findMany({
       where: { riderId, mode: "CASH", depositedAt: null },
       select: { amount: true, outlet: { select: { name: true } } },
     }),
-    // Every one, for the chart: the list below stops at 30.
+    // Every one in 14 days, for the chart: the list below is paged.
     prisma.delivery.findMany({
       where: { riderId, status: "DELIVERED", deliveredAt: { gt: daysAgo(14) } },
       select: { deliveredAt: true },
@@ -225,7 +234,7 @@ export default async function RiderPage() {
               ) : (
                 <Notice tone="success" title="Prepaid: don’t collect any money">
                   {paid.length
-                    ? `Paid ${paid.map((p) => `${rupees(paise(p.amount))} by ${METHOD_LABELS[p.method ?? ""] ?? "online payment"}`).join(" + ")} via Razorpay`
+                    ? `Paid ${paid.map((p) => `${rupees(paise(p.amount))} by ${METHOD_LABELS[p.method ?? ""] ?? "online payment"}`).join(" + ")} online`
                     : "Paid online"}
                 </Notice>
               )}
@@ -342,7 +351,7 @@ export default async function RiderPage() {
         </Panel>
       )}
 
-      <Panel title="Delivered in the last 14 days" bodyClassName="p-0">
+      <Panel title="Delivered" description="Newest first." bodyClassName="p-0">
         {history.length === 0 ? (
           <EmptyRow message="Nothing yet" />
         ) : (
@@ -366,6 +375,14 @@ export default async function RiderPage() {
             ))}
           </ul>
         )}
+        <AdminPagination
+          page={historyAt.page}
+          totalPages={historyAt.pages(historyTotal)}
+          total={historyTotal}
+          pathname="/rider"
+          searchParams={search}
+          noun={["delivery", "deliveries"]}
+        />
       </Panel>
     </>
   );

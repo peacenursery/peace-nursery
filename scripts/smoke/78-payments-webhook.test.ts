@@ -1,15 +1,14 @@
 /**
- * Success-path coverage for POST /api/razorpay/webhook.
+ * Success-path coverage for POST /api/cashfree/webhook.
  *
  * 50-api-contracts.test.ts proves the endpoint REJECTS bad input (missing
- * signature, garbage signature, wrong-length hex, malformed JSON) — it
- * explicitly does not forge a valid signature. This file does: RAZORPAY_KEY_ID
- * is a test key and RAZORPAY_WEBHOOK_SECRET is a real secret in this dev
- * environment, so we can sign a body exactly the way
- * lib/razorpay.ts:verifyWebhookSignature expects and exercise the real
- * handler branches in app/api/razorpay/webhook/route.ts — payment.captured,
- * payment.failed, refund.created/refund.processed (partial and cumulative
- * full), replay idempotency, and an event for an id that doesn't exist.
+ * signature, garbage signature, malformed JSON) — it does not forge a valid
+ * signature. This file does: CASHFREE_SECRET_KEY is a sandbox/dev secret in
+ * this environment, so we can sign a body exactly the way
+ * lib/cashfree.ts:verifyCashfreeWebhook expects and exercise the real handler
+ * branches in app/api/cashfree/webhook/route.ts — PAYMENT_SUCCESS,
+ * PAYMENT_FAILED, REFUND_STATUS (partial and cumulative full), replay
+ * idempotency, an underpaid success, and an event for an order nobody has.
  *
  * Every Order/Payment/Product/Variant/Inventory/GiftCard row here is created
  * by this file and owned by an actor this file creates — nothing pre-existing
@@ -23,10 +22,9 @@ import { pnPostJson, bodyOf, fileIp } from "../harness/net";
 import { makeActor, destroyActor, type Actor, makeDelivery } from "../harness/session";
 import { testId } from "../harness/env";
 import { prisma } from "@/lib/prisma";
-import { toPaise } from "@/lib/commerce/money";
 
 const IP = fileIp(import.meta.url);
-const WEBHOOK_URL = "/api/razorpay/webhook";
+const WEBHOOK_URL = "/api/cashfree/webhook";
 
 let customer: Actor;
 let locationId: string;
@@ -52,11 +50,9 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  // Order first: deleting the actor's orders cascades away Payment,
+  // Order first: deleting the actor's orders cascades away Payment, Refund,
   // OrderStockMovement, OrderItem, OrderStatusEvent and (via the user
-  // relation) PointsLedger — before any Product/Variant is deleted, so
-  // there's never a stale OrderStockMovement.variantId pointing at a variant
-  // we're about to remove.
+  // relation) PointsLedger — before any Product/Variant is deleted.
   if (customer) await destroyActor(customer);
   if (productIds.length) {
     await prisma.product.deleteMany({ where: { id: { in: productIds } } }); // cascades variant + inventory
@@ -69,22 +65,46 @@ afterAll(async () => {
   }
 }, 60_000);
 
-/** Signs exactly the way lib/razorpay.ts:verifyWebhookSignature expects: HMAC-SHA256 hex digest of the raw body string, keyed on RAZORPAY_WEBHOOK_SECRET. Never logs or returns the secret itself. */
-function signBody(body: string): string {
-  const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
-  if (!secret) throw new Error("RAZORPAY_WEBHOOK_SECRET is not set in this environment — cannot run this tier");
-  return crypto.createHmac("sha256", secret).update(body).digest("hex");
+/** Signs exactly the way lib/cashfree.ts:verifyCashfreeWebhook expects: base64 HMAC-SHA256 of timestamp + raw body, keyed on CASHFREE_SECRET_KEY. Never logs or returns the secret itself. */
+function signBody(timestamp: string, body: string): string {
+  const secret = process.env.CASHFREE_SECRET_KEY;
+  if (!secret) throw new Error("CASHFREE_SECRET_KEY is not set in this environment — cannot run this tier");
+  return crypto.createHmac("sha256", secret).update(timestamp + body).digest("base64");
 }
 
 async function postWebhook(payload: unknown): Promise<{ status: number; body: unknown }> {
   const raw = JSON.stringify(payload);
-  const signature = signBody(raw);
+  const timestamp = String(Date.now());
   const res = await pnPostJson(WEBHOOK_URL, raw, {
     ip: IP,
-    headers: { "x-razorpay-signature": signature },
+    headers: { "x-webhook-signature": signBody(timestamp, raw), "x-webhook-timestamp": timestamp },
   });
   return { status: res.status, body: await bodyOf(res) };
 }
+
+/** Cashfree's payment event for one of our orders. Amounts in rupees, as Cashfree sends them. */
+const paymentEvent = (type: string, gatewayOrderId: string, rupees: number, status = "SUCCESS", group = "upi") => ({
+  type,
+  data: {
+    order: { order_id: gatewayOrderId, order_amount: rupees },
+    payment: { cf_payment_id: testId("cf_pay"), payment_status: status, payment_amount: rupees, payment_group: group },
+  },
+});
+
+/** Cashfree's refund event. One made in the Cashfree dashboard has no refund_id of ours. */
+const refundEvent = (gatewayOrderId: string, rupees: number, cfRefundId = testId("cf_refund"), status = "SUCCESS") => ({
+  type: "REFUND_STATUS_WEBHOOK",
+  data: {
+    refund: {
+      cf_refund_id: cfRefundId,
+      refund_id: testId("dash_refund"),
+      order_id: gatewayOrderId,
+      refund_amount: rupees,
+      refund_status: status,
+      status_description: undefined as string | undefined,
+    },
+  },
+});
 
 /** A namespaced Product + ProductVariant + Inventory row, isolated to this test — never a pre-existing variant. */
 async function makeStockedVariant(available: number, reserved: number): Promise<{ variantId: string }> {
@@ -118,7 +138,7 @@ async function makeStockedVariant(available: number, reserved: number): Promise<
 interface OrderFixture {
   orderId: string;
   paymentId: string;
-  razorpayOrderId: string;
+  gatewayOrderId: string;
   variantId: string;
 }
 
@@ -130,7 +150,6 @@ async function makeOrder(opts: {
   orderStatus: string;
   inventoryStatus: string;
   paymentStatus: string;
-  refundedAmount?: number;
 }): Promise<OrderFixture> {
   const { variantId } = await makeStockedVariant(opts.availableStart, opts.reservedStart);
 
@@ -156,73 +175,73 @@ async function makeOrder(opts: {
     },
   });
 
-  const razorpayOrderId = testId("rzp_order");
+  const gatewayOrderId = testId("pn_cf");
   const payment = await prisma.payment.create({
-    data: {
-      orderId: order.id,
-      razorpayOrderId,
-      amount: opts.totalRupees,
-      status: opts.paymentStatus,
-      refundedAmount: opts.refundedAmount ?? 0,
-    },
+    data: { orderId: order.id, gatewayOrderId, amount: opts.totalRupees, status: opts.paymentStatus },
     select: { id: true },
   });
 
-  return { orderId: order.id, paymentId: payment.id, razorpayOrderId, variantId };
+  return { orderId: order.id, paymentId: payment.id, gatewayOrderId, variantId };
 }
 
+const pendingOrder = (totalRupees: number, quantity: number, availableStart = 0) =>
+  makeOrder({
+    totalRupees,
+    quantity,
+    availableStart,
+    reservedStart: quantity,
+    orderStatus: "PENDING",
+    inventoryStatus: "RESERVED",
+    paymentStatus: "PENDING",
+  });
+
+const paidOrder = (totalRupees: number, quantity: number) =>
+  makeOrder({
+    totalRupees,
+    quantity,
+    availableStart: 0,
+    reservedStart: 0, // already captured/sold before this fixture starts
+    orderStatus: "CONFIRMED",
+    inventoryStatus: "CAPTURED",
+    paymentStatus: "CAPTURED",
+  });
+
 // ---------------------------------------------------------------------------
-// payment.captured
+// PAYMENT_SUCCESS
 // ---------------------------------------------------------------------------
 
-describe("payment.captured", () => {
+describe("PAYMENT_SUCCESS_WEBHOOK", () => {
   let fx: OrderFixture;
-  const paymentEntityId = testId("rzp_pay");
+  let event: ReturnType<typeof paymentEvent>;
 
   beforeAll(async () => {
-    fx = await makeOrder({
-      totalRupees: 500,
-      quantity: 3,
-      availableStart: 0,
-      reservedStart: 3,
-      orderStatus: "PENDING",
-      inventoryStatus: "RESERVED",
-      paymentStatus: "PENDING",
-    });
+    fx = await pendingOrder(500, 3);
+    event = paymentEvent("PAYMENT_SUCCESS_WEBHOOK", fx.gatewayOrderId, 500, "SUCCESS", "credit_card");
   });
 
   test("captures the payment, confirms the order, and settles the reservation", async () => {
-    const { status, body } = await postWebhook({
-      event: "payment.captured",
-      payload: {
-        payment: { entity: { id: paymentEntityId, order_id: fx.razorpayOrderId, method: "card" } },
-      },
-    });
+    const { status, body } = await postWebhook(event);
     expect(status, JSON.stringify(body)).toBe(200);
 
     const payment = await prisma.payment.findUniqueOrThrow({ where: { id: fx.paymentId } });
-    expect(payment.status, "Payment.status after payment.captured").toBe("CAPTURED");
-    expect(payment.razorpayPaymentId).toBe(paymentEntityId);
+    expect(payment.status, "Payment.status after PAYMENT_SUCCESS").toBe("CAPTURED");
+    expect(payment.gatewayPaymentId).toBe(event.data.payment.cf_payment_id);
+    expect(payment.method).toBe("credit_card");
 
     const order = await prisma.order.findUniqueOrThrow({ where: { id: fx.orderId } });
-    expect(order.status, "Order.status after payment.captured").toBe("CONFIRMED");
-    expect(order.inventoryStatus, "Order.inventoryStatus after payment.captured").toBe("CAPTURED");
+    expect(order.status, "Order.status after PAYMENT_SUCCESS").toBe("CONFIRMED");
+    expect(order.inventoryStatus, "Order.inventoryStatus after PAYMENT_SUCCESS").toBe("CAPTURED");
 
     const inv = await prisma.inventory.findFirstOrThrow({ where: { variantId: fx.variantId } });
     expect(inv.reserved, "capture should decrement reserved to 0").toBe(0);
     expect(inv.available, "capture never touches available — only reserved -> sold").toBe(0);
   });
 
-  test("the SAME captured event delivered a second time is a no-op (idempotent)", async () => {
+  test("the SAME success event delivered a second time is a no-op (idempotent)", async () => {
     const pointsBefore = await prisma.pointsLedger.count({ where: { orderId: fx.orderId } });
     const giftBefore = await prisma.giftCardTransaction.count({ where: { orderId: fx.orderId } });
 
-    const { status, body } = await postWebhook({
-      event: "payment.captured",
-      payload: {
-        payment: { entity: { id: paymentEntityId, order_id: fx.razorpayOrderId, method: "card" } },
-      },
-    });
+    const { status, body } = await postWebhook(event);
     expect(status, JSON.stringify(body)).toBe(200);
 
     const payment = await prisma.payment.findUniqueOrThrow({ where: { id: fx.paymentId } });
@@ -237,41 +256,40 @@ describe("payment.captured", () => {
 
     const pointsAfter = await prisma.pointsLedger.count({ where: { orderId: fx.orderId } });
     const giftAfter = await prisma.giftCardTransaction.count({ where: { orderId: fx.orderId } });
-    expect(pointsAfter, "replayed captured webhook must not create PointsLedger rows").toBe(pointsBefore);
-    expect(giftAfter, "replayed captured webhook must not create GiftCardTransaction rows").toBe(giftBefore);
+    expect(pointsAfter, "replayed success webhook must not create PointsLedger rows").toBe(pointsBefore);
+    expect(giftAfter, "replayed success webhook must not create GiftCardTransaction rows").toBe(giftBefore);
+  });
+
+  test("MONEY CHECK: a success for less than was asked does not confirm the order", async () => {
+    const short = await pendingOrder(500, 1);
+    const { status } = await postWebhook(paymentEvent("PAYMENT_SUCCESS_WEBHOOK", short.gatewayOrderId, 499));
+    expect(status).toBe(200);
+
+    const payment = await prisma.payment.findUniqueOrThrow({ where: { id: short.paymentId } });
+    expect(payment.status, "an underpaid success must leave the payment PENDING").toBe("PENDING");
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: short.orderId } });
+    expect(order.status).toBe("PENDING");
+    expect(order.inventoryStatus).toBe("RESERVED");
   });
 });
 
 // ---------------------------------------------------------------------------
-// payment.failed
+// PAYMENT_FAILED
 // ---------------------------------------------------------------------------
 
-describe("payment.failed", () => {
+describe("PAYMENT_FAILED_WEBHOOK", () => {
   let fx: OrderFixture;
 
   beforeAll(async () => {
-    fx = await makeOrder({
-      totalRupees: 300,
-      quantity: 2,
-      availableStart: 5,
-      reservedStart: 2,
-      orderStatus: "PENDING",
-      inventoryStatus: "RESERVED",
-      paymentStatus: "PENDING",
-    });
+    fx = await pendingOrder(300, 2, 5);
   });
 
   test("marks the attempt FAILED but keeps the order and reservation open for a retry", async () => {
-    const { status, body } = await postWebhook({
-      event: "payment.failed",
-      payload: {
-        payment: { entity: { id: testId("rzp_pay"), order_id: fx.razorpayOrderId, method: "upi" } },
-      },
-    });
+    const { status, body } = await postWebhook(paymentEvent("PAYMENT_FAILED_WEBHOOK", fx.gatewayOrderId, 300, "FAILED"));
     expect(status, JSON.stringify(body)).toBe(200);
 
     const payment = await prisma.payment.findUniqueOrThrow({ where: { id: fx.paymentId } });
-    expect(payment.status, "Payment.status after payment.failed").toBe("FAILED");
+    expect(payment.status, "Payment.status after PAYMENT_FAILED").toBe("FAILED");
 
     const order = await prisma.order.findUniqueOrThrow({ where: { id: fx.orderId } });
     expect(order.status, "one failed attempt must not cancel a retryable order").toBe("PENDING");
@@ -282,12 +300,8 @@ describe("payment.failed", () => {
     expect(inv.reserved).toBe(2);
   });
 
-  test("a retry captured on the same Razorpay order confirms it and takes the stock", async () => {
-    const retryId = testId("rzp_pay");
-    const { status, body } = await postWebhook({
-      event: "payment.captured",
-      payload: { payment: { entity: { id: retryId, order_id: fx.razorpayOrderId, method: "upi" } } },
-    });
+  test("a retry that succeeds on the same Cashfree order confirms it and takes the stock", async () => {
+    const { status, body } = await postWebhook(paymentEvent("PAYMENT_SUCCESS_WEBHOOK", fx.gatewayOrderId, 300));
     expect(status, JSON.stringify(body)).toBe(200);
 
     const order = await prisma.order.findUniqueOrThrow({ where: { id: fx.orderId } });
@@ -299,12 +313,11 @@ describe("payment.failed", () => {
     expect(inv.available).toBe(5);
   });
 
-  test("a late failure for the earlier attempt can't un-capture the payment", async () => {
-    const { status } = await postWebhook({
-      event: "payment.failed",
-      payload: { payment: { entity: { id: testId("rzp_pay"), order_id: fx.razorpayOrderId, method: "upi" } } },
-    });
-    expect(status).toBe(200);
+  test("a late failure (or a dropped attempt) can't un-capture the payment", async () => {
+    for (const type of ["PAYMENT_FAILED_WEBHOOK", "PAYMENT_USER_DROPPED_WEBHOOK"]) {
+      const { status } = await postWebhook(paymentEvent(type, fx.gatewayOrderId, 300, "FAILED"));
+      expect(status).toBe(200);
+    }
 
     const payment = await prisma.payment.findUniqueOrThrow({ where: { id: fx.paymentId } });
     expect(payment.status).toBe("CAPTURED");
@@ -314,23 +327,15 @@ describe("payment.failed", () => {
 });
 
 // ---------------------------------------------------------------------------
-// refund.processed — full refund reverses loyalty + gift card, replay-safe
+// REFUND_STATUS — full refund reverses loyalty + gift card, replay-safe
 // ---------------------------------------------------------------------------
 
-describe("refund.processed — full refund", () => {
+describe("REFUND_STATUS_WEBHOOK — full refund", () => {
   let fx: OrderFixture;
-  let giftCardId: string;
+  const cfRefundId = testId("cf_refund");
 
   beforeAll(async () => {
-    fx = await makeOrder({
-      totalRupees: 800,
-      quantity: 4,
-      availableStart: 0,
-      reservedStart: 0, // already captured/sold before this fixture starts
-      orderStatus: "CONFIRMED",
-      inventoryStatus: "CAPTURED",
-      paymentStatus: "CAPTURED",
-    });
+    fx = await paidOrder(800, 4);
 
     await prisma.pointsLedger.create({
       data: { userId: customer.userId, delta: 40, reason: "EARNED_ORDER", orderId: fx.orderId },
@@ -340,29 +345,24 @@ describe("refund.processed — full refund", () => {
       data: { code: testId("GIFT").toUpperCase(), initialAmount: 1000 },
       select: { id: true },
     });
-    giftCardId = giftCard.id;
-    giftCardIds.push(giftCardId);
+    giftCardIds.push(giftCard.id);
 
     await prisma.giftCardTransaction.create({
-      data: { giftCardId, userId: customer.userId, orderId: fx.orderId, amount: -200, reason: "SPEND" },
+      data: { giftCardId: giftCard.id, userId: customer.userId, orderId: fx.orderId, amount: -200, reason: "SPEND" },
     });
   });
 
   test("marks REFUNDED, restocks, reverses points, and refunds the gift card", async () => {
-    const { status, body } = await postWebhook({
-      event: "refund.processed",
-      payload: {
-        payment: {
-          entity: { id: testId("rzp_pay"), order_id: fx.razorpayOrderId, amount_refunded: toPaise(800) },
-        },
-        refund: { entity: { amount: toPaise(800) } },
-      },
-    });
+    const { status, body } = await postWebhook(refundEvent(fx.gatewayOrderId, 800, cfRefundId));
     expect(status, JSON.stringify(body)).toBe(200);
 
     const payment = await prisma.payment.findUniqueOrThrow({ where: { id: fx.paymentId } });
     expect(payment.status).toBe("REFUNDED");
     expect(Number(payment.refundedAmount)).toBe(800);
+
+    // A refund made in the Cashfree dashboard gets a Refund row of its own.
+    const rows = await prisma.refund.findMany({ where: { orderId: fx.orderId } });
+    expect(rows.map((r) => [r.status, Number(r.amount), r.gatewayRefundId])).toEqual([["PROCESSED", 800, cfRefundId]]);
 
     const order = await prisma.order.findUniqueOrThrow({ where: { id: fx.orderId } });
     expect(order.status).toBe("REFUNDED");
@@ -382,17 +382,16 @@ describe("refund.processed — full refund", () => {
     expect(Number(refundTxn?.amount), "gift-card spend should be returned").toBe(200);
   });
 
-  test("delivering the same full-refund event again does not double-reverse anything", async () => {
-    const { status } = await postWebhook({
-      event: "refund.processed",
-      payload: {
-        payment: {
-          entity: { id: testId("rzp_pay"), order_id: fx.razorpayOrderId, amount_refunded: toPaise(800) },
-        },
-        refund: { entity: { amount: toPaise(800) } },
-      },
-    });
+  test("delivering the same refund event again does not double-count or double-reverse", async () => {
+    const { status } = await postWebhook(refundEvent(fx.gatewayOrderId, 800, cfRefundId));
     expect(status).toBe(200);
+
+    expect(
+      await prisma.refund.count({ where: { orderId: fx.orderId } }),
+      "MONEY BUG CHECK: one Refund row per Cashfree refund"
+    ).toBe(1);
+    const payment = await prisma.payment.findUniqueOrThrow({ where: { id: fx.paymentId } });
+    expect(Number(payment.refundedAmount)).toBe(800);
 
     const pointsReversals = await prisma.pointsLedger.count({
       where: { orderId: fx.orderId, reason: "REFUNDED_ORDER" },
@@ -402,9 +401,7 @@ describe("refund.processed — full refund", () => {
     const refundTxns = await prisma.giftCardTransaction.count({
       where: { orderId: fx.orderId, reason: "REFUND" },
     });
-    expect(refundTxns, "MONEY BUG CHECK: a replayed full-refund webhook must not double-refund the gift card").toBe(
-      1
-    );
+    expect(refundTxns, "MONEY BUG CHECK: a replayed full-refund webhook must not double-refund the gift card").toBe(1);
 
     const inv = await prisma.inventory.findFirstOrThrow({ where: { variantId: fx.variantId } });
     expect(inv.available, "MONEY BUG CHECK: replayed refund must not double-restock").toBe(4);
@@ -419,27 +416,11 @@ describe("refund — partial, then cumulative full", () => {
   let fx: OrderFixture;
 
   beforeAll(async () => {
-    fx = await makeOrder({
-      totalRupees: 1000,
-      quantity: 5,
-      availableStart: 0,
-      reservedStart: 0,
-      orderStatus: "CONFIRMED",
-      inventoryStatus: "CAPTURED",
-      paymentStatus: "CAPTURED",
-    });
+    fx = await paidOrder(1000, 5);
   });
 
   test("a partial refund marks PARTIALLY_REFUNDED and does not touch inventory", async () => {
-    const { status, body } = await postWebhook({
-      event: "refund.created",
-      payload: {
-        payment: {
-          entity: { id: testId("rzp_pay"), order_id: fx.razorpayOrderId, amount_refunded: toPaise(400) },
-        },
-        refund: { entity: { amount: toPaise(400) } },
-      },
-    });
+    const { status, body } = await postWebhook(refundEvent(fx.gatewayOrderId, 400));
     expect(status, JSON.stringify(body)).toBe(200);
 
     const payment = await prisma.payment.findUniqueOrThrow({ where: { id: fx.paymentId } });
@@ -455,21 +436,11 @@ describe("refund — partial, then cumulative full", () => {
   });
 
   test("a second partial refund bringing the CUMULATIVE total to full -> REFUNDED", async () => {
-    const { status, body } = await postWebhook({
-      event: "refund.processed",
-      payload: {
-        payment: {
-          entity: { id: testId("rzp_pay"), order_id: fx.razorpayOrderId, amount_refunded: toPaise(1000) },
-        },
-        refund: { entity: { amount: toPaise(600) } },
-      },
-    });
+    const { status, body } = await postWebhook(refundEvent(fx.gatewayOrderId, 600));
     expect(status, JSON.stringify(body)).toBe(200);
 
     const payment = await prisma.payment.findUniqueOrThrow({ where: { id: fx.paymentId } });
-    expect(payment.status, "cumulative refund total reaching the full amount should resolve REFUNDED").toBe(
-      "REFUNDED"
-    );
+    expect(payment.status, "cumulative refund total reaching the full amount should resolve REFUNDED").toBe("REFUNDED");
     expect(Number(payment.refundedAmount)).toBe(1000);
 
     const order = await prisma.order.findUniqueOrThrow({ where: { id: fx.orderId } });
@@ -479,93 +450,72 @@ describe("refund — partial, then cumulative full", () => {
     const inv = await prisma.inventory.findFirstOrThrow({ where: { variantId: fx.variantId } });
     expect(inv.available).toBe(5);
   });
+
+  test("a refund cancelled at the bank records nothing", async () => {
+    const before = await prisma.refund.count({ where: { orderId: fx.orderId } });
+    const { status } = await postWebhook(refundEvent(fx.gatewayOrderId, 100, testId("cf_refund"), "CANCELLED"));
+    expect(status).toBe(200);
+    expect(await prisma.refund.count({ where: { orderId: fx.orderId } })).toBe(before);
+  });
 });
 
 // ---------------------------------------------------------------------------
-// Unknown order/payment id
+// A refund we asked for: Cashfree's refund_id is our Refund row's id
 // ---------------------------------------------------------------------------
 
-describe("event for an order/payment id that does not exist", () => {
-  test("payment.captured for a razorpayOrderId nobody has -> 200 idempotent no-op, not a 500", async () => {
-    const { status, body } = await postWebhook({
-      event: "payment.captured",
-      payload: {
-        payment: {
-          entity: { id: testId("rzp_pay"), order_id: testId("rzp_order_nosuch"), method: "card" },
-        },
-      },
-    });
+describe("refund we asked for", () => {
+  test("SUCCESS marks our row PROCESSED; a bank failure marks it FAILED with Cashfree's reason", async () => {
+    const fx = await paidOrder(600, 1);
+    const ok = await prisma.refund.create({ data: { orderId: fx.orderId, amount: 100, reason: "test", status: "PROCESSED" } });
+    const bad = await prisma.refund.create({ data: { orderId: fx.orderId, amount: 50, reason: "test", status: "PROCESSED" } });
+
+    const success = refundEvent(fx.gatewayOrderId, 100);
+    success.data.refund.refund_id = ok.id;
+    expect((await postWebhook(success)).status).toBe(200);
+
+    const failed = refundEvent(fx.gatewayOrderId, 50, testId("cf_refund"), "CANCELLED");
+    failed.data.refund.refund_id = bad.id;
+    failed.data.refund.status_description = "Account closed";
+    expect((await postWebhook(failed)).status).toBe(200);
+
+    const [okAfter, badAfter] = await Promise.all([
+      prisma.refund.findUniqueOrThrow({ where: { id: ok.id } }),
+      prisma.refund.findUniqueOrThrow({ where: { id: bad.id } }),
+    ]);
+    expect(okAfter.status).toBe("PROCESSED");
+    expect(okAfter.gatewayRefundId).toBe(success.data.refund.cf_refund_id);
+    expect(badAfter.status).toBe("FAILED");
+    expect(badAfter.error).toBe("Account closed");
+
+    // Only the processed ₹100 counts toward the refunded total.
+    const payment = await prisma.payment.findUniqueOrThrow({ where: { id: fx.paymentId } });
+    expect(payment.status).toBe("PARTIALLY_REFUNDED");
+    expect(Number(payment.refundedAmount)).toBe(100);
+  });
+
+  test("MONEY CHECK: the refunded total never exceeds what was charged", async () => {
+    const fx = await paidOrder(500, 1);
+    const { status } = await postWebhook(refundEvent(fx.gatewayOrderId, 5000));
+    expect(status).toBe(200);
+    const payment = await prisma.payment.findUniqueOrThrow({ where: { id: fx.paymentId } });
+    expect(payment.status).toBe("REFUNDED");
+    expect(Number(payment.refundedAmount), "capped at the ₹500 actually charged").toBe(500);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Unknown order / event
+// ---------------------------------------------------------------------------
+
+describe("event for an order nobody has", () => {
+  test("PAYMENT_SUCCESS for an unknown Cashfree order -> 200 no-op, not a 500", async () => {
+    const { status, body } = await postWebhook(paymentEvent("PAYMENT_SUCCESS_WEBHOOK", testId("pn_cf_nosuch"), 100));
     expect(status, JSON.stringify(body)).toBe(200);
     expect(body).toEqual({ ok: true });
   });
-});
 
-// ---------------------------------------------------------------------------
-// Amount mismatch against the order total — documenting actual behaviour.
-// Per CONSTRAINTS this is reported, not fixed.
-// ---------------------------------------------------------------------------
-
-describe("amount mismatch against the order total", () => {
-  test("FINDING: payment.captured never reads the payload's amount — it captures regardless", async () => {
-    const fx = await makeOrder({
-      totalRupees: 500,
-      quantity: 1,
-      availableStart: 0,
-      reservedStart: 1,
-      orderStatus: "PENDING",
-      inventoryStatus: "RESERVED",
-      paymentStatus: "PENDING",
-    });
-
-    // No `amount` field anywhere in this payload. route.ts's payment.captured
-    // branch reads only id/order_id/method from payload.payment.entity — it
-    // never compares anything against Payment.amount.
-    const { status, body } = await postWebhook({
-      event: "payment.captured",
-      payload: {
-        payment: { entity: { id: testId("rzp_pay"), order_id: fx.razorpayOrderId, method: "upi" } },
-      },
-    });
+  test("an unknown event type -> 200, so Cashfree stops retrying", async () => {
+    const { status, body } = await postWebhook({ type: "SETTLEMENT_WEBHOOK", data: { order: { order_id: testId("x") } } });
     expect(status, JSON.stringify(body)).toBe(200);
-
-    const payment = await prisma.payment.findUniqueOrThrow({ where: { id: fx.paymentId } });
-    expect(
-      payment.status,
-      "FINDING: payment.captured trusts the order_id/payment_id match alone and never validates amount"
-    ).toBe("CAPTURED");
-  });
-
-  test("FINDING: refund.processed accepts a cumulative amount_refunded greater than the payment's own amount", async () => {
-    const fx = await makeOrder({
-      totalRupees: 500,
-      quantity: 1,
-      availableStart: 0,
-      reservedStart: 0,
-      orderStatus: "CONFIRMED",
-      inventoryStatus: "CAPTURED",
-      paymentStatus: "CAPTURED",
-    });
-
-    const { status, body } = await postWebhook({
-      event: "refund.processed",
-      payload: {
-        payment: {
-          entity: {
-            id: testId("rzp_pay"),
-            order_id: fx.razorpayOrderId,
-            amount_refunded: toPaise(5000), // 10x the order's real ₹500 total
-          },
-        },
-        refund: { entity: { amount: toPaise(5000) } },
-      },
-    });
-    expect(status, JSON.stringify(body)).toBe(200);
-
-    const payment = await prisma.payment.findUniqueOrThrow({ where: { id: fx.paymentId } });
-    expect(payment.status).toBe("REFUNDED");
-    expect(
-      Number(payment.refundedAmount),
-      "FINDING: no cap against Payment.amount — refundedAmount is stored exactly as claimed, even far past what was ever charged"
-    ).toBe(5000);
   });
 });

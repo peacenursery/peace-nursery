@@ -7,11 +7,17 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ButtonSpinner, FullPageLoader } from "@/components/ui/loaders";
 
+/** What Cashfree's checkout resolves with once its window closes. */
+type CashfreeCheckoutResult = {
+  error?: { message?: string };
+  redirect?: boolean;
+  paymentDetails?: { paymentMessage?: string };
+};
+
 declare global {
   interface Window {
-    Razorpay: new (options: Record<string, unknown>) => {
-      open: () => void;
-      on: (event: string, handler: () => void) => void;
+    Cashfree?: (options: { mode: "sandbox" | "production" }) => {
+      checkout: (options: { paymentSessionId: string; redirectTarget: "_modal" | "_self" }) => Promise<CashfreeCheckoutResult>;
     };
   }
 }
@@ -30,16 +36,16 @@ interface CheckoutPaymentProps {
   onPriceChanged?: () => void;
 }
 
-function loadRazorpayScript(): Promise<void> {
+function loadCashfreeScript(): Promise<void> {
   return new Promise((resolve, reject) => {
-    if (typeof window !== "undefined" && window.Razorpay) {
+    if (typeof window !== "undefined" && window.Cashfree) {
       resolve();
       return;
     }
     const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error("Failed to load Razorpay SDK"));
+    script.onerror = () => reject(new Error("Failed to load Cashfree SDK"));
     document.head.appendChild(script);
   });
 }
@@ -101,58 +107,35 @@ export function CheckoutPayment({
         return;
       }
 
-      await loadRazorpayScript();
+      await loadCashfreeScript();
+      const cashfree = window.Cashfree!({ mode: result.mode });
+      // Cashfree's own window, over the page. It resolves when it closes:
+      // paid, failed, or dismissed. Whatever it says, the server asks
+      // Cashfree before the order is confirmed.
+      const outcome = await cashfree.checkout({
+        paymentSessionId: result.paymentSessionId,
+        redirectTarget: "_modal",
+      });
+      // A method that had to leave the page comes back to the order page.
+      if (outcome.redirect) return;
 
-      const options: Record<string, unknown> = {
-        key: result.key,
-        amount: result.amount,
-        currency: result.currency,
-        name: "Peace Nursery",
-        description: result.orderNumber,
-        order_id: result.razorpayOrderId,
-        prefill: {
-          name: result.customerName,
-          email: result.customerEmail,
-          contact: result.customerPhone,
-        },
-        theme: { color: "#245C45" },
-        handler: async (response: {
-          razorpay_payment_id: string;
-          razorpay_order_id: string;
-          razorpay_signature: string;
-        }) => {
-          setVerifying(true);
-          try {
-            const verification = await verifyPayment({
-              razorpayPaymentId: response.razorpay_payment_id,
-              razorpayOrderId: response.razorpay_order_id,
-              razorpaySignature: response.razorpay_signature,
-            });
-
-            if (verification.success) {
-              router.push(`/order-confirmation/${verification.orderId}`);
-            } else {
-              toast.error(verification.error || "Payment verification failed");
-              setLoading(false);
-              setVerifying(false);
-            }
-          } catch {
-            toast.error("Payment verification failed");
-            setLoading(false);
-            setVerifying(false);
-          }
-        },
-        modal: {
-          ondismiss: () => {
-            toast.info("Payment cancelled");
-            setLoading(false);
-            setVerifying(false);
-          },
-        },
-      };
-
-      const rzp = new window.Razorpay(options);
-      rzp.open();
+      setVerifying(true);
+      try {
+        const verification = await verifyPayment({ orderId: result.orderId });
+        if (verification.success) {
+          router.push(`/order-confirmation/${verification.orderId}`);
+          return;
+        }
+        toast.error(
+          outcome.error
+            ? outcome.error.message || "Payment cancelled"
+            : verification.error || "Payment could not be confirmed"
+        );
+      } catch {
+        toast.error("Payment verification failed");
+      }
+      setLoading(false);
+      setVerifying(false);
     } catch {
       toast.error("Unable to initiate payment. Please try again.");
       setLoading(false);

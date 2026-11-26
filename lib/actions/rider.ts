@@ -112,7 +112,7 @@ export async function showCodQr(deliveryId: string): Promise<{ image: string; am
 const STATUS_POLLS = 40; // per minute: one every few seconds is plenty
 const STATUS_WINDOW_MS = 60_000;
 
-/** Polled by the rider's screen while the QR is up. Each call asks Razorpay. */
+/** Polled by the rider's screen while the QR is up. Each call asks Cashfree. */
 export async function checkCodOnlinePaid(deliveryId: string): Promise<{ paid: boolean }> {
   const { riderId, deliveryId: id } = await requireRiderFor(deliveryId);
   if (!rateLimit(`codStatus:${userKey(riderId)}`, STATUS_POLLS, STATUS_WINDOW_MS)) return { paid: false };

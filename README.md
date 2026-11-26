@@ -7,13 +7,13 @@ nursery in Hazaribagh, Jharkhand.
 **Being built** is an outlet network: platform-owned and partner nurseries,
 platform products (owner-controlled, priced per city, routed to any outlet)
 beside outlet products (outlet-run, reviewed before going live), with outlet
-and rider dashboards and Razorpay Route payouts. The plan is
+and rider dashboards and partner payouts. The plan is
 [`docs/MARKETPLACE_PLAN.md`](docs/MARKETPLACE_PLAN.md).
 
 ## Stack
 
 Next.js 16 (App Router) · React 19 · TypeScript · Tailwind v4 + shadcn/ui ·
-Postgres 17 (Docker) · Cloudflare R2 · Prisma 7 · Razorpay · Resend · WhatsApp Cloud API ·
+Postgres 17 (Docker) · Cloudflare R2 · Prisma 7 · Cashfree · Resend · WhatsApp Cloud API ·
 Web Push · H3 · Bun.
 
 > Next.js 16 differs from older versions. Read `AGENTS.md` and

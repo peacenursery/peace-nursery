@@ -286,7 +286,7 @@ async function main() {
           statusEvents: {
             create: (cancelled ? ["PENDING", "CANCELLED"] : ["PENDING", "CONFIRMED", "PROCESSING", "PACKED", "OUT_FOR_DELIVERY", "DELIVERED"]).map((st, k) => ({ status: st, createdAt: at(k === 5 ? 26 : k * 2) })),
           },
-          payments: cod || cancelled ? undefined : { create: { amount: total, status: "CAPTURED", method: "upi", razorpayOrderId: `order_seed_${n}`, razorpayPaymentId: `pay_seed_${n}`, createdAt: placed } },
+          payments: cod || cancelled ? undefined : { create: { amount: total, status: "CAPTURED", method: "upi", gatewayOrderId: `pn_seed_${n}`, gatewayPaymentId: `cf_pay_seed_${n}`, createdAt: placed } },
         },
       });
       const delivery = await prisma.delivery.create({
@@ -369,11 +369,11 @@ async function main() {
   // Together they put every state on each nursery's rider screen (sign in
   // as rider.<outlet>@peacenursery.test): being packed, to pick up (prepaid
   // and cash), on the way (prepaid and cash) and cash in hand.
-  const LIVE: { status: string; orderStatus: string; rider: boolean; pay: "upi" | "card" | "COD" }[] = [
+  const LIVE: { status: string; orderStatus: string; rider: boolean; pay: "upi" | "credit_card" | "COD" }[] = [
     { status: "ACCEPTED", orderStatus: "CONFIRMED", rider: false, pay: "upi" },
     { status: "READY", orderStatus: "PACKED", rider: true, pay: "upi" },
     { status: "READY", orderStatus: "PACKED", rider: true, pay: "COD" },
-    { status: "OUT_FOR_DELIVERY", orderStatus: "OUT_FOR_DELIVERY", rider: true, pay: "card" },
+    { status: "OUT_FOR_DELIVERY", orderStatus: "OUT_FOR_DELIVERY", rider: true, pay: "credit_card" },
     { status: "PREPARING", orderStatus: "PROCESSING", rider: true, pay: "upi" },
     { status: "OUT_FOR_DELIVERY", orderStatus: "OUT_FOR_DELIVERY", rider: true, pay: "COD" },
     // Delivered an hour ago, cash still with the rider ("Cash in hand").
@@ -421,7 +421,7 @@ async function main() {
             create:
               l.pay === "COD"
                 ? { amount: total, status: done ? "CAPTURED" : "PENDING", method: "COD", createdAt: placed }
-                : { amount: total, status: "CAPTURED", method: l.pay, razorpayOrderId: `order_seed_${n}`, razorpayPaymentId: `pay_seed_${n}`, createdAt: placed },
+                : { amount: total, status: "CAPTURED", method: l.pay, gatewayOrderId: `pn_seed_${n}`, gatewayPaymentId: `cf_pay_seed_${n}`, createdAt: placed },
           },
         },
       });
@@ -533,7 +533,7 @@ async function main() {
         messages: {
           create: [
             { senderId: steelOwner.id, body: "Our earnings show as not sent yet. When do payouts start?", readByUser: true, createdAt: daysAgo(2) },
-            ...(support ? [{ senderId: support.id, isStaff: true, body: "Payouts start once your Razorpay account is linked. Our finance team will send you the setup link today.", readByStaff: true, createdAt: daysAgo(1) }] : []),
+            ...(support ? [{ senderId: support.id, isStaff: true, body: "Ask for a withdrawal from Earnings once your first orders are past the return window. Our finance team pays it by bank transfer or UPI.", readByStaff: true, createdAt: daysAgo(1) }] : []),
           ],
         },
       },

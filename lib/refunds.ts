@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { razorpay } from "@/lib/razorpay";
+import { CashfreeError, refundCashfreeOrder } from "@/lib/cashfree";
 import { toPaise } from "@/lib/commerce/money";
 
 /**
@@ -60,25 +60,25 @@ export async function issueRefund(input: {
   }
 
   // Cash on delivery already collected: UPI at the door went through
-  // Razorpay and goes back the same way; notes in hand go back by hand.
+  // Cashfree and goes back the same way; notes in hand go back by hand.
   if (payments.some((p) => p.method === "COD")) {
     const collected = await prisma.cashCollection.findMany({
       where: { delivery: { orderId: input.orderId } },
-      select: { mode: true, gatewayPaymentId: true, amount: true },
+      select: { mode: true, gatewayOrderId: true, amount: true },
     });
-    const upi = collected.find((c) => c.mode === "UPI" && c.gatewayPaymentId);
+    const upi = collected.find((c) => c.mode === "UPI" && c.gatewayOrderId);
     if (!upi) {
       return prisma.refund.create({
         data: { ...base, status: "FAILED", error: "Paid in cash at the door — pay it back by UPI or bank transfer by hand" },
       });
     }
-    return gatewayRefund(input.orderId, upi.gatewayPaymentId!, toPaise(Number(upi.amount)), base);
+    return gatewayRefund(input.orderId, upi.gatewayOrderId!, toPaise(Number(upi.amount)), base);
   }
 
   const online = payments.find(
-    (p) => p.razorpayPaymentId && ["CAPTURED", "PARTIALLY_REFUNDED"].includes(p.status)
+    (p) => p.gatewayOrderId && ["CAPTURED", "PARTIALLY_REFUNDED"].includes(p.status)
   );
-  if (!online?.razorpayPaymentId) {
+  if (!online?.gatewayOrderId) {
     const paidByCard = payments.some((p) => p.method === "GIFT_CARD");
     return prisma.refund.create({
       data: paidByCard
@@ -87,13 +87,16 @@ export async function issueRefund(input: {
     });
   }
 
-  return gatewayRefund(input.orderId, online.razorpayPaymentId, toPaise(Number(online.amount)), base);
+  return gatewayRefund(input.orderId, online.gatewayOrderId, toPaise(Number(online.amount)), base);
 }
 
-/** Refund through Razorpay, capped at what's left of the payment after earlier refunds. */
+/**
+ * Refund through Cashfree, against the Cashfree order that took the money,
+ * capped at what's left of it after earlier refunds.
+ */
 async function gatewayRefund(
   orderId: string,
-  paymentId: string,
+  gatewayOrderId: string,
   paidPaise: number,
   base: { orderId: string; deliveryId?: string; amount: number; reason: string }
 ) {
@@ -110,18 +113,19 @@ async function gatewayRefund(
     data: { ...base, amount: amountPaise / 100, status: "PENDING" },
   });
   try {
-    const result = await razorpay.payments.refund(paymentId, {
-      amount: amountPaise,
-      notes: { refundId: refund.id, reason: input.reason.slice(0, 200) },
+    // Our row's id is Cashfree's refund_id: a retry can't refund twice.
+    const result = await refundCashfreeOrder(gatewayOrderId, {
+      refundId: refund.id,
+      amountPaise,
+      note: input.reason,
     });
     return prisma.refund.update({
       where: { id: refund.id },
-      data: { status: "PROCESSED", gatewayRefundId: result.id },
+      data: { status: "PROCESSED", gatewayRefundId: String(result.cf_refund_id) },
     });
   } catch (error) {
     const message =
-      (error as { error?: { description?: string } })?.error?.description ??
-      (error instanceof Error ? error.message : "Gateway refused the refund");
+      error instanceof CashfreeError || error instanceof Error ? error.message : "Gateway refused the refund";
     console.error("[refunds] gateway refund failed", refund.id, message);
     return prisma.refund.update({
       where: { id: refund.id },

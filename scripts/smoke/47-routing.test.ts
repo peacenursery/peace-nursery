@@ -464,16 +464,23 @@ describe("payment callback twice", () => {
       },
       include: { deliveries: true },
     });
-    const razorpayOrderId = testId("rzp_order");
-    await prisma.payment.create({ data: { orderId: order.id, razorpayOrderId, amount: 1230, status: "PENDING" } });
+    const gatewayOrderId = testId("pn_cf");
+    await prisma.payment.create({ data: { orderId: order.id, gatewayOrderId, amount: 1230, status: "PENDING" } });
 
     const body = JSON.stringify({
-      event: "payment.captured",
-      payload: { payment: { entity: { id: testId("pay"), order_id: razorpayOrderId, method: "upi", amount: 123000 } } },
+      type: "PAYMENT_SUCCESS_WEBHOOK",
+      data: {
+        order: { order_id: gatewayOrderId, order_amount: 1230 },
+        payment: { cf_payment_id: testId("cf_pay"), payment_status: "SUCCESS", payment_amount: 1230, payment_group: "upi" },
+      },
     });
-    const signature = crypto.createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET!).update(body).digest("hex");
+    const timestamp = String(Date.now());
+    const signature = crypto.createHmac("sha256", process.env.CASHFREE_SECRET_KEY!).update(timestamp + body).digest("base64");
     for (let i = 0; i < 2; i++) {
-      const res = await pnPostJson("/api/razorpay/webhook", body, { ip: IP, headers: { "x-razorpay-signature": signature } });
+      const res = await pnPostJson("/api/cashfree/webhook", body, {
+        ip: IP,
+        headers: { "x-webhook-signature": signature, "x-webhook-timestamp": timestamp },
+      });
       expect(res.status).toBe(200);
     }
 

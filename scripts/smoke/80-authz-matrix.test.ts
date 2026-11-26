@@ -223,7 +223,7 @@ const SESSION_REQUIRED: Array<[string, string, unknown[]]> = [
   ["lib/actions/orders.ts", "cancelMyDelivery", [BOGUS_ID, BOGUS_ID, "probe"]],
 
   ["lib/actions/payments.ts", "initiatePayment", ID],
-  ["lib/actions/payments.ts", "verifyPayment", [{ razorpay_order_id: BOGUS_ID, razorpay_payment_id: BOGUS_ID, razorpay_signature: "deadbeef" }]],
+  ["lib/actions/payments.ts", "verifyPayment", [{ orderId: BOGUS_ID }]],
 
   ["lib/actions/returns.ts", "createReturnRequest", [{ orderId: BOGUS_ID, reason: "probe" }]],
   ["lib/actions/returns.ts", "getUserReturnRequests", NONE],

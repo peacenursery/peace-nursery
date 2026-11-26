@@ -65,7 +65,7 @@ export default function TermsPage() {
         <p>
           An order is an offer to buy. We accept it when payment is confirmed and
           the order moves out of pending status. Payment is processed by
-          Razorpay (cards, UPI and other methods Razorpay offers on checkout).
+          Cashfree Payments (cards, UPI and other methods Cashfree offers on checkout).
         </p>
         <ul>
           <li>

@@ -76,9 +76,8 @@ export const checkoutInputSchema = z
 
 export const verifyPaymentSchema = z
   .object({
-    razorpayPaymentId: textSchema(128, "Payment id"),
-    razorpayOrderId: textSchema(128, "Order id"),
-    razorpaySignature: textSchema(256, "Signature"),
+    /** Our order id; whether it is paid is asked of Cashfree, not the browser. */
+    orderId: textSchema(128, "Order id"),
   })
   .strip();
 

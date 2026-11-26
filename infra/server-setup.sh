@@ -50,7 +50,7 @@ cat <<EOF
 
 Done. Next:
   1. Log out and back in (docker group).
-  2. Edit $DIR/.env       (AUTH_SECRET, CRON_SECRET, R2, Razorpay, WhatsApp, Resend...)
+  2. Edit $DIR/.env       (AUTH_SECRET, CRON_SECRET, R2, Cashfree, WhatsApp, Resend...)
      DATABASE_URL/DIRECT_URL = postgresql://peacenursery:<POSTGRES_PASSWORD from infra/.env>@127.0.0.1:5432/peacenursery
   3. Edit $DIR/infra/.env (DOMAIN, CRON_SECRET = the same as in .env)
   4. Point the domain's DNS A record at this server's public IP.
