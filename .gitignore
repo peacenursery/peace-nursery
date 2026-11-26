@@ -57,3 +57,6 @@ session-*.md
 # self-hosted (infra/)
 infra/.env
 infra/backups/
+
+# Impeccable design-review captures (local only)
+.impeccable/review/

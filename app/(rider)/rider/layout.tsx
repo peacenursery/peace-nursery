@@ -20,8 +20,12 @@ export default async function RiderLayout({ children }: { children: React.ReactN
   if (!session?.user?.id) redirect("/auth/login?next=%2Frider");
 
   return (
-    <div className="pn-admin min-h-dvh bg-pn-cream">
-      <WorkHeader title="Peace Nursery · Rider" sidebar={false} />
+    <div className="pn-admin pn-work min-h-dvh bg-pn-cream">
+      <WorkHeader
+        title="Peace Nursery · Rider"
+        sidebar={false}
+        user={{ name: session.user.name, email: session.user.email, image: session.user.image }}
+      />
       <main className="mx-auto w-full max-w-xl space-y-6 p-4 pb-10">{children}</main>
     </div>
   );

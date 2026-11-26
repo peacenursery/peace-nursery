@@ -54,7 +54,9 @@ export default async function CustomerLayout({
       {/* `overflow-x: clip` (not `hidden`) keeps decorative cutouts that bleed
           past a section edge from adding a horizontal scrollbar, without
           trapping `position: sticky` the way `hidden` would. */}
-      <main className="flex-1 overflow-x-clip">{children}</main>
+      {/* At least a full screen tall, so the footer always starts below the
+          fold and never rides up a short page (a profile, an empty cart). */}
+      <main className="min-h-dvh flex-1 overflow-x-clip">{children}</main>
 
       <SiteFooter />
 

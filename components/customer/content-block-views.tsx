@@ -82,10 +82,7 @@ export function Band({ block }: { block: Block }) {
     >
       <div className="pn-container grid items-center gap-8 md:grid-cols-[1.1fr_0.9fr]">
         <div>
-          <p className="pn-eyebrow text-pn-green-700 md:text-current md:opacity-70">
-            {promo ? "Bundle & save" : "From the nursery"}
-          </p>
-          <h2 className="mt-3">
+          <h2>
             {block.title}
           </h2>
           {block.subtitle && (

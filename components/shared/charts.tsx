@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 /**
  * Two small charts, plain markup so they render on the server with no
  * chart library: a column per day (DailyBars) and ranked horizontal bars
@@ -136,7 +138,8 @@ export function BarList({
   rows,
   format = (n) => n.toLocaleString("en-IN"),
 }: {
-  rows: Array<{ label: string; value: number; note?: string }>;
+  /** `href` makes the name a link. */
+  rows: Array<{ label: string; value: number; note?: string; href?: string }>;
   format?: (n: number) => string;
 }) {
   const max = Math.max(...rows.map((r) => r.value), 1);
@@ -146,16 +149,177 @@ export function BarList({
         <li key={`${r.label}-${i}`} className="space-y-1">
           <div className="flex items-baseline justify-between gap-3 text-sm">
             <span className="min-w-0 truncate" title={r.label}>
-              {r.label}
+              {r.href ? (
+                <Link href={r.href} className="font-medium underline-offset-4 hover:text-primary hover:underline">
+                  {r.label}
+                </Link>
+              ) : (
+                r.label
+              )}
               {r.note && <span className="text-muted-foreground"> · {r.note}</span>}
             </span>
             <span className="shrink-0 font-medium tabular-nums">{format(r.value)}</span>
           </div>
-          <div aria-hidden className="h-2 rounded-r-[4px] bg-muted">
-            {r.value > 0 && <div className="h-2 rounded-r-[4px] bg-chart-1" style={{ width: `${(r.value / max) * 100}%` }} />}
+          <div aria-hidden className="h-2.5 rounded-full bg-pn-sage-100">
+            {r.value > 0 && <div className="h-2.5 rounded-full bg-primary" style={{ width: `${(r.value / max) * 100}%` }} />}
           </div>
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * Monotone cubic (Fritsch–Carlson) through the points: smooth like the
+ * reference dashboards, but it never overshoots — a quiet day can't dip the
+ * line below zero or above the busiest day.
+ */
+function monotonePath(xs: number[], ys: number[]): string {
+  const n = xs.length;
+  if (n === 0) return "";
+  if (n === 1) return `M${xs[0]},${ys[0]}`;
+  const dx = xs.slice(1).map((x, i) => x - xs[i]);
+  const slope = ys.slice(1).map((y, i) => (y - ys[i]) / dx[i]);
+  const m = xs.map((_, i) => (i === 0 ? slope[0] : i === n - 1 ? slope[n - 2] : slope[i - 1] * slope[i] <= 0 ? 0 : (slope[i - 1] + slope[i]) / 2));
+  for (let i = 0; i < n - 1; i++) {
+    if (slope[i] === 0) {
+      m[i] = 0;
+      m[i + 1] = 0;
+      continue;
+    }
+    const a = m[i] / slope[i];
+    const b = m[i + 1] / slope[i];
+    const h = a * a + b * b;
+    if (h > 9) {
+      const t = 3 / Math.sqrt(h);
+      m[i] = t * a * slope[i];
+      m[i + 1] = t * b * slope[i];
+    }
+  }
+  let d = `M${xs[0]},${ys[0]}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    d += ` C${xs[i] + h},${ys[i] + m[i] * h} ${xs[i + 1] - h},${ys[i + 1] - m[i + 1] * h} ${xs[i + 1]},${ys[i + 1]}`;
+  }
+  return d;
+}
+
+/**
+ * One series per day as a soft area under a smooth line (the dashboard
+ * trend). Same contract as DailyBars: an accessible summary, the busiest day
+ * labelled, a tooltip per day on hover, and the numbers as a table.
+ */
+export function DailyArea({
+  points,
+  label,
+  money = false,
+}: {
+  points: DayPoint[];
+  label: string;
+  money?: boolean;
+}) {
+  const format = (n: number) => `${money ? "₹" : ""}${Math.round(n).toLocaleString("en-IN")}`;
+  const tick = (n: number) => `${money ? "₹" : ""}${compact.format(n)}`;
+  const max = Math.max(...points.map((p) => p.value), 0);
+  const top = niceMax(max);
+  const peak = points.findIndex((p) => p.value === max && max > 0);
+  const total = points.reduce((s, p) => s + p.value, 0);
+  const n = points.length;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].filter((f) => money || Number.isInteger(top * f));
+  const W = 1000;
+  const H = 200;
+  const xs = points.map((_, i) => (n === 1 ? W / 2 : (i / (n - 1)) * W));
+  const ys = points.map((p) => H - (p.value / top) * H);
+  const line = monotonePath(xs, ys);
+  const area = `${line} L${W},${H} L0,${H} Z`;
+  const labelEvery = Math.max(1, Math.ceil(n / 6));
+  const summary = `${label} per day, ${shortDate(points[0].date)} to ${shortDate(points[n - 1].date)}: ${format(total)} in all${max > 0 ? `, most on ${shortDate(points[peak].date)} (${format(max)})` : ""}.`;
+
+  return (
+    <figure className="space-y-3">
+      <div role="img" aria-label={summary} className="flex gap-3 pt-7">
+        <div aria-hidden className="relative h-64 w-11 shrink-0 text-right text-xs tabular-nums text-pn-neutral-650">
+          {ticks.map((f) => (
+            <span key={f} className="absolute right-0 translate-y-1/2" style={{ bottom: `${f * 100}%` }}>
+              {tick(top * f)}
+            </span>
+          ))}
+        </div>
+        <div aria-hidden className="relative h-64 flex-1">
+          {ticks.map((f) => (
+            <div key={f} className="absolute inset-x-0 border-t border-dashed border-pn-neutral-200" style={{ bottom: `${f * 100}%` }} />
+          ))}
+          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
+            <defs>
+              <linearGradient id="pn-area-fill" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor="var(--pn-botanical-green)" stopOpacity="0.22" />
+                <stop offset="100%" stopColor="var(--pn-botanical-green)" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <path d={area} fill="url(#pn-area-fill)" />
+            <path d={line} fill="none" stroke="var(--pn-botanical-green)" strokeWidth="2.25" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+          </svg>
+          <div className="absolute inset-0 flex">
+            {points.map((p, i) => {
+              const y = (p.value / top) * 100;
+              return (
+                <div key={p.date} className="group relative h-full flex-1">
+                  <div className="absolute inset-y-0 left-1/2 hidden w-px bg-pn-green-300 group-hover:block" />
+                  <span
+                    className={`absolute left-1/2 size-2.5 -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-pn-ivory bg-primary shadow-pn-xs ${i === peak ? "block" : "hidden group-hover:block"}`}
+                    style={{ bottom: `${y}%` }}
+                  />
+                  {i === peak && (
+                    <span
+                      className="absolute left-1/2 -translate-x-1/2 rounded-md bg-pn-charcoal px-1.5 py-0.5 text-[0.6875rem] font-semibold whitespace-nowrap text-pn-ivory tabular-nums group-hover:invisible"
+                      style={{ bottom: `calc(${y}% + 12px)` }}
+                    >
+                      {format(p.value)}
+                    </span>
+                  )}
+                  <span
+                    className={`pointer-events-none absolute z-10 hidden -translate-y-full rounded-lg bg-pn-charcoal px-2.5 py-1.5 text-xs whitespace-nowrap text-pn-ivory shadow-pn-sm group-hover:block ${
+                      i < n / 3 ? "left-0" : i > (2 * n) / 3 ? "right-0" : "left-1/2 -translate-x-1/2"
+                    }`}
+                    style={{ bottom: `calc(${y}% + 14px)` }}
+                  >
+                    {shortDate(p.date)} · <span className="font-semibold tabular-nums">{format(p.value)}</span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      <div aria-hidden className="ml-14 flex text-xs text-pn-neutral-650">
+        {points.map((p, i) => (
+          // Phones keep the first, middle and last dates; wider screens every few days.
+          <span key={p.date} className="flex-1 text-center whitespace-nowrap">
+            {(i % labelEvery === 0 || i === n - 1 || i === Math.floor(n / 2)) && (
+              <span className={i === 0 || i === n - 1 || i === Math.floor(n / 2) ? "" : "hidden sm:inline"}>{shortDate(p.date)}</span>
+            )}
+          </span>
+        ))}
+      </div>
+      <details className="text-sm">
+        <summary className="cursor-pointer text-xs text-pn-neutral-650 hover:text-foreground">Show as a table</summary>
+        <table className="mt-2 w-full max-w-xs text-sm">
+          <thead>
+            <tr className="text-left text-xs text-muted-foreground">
+              <th className="py-1 font-medium">Day</th>
+              <th className="py-1 text-right font-medium">{label}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {points.map((p) => (
+              <tr key={p.date} className="border-t border-border">
+                <td className="py-1">{shortDate(p.date)}</td>
+                <td className="py-1 text-right tabular-nums">{format(p.value)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </figure>
   );
 }

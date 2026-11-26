@@ -14,19 +14,23 @@ export function SidebarBrand({ href, subtitle }: { href: string; subtitle?: stri
   // The phone sheet stays open after a tap unless we close it.
   const { setOpenMobile } = useSidebar();
   return (
-    <SidebarHeader className="border-b border-sidebar-border px-4 py-3">
-      <Link href={href} onClick={() => setOpenMobile(false)} className="flex min-h-8 items-center gap-2.5">
+    <SidebarHeader className="px-4 pt-4 pb-3">
+      <Link
+        href={href}
+        onClick={() => setOpenMobile(false)}
+        className="flex min-h-11 items-center gap-3 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-primary/20"
+      >
         <Image
           src="/assets/01_logo_mark.png"
           alt=""
           width={160}
           height={180}
           aria-hidden
-          className="size-8 shrink-0 rounded-md object-contain"
+          className="size-10 shrink-0 rounded-xl bg-pn-ivory object-contain p-1 ring-1 ring-pn-neutral-300"
         />
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate text-sm font-semibold">Peace Nursery</span>
-          {subtitle && <span className="text-xs text-muted-foreground">{subtitle}</span>}
+        <span className="flex min-w-0 flex-col leading-tight">
+          <span className="truncate text-[0.95rem] font-bold tracking-tight text-pn-green-700">Peace Nursery</span>
+          {subtitle && <span className="truncate text-xs text-pn-neutral-650">{subtitle}</span>}
         </span>
       </Link>
     </SidebarHeader>

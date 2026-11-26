@@ -53,14 +53,13 @@ export default async function AccountPage() {
   const now = new Date();
 
   return (
-    <Reveal className="max-w-3xl">
+    <Reveal>
       {/* Name and email are not repeated in a card here: the sidebar shows
           them, and so does the form below. Sign out sits on the title's row,
           the one action on this page that is not part of the form. */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className="pn-eyebrow text-pn-green-700">Profile</p>
-          <h1 className="pn-rise mt-3 break-words">
+          <h1 className="pn-rise break-words">
             {user.name ? `Hello, ${user.name.split(" ")[0]}` : "Hello"}
           </h1>
         </div>

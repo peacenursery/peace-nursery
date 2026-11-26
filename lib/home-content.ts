@@ -14,14 +14,16 @@ import { FOUNDER, STORY_BODY, STORY_HEADLINE, STORY_STATS } from "@/lib/brand-st
 export const HOME_SECTIONS = [
   "hero",
   "categories",
-  "vibes",
-  "collections",
   "beginners",
+  "gallery",
   "story",
+  "vibes",
+  "reviews",
   "quiz",
   "care",
   "sizes",
   "trust",
+  "collections",
 ] as const;
 export type HomeSection = (typeof HOME_SECTIONS)[number];
 
@@ -32,9 +34,11 @@ export const HOME_SECTION_LABELS: Record<HomeSection, string> = {
   collections: "Curated collections",
   beginners: "Beginner picks",
   story: "Our story",
+  reviews: "Customer reviews",
   quiz: "Plant match band",
   care: "Care guide",
   sizes: "Pot size guide",
+  gallery: "From the nursery (photo strip)",
   trust: "After you order",
 };
 
@@ -57,6 +61,10 @@ export const homeContentSchema = z.object({
     headline: text(120),
     lede: text(400),
     image,
+    /** Transparent plant cutouts standing on the hero's sage panel (R2 URLs). */
+    plants: z.object({ main: image, hanging: image, side: image }),
+    /** The words around the slowly turning seal beside the plants. */
+    seal: text(60),
     primaryLabel: text(60),
     primaryHref: href,
     secondaryLabel: text(60),
@@ -112,19 +120,29 @@ export const homeContentSchema = z.object({
       .max(3),
   }),
   trust: z.object({ title: text(120), items: z.array(titleBody).max(3) }),
+  reviews: z.object({ title: text(120), description: text(300) }),
+  gallery: z.object({ title: text(120), description: text(300), actionLabel: text(60) }),
 });
 
 export type HomeContent = z.infer<typeof homeContentSchema>;
 
 export const HOME_DEFAULTS: HomeContent = {
   order: [...HOME_SECTIONS],
-  hidden: [],
+  // Off the page by default; one click in Content → Home brings it back.
+  hidden: ["collections", "sizes"],
   hero: {
     badge: "Grown in Hazaribagh, Jharkhand",
     brand: "Peace Nursery",
-    headline: "Your corner, but quieter and greener.",
+    // *Stars* mark the words set in green.
+    headline: "Your corner, but *quieter and greener*.",
     lede: "Plants, pots and the small things that make a room feel alive. Potted, packed and checked by the people who grew them.",
     image: "",
+    plants: {
+      main: "/assets/nature/peace-lily-potted.png",
+      hanging: "/assets/nature/pothos-vine-trailing.png",
+      side: "/assets/nature/snake-plant-potted.png",
+    },
+    seal: "Grown in Hazaribagh · packed by hand · ",
     primaryLabel: "Find a plant for your corner",
     primaryHref: "/shop",
     secondaryLabel: "Not sure? Take the plant match",
@@ -189,6 +207,15 @@ export const HOME_DEFAULTS: HomeContent = {
       { name: "Large", range: '10" and up', summary: "Floor plants, statement palms and mature specimens.", detail: "Heavy once wet — put it where it will live before you fill it. Needs drainage and a saucer, and appreciates a stand so the floor stays dry." },
     ],
   },
+  reviews: {
+    title: "What our *customers* say",
+    description: "Straight from the reviews on our product pages, unedited.",
+  },
+  gallery: {
+    title: "A closer look at the *greenery*",
+    description: "Straight from our catalogue, each one the way into its product page.",
+    actionLabel: "Shop all plants",
+  },
   trust: {
     title: "Order ke baad kya hota hai",
     items: [
@@ -212,7 +239,13 @@ export function mergeHomeContent(raw: unknown): HomeContent {
   }
   const merged = out as HomeContent;
   // A section added after the content was saved still gets a place in line.
+  // It goes in after the section it follows by default, not at the end.
   const order = merged.order.filter((s) => HOME_SECTIONS.includes(s));
-  merged.order = [...order, ...HOME_SECTIONS.filter((s) => !order.includes(s))];
+  HOME_SECTIONS.forEach((s, i) => {
+    if (order.includes(s)) return;
+    const prev = HOME_SECTIONS.slice(0, i).reverse().find((p) => order.includes(p));
+    order.splice(prev ? order.indexOf(prev) + 1 : 0, 0, s);
+  });
+  merged.order = order;
   return merged;
 }

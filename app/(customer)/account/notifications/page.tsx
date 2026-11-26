@@ -15,9 +15,8 @@ export default async function NotificationsPage() {
   const pushSubscribed = await hasPushSubscription();
 
   return (
-    <div className="max-w-3xl">
-      <p className="pn-eyebrow text-pn-green-700">Settings</p>
-      <h1 className="mt-3">
+    <div>
+      <h1>
         Notifications
       </h1>
       <p className="mt-3 text-muted-foreground">

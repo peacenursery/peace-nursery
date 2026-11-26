@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-26T00:00:00Z",
+  "title": "Design System: Peace Nursery",
+  "extensions": {
+    "colorMeta": {
+      "botanical-green": { "role": "primary", "displayName": "Botanical Green", "canonical": "#245c45", "tonalRamp": ["#0d3825", "#14502d", "#1c4b38", "#245c45", "#4b8065", "#6f9f85", "#a2c5b0", "#e2eee7"] },
+      "forest-pine": { "role": "primary", "displayName": "Forest Pine", "canonical": "#14502d", "tonalRamp": ["#0d3825", "#14502d", "#1c4b38", "#245c45", "#4b8065", "#6f9f85", "#c6ddd0", "#f1f7f3"] },
+      "sage": { "role": "secondary", "displayName": "Sage", "canonical": "#8faf8a", "tonalRamp": ["#607f5c", "#789873", "#8faf8a", "#a8c49f", "#c2d7bd", "#d8e6d4", "#eaf1e7", "#f4f8f2"] },
+      "sage-50": { "role": "secondary", "displayName": "Sage 50 (image well)", "canonical": "#f4f8f2" },
+      "sage-100": { "role": "secondary", "displayName": "Sage 100 (bench, chips)", "canonical": "#eaf1e7" },
+      "sage-200": { "role": "secondary", "displayName": "Sage 200 (plant disc)", "canonical": "#d8e6d4" },
+      "green-100": { "role": "secondary", "displayName": "Green 100", "canonical": "#e2eee7" },
+      "green-700": { "role": "primary", "displayName": "Green 700", "canonical": "#1c4b38" },
+      "marigold": { "role": "tertiary", "displayName": "Marigold", "canonical": "#f2ad35", "tonalRamp": ["#8d5d0c", "#b87a12", "#d99620", "#f2ad35", "#f9c765", "#ffe09a", "#fff0c9", "#fff8e9"] },
+      "gold-100": { "role": "tertiary", "displayName": "Gold 100 (promise chip)", "canonical": "#fff0c9" },
+      "cream": { "role": "neutral", "displayName": "Cream", "canonical": "#f8f5ed", "tonalRamp": ["#202722", "#373a36", "#57544f", "#77736c", "#9b978e", "#ddd8cc", "#eeeae0", "#f8f5ed"] },
+      "ivory": { "role": "neutral", "displayName": "Ivory", "canonical": "#fffdf8" },
+      "charcoal": { "role": "neutral", "displayName": "Charcoal", "canonical": "#202722" },
+      "neutral-200": { "role": "neutral", "displayName": "Hairline", "canonical": "#eeeae0" },
+      "neutral-300": { "role": "neutral", "displayName": "Control border", "canonical": "#ddd8cc" },
+      "neutral-650": { "role": "neutral", "displayName": "Secondary text", "canonical": "#6e6a62" },
+      "success-ink": { "role": "functional", "displayName": "Success ink", "canonical": "#276b46" },
+      "success-tint": { "role": "functional", "displayName": "Success tint", "canonical": "#eaf2ee" },
+      "warning-ink": { "role": "functional", "displayName": "Warning ink", "canonical": "#8d5d0c" },
+      "warning-tint": { "role": "functional", "displayName": "Warning tint", "canonical": "#f6f0e6" },
+      "danger-ink": { "role": "functional", "displayName": "Danger ink", "canonical": "#b6423a" },
+      "danger-tint": { "role": "functional", "displayName": "Danger tint", "canonical": "#f8eceb" },
+      "info-ink": { "role": "functional", "displayName": "Info ink", "canonical": "#356b82" },
+      "info-tint": { "role": "functional", "displayName": "Info tint", "canonical": "#ebf0f3" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Hero headline only, Forest Pine, star emphasis in green weight." },
+      "headline": { "displayName": "Headline", "purpose": "Section titles via SectionHeading; nothing above them." },
+      "title": { "displayName": "Title", "purpose": "Panel titles and card names." },
+      "body": { "displayName": "Lede / Body", "purpose": "Standfirst under a heading (.pn-lede)." },
+      "label": { "displayName": "Label", "purpose": "Table headers, stat labels, hints. Sentence case." },
+      "work-title": { "displayName": "Work title", "purpose": "PageHeader h1 on every staff page." },
+      "stat-value": { "displayName": "Stat value", "purpose": "StatTile numbers, tabular." }
+    },
+    "shadows": [
+      { "name": "pn-shadow-xs", "value": "0 1px 2px rgb(32 39 34 / 5%)", "purpose": "Small chips on photos, icon tiles." },
+      { "name": "pn-shadow-sm", "value": "0 2px 8px rgb(32 39 34 / 7%)", "purpose": "Primary hero button, active nav pill, work sheet, linked stat tile hover." },
+      { "name": "pn-shadow-md", "value": "0 8px 24px rgb(32 39 34 / 9%)", "purpose": "Raised cards." },
+      { "name": "pn-shadow-lg", "value": "0 16px 40px rgb(32 39 34 / 12%)", "purpose": "Floating nursery-pick card over the hero bench." },
+      { "name": "pn-card", "value": "inset 0 0 0 1px color-mix(in oklch, var(--foreground) 7%, transparent), 0 1px 2px color-mix(in oklch, var(--pn-charcoal) 4%, transparent), 0 10px 28px color-mix(in oklch, var(--pn-forest-pine) 5%, transparent)", "purpose": "Storefront card: hairline plus pine-tinted ambient." }
+    ],
+    "motion": [
+      { "name": "pn-ease", "value": "cubic-bezier(0.2, 0.8, 0.2, 1)", "purpose": "Default state transitions." },
+      { "name": "pn-ease-emphasis", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Entrances and meters." },
+      { "name": "pn-seal-turn", "value": "rotate 360deg, 60s linear infinite", "purpose": "Hero seal; off under reduced motion." },
+      { "name": "pn-leaf-sway", "value": "rotate -2deg to 2.5deg, 6.5s ease-in-out alternate, origin top", "purpose": "Hanging plant in the hero; off under reduced motion." },
+      { "name": "press", "value": "scale(0.98) on :active", "purpose": "Control press feedback." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Botanical Green pill, main action on storefront.",
+      "html": "<button class=\"ds-btn-primary\">Find a plant <svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/></svg></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 28px; border: none; border-radius: 9999px; background: #245c45; color: #fff; font: 600 0.95rem 'Plus Jakarta Sans', system-ui, sans-serif; box-shadow: 0 2px 8px rgb(32 39 34 / 7%); cursor: pointer; transition: background 0.2s, transform 0.1s; } .ds-btn-primary:hover { background: #1c4b38; } .ds-btn-primary:active { transform: scale(0.98); } .ds-btn-primary:focus-visible { outline: 2px solid #245c45; outline-offset: 3px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Outlined pill in Forest Pine on the sage bench.",
+      "html": "<button class=\"ds-btn-secondary\">Plant match</button>",
+      "css": ".ds-btn-secondary { height: 48px; padding: 0 24px; border-radius: 9999px; border: 1px solid rgb(20 80 45 / 30%); background: transparent; color: #14502d; font: 600 0.95rem 'Plus Jakarta Sans', system-ui, sans-serif; cursor: pointer; transition: background 0.2s; } .ds-btn-secondary:hover { background: rgb(255 253 248 / 70%); } .ds-btn-secondary:active { transform: scale(0.98); } .ds-btn-secondary:focus-visible { outline: 2px solid #245c45; outline-offset: 3px; }"
+    },
+    {
+      "name": "Delivery-promise Chip",
+      "kind": "chip",
+      "refersTo": "promise-chip",
+      "description": "The hero's one Marigold moment: arrival date for the chosen pincode.",
+      "html": "<p class=\"ds-promise\"><span class=\"ds-promise-disc\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2\"/><path d=\"M15 18H9\"/><path d=\"M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62L18.3 9.38a1 1 0 0 0-.78-.38H14\"/><circle cx=\"17\" cy=\"18\" r=\"2\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/></svg></span><span><b>Arrives Thu 22 Oct</b> to 825301</span></p>",
+      "css": ".ds-promise { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 6px 16px 6px 6px; border-radius: 9999px; background: #fff0c9; color: #202722; font: 400 0.875rem/1.4 'Plus Jakarta Sans', system-ui, sans-serif; } .ds-promise b { font-weight: 600; } .ds-promise-disc { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9999px; background: #f2ad35; color: #202722; }"
+    },
+    {
+      "name": "Product Card",
+      "kind": "card",
+      "refersTo": "product-image-well",
+      "description": "Sage 50 square well, rating chip, name, price, arrow tile that fills on hover.",
+      "html": "<a class=\"ds-product\" href=\"#\"><span class=\"ds-product-well\"><span class=\"ds-product-rating\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"#f2ad35\" stroke=\"#f2ad35\"><path d=\"M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z\"/></svg>4.6</span></span><span class=\"ds-product-body\"><span class=\"ds-product-name\">Peace lily</span><span class=\"ds-product-row\"><span class=\"ds-product-price\">₹349</span><span class=\"ds-product-go\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 7h10v10\"/><path d=\"M7 17 17 7\"/></svg></span></span></span></a>",
+      "css": ".ds-product { display: block; width: 220px; color: #202722; text-decoration: none; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; } .ds-product-well { position: relative; display: block; aspect-ratio: 1; border-radius: 1.35rem; background: #f4f8f2; } .ds-product-rating { position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 9999px; background: rgb(255 255 255 / 95%); font-size: 0.75rem; font-weight: 600; box-shadow: 0 1px 2px rgb(32 39 34 / 5%); } .ds-product-body { display: block; padding: 16px 12px 12px; } .ds-product-name { display: block; font-weight: 600; } .ds-product-row { display: flex; justify-content: space-between; align-items: end; padding-top: 16px; } .ds-product-price { font-weight: 600; } .ds-product-go { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 1rem; border: 1px solid #c6ddd0; color: #1c4b38; transition: all 0.3s; } .ds-product:hover .ds-product-go, .ds-product:focus-visible .ds-product-go { background: #245c45; border-color: #245c45; color: #fff; }"
+    },
+    {
+      "name": "Staff Navigation",
+      "kind": "nav",
+      "refersTo": "work-nav-item-active",
+      "description": "Grouped sidebar on cream: search, sentence-case groups, filled green active pill, Marigold count badges.",
+      "html": "<nav class=\"ds-worknav\"><input class=\"ds-worknav-search\" type=\"search\" placeholder=\"Search\"><p class=\"ds-worknav-group\">Orders</p><a class=\"ds-worknav-item is-active\" href=\"#\">Dashboard</a><a class=\"ds-worknav-item\" href=\"#\">Approvals <span class=\"ds-worknav-badge\">3</span></a><a class=\"ds-worknav-item\" href=\"#\">Deliveries</a></nav>",
+      "css": ".ds-worknav { width: 240px; padding: 12px; background: #f8f5ed; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; display: flex; flex-direction: column; gap: 2px; } .ds-worknav-search { height: 40px; margin-bottom: 8px; padding: 0 12px; border: 1px solid #ddd8cc; border-radius: 0.75rem; background: #fffdf8; font: inherit; font-size: 0.875rem; outline: none; } .ds-worknav-search:focus-visible { border-color: #245c45; box-shadow: 0 0 0 3px rgb(36 92 69 / 15%); } .ds-worknav-group { margin: 6px 12px 4px; font-size: 0.75rem; font-weight: 500; color: #6e6a62; } .ds-worknav-item { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 12px; border-radius: 0.75rem; color: #373a36; font-size: 0.9rem; text-decoration: none; transition: background 0.15s; } .ds-worknav-item:hover { background: #eaf1e7; color: #202722; } .ds-worknav-item:focus-visible { outline: 2px solid #245c45; outline-offset: 2px; } .ds-worknav-item.is-active { background: #245c45; color: #fff; font-weight: 600; box-shadow: 0 2px 8px rgb(32 39 34 / 7%); } .ds-worknav-badge { padding: 0 6px; border-radius: 9999px; background: #f2ad35; color: #202722; font-size: 0.75rem; font-weight: 600; }"
+    },
+    {
+      "name": "Stat Tile",
+      "kind": "card",
+      "refersTo": "stat-tile",
+      "description": "Ivory tile, 20px radius, hairline; Sage 100 icon chip, large tabular value, delta line.",
+      "html": "<a class=\"ds-stat\" href=\"#\"><span class=\"ds-stat-head\"><span class=\"ds-stat-chip\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z\"/><path d=\"M3 6h18\"/><path d=\"M16 10a4 4 0 0 1-8 0\"/></svg></span>Orders today</span><span class=\"ds-stat-value\">42</span><span class=\"ds-stat-hint\"><b>+12%</b> on last week</span></a>",
+      "css": ".ds-stat { display: block; width: 240px; padding: 20px; border-radius: 1.25rem; background: #fffdf8; box-shadow: inset 0 0 0 1px #eeeae0; color: #202722; text-decoration: none; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; transition: box-shadow 0.2s; } .ds-stat:hover { box-shadow: inset 0 0 0 1px #a8c49f, 0 2px 8px rgb(32 39 34 / 7%); } .ds-stat:focus-visible { outline: 2px solid #245c45; outline-offset: 2px; } .ds-stat-head { display: flex; align-items: center; gap: 10px; font-size: 0.875rem; font-weight: 500; color: #57544f; } .ds-stat-chip { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 0.75rem; background: #eaf1e7; color: #1c4b38; } .ds-stat-value { display: block; margin-top: 14px; font-size: 1.75rem; font-weight: 700; line-height: 1; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; } .ds-stat-hint { display: block; margin-top: 10px; font-size: 0.8125rem; color: #6e6a62; } .ds-stat-hint b { color: #276b46; font-weight: 600; }"
+    },
+    {
+      "name": "Status Pill",
+      "kind": "chip",
+      "refersTo": "status-pill-success",
+      "description": "Functional tint + ink, inset hairline, icon always paired with label.",
+      "html": "<span class=\"ds-pill ds-pill-success\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M20 6 9 17l-5-5\"/></svg>Delivered</span> <span class=\"ds-pill ds-pill-warning\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6l4 2\"/></svg>Pending review</span>",
+      "css": ".ds-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 9999px; font: 600 0.75rem/1 'Plus Jakarta Sans', system-ui, sans-serif; white-space: nowrap; box-shadow: inset 0 0 0 1px color-mix(in oklch, currentColor 15%, transparent); } .ds-pill-success { background: #eaf2ee; color: #276b46; } .ds-pill-warning { background: #f6f0e6; color: #8d5d0c; }"
+    },
+    {
+      "name": "Numbered Pagination",
+      "kind": "nav",
+      "refersTo": "page-current",
+      "description": "Previous / numbered pages / Next under every staff table; current page filled green.",
+      "html": "<nav class=\"ds-pages\"><a class=\"ds-pages-step\" href=\"#\">Previous</a><span class=\"ds-pages-nums\"><a href=\"#\">1</a><a href=\"#\" class=\"is-current\">2</a><a href=\"#\">3</a></span><a class=\"ds-pages-step\" href=\"#\">Next</a></nav>",
+      "css": ".ds-pages { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 420px; padding: 14px 20px; border-top: 1px solid #eeeae0; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; } .ds-pages-step { display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border: 1px solid #ddd8cc; border-radius: 0.75rem; background: #fffdf8; color: #202722; font-size: 0.875rem; font-weight: 500; text-decoration: none; } .ds-pages-step:hover { border-color: #a8c49f; background: #f4f8f2; } .ds-pages-nums { display: flex; gap: 4px; } .ds-pages-nums a { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 0.75rem; color: #57544f; font-size: 0.875rem; text-decoration: none; font-variant-numeric: tabular-nums; } .ds-pages-nums a:hover { background: #eaf1e7; color: #202722; } .ds-pages-nums a.is-current { background: #245c45; color: #fff; font-weight: 600; } .ds-pages a:focus-visible { outline: 2px solid #245c45; outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Calm Canopy",
+    "overview": "Peace Nursery as a quiet cream nursery under living greenery. Nature leads; commerce follows. Lightly Gen Z in voice and soft motion, never neon or marketplace chrome. On the storefront the world lands as the nursery bench: a large rounded sage panel where real potted plants (photographed cutouts with true alpha) stand at their own scale beside the facts that matter, counted from the catalogue, never typed.\n\nStaff tools are the same world at work: a quiet potting-shed ledger. The menu sits directly on the cream canvas, and the work sits on one inset ivory sheet laid on top of it. Every number has an icon chip and a sentence saying what it means. Density over decoration; no nature accents in work surfaces.\n\nHeadings carry their own weight. Nothing sits above a title: no eyebrow label, no accent rule. Emphasis is one green word inside the heading, never italic, never gradient.",
+    "keyCharacteristics": [
+      "Cream/ivory dominant, Botanical Green for action and emphasis, Sage as ground, Marigold as a rare surface.",
+      "Bricolage Grotesque for storefront display; Plus Jakarta Sans for everything else, and for all of staff UI.",
+      "Real plant cutouts on sage instead of photo placeholders.",
+      "Soft charcoal-tinted shadows; hairlines (inset rings) separate work surfaces.",
+      "One ambient moment per surface at most (seal turn, leaf sway); everything stops under reduced motion."
+    ],
+    "rules": [
+      { "name": "The Marigold Surface Rule", "body": "Marigold appears only as a filled surface (chip, badge, star, meter, link underline) and only where it carries meaning: delivery promise, rating, count, intent. It is never a heading decoration.", "section": "colors" },
+      { "name": "The Real Ground Rule", "body": "A missing photo shows a real plant cutout on Sage 100, never a \"photo coming soon\" box.", "section": "colors" },
+      { "name": "The Star Emphasis Rule", "body": "CMS headings mark their green words with `*stars*`; `Emphasis` renders them in green weight. No italic, no gradient text. `plain()` strips stars for alt text and metadata.", "section": "typography" },
+      { "name": "The Bare Heading Rule", "body": "Nothing above a title: no eyebrow, no tracked-caps kicker, no marigold rule. Put the facet in the title.", "section": "typography" },
+      { "name": "The Sans At Work Rule", "body": "Staff shells (`.pn-admin`) force Jakarta on every heading; display type stays on the storefront.", "section": "typography" },
+      { "name": "The Hairline At Work Rule", "body": "Staff panels and tiles are separated by a 1px ring and a 20px radius, not by shadow; shadow appears only on hover of a linked tile.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep Marigold to the delivery-promise chip, stars and rating meters, count/discount badges and the link intent underline.",
+      "Do mark heading emphasis with `*stars*` and let `Emphasis` render it in green weight.",
+      "Do use counted numbers only (products, nurseries, cities) and hide a counter that is zero.",
+      "Do show a real cutout on Sage 100 when a product has no photo.",
+      "Do put every staff page on `PageHeader` + `Panel` + `StatTile` + `StatusPill` + `AdminPagination`; pair every status colour with an icon.",
+      "Do stop the seal, leaf sway and reveals under `prefers-reduced-motion`."
+    ],
+    "donts": [
+      "Don't set an eyebrow, kicker or marigold rule above a heading.",
+      "Don't use italic or gradient text for emphasis.",
+      "Don't use Marigold as text on cream, or as a semantic status colour.",
+      "Don't use display type, nature accents or ambient motion on staff surfaces.",
+      "Don't use Tailwind default palette colours for status; use the functional tints.",
+      "Don't invent counts, ratings, badges or stock photos."
+    ]
+  }
+}

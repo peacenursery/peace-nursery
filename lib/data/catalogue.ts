@@ -62,6 +62,9 @@ export const getCachedCategories = unstable_cache(
               orderBy: { sortOrder: "asc" },
               select: { id: true, name: true, slug: true },
             },
+            // What the home category rail checks: a subcategory can hold
+            // products when its parent ("Plants") holds none directly.
+            _count: { select: { products: true } },
           },
         },
         _count: { select: { products: true } },

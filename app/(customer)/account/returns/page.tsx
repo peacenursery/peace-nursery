@@ -6,6 +6,10 @@ import { IllustrationParcel } from "@/components/shared/illustrations";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getUserReturnRequests } from "@/lib/actions/returns";
+import { ACCOUNT_ITEMS_PER_PAGE } from "@/lib/constants";
+import { pageSlice } from "@/lib/validation";
+import { prisma } from "@/lib/prisma";
+import { AdminPagination } from "@/components/admin/admin-pagination";
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/shared/status-pill";
 import { PriceDisplay } from "@/components/customer/price-display";
@@ -49,18 +53,22 @@ const TYPE_LABELS: Record<string, string> = {
   REFUND: "Refund",
 };
 
-export default async function ReturnsPage() {
+export default async function ReturnsPage(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await auth();
   if (!session?.user) redirect("/auth/login");
 
-  const requests = await getUserReturnRequests();
+  const search = await props.searchParams;
+  const at = pageSlice(search.page, ACCOUNT_ITEMS_PER_PAGE);
+  const [requests, total] = await Promise.all([
+    getUserReturnRequests(at.page),
+    prisma.returnRequest.count({ where: { order: { userId: session.user.id } } }),
+  ]);
 
   return (
-    <div className="max-w-3xl">
-      <p className="pn-eyebrow text-pn-green-700">Returns</p>
-      <h1 className="mt-3">Anything that went wrong</h1>
+    <div>
+      <h1>Anything that went wrong</h1>
 
-      {requests.length === 0 ? (
+      {total === 0 ? (
         <EmptyState
           className="mt-8"
           variant="outline"
@@ -137,6 +145,9 @@ export default async function ReturnsPage() {
             );
           })}
         </ul>
+      )}
+      {total > 0 && (
+        <AdminPagination page={at.page} totalPages={at.pages(total)} total={total} pathname="/account/returns" searchParams={search} noun={["complaint", "complaints"]} />
       )}
     </div>
   );

@@ -1,16 +1,12 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Droplets } from "lucide-react";
+import { ArrowRight, MapPin } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { StatusBadges } from "@/components/customer/status-badges";
-import {
-  IconParcelLeaf,
-  IconPlantHouse,
-  IconPottedPlant,
-  IconDeliveryTruck,
-} from "@/components/shared/icons";
+import { Emphasis, plain } from "@/components/customer/emphasis";
+import { IconDeliveryTruck, IconParcelLeaf } from "@/components/shared/icons";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import type { HomeContent } from "@/lib/home-content";
 
@@ -34,8 +30,8 @@ type CanopyHeroProps = {
   arrival: string | null;
   /** True when that arrival comes from a nursery near the visitor. */
   local: boolean;
-  /** Published products, counted — the one number the hero may state. */
-  catalogueCount: number;
+  /** Counted, never typed: published products, live nurseries, cities served. */
+  counts: { products: number; nurseries: number; cities: number };
   /** A featured product, so the first screen already holds something to buy. */
   spotlight?: Spotlight | null;
   content: HomeContent["hero"];
@@ -44,162 +40,193 @@ type CanopyHeroProps = {
 const rise = (ms: number) => ({ "--pn-delay": `${ms}ms` }) as CSSProperties;
 
 /**
- * Wordmark, one calm headline, one support line, the way in — and on the
- * right a real room where a photograph belongs, under living greenery.
- *
- * Every figure in the trust row is something the site can show: the
- * catalogue count is counted, the arrival date comes from the outlets that
- * actually reach the visitor, and the replacement promise is an existing
- * policy.
+ * next/image may resize a file only from this site or the public R2 bucket
+ * (next.config.ts); anything else an admin pastes is shown as it is, so a
+ * stray URL can never break the page.
  */
-export function CanopyHero({
-  pincode,
-  arrival,
-  local,
-  catalogueCount,
-  spotlight,
-  content,
-}: CanopyHeroProps) {
-  const prices = spotlight?.variants
-    .filter((v) => v.isActive !== false)
-    .map((v) => Number(v.price));
+function optimisable(url: string) {
+  const cdn = process.env.R2_PUBLIC_URL?.replace(/\/$/, "");
+  return url.startsWith("/") || (!!cdn && url.startsWith(`${cdn}/`));
+}
+
+function Plant({ src, sizes, priority }: { src: string; sizes: string; priority?: boolean }) {
+  if (!src) return null;
+  return optimisable(src) ? (
+    <Image src={src} alt="" fill sizes={sizes} priority={priority} className="object-contain object-bottom" />
+  ) : (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" className="absolute inset-0 size-full object-contain object-bottom" />
+  );
+}
+
+/**
+ * The nursery bench: a sage panel where real potted plants (CMS cutouts on
+ * R2) stand at their own scale beside the facts that matter — what's in
+ * stock, how many nurseries grow it, and when it reaches this pincode.
+ *
+ * Every number here is counted or comes from the outlets that actually reach
+ * the visitor; the replacement promise is an existing policy.
+ */
+export function CanopyHero({ pincode, arrival, local, counts, spotlight, content }: CanopyHeroProps) {
+  const prices = spotlight?.variants.filter((v) => v.isActive !== false).map((v) => Number(v.price));
   const fromPrice = prices && prices.length > 0 ? Math.min(...prices) : null;
   const spotlightImage = spotlight?.media[0];
 
-  const trust = [
-    {
-      icon: IconPottedPlant,
-      value: String(catalogueCount),
-      label: "plants, pots and care things to choose from",
-    },
+  const promises = [
     {
       icon: IconDeliveryTruck,
-      value: arrival ? arrival.replace(/^Arrives /, "") : "Pan-India",
-      label: arrival
-        ? `${local ? "from a nursery near" : "by courier to"} ${pincode}`
-        : "courier delivery from our nursery",
+      value: arrival ?? "Pan-India",
+      label: arrival ? `${local ? "from a nursery near" : "by courier to"} ${pincode}` : "courier from our own nursery",
     },
-    {
-      icon: IconParcelLeaf,
-      value: content.promiseValue,
-      label: content.promiseLabel,
-    },
-  ];
+    { icon: IconParcelLeaf, value: content.promiseValue, label: content.promiseLabel },
+  ].filter((p) => p.value);
+
+  const stats = [
+    { value: counts.products, label: counts.products === 1 ? "plant or pot to choose" : "plants, pots and care things" },
+    { value: counts.nurseries, label: counts.nurseries === 1 ? "nursery growing them" : "nurseries growing them" },
+    { value: counts.cities, label: counts.cities === 1 ? "city with local delivery" : "cities with local delivery" },
+  ].filter((s) => s.value > 0);
+
+  const seal = (content.seal || "Peace Nursery · ").repeat(content.seal && content.seal.length < 30 ? 2 : 1);
 
   return (
-    <section className="relative isolate overflow-x-clip bg-pn-ivory">
+    <section className="pn-container pt-3 pb-10 md:pt-5 md:pb-14">
+      <div className="relative isolate grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-[2rem] bg-pn-sage-100 md:min-h-[min(42rem,calc(100dvh-8.5rem))] md:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] md:rounded-[2.5rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        {/* Light falling on the bench from the top left. */}
+        <span
+          aria-hidden
+          className="absolute -top-40 -left-32 -z-10 size-[34rem] rounded-full bg-pn-ivory/55 blur-3xl"
+        />
 
-      <div className="pn-container relative grid items-center gap-10 pt-8 pb-16 md:min-h-[calc(100dvh-6.5rem)] md:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] md:gap-10 md:py-12 lg:gap-14">
-        <div className="relative z-20 flex max-w-2xl flex-col">
-          <p
-            className="pn-rise inline-flex w-fit items-center gap-2 rounded-full bg-pn-sage-100 py-1.5 pr-3.5 pl-2 text-sm font-medium text-pn-charcoal"
+        <div className="relative z-10 order-2 flex flex-col justify-center px-6 pt-2 pb-8 sm:px-10 md:order-none md:py-14 md:pr-4 lg:pl-16">
+          <h1
+            className="pn-rise max-w-[16ch] font-display text-[clamp(2.4rem,5.4vw,4.6rem)] leading-[1.02] font-semibold tracking-[-0.035em] text-balance text-pn-forest-pine"
             style={rise(0)}
           >
-            <IconPlantHouse className="size-5 text-pn-green-700" />
-            {content.badge}
-          </p>
-
-          <p
-            className="pn-rise mt-6 font-display text-[clamp(2.75rem,5.6vw,5rem)] leading-[0.95] font-semibold tracking-[-0.035em] text-pn-forest-pine md:whitespace-nowrap"
-            style={rise(60)}
-          >
-            {content.brand}
-          </p>
-
-          <h1
-            className="pn-rise mt-5 max-w-[17ch] text-[clamp(1.55rem,3vw,2.25rem)] leading-[1.12] font-semibold tracking-[-0.025em] text-balance text-pn-charcoal"
-            style={rise(120)}
-          >
-            {content.headline}
+            <Emphasis text={content.headline} className="text-pn-green-600" />
           </h1>
 
-          <p
-            className="pn-lede pn-rise mt-4 max-w-[38ch] text-base md:text-lg"
-            style={rise(180)}
-          >
+          <p className="pn-rise mt-5 max-w-[42ch] text-base leading-relaxed text-pn-neutral-800 md:text-lg" style={rise(80)}>
             {content.lede}
           </p>
 
-          <div className="pn-rise mt-8 flex flex-wrap items-center gap-3" style={rise(240)}>
-              <Button size="lg" className="group rounded-full px-7 shadow-pn-sm" asChild>
-                <Link href={content.primaryHref || "/shop"}>
-                  {content.primaryLabel}
-                  <ArrowRight data-icon="inline-end" />
-                </Link>
-              </Button>
-
-            {content.secondaryLabel ? (
-              <Link
-                href={content.secondaryHref || "/plant-match"}
-                className="inline-flex min-h-11 items-center text-sm font-semibold text-primary sm:px-2"
-              >
-                <span className="pn-underline-accent pb-0.5">{content.secondaryLabel}</span>
+          <div className="pn-rise mt-8 flex flex-wrap items-center gap-3" style={rise(160)}>
+            <Button size="lg" className="h-12 rounded-full px-7 text-[0.95rem] shadow-pn-sm" asChild>
+              <Link href={content.primaryHref || "/shop"}>
+                {content.primaryLabel}
+                <ArrowRight data-icon="inline-end" />
               </Link>
+            </Button>
+            {content.secondaryLabel ? (
+              <Button
+                size="lg"
+                variant="outline"
+                className="h-12 rounded-full border-pn-forest-pine/30 bg-transparent px-6 text-[0.95rem] text-pn-forest-pine hover:bg-pn-ivory/70"
+                asChild
+              >
+                <Link href={content.secondaryHref || "/plant-match"}>{content.secondaryLabel}</Link>
+              </Button>
             ) : null}
           </div>
 
-          <ul
-            className="pn-rise mt-10 hidden grid-cols-3 gap-8 border-t border-foreground/8 pt-6 sm:grid"
-            style={rise(300)}
-          >
-            {trust.map(({ icon: Icon, value, label }) => (
-              <li key={label} className="min-w-0">
-                <Icon className="size-6 text-pn-green-700" />
-                <p className="pn-numeric mt-2 truncate text-lg font-semibold tracking-tight text-pn-charcoal sm:text-xl">
-                  {value}
-                </p>
-                <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{label}</p>
+          <p className="pn-rise mt-6 inline-flex w-fit max-w-full items-center gap-2 rounded-2xl bg-pn-gold-100 py-1.5 pr-4 pl-1.5 text-sm leading-snug text-pn-charcoal sm:rounded-full" style={rise(200)}>
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-pn-marigold text-pn-charcoal">
+              <IconDeliveryTruck className="size-4" />
+            </span>
+            {arrival ? (
+              <span className="min-w-0">
+                <span className="font-semibold">{arrival}</span> to {pincode}
+              </span>
+            ) : (
+              <span className="min-w-0">Set your pincode in the header to see your delivery date</span>
+            )}
+          </p>
+
+          <ul className="pn-rise mt-8 grid max-w-lg grid-cols-2 gap-5 border-t border-pn-forest-pine/12 pt-6" style={rise(240)}>
+            {promises.map(({ icon: Icon, value, label }) => (
+              <li key={label} className="flex min-w-0 gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-pn-ivory text-pn-green-700 shadow-pn-xs">
+                  <Icon className="size-5" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-[0.95rem] font-semibold text-pn-charcoal">{value}</span>
+                  <span className="block text-xs leading-snug text-pn-neutral-700">{label}</span>
+                </span>
               </li>
             ))}
           </ul>
+
+          {stats.length > 0 && (
+            <ul className="mt-6 grid grid-cols-3 gap-3 sm:hidden">
+              {stats.map((s) => (
+                <li key={s.label} className="min-w-0">
+                  <span className="block font-display text-2xl leading-none font-semibold text-pn-forest-pine tabular-nums">
+                    {s.value.toLocaleString("en-IN")}
+                  </span>
+                  <span className="mt-1 block text-xs leading-snug text-pn-neutral-700">{s.label}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
-        <div className="relative z-10 mx-auto w-full max-w-md md:max-w-none">
-
-          <div className="pn-rise relative ml-auto aspect-4/3 w-[min(100%,32rem)] sm:aspect-4/5" style={rise(120)}>
-            <div className="pn-arch absolute inset-0 overflow-hidden shadow-pn-lg ring-1 ring-foreground/6">
-              {content.image ? (
-                // Plain <img>: an admin-entered URL need not be on the
-                // next/image allowlist, and must not be able to break the page.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={content.image}
-                  alt=""
-                  fetchPriority="high"
-                  className="size-full object-cover"
-                />
-              ) : (
-                <ImagePlaceholder
-                  label="Hero photo"
-                  hint="4:5, our plants styled in a sunlit Indian living room"
-                />
-              )}
-            </div>
-
-            {spotlight?.wateringIntervalDays && (
-              <p className="pn-rise absolute top-[64%] left-3 z-20 hidden sm:inline-flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-full bg-pn-ivory py-2 pr-4 pl-2.5 text-xs font-semibold text-pn-charcoal shadow-pn-md sm:-left-10 sm:max-w-none" style={rise(420)}>
-                <span className="flex size-6 items-center justify-center rounded-full bg-pn-sage-100">
-                  <Droplets className="size-3.5 text-pn-green-700" aria-hidden />
-                </span>
-                {spotlight.name}: water about every {spotlight.wateringIntervalDays} days
+        {/* The bench: plants on the right (first on phones), the counts beside them. */}
+        <div className="relative order-1 grid md:order-none lg:grid-cols-[minmax(0,1fr)_9.5rem]">
+          {/* Its own height on phones and tablets: shared with the counts row,
+              the pots were squeezed up into the copy above. */}
+          <div className="relative min-h-[17.5rem] sm:min-h-[24rem] md:min-h-[30rem] lg:min-h-0">
+            <span
+              aria-hidden
+              className="absolute top-[54%] left-1/2 aspect-square w-[min(25rem,86%)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-pn-sage-200/80"
+            />
+            {content.badge && (
+              <p className="pn-rise absolute top-4 right-4 z-20 inline-flex max-w-[min(17rem,calc(100%-2rem))] items-center gap-1.5 rounded-full bg-pn-ivory/90 py-1.5 pr-3.5 pl-2.5 text-xs font-semibold text-pn-charcoal shadow-pn-xs backdrop-blur-sm md:top-7 md:right-7" style={rise(120)}>
+                <MapPin className="size-3.5 text-pn-green-700" aria-hidden />
+                <span className="truncate">{content.badge}</span>
               </p>
             )}
+
+            {/* Hanging from the top edge, swaying a little. */}
+            <div className="pn-leaf-sway absolute top-0 left-[8%] aspect-[286/473] w-[6rem] sm:w-[9rem] lg:w-[10.5rem]">
+              <Plant src={content.plants.hanging} sizes="170px" priority />
+            </div>
+
+            {/* A soft shadow so the pots stand on the bench, not float. */}
+            <span aria-hidden className="absolute right-[12%] bottom-[9%] left-[30%] h-5 rounded-[50%] bg-pn-green-900/15 blur-md" />
+            <div className="absolute bottom-[9%] left-[46%] aspect-[224/339] w-[8rem] -translate-x-1/2 sm:w-[12rem] lg:w-[14rem]">
+              <Plant src={content.plants.main} sizes="230px" priority />
+            </div>
+            <div className="absolute right-[8%] bottom-[9%] aspect-[169/317] w-[4.75rem] sm:w-[7rem] lg:w-[8rem]">
+              <Plant src={content.plants.side} sizes="130px" />
+            </div>
+
+            {/* The seal: brand words on a slow turn around the logo mark. */}
+            <div aria-hidden className="absolute bottom-[34%] left-[3%] hidden size-28 sm:block lg:size-32">
+              <svg viewBox="0 0 120 120" className="pn-seal-turn size-full">
+                <defs>
+                  <path id="pn-seal-ring" d="M60,60 m-46,0 a46,46 0 1,1 92,0 a46,46 0 1,1 -92,0" />
+                </defs>
+                <circle cx="60" cy="60" r="58" fill="var(--pn-ivory)" />
+                <text className="fill-pn-forest-pine text-[0.66rem] font-semibold tracking-[0.18em] uppercase">
+                  <textPath href="#pn-seal-ring" textLength="289" lengthAdjust="spacing">
+                    {plain(seal)}
+                  </textPath>
+                </text>
+              </svg>
+              <span className="absolute inset-0 m-auto grid size-12 place-items-center rounded-full bg-pn-sage-100">
+                <Image src="/assets/01_logo_mark.png" alt="" width={36} height={40} className="size-8 object-contain" />
+              </span>
+            </div>
 
             {spotlight && (
               <Link
                 href={`/shop/${spotlight.slug}`}
-                className="pn-rise group absolute -bottom-6 left-3 z-20 flex w-[min(19rem,calc(100%-1.5rem))] items-center gap-3 rounded-card bg-pn-ivory p-2.5 pr-4 shadow-pn-lg ring-1 ring-foreground/6 duration-300 sm:-left-12"
-                style={rise(360)}
+                className="pn-rise group absolute bottom-4 left-4 z-20 hidden w-[min(18rem,calc(100%-2rem))] items-center gap-3 rounded-[1.25rem] bg-pn-ivory p-2.5 pr-4 shadow-pn-lg ring-1 ring-foreground/6 transition-transform duration-300 hover:-translate-y-0.5 sm:flex md:bottom-6 md:left-6"
+                style={rise(320)}
               >
-                <span className="relative size-18 shrink-0 overflow-hidden rounded-inset">
+                <span className="relative size-16 shrink-0 overflow-hidden rounded-2xl bg-pn-sage-50">
                   {spotlightImage ? (
-                    <Image
-                      src={spotlightImage.url}
-                      alt=""
-                      fill
-                      sizes="72px"
-                      className="object-cover"
-                    />
+                    <Image src={spotlightImage.url} alt="" fill sizes="64px" className="object-cover" />
                   ) : (
                     <ImagePlaceholder label={`${spotlight.name} photo`} compact />
                   )}
@@ -214,13 +241,25 @@ export function CanopyHero({
                     </span>
                   )}
                 </span>
-                <ArrowRight
-                  className="size-4 shrink-0 text-primary duration-300"
-                  aria-hidden
-                />
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-transform duration-300 group-hover:translate-x-0.5">
+                  <ArrowRight className="size-4" aria-hidden />
+                </span>
               </Link>
             )}
           </div>
+
+          {stats.length > 0 && (
+            <ul className="relative z-10 hidden grid-cols-3 gap-3 border-t sm:grid border-pn-forest-pine/10 bg-pn-sage-100/80 px-6 py-5 sm:px-10 lg:flex lg:flex-col lg:justify-center lg:gap-9 lg:border-t-0 lg:border-l lg:bg-transparent lg:px-0 lg:py-0 lg:pr-6 lg:pl-7">
+              {stats.map((s) => (
+                <li key={s.label} className="min-w-0">
+                  <span className="block font-display text-[1.75rem] leading-none font-semibold tracking-tight text-pn-forest-pine tabular-nums lg:text-[2.25rem]">
+                    {s.value.toLocaleString("en-IN")}
+                  </span>
+                  <span className="mt-1.5 block text-xs leading-snug text-pn-neutral-700">{s.label}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
     </section>

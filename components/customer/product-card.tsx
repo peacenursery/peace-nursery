@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Star } from "lucide-react";
+import { ArrowUpRight, Star } from "lucide-react";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { StatusBadges } from "@/components/customer/status-badges";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
@@ -58,10 +58,10 @@ export function ProductCard({
       <Link
         href={`/shop/${product.slug}`}
         className={cn(
-          "pn-card group flex h-full flex-col overflow-hidden transition-[box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:shadow-pn-md motion-reduce:hover:translate-y-0"
+          "group flex h-full flex-col overflow-hidden rounded-[1.75rem] bg-pn-ivory p-2 ring-1 ring-pn-neutral-200 transition-[box-shadow,transform] duration-300 hover:-translate-y-1 hover:shadow-pn-md hover:ring-pn-sage-300 motion-reduce:hover:translate-y-0"
         )}
       >
-        <div className="relative aspect-square overflow-hidden bg-pn-sage-100">
+        <div className="relative aspect-square overflow-hidden rounded-[1.35rem] bg-pn-sage-50">
           {primaryImage ? (
             <Image
               src={primaryImage.url}
@@ -101,7 +101,7 @@ export function ProductCard({
 
         </div>
 
-        <div className="flex flex-1 flex-col p-4 md:p-5">
+        <div className="flex flex-1 flex-col px-3 pt-4 pb-3 md:px-4">
           {/* Two lines, not one: on a two-up phone grid a truncated
               "Ceramic Planter …" no longer said which planter. */}
           <h3 className="line-clamp-2 text-base leading-snug font-semibold">
@@ -135,8 +135,12 @@ export function ProductCard({
                 <PriceDisplay price={price} comparePrice={comparePrice} />
               </span>
 
-              <span className="hidden shrink-0 items-center justify-center rounded-full bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-[colors,transform] duration-300 group-hover:bg-[color-mix(in_oklch,var(--primary),black_14%)] sm:inline-flex">
-                View product
+              {/* The whole card is the link; this is its visible handle. */}
+              <span
+                aria-hidden
+                className="grid size-10 shrink-0 place-items-center rounded-2xl border border-pn-green-200 text-pn-green-700 transition-colors duration-300 group-hover:border-primary group-hover:bg-primary group-hover:text-primary-foreground"
+              >
+                <ArrowUpRight className="size-[1.125rem]" />
               </span>
             </div>
           )}

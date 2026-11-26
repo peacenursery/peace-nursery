@@ -1,22 +1,16 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Emphasis } from "@/components/customer/emphasis";
 
 /**
  * The one section heading on the customer site.
  *
- * Two things changed here and both were about repetition.
- *
- * `eyebrow` is now optional. It used to be required, so every band on the
- * homepage opened with a tracked-out caps label — six of them down one page,
- * which reads as chrome rather than information. An eyebrow earns its place
- * when it names a facet the title cannot ("Quick delivery", "Under ₹500");
- * it does not when it is a mood ("Start somewhere", "No small print").
- *
- * The marigold rule replaces it as the constant. It is the logo's sun cropped
- * to a bar, it costs no words, and it does the colour-budget work the eyebrow
- * was pretending to do (Guide §6) — Marigold cannot be ink on Cream at
- * 1.78:1, so a surface is the only honest way to spend it.
+ * Nothing sits above the title (DESIGN.md, "Bare Heading"). `eyebrow` is
+ * accepted but no longer drawn: a tracked-out label above every band read as
+ * chrome rather than information. The marigold rule that later stood in for
+ * it went too — Marigold is kept for the delivery-promise chip and stars.
+ * Put the facet in the title, with *stars* around a green word.
  *
  * Sizes are not passed in. Callers were writing `text-3xl md:text-4xl`,
  * `text-4xl md:text-5xl` and bare `h2` for the same rank of heading, which is
@@ -24,7 +18,6 @@ import { cn } from "@/lib/utils";
  * carries the size now, and `level` picks the tag.
  */
 export function SectionHeading({
-  eyebrow,
   title,
   description,
   action,
@@ -33,6 +26,7 @@ export function SectionHeading({
   level = 2,
   className,
 }: {
+  /** Retired: accepted so older callers compile, never rendered. */
   eyebrow?: string;
   title: React.ReactNode;
   description?: string;
@@ -77,28 +71,17 @@ export function SectionHeading({
             centered && "flex flex-col items-center"
           )}
         >
-          {/* Rule OR eyebrow, never both. Two label devices stacked above one
-              title is clutter, and a 40px marigold bar sitting 16px above
-              11px tracked caps reads as a strikethrough rather than a mark.
-              The eyebrow wins when there is one, because it carries a word;
-              the rule is what stands in when there is nothing to say. */}
-          {eyebrow ? (
-            /* Green-700, not Sage: at 11px the eyebrow is small text, and
-               Sage-700 reaches only 4.11:1 on Cream. */
-            <p className="pn-eyebrow text-pn-green-700">{eyebrow}</p>
-          ) : (
-            <span className="pn-accent-rule" aria-hidden />
-          )}
-
+          {/* Nothing above the title: no eyebrow, no rule (DESIGN.md). The
+              heading carries its own weight, with a green emphasis word. */}
           <Heading
             className={cn(
-              eyebrow ? "mt-3" : "mt-5",
+              "mt-0",
               // An h1 that is not the hero still sits at section rank, so it
               // takes the h2 size rather than the display size.
               level === 1 && "text-[length:var(--pn-text-h2)] leading-[1.14]"
             )}
           >
-            {title}
+            {typeof title === "string" ? <Emphasis text={title} /> : title}
           </Heading>
         </div>
 

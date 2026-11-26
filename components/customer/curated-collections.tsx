@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { ImagePlaceholder } from "@/components/shared/image-placeholder";
+import { PlantFallback } from "@/components/customer/plant-fallback";
 import { SectionHeading } from "@/components/customer/section-heading";
 import { cn } from "@/lib/utils";
 
@@ -76,12 +76,7 @@ export function CuratedCollections({
                   priority={i < 2}
                 />
               ) : (
-                <ImagePlaceholder
-                  label={`${tile.name} photo`}
-                  hint="4:5, the collection together in one room"
-                  className="pb-20 md:pb-28"
-                  compact
-                />
+                <PlantFallback index={i} />
               )}
 
               <span

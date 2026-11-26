@@ -39,20 +39,19 @@ export function FounderNote({
             )}
           </div>
 
-          <div className="pn-panel relative z-10 mx-4 -mt-8 bg-pn-forest-pine px-5 py-4 text-pn-neutral-0 shadow-pn-md">
-            <p className="text-base font-semibold">{content.name}</p>
-            <p className="text-xs opacity-80">{content.role}</p>
-          </div>
+          {/* No caption until a real name is set (lib/brand-story.ts). */}
+          {content.name && content.name !== "Our founder" && (
+            <div className="pn-panel relative z-10 mx-4 -mt-8 bg-pn-forest-pine px-5 py-4 text-pn-neutral-0 shadow-pn-md">
+              <p className="text-base font-semibold">{content.name}</p>
+              <p className="text-xs opacity-80">{content.role}</p>
+            </div>
+          )}
         </div>
 
         <div>
-          <p className="pn-eyebrow text-pn-green-700">{content.eyebrow}</p>
-
-          <h2 className="mt-3 text-[length:var(--pn-text-h1)] leading-[1.06]">
+          <h2 className="max-w-[18ch] text-[length:var(--pn-text-h1)] leading-[1.06] text-balance">
             {content.headlineLead}{" "}
-            <em className="text-pn-green-700 italic">
-              {content.headlineEmphasis}
-            </em>
+            <span className="text-pn-green-600">{content.headlineEmphasis}</span>
           </h2>
 
           {paragraphs.map((paragraph) => (
@@ -70,7 +69,7 @@ export function FounderNote({
                 <dt className="sr-only">{stat.label}</dt>
                 <dd>
                   <span
-                    className="pn-accent-rule w-8 transition-all duration-300 group-hover:w-12"
+                    className="block h-0.5 w-8 rounded-full bg-pn-green-300 transition-all duration-300 group-hover:w-12"
                     aria-hidden
                   />
                   <span className="pn-editorial pn-numeric mt-3 block text-2xl leading-tight md:text-3xl">

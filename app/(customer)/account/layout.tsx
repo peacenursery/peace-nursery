@@ -33,7 +33,8 @@ export default async function AccountLayout({
           plantsDue={plantsDue}
         />
 
-        <div className="min-w-0">{children}</div>
+        {/* `pn-account` sets page titles at page size, not display size. */}
+        <div className="pn-account min-w-0">{children}</div>
       </div>
     </div>
   );

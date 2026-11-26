@@ -659,6 +659,74 @@
 }
 
 /* ---------------------------------------------------------
+   STAFF WORK SURFACES (admin, outlet, rider)
+   The menu sits on the cream canvas; the work sits on one inset ivory
+   sheet. Tables everywhere share one header tint, row height and hover so
+   every list reads the same without each page restyling its markup.
+   --------------------------------------------------------- */
+
+@layer components {
+  .pn-work-sheet {
+    background: var(--pn-ivory);
+  }
+  .pn-work table {
+    font-variant-numeric: tabular-nums;
+  }
+  .pn-work table thead tr {
+    background: var(--pn-cream);
+    border-bottom: 1px solid var(--pn-neutral-200);
+  }
+  .pn-work table thead th {
+    height: 2.75rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--pn-neutral-650);
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: nowrap;
+  }
+  .pn-work table tbody tr {
+    border-color: var(--pn-neutral-200);
+    transition: background-color 120ms ease-out;
+  }
+  .pn-work table tbody tr:hover {
+    background: color-mix(in oklch, var(--pn-sage-50) 80%, transparent);
+  }
+  .pn-work table tbody td {
+    padding-top: 0.875rem;
+    padding-bottom: 0.875rem;
+  }
+  /* Phones: cells keep their width and the table scrolls sideways inside
+     its panel (every table sits in an overflow-x container), with a visible
+     thin scrollbar as the cue that there is more to the right. */
+  @media (max-width: 639px) {
+    .pn-work table :is(th, td) {
+      white-space: nowrap;
+    }
+    .pn-work [data-slot="table-container"],
+    .pn-work .overflow-x-auto {
+      scrollbar-width: thin;
+      scrollbar-color: var(--pn-sage-500) transparent;
+    }
+  }
+  .pn-work ::selection {
+    background: var(--pn-green-200);
+    color: var(--pn-charcoal);
+  }
+}
+
+/* Account pages: the title sits level with the account menu card at page
+   size, not the storefront's display size. A title that sets its own size
+   (the order number) keeps it — utilities win over this layer. */
+@layer components {
+  .pn-account h1 {
+    font-size: clamp(1.75rem, 2.6vw, 2.25rem);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+}
+
+/* ---------------------------------------------------------
    PEACE NURSERY UTILITY CLASSES
    --------------------------------------------------------- */
 
@@ -995,6 +1063,30 @@
 .pn-rise {
   animation: pn-rise 500ms var(--pn-ease-emphasis) both;
   animation-delay: var(--pn-delay, 0ms);
+}
+
+/* The hero bench's one ambient moment: the seal turns once a minute and the
+   hanging plant sways a few degrees from its hook. Both stop under
+   prefers-reduced-motion (block below). */
+@keyframes pn-seal-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.pn-seal-turn {
+  animation: pn-seal-turn 60s linear infinite;
+}
+@keyframes pn-sway {
+  from {
+    transform: rotate(-2deg);
+  }
+  to {
+    transform: rotate(2.5deg);
+  }
+}
+.pn-leaf-sway {
+  transform-origin: 50% 0;
+  animation: pn-sway 6.5s ease-in-out infinite alternate;
 }
 
 /* Soft green wash used under nature-led bands. */

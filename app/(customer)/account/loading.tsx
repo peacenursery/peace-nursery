@@ -13,7 +13,7 @@ export default function AccountLoading() {
         ))}
       </div>
 
-      <div className="mt-8 max-w-3xl">
+      <div className="mt-8">
         <Skeleton className="h-3 w-24 rounded-full" />
         <Skeleton className="mt-4 h-9 w-64" />
         <Skeleton className="mt-8 h-24 w-full rounded-card" />

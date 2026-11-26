@@ -183,17 +183,21 @@ export function HomeContentForm({ initial }: { initial: HomeContent }) {
 
   const width = device === "desktop" ? DESKTOP_WIDTH : MOBILE_WIDTH
   const scale = box.width ? Math.min(1, box.width / width) : 1
-  const { hero, categories, vibes, collections, beginners, story, quiz, care, sizes, trust } = content
+  const { hero, categories, vibes, collections, beginners, story, quiz, care, sizes, trust, reviews, gallery } = content
 
   const editors: Record<HomeSection, { note?: string; body: React.ReactNode }> = {
     hero: {
       body: (
         <>
-          <Field label="Badge" value={hero.badge} onChange={(badge) => patch("hero", { badge })} />
-          <Field label="Brand name" value={hero.brand} onChange={(brand) => patch("hero", { brand })} />
-          <Field label="Headline" value={hero.headline} onChange={(headline) => patch("hero", { headline })} />
+          <Field label="Headline (put *stars* around the words to set in green)" value={hero.headline} onChange={(headline) => patch("hero", { headline })} />
           <Field multiline label="Intro" value={hero.lede} onChange={(lede) => patch("hero", { lede })} />
-          <ImageField label="Hero photo (4:5)" value={hero.image} onChange={(image) => patch("hero", { image })} />
+          <Field label="Location tag" value={hero.badge} onChange={(badge) => patch("hero", { badge })} />
+          <Field label="Words around the turning seal" value={hero.seal} onChange={(seal) => patch("hero", { seal })} />
+          <Group title="Plants on the bench (transparent PNG cut-outs, uploaded to the CDN)">
+            <ImageField label="Main plant in a pot (tall, about 2:3)" value={hero.plants.main} onChange={(main) => patch("hero", { plants: { ...hero.plants, main } })} />
+            <ImageField label="Hanging plant (tall, about 3:5)" value={hero.plants.hanging} onChange={(hanging) => patch("hero", { plants: { ...hero.plants, hanging } })} />
+            <ImageField label="Second, smaller pot (tall, about 1:2)" value={hero.plants.side} onChange={(side) => patch("hero", { plants: { ...hero.plants, side } })} />
+          </Group>
           <Group title="Buttons">
             <Field label="Main button label" value={hero.primaryLabel} onChange={(primaryLabel) => patch("hero", { primaryLabel })} />
             <Field label="Main button link" value={hero.primaryHref} onChange={(primaryHref) => patch("hero", { primaryHref })} />
@@ -218,7 +222,6 @@ export function HomeContentForm({ initial }: { initial: HomeContent }) {
           <Field label="Description" value={vibes.description} onChange={(description) => patch("vibes", { description })} />
           {vibes.tiles.map((tile, i) => (
             <Group key={i} title={`Tile ${i + 1}`}>
-              <Field label="Eyebrow" value={tile.eyebrow} onChange={(eyebrow) => patchItem("vibes", "tiles", i, { eyebrow })} />
               <Field label="Title" value={tile.title} onChange={(title) => patchItem("vibes", "tiles", i, { title })} />
               <Field label="Link" value={tile.href} onChange={(href) => patchItem("vibes", "tiles", i, { href })} />
               <ImageField label="Image" value={tile.image} onChange={(image) => patchItem("vibes", "tiles", i, { image })} />
@@ -250,7 +253,6 @@ export function HomeContentForm({ initial }: { initial: HomeContent }) {
     story: {
       body: (
         <>
-          <Field label="Eyebrow" value={story.eyebrow} onChange={(eyebrow) => patch("story", { eyebrow })} />
           <Field label="Headline" value={story.headlineLead} onChange={(headlineLead) => patch("story", { headlineLead })} />
           <Field label="Headline (italic end)" value={story.headlineEmphasis} onChange={(headlineEmphasis) => patch("story", { headlineEmphasis })} />
           <Field multiline label="Body (blank line between paragraphs)" value={story.body} onChange={(body) => patch("story", { body })} />
@@ -282,7 +284,6 @@ export function HomeContentForm({ initial }: { initial: HomeContent }) {
     care: {
       body: (
         <>
-          <Field label="Eyebrow" value={care.eyebrow} onChange={(eyebrow) => patch("care", { eyebrow })} />
           <Field label="Title" value={care.title} onChange={(title) => patch("care", { title })} />
           <Field label="Description" value={care.description} onChange={(description) => patch("care", { description })} />
           <Field label="Link label" value={care.actionLabel} onChange={(actionLabel) => patch("care", { actionLabel })} />
@@ -293,6 +294,25 @@ export function HomeContentForm({ initial }: { initial: HomeContent }) {
               <Field multiline label="Body" value={pillar.body} onChange={(body) => patchItem("care", "pillars", i, { body })} />
             </Group>
           ))}
+        </>
+      ),
+    },
+    reviews: {
+      note: "Shows up to three approved reviews of four stars or more that have written comments. Hidden until one exists.",
+      body: (
+        <>
+          <Field label="Title (put *stars* around green words)" value={reviews.title} onChange={(title) => patch("reviews", { title })} />
+          <Field label="Description" value={reviews.description} onChange={(description) => patch("reviews", { description })} />
+        </>
+      ),
+    },
+    gallery: {
+      note: "Shows the first photo of the newest products that have one. Hidden with fewer than three.",
+      body: (
+        <>
+          <Field label="Title (put *stars* around green words)" value={gallery.title} onChange={(title) => patch("gallery", { title })} />
+          <Field label="Description" value={gallery.description} onChange={(description) => patch("gallery", { description })} />
+          <Field label="Link label" value={gallery.actionLabel} onChange={(actionLabel) => patch("gallery", { actionLabel })} />
         </>
       ),
     },

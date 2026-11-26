@@ -23,8 +23,7 @@ import {
   IconParcelLeaf,
   IconPottedPlant,
 } from "@/components/shared/icons";
-import { LeafMark } from "@/components/shared/leaf-mark";
-import { ImagePlaceholder } from "@/components/shared/image-placeholder";
+import { PlantFallback } from "@/components/customer/plant-fallback";
 import { getProducts } from "@/lib/actions/products";
 import { getCachedPublishedProductCount } from "@/lib/data/catalogue";
 import { getRatingsForProducts } from "@/lib/actions/reviews";
@@ -41,6 +40,8 @@ import {
 import { withMarketPrices } from "@/lib/market-prices";
 import { formatArrival } from "@/lib/constants";
 import { CoverageNotice } from "@/components/customer/coverage-notice";
+import { ReviewsBand, NurseryGallery } from "@/components/customer/home-proof";
+import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
@@ -77,6 +78,9 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     featuredListed,
     catalogueCount,
     content,
+    nurseries,
+    reviews,
+    galleryListed,
   ] = await Promise.all([
     getCollections(),
     getCategories(),
@@ -113,7 +117,43 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     }).then(priced),
     getCachedPublishedProductCount(),
     contentLoad,
+    // Counted for the hero: live nurseries and the cities they deliver in.
+    prisma.outlet.findMany({ where: { status: "ACTIVE" }, select: { city: true } }),
+    // Real, approved, written reviews only; the band hides when there are none.
+    prisma.review.findMany({
+      where: { isApproved: true, rating: { gte: 4 }, comment: { not: null }, product: { status: "PUBLISHED" } },
+      orderBy: { createdAt: "desc" },
+      take: 3,
+      select: {
+        id: true,
+        rating: true,
+        title: true,
+        comment: true,
+        isVerified: true,
+        user: { select: { name: true } },
+        product: { select: { name: true, slug: true } },
+      },
+    }),
+    // Real catalogue photos for the strip near the foot of the page.
+    getProducts({
+      status: "PUBLISHED",
+      available,
+      limit: 14,
+      sort: "createdAt",
+      order: "desc",
+      withTotal: false,
+    }),
   ]);
+  const counts = {
+    products: catalogueCount,
+    nurseries: nurseries.length,
+    cities: new Set(nurseries.map((o) => o.city.trim().toLowerCase()).filter(Boolean)).size,
+  };
+  // Plants only: a bag of neem cake is a product, not a picture.
+  const gallery = galleryListed.data
+    .filter((p) => p.media[0]?.url && p.productType?.slug === "plant")
+    .slice(0, 6)
+    .map((p) => ({ slug: p.slug, name: p.name, image: p.media[0].url, alt: p.media[0].alt }));
   const beginnerPicks = { data: beginnerPicksListed };
   const featured = { data: featuredListed };
 
@@ -140,18 +180,16 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     collections.filter((c) => c._count.products > 0).map((c) => c.slug)
   );
 
+  // A category is stocked when it, or a subcategory under it, holds
+  // products — "Plants" holds none itself; its subcategories hold them all.
   const stockedCategories = new Set(
-    categories.flatMap((parent) =>
-      parent._count.products > 0
-        ? [
-            parent.slug,
-            ...parent.children.flatMap((child) => [
-              child.slug,
-              ...child.children.map((g) => g.slug),
-            ]),
-          ]
-        : []
-    )
+    categories.flatMap((parent) => {
+      const children = parent.children.filter((c) => c._count.products > 0);
+      return [
+        ...(parent._count.products > 0 || children.length > 0 ? [parent.slug] : []),
+        ...children.flatMap((child) => [child.slug, ...child.children.map((g) => g.slug)]),
+      ];
+    })
   );
 
   const collectionTiles = collections
@@ -173,7 +211,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
 
   const vibeTiles = (
     <Stagger className="pn-heading-gap grid auto-rows-[minmax(9.5rem,auto)] grid-cols-2 gap-3 sm:grid-cols-4 sm:auto-rows-[minmax(10.5rem,auto)] md:gap-5">
-      {tiles.map((tile) => (
+      {tiles.map((tile, i) => (
         // Grid placement belongs on the grid item. On the inner link
         // the feature tile never spanned and the fifth tile wrapped
         // onto a row of its own.
@@ -201,19 +239,8 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                   className="absolute inset-0 bg-gradient-to-t from-pn-forest-pine/85 via-pn-forest-pine/25 to-transparent"
                 />
               </>
-            ) : tile.feature ? (
-              <span className="absolute inset-x-3 top-3 bottom-28 overflow-hidden rounded-card md:bottom-32">
-                <ImagePlaceholder
-                  tone="dark"
-                  label="Collection photo"
-                  hint="Add a photo in Admin → Content → Home page"
-                />
-              </span>
             ) : (
-              <LeafMark className="absolute top-4 left-4 size-5 opacity-40 duration-300 md:top-6 md:left-6" />
-            )}
-            {tile.eyebrow && (
-              <p className="pn-eyebrow relative opacity-80">{tile.eyebrow}</p>
+              <PlantFallback index={i} className={TILE_TONES[tile.tone].includes("pn-band-pine") ? "bg-pn-forest-pine/0" : "bg-transparent"} />
             )}
             <p className="pn-editorial relative mt-1.5 text-lg leading-tight font-semibold sm:text-xl md:text-2xl">
               {tile.title}
@@ -237,7 +264,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
         pincode={visitor.pincode ?? undefined}
         arrival={arrival}
         local={visitor.status === "LOCAL"}
-        catalogueCount={catalogueCount}
+        counts={counts}
         spotlight={spotlight}
         content={content.hero}
       />
@@ -272,35 +299,42 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
             }
           />
         </Reveal>
-        <Reveal>
-          <NearYouSection visitor={visitor} products={nearbyListed} ratings={ratings} />
-        </Reveal>
       </>
     ),
-    beginners: beginnerPicks.data.length > 0 && (
-      <Reveal>
-        <section className="pn-section pn-container">
-          <SectionHeading
-            title={content.beginners.title}
-            description={content.beginners.description || undefined}
-            action={
-              content.beginners.actionLabel
-                ? {
-                    href: `/shop?collection=${content.beginners.collection || "beginner-picks"}`,
-                    label: content.beginners.actionLabel,
-                  }
-                : undefined
-            }
-          />
-          <Stagger className="pn-heading-gap grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-5">
-            {beginnerPicks.data.map((product) => (
-              <StaggerItem key={product.id}>
-                <ProductCard product={product} rating={ratings[product.id]} />
-              </StaggerItem>
-            ))}
-          </Stagger>
-        </section>
-      </Reveal>
+    beginners: (beginnerPicks.data.length > 0 || visitor.status !== "UNSET") && (
+      <>
+        {beginnerPicks.data.length > 0 && (
+          <Reveal>
+            <section className="pn-section pn-container">
+              <SectionHeading
+                title={content.beginners.title}
+                description={content.beginners.description || undefined}
+                action={
+                  content.beginners.actionLabel
+                    ? {
+                        href: `/shop?collection=${content.beginners.collection || "beginner-picks"}`,
+                        label: content.beginners.actionLabel,
+                      }
+                    : undefined
+                }
+              />
+              <Stagger className="pn-heading-gap -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-4 md:gap-5 md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden">
+                {beginnerPicks.data.map((product) => (
+                  <StaggerItem key={product.id} className="w-[68vw] max-w-[17rem] shrink-0 snap-start md:w-auto md:max-w-none">
+                    <ProductCard product={product} rating={ratings[product.id]} />
+                  </StaggerItem>
+                ))}
+              </Stagger>
+            </section>
+          </Reveal>
+        )}
+        {/* What the nurseries near a set pincode hold, right under the picks. */}
+        {visitor.status !== "UNSET" && (
+          <Reveal>
+            <NearYouSection visitor={visitor} products={nearbyListed} ratings={ratings} />
+          </Reveal>
+        )}
+      </>
     ),
     story: (
       <Reveal>
@@ -327,22 +361,32 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
         <Trust content={content.trust} />
       </Reveal>
     ),
+    reviews: reviews.length > 0 && (
+      <Reveal>
+        <ReviewsBand content={content.reviews} reviews={reviews} />
+      </Reveal>
+    ),
+    gallery: gallery.length >= 3 && (
+      <Reveal>
+        <NurseryGallery content={content.gallery} photos={gallery} />
+      </Reveal>
+    ),
   };
 
-  // Admin banners go after the first section, not above it: three full-height
-  // promo bands stacked on top pushed the hero — and the page's h1 — two
-  // screens down, so a first-time visitor met offers before the shop.
+  // Admin banners go after the story, not above the shop: promo bands stacked
+  // under the hero pushed the products two screens down. Without a story
+  // section they follow the product row, else the first section.
+  const visible = content.order.filter((key) => !content.hidden.includes(key) && sections[key]);
+  const bannersAfter = (["story", "beginners"] as const).find((k) => visible.includes(k)) ?? visible[0];
   return (
     <>
-      {content.order
-        .filter((key) => !content.hidden.includes(key))
-        .map((key, i) => (
-          <Fragment key={key}>
-            {/* The editor finds each section in the preview by this. */}
-            {preview ? <div data-home-section={key}>{sections[key]}</div> : sections[key]}
-            {i === 0 && <ContentBlocks page="home" />}
-          </Fragment>
-        ))}
+      {visible.map((key) => (
+        <Fragment key={key}>
+          {/* The editor finds each section in the preview by this. */}
+          {preview ? <div data-home-section={key}>{sections[key]}</div> : sections[key]}
+          {key === bannersAfter && <ContentBlocks page="home" />}
+        </Fragment>
+      ))}
     </>
   );
 }
@@ -366,8 +410,7 @@ function NearYouSection({
     <section className="pn-section relative isolate overflow-x-clip pn-canopy-haze">
       <div className="pn-container">
         <SectionHeading
-          eyebrow="Near you"
-          title="Paas ki nursery se, seedha ghar."
+          title="Paas ki nursery se, *seedha ghar*."
           description={
             visitor.status === "LOCAL"
               ? `From ${nearby.join(" and ")}, delivered by their own people.`
@@ -432,10 +475,10 @@ function Trust({ content }: { content: HomeContent["trust"] }) {
     <section className="pn-section pn-container relative isolate overflow-x-clip">
       <SectionHeading title={content.title} />
 
-      <ul className="pn-heading-gap grid gap-4 md:grid-cols-3 md:gap-5">
+      <ul className="pn-heading-gap grid divide-y divide-pn-neutral-300 border-y border-pn-neutral-300 md:grid-cols-3 md:divide-x md:divide-y-0">
         {items.map(({ icon: Icon, tone, title, body }) => (
-          <li key={title} className="pn-card pn-lift group flex gap-4 p-5 md:block md:p-7">
-            <IconChip tone={tone} className="shrink-0 duration-300">
+          <li key={title} className="flex gap-4 py-6 md:block md:px-7 md:py-8 md:first:pl-0 md:last:pr-0">
+            <IconChip tone={tone} className="shrink-0">
               <Icon className="size-7" />
             </IconChip>
             <div className="min-w-0">

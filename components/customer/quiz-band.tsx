@@ -14,7 +14,6 @@ export function QuizBand({ content }: { content: HomeContent["quiz"] }) {
     <section className="bg-pn-sage-100 pn-section">
       <div className="pn-container grid items-center gap-8 md:grid-cols-2 md:gap-14">
         <div>
-          <span className="pn-accent-rule" aria-hidden />
           <h2 className="mt-5">{content.title}</h2>
           <p className="pn-lede mt-4">{content.body}</p>
 

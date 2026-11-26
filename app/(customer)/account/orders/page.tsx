@@ -6,6 +6,10 @@ import Image from "next/image";
 import { redirect } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { getUserOrders } from "@/lib/actions/orders";
+import { ACCOUNT_ITEMS_PER_PAGE } from "@/lib/constants";
+import { pageSlice } from "@/lib/validation";
+import { prisma } from "@/lib/prisma";
+import { AdminPagination } from "@/components/admin/admin-pagination";
 import { auth } from "@/lib/auth";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { StatusPill } from "@/components/shared/status-pill";
@@ -21,20 +25,24 @@ const dateFormatter = new Intl.DateTimeFormat("en-IN", {
   day: "numeric",
 });
 
-export default async function OrdersPage() {
+export default async function OrdersPage(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await auth();
   if (!session?.user) redirect("/auth/login");
 
-  const orders = await getUserOrders();
+  const search = await props.searchParams;
+  const at = pageSlice(search.page, ACCOUNT_ITEMS_PER_PAGE);
+  const [orders, total] = await Promise.all([
+    getUserOrders(at.page),
+    prisma.order.count({ where: { userId: session.user.id } }),
+  ]);
 
   return (
-    <div className="max-w-3xl">
-      <p className="pn-eyebrow text-pn-green-700">Orders</p>
-      <h1 className="mt-3">
+    <div>
+      <h1>
         Order history
       </h1>
 
-      {orders.length === 0 ? (
+      {total === 0 ? (
         <EmptyState
           className="mt-8"
           title="No orders yet"
@@ -131,11 +139,14 @@ export default async function OrdersPage() {
           })}
         </ul>
       )}
+      {total > 0 && (
+        <AdminPagination page={at.page} totalPages={at.pages(total)} total={total} pathname="/account/orders" searchParams={search} noun={["order", "orders"]} />
+      )}
 
       {/* `BuyAgain` was built against delivered orders and rendered nowhere.
           The orders list is where someone is already thinking about a repeat,
           so it goes here. It returns null when there is nothing to repeat. */}
-      {orders.length > 0 && (
+      {total > 0 && (
         <div className="mt-12 border-t border-border pt-10">
           <BuyAgain />
         </div>

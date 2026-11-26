@@ -16,9 +16,8 @@ export default async function AddressesPage() {
   if (!user) redirect("/auth/login");
 
   return (
-    <div className="max-w-3xl">
-      <p className="pn-eyebrow text-pn-green-700">Delivery</p>
-      <h1 className="mt-3">
+    <div>
+      <h1>
         Saved addresses
       </h1>
       <p className="mt-3 text-muted-foreground">

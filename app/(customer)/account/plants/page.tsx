@@ -72,8 +72,7 @@ export default async function PlantsPage() {
   return (
     <div className="space-y-8">
       <div>
-        <p className="pn-eyebrow text-pn-green-700">My plants</p>
-        <h1 className="mt-3">
+        <h1>
           My living sanctuary
         </h1>
         <p className="mt-3 text-muted-foreground">

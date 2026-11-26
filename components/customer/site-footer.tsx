@@ -51,8 +51,8 @@ const COLUMNS = [
 
 export function SiteFooter() {
   return (
-    <footer className="pn-band-pine relative isolate mt-10 overflow-x-clip md:mt-16">
-      <div className="pn-container pn-section relative z-10">
+    <footer className="pn-band-pine relative isolate overflow-x-clip">
+      <div className="pn-container relative z-10 pt-12 pb-10 md:pt-16 md:pb-12">
         <div className="grid gap-10 md:grid-cols-[minmax(0,1fr)_auto] md:gap-16">
           <div className="max-w-sm">
             <span className="pn-arch inline-flex bg-pn-cream px-5 pt-5 pb-3 md:px-6 md:pt-6 md:pb-4">

@@ -4,6 +4,9 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { getMyPointsSummary, getMyPointsHistory } from "@/lib/actions/loyalty";
+import { pageSlice } from "@/lib/validation";
+import { prisma } from "@/lib/prisma";
+import { AdminPagination } from "@/components/admin/admin-pagination";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -18,29 +21,32 @@ import {
   POINT_VALUE_PAISE,
   MIN_REDEEMABLE_POINTS,
   MAX_POINTS_SHARE_OF_SUBTOTAL,
+  ACCOUNT_ITEMS_PER_PAGE,
 } from "@/lib/constants";
 import { formatDate } from "@/lib/utils";
 import { Sparkles, TrendingDown, TrendingUp } from "lucide-react";
 
 export const metadata = { title: "Peace Points" };
 
-export default async function PointsPage() {
+export default async function PointsPage(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await auth();
   if (!session?.user) redirect("/auth/login");
 
-  const [summary, history] = await Promise.all([
+  const search = await props.searchParams;
+  const at = pageSlice(search.page, ACCOUNT_ITEMS_PER_PAGE);
+  const [summary, history, total] = await Promise.all([
     getMyPointsSummary(),
-    getMyPointsHistory(50),
+    getMyPointsHistory(ACCOUNT_ITEMS_PER_PAGE, at.page),
+    prisma.pointsLedger.count({ where: { userId: session.user.id } }),
   ]);
 
   const balance = summary?.balance ?? 0;
   const worthRupees = (balance * POINT_VALUE_PAISE) / 100;
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="space-y-6">
       <div>
-        <p className="pn-eyebrow text-pn-green-700">Peace Points</p>
-        <h1 className="mt-3">What you have earned</h1>
+        <h1>What you have earned</h1>
         <p className="mt-3 text-muted-foreground">
           Points land when an order is delivered. Spend them on the next one.
         </p>
@@ -86,7 +92,7 @@ export default async function PointsPage() {
 
         <div className="space-y-3">
           <h2 className="text-xl">History</h2>
-          {history.length === 0 ? (
+          {total === 0 ? (
             <p className="rounded-card border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
               Nothing yet — your first delivered order will start this off.
             </p>
@@ -140,6 +146,7 @@ export default async function PointsPage() {
                     ))}
                   </TableBody>
                 </Table>
+                <AdminPagination page={at.page} totalPages={at.pages(total)} total={total} pathname="/account/points" searchParams={search} noun={["entry", "entries"]} />
             </div>
           )}
         </div>

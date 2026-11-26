@@ -5,7 +5,10 @@ import { EmptyState } from "@/components/customer/empty-state";
 import Image from "next/image";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
-import { getWishlist } from "@/lib/actions/wishlist";
+import { getWishlist, getWishlistCount } from "@/lib/actions/wishlist";
+import { ACCOUNT_ITEMS_PER_PAGE } from "@/lib/constants";
+import { pageSlice } from "@/lib/validation";
+import { AdminPagination } from "@/components/admin/admin-pagination";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { WishlistRemoveButton } from "@/components/customer/wishlist-remove-button";
 import { AddToCartButton } from "@/components/customer/add-to-cart-button";
@@ -13,26 +16,27 @@ import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 
 export const metadata = { title: "My Wishlist" };
 
-export default async function WishlistPage() {
+export default async function WishlistPage(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await auth();
   if (!session?.user) redirect("/auth/login");
 
-  const items = await getWishlist();
+  const search = await props.searchParams;
+  const at = pageSlice(search.page, ACCOUNT_ITEMS_PER_PAGE);
+  const [items, total] = await Promise.all([getWishlist(at.page), getWishlistCount()]);
 
   return (
     <div>
-      <p className="pn-eyebrow text-pn-green-700">Wishlist</p>
-      <h1 className="mt-3">
+      <h1>
         Saved for later
       </h1>
-      {items.length > 0 && (
+      {total > 0 && (
         <p className="mt-2 text-sm text-muted-foreground">
-          {items.length} {items.length === 1 ? "plant" : "plants"} saved. We
+          {total} {total === 1 ? "plant" : "plants"} saved. We
           will tell you if the price drops or one comes back in stock.
         </p>
       )}
 
-      {items.length === 0 ? (
+      {total === 0 ? (
         <EmptyState
           className="mt-8"
           title="Saved for later, saved for never"
@@ -117,6 +121,9 @@ export default async function WishlistPage() {
             );
           })}
         </ul>
+      )}
+      {total > 0 && (
+        <AdminPagination page={at.page} totalPages={at.pages(total)} total={total} pathname="/account/wishlist" searchParams={search} noun={["plant", "plants"]} />
       )}
     </div>
   );

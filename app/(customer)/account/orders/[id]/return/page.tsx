@@ -47,8 +47,7 @@ export default async function ReturnPage(props: {
         </Link>
       </Button>
 
-      <p className="pn-eyebrow text-pn-green-700">Order {order.orderNumber}</p>
-      <h1 className="mt-3">Tell us what went wrong</h1>
+      <h1>Tell us what went wrong</h1>
       <p className="mt-3 text-muted-foreground">
         Live plants can be reported up to 48 hours after delivery, everything else up to 7 days. A photo of
         the problem is what lets us put it right quickly.

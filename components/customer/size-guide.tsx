@@ -18,7 +18,6 @@ export function SizeGuide({ content }: { content: HomeContent["sizes"] }) {
     <section className="pn-band-pine pn-section relative isolate overflow-x-clip">
       <div className="pn-container grid items-center gap-10 md:grid-cols-2 md:gap-14">
         <div>
-          <span className="pn-accent-rule" aria-hidden />
           <h2 className="mt-5">{content.title}</h2>
           <p className="pn-lede pn-title-gap">{content.lede}</p>
 

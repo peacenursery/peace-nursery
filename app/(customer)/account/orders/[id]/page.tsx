@@ -156,8 +156,7 @@ export default async function OrderDetailPage(props: {
 
       {/* Same eyebrow + heading as the other account pages, so you can see
           which order this is (it used to be screen-reader only). */}
-      <p className="pn-eyebrow text-pn-green-700">Order</p>
-      <h1 className="mt-3 font-mono text-3xl">{order.orderNumber}</h1>
+      <h1 className="font-mono text-3xl">{order.orderNumber}</h1>
       <p className="mt-2 mb-6 text-muted-foreground">Placed {formatDate(order.createdAt)}</p>
 
       {/* Progress and then the order details on the left, the facts you check
