@@ -14,6 +14,9 @@ import { NewCouponForm } from "@/components/outlet/coupon-forms";
 import { CouponList } from "@/components/shared/coupon-list";
 import { IssueGiftCardDialog, GiftCardRowActions } from "@/components/admin/gift-card-dialog";
 import { formatDate } from "@/lib/utils";
+import { safePageNumber } from "@/lib/validation";
+import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
+import { AdminPagination } from "@/components/admin/admin-pagination";
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
@@ -21,16 +24,18 @@ const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
  * Discount codes and gift cards in one place, in plain words. The rule
  * builder (/admin/rules) is still there for anything this can't say.
  */
-export default async function CouponsPage() {
+export default async function CouponsPage(props: PageProps<"/admin/coupons">) {
+  const searchParams = (await props.searchParams) ?? {};
+  const couponPage = safePageNumber(searchParams.page);
+  const cardPage = safePageNumber(searchParams.cardsPage);
   const [couponAccess, giftAccess] = await Promise.all([can("coupon", "read"), can("order", "read")]);
-  const [coupons, cards] = await Promise.all([
-    couponAccess ? getStoreCoupons() : Promise.resolve([]),
-    giftAccess ? getGiftCards() : Promise.resolve([]),
+  const [couponData, cardData] = await Promise.all([
+    couponAccess ? getStoreCoupons(couponPage) : null,
+    giftAccess ? getGiftCards(cardPage) : null,
   ]);
-
-  const live = coupons.filter((c) => c.status === "ACTIVE" && !(c.endAt && c.endAt < new Date())).length;
-  const given = coupons.reduce((s, c) => s + c.discountGiven, 0);
-  const outstanding = cards.filter((c) => c.status === "ACTIVE").reduce((s, c) => s + c.balance, 0);
+  const coupons = couponData?.rows ?? [];
+  const cards = cardData?.rows ?? [];
+  const pages = (total: number) => Math.max(1, Math.ceil(total / ADMIN_ITEMS_PER_PAGE));
 
   return (
     <>
@@ -48,10 +53,10 @@ export default async function CouponsPage() {
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {couponAccess && <StatTile label="Coupons live" value={live} />}
-        {couponAccess && <StatTile label="Discount given" value={inr(Math.round(given))} hint="By Peace Nursery coupons" />}
-        {giftAccess && <StatTile label="Gift cards active" value={cards.filter((c) => c.status === "ACTIVE" && c.balance > 0).length} />}
-        {giftAccess && <StatTile label="Gift card balance" value={inr(outstanding)} hint="Unspent, already promised" />}
+        {couponAccess && <StatTile label="Coupons live" value={couponData?.live ?? 0} />}
+        {couponAccess && <StatTile label="Discount given" value={inr(Math.round(couponData?.given ?? 0))} hint="By Peace Nursery coupons" />}
+        {giftAccess && <StatTile label="Gift cards active" value={cardData?.active ?? 0} />}
+        {giftAccess && <StatTile label="Gift card balance" value={inr(cardData?.outstanding ?? 0)} hint="Unspent, already promised" />}
       </div>
 
       {couponAccess && (
@@ -70,10 +75,23 @@ export default async function CouponsPage() {
               toggleFor={(c) => (c.status === "ACTIVE" ? pauseRule : publishRule).bind(null, c.id)}
               emptyHint="Create one above, then share the code or show it in the cart."
               extra={(c) => (
-                <Button variant="ghost" size="sm" asChild>
-                  <Link href={`/admin/rules/${c.id}`}>{c.status === "DRAFT" ? "Get approval" : "Details"}</Link>
-                </Button>
+                <>
+                  <Button variant="ghost" size="sm" asChild>
+                    <Link href={`/admin/coupons/${encodeURIComponent(c.code)}`}>Sales</Link>
+                  </Button>
+                  <Button variant="ghost" size="sm" asChild>
+                    <Link href={`/admin/rules/${c.id}`}>{c.status === "DRAFT" ? "Get approval" : "Details"}</Link>
+                  </Button>
+                </>
               )}
+            />
+            <AdminPagination
+              page={couponPage}
+              totalPages={pages(couponData?.total ?? 0)}
+              total={couponData?.total ?? 0}
+              pathname="/admin/coupons"
+              searchParams={searchParams}
+              noun={["coupon", "coupons"]}
             />
           </Panel>
         </>
@@ -121,6 +139,15 @@ export default async function CouponsPage() {
                 </TableBody>
               </Table>
             )}
+            <AdminPagination
+              page={cardPage}
+              totalPages={pages(cardData?.total ?? 0)}
+              total={cardData?.total ?? 0}
+              pathname="/admin/coupons"
+              searchParams={searchParams}
+              param="cardsPage"
+              noun={["gift card", "gift cards"]}
+            />
           </Panel>
         </div>
       )}

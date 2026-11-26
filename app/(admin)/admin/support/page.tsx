@@ -7,7 +7,7 @@ import { getSupportQueue } from "@/lib/actions/support";
 import { Button } from "@/components/ui/button";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
-import { FilterTabs } from "@/components/admin/admin-pagination";
+import { AdminPagination, FilterTabs } from "@/components/admin/admin-pagination";
 import { SearchInput } from "@/components/admin/search-input";
 import { prisma } from "@/lib/prisma";
 import {
@@ -42,21 +42,14 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
   const searchParams = (await props.searchParams) ?? {};
   const status = (searchParams?.status as string) ?? undefined;
 
-  const search = typeof searchParams?.search === "string" ? searchParams.search.trim().toLowerCase() : "";
+  const search = typeof searchParams?.search === "string" ? searchParams.search : "";
 
   const [queue, counts] = await Promise.all([
-    getSupportQueue(status),
+    getSupportQueue(status, { search, page: searchParams.page }),
     prisma.supportTicket.groupBy({ by: ["status"], _count: true }),
   ]);
   const countOf = new Map(counts.map((c) => [c.status, c._count]));
-  // ponytail: searched in memory over the open queue; move into getSupportQueue if it grows large.
-  const tickets = search
-    ? queue.filter((t) =>
-        `${t.subject} ${t.user?.name ?? ""} ${t.user?.email ?? ""} ${t.order?.orderNumber ?? ""} ${t.outlet?.name ?? ""}`
-          .toLowerCase()
-          .includes(search)
-      )
-    : queue;
+  const tickets = queue.rows;
 
   return (
     <>
@@ -169,6 +162,14 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
             </Table>
           </div>
         )}
+        <AdminPagination
+          page={queue.page}
+          totalPages={queue.totalPages}
+          total={queue.total}
+          pathname="/admin/support"
+          searchParams={searchParams}
+          noun={["conversation", "conversations"]}
+        />
       </Panel>
     </>
   );

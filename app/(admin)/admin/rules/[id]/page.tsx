@@ -1,6 +1,8 @@
 export const dynamic = "force-dynamic"
 
+import Link from "next/link"
 import { notFound } from "next/navigation"
+import { Button } from "@/components/ui/button"
 import { getRuleById, getRuleApprovalState, getRuleFormOptions } from "@/lib/actions/rules"
 import { auth } from "@/lib/auth"
 import { RuleApprovalPanel } from "@/components/admin/rules/rule-approval-panel"
@@ -63,7 +65,17 @@ export default async function EditRulePage(
         back={{ href: "/admin/rules", label: "Rules" }}
         title={rule.name}
         description={`Version ${rule.version} · last updated ${formatLogDate(rule.updatedAt)}`}
-        actions={<StatusPill status={rule.status} />}
+        actions={
+          <>
+            <StatusPill status={rule.status} />
+            {/* Shop coupons included: they share Order.couponCode. */}
+            {rule.couponCode && (
+              <Button variant="outline" size="sm" asChild>
+                <Link href={`/admin/coupons/${encodeURIComponent(rule.couponCode.code)}`}>Sales</Link>
+              </Button>
+            )}
+          </>
+        }
       />
 
       {approval && session?.user?.id && (

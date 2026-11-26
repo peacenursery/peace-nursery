@@ -6,7 +6,8 @@ import { notifyBackInStock } from "@/lib/actions/wishlist-alerts";
 import { requirePermission } from "@/lib/auth-guard";
 import { createAuditLog } from "@/lib/actions/audit";
 import { invalidateLocations, invalidateStock } from "@/lib/cache/invalidate";
-import { idSchema } from "@/lib/validation";
+import { idSchema, pageSlice } from "@/lib/validation";
+import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
 import { adjustInventorySchema } from "@/lib/validation/checkout";
 import {
   outletInputSchema,
@@ -17,25 +18,81 @@ import { guardInput } from "@/lib/validation/request-guard";
 
 // ─── Stock ──────────────────────────────────────
 
-export async function getInventory(outletId?: string) {
+/**
+ * One page of stock lines, what needs restocking first (at or under the
+ * low-stock threshold), then most recently changed. Filters and paging run
+ * in SQL; the totals are for the outlet filter alone, so the level tabs can
+ * show their counts.
+ */
+export async function getInventory(
+  outletId?: string,
+  opts: { level?: unknown; search?: unknown; page?: unknown } = {}
+) {
   await requirePermission("inventory", "read");
-  const where: Record<string, unknown> = {};
-  if (outletId) where.outletId = parseOrIgnore(outletId);
+  const outlet = (outletId && parseOrIgnore(outletId)) || null;
+  const level = opts.level === "low" || opts.level === "out" ? opts.level : null;
+  const search = typeof opts.search === "string" ? opts.search.trim().slice(0, 100) : "";
+  const pattern = search ? `%${search.replace(/[\\%_]/g, "\\$&")}%` : null;
+  const at = pageSlice(opts.page, ADMIN_ITEMS_PER_PAGE);
 
-  return prisma.inventory.findMany({
-    where,
+  const [ids, [matching], [totals]] = await Promise.all([
+    prisma.$queryRaw<{ id: string }[]>`
+      SELECT i.id FROM "Inventory" i
+      JOIN "ProductVariant" v ON v.id = i."variantId"
+      JOIN "Product" p ON p.id = v."productId"
+      WHERE (${outlet}::text IS NULL OR i."outletId" = ${outlet})
+        AND (${level}::text IS NULL OR (${level} = 'out' AND i.available <= 0) OR (${level} = 'low' AND i.available <= i."lowStockThreshold"))
+        AND (${pattern}::text IS NULL OR (p.name || ' ' || v.name || ' ' || v.sku) ILIKE ${pattern})
+      ORDER BY (i.available <= i."lowStockThreshold") DESC, i."updatedAt" DESC, i.id
+      LIMIT ${at.take} OFFSET ${at.skip}
+    `,
+    prisma.$queryRaw<[{ count: bigint }]>`
+      SELECT COUNT(*) AS count FROM "Inventory" i
+      JOIN "ProductVariant" v ON v.id = i."variantId"
+      JOIN "Product" p ON p.id = v."productId"
+      WHERE (${outlet}::text IS NULL OR i."outletId" = ${outlet})
+        AND (${level}::text IS NULL OR (${level} = 'out' AND i.available <= 0) OR (${level} = 'low' AND i.available <= i."lowStockThreshold"))
+        AND (${pattern}::text IS NULL OR (p.name || ' ' || v.name || ' ' || v.sku) ILIKE ${pattern})
+    `,
+    prisma.$queryRaw<[{ lines: bigint; units: bigint | null; low: bigint; out: bigint }]>`
+      SELECT COUNT(*) AS lines, SUM(available) AS units,
+             COUNT(*) FILTER (WHERE available <= "lowStockThreshold") AS low,
+             COUNT(*) FILTER (WHERE available <= 0) AS out
+      FROM "Inventory" WHERE (${outlet}::text IS NULL OR "outletId" = ${outlet})
+    `,
+  ]);
+
+  const found = await prisma.inventory.findMany({
+    where: { id: { in: ids.map((r) => r.id) } },
     include: {
       variant: {
         include: {
           product: {
-            select: { id: true, name: true, slug: true, status: true },
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              status: true,
+              media: { take: 1, orderBy: { sortOrder: "asc" }, select: { url: true } },
+            },
           },
         },
       },
       outlet: { select: { id: true, name: true, city: true } },
     },
-    orderBy: { updatedAt: "desc" },
   });
+  const byId = new Map(found.map((r) => [r.id, r]));
+
+  return {
+    rows: ids.map((r) => byId.get(r.id)).filter((r) => r !== undefined),
+    total: Number(matching?.count ?? 0),
+    page: at.page,
+    totalPages: at.pages(Number(matching?.count ?? 0)),
+    lines: Number(totals?.lines ?? 0),
+    units: Number(totals?.units ?? 0),
+    low: Number(totals?.low ?? 0),
+    out: Number(totals?.out ?? 0),
+  };
 }
 
 function parseOrIgnore(id: string): string | undefined {

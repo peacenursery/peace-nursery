@@ -89,6 +89,12 @@ export const paramResolvers: Record<string, () => Promise<string | null>> = {
   "/admin/outlets/[id]": async () =>
     (await prisma.outlet.findFirst({ select: { id: true } }))?.id ?? null,
 
+  "/admin/categories/[id]": async () =>
+    (await prisma.category.findFirst({ select: { id: true } }))?.id ?? null,
+
+  "/admin/coupons/[code]": async () =>
+    (await prisma.couponCode.findFirst({ select: { code: true } }))?.code ?? null,
+
   "/store/[slug]": async () =>
     (
       await prisma.outlet.findFirst({
@@ -107,11 +113,23 @@ export const paramResolvers: Record<string, () => Promise<string | null>> = {
   ),
   "/outlet/[slug]/products/[id]": async () => null,
   "/outlet/[slug]/support/[id]": async () => null,
+  "/outlet/[slug]/coupons/[code]": async () => null,
 
   // A city page exists only where an outlet delivers with its own riders.
   "/delivery/[city]": async () => {
     const { servedMarkets } = await import("@/lib/served-markets");
     return (await servedMarkets())[0]?.slug ?? null;
+  },
+
+  "/admin/orders/[id]": async () =>
+    (await prisma.order.findFirst({ select: { id: true } }))?.id ?? null,
+
+  "/admin/customers/[id]": async () =>
+    (await prisma.user.findFirst({ select: { id: true } }))?.id ?? null,
+
+  "/admin/riders/[id]": async () => {
+    const { RIDER_WHERE } = await import("@/lib/admin/riders");
+    return (await prisma.user.findFirst({ where: RIDER_WHERE, select: { id: true } }))?.id ?? null;
   },
 
   "/admin/support/[id]": async () =>

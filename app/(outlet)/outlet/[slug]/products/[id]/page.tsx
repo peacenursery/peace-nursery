@@ -9,9 +9,15 @@ import { Notice, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { OutletProductForm } from "@/components/outlet/outlet-product-form";
 import { OutletVariantEditor } from "@/components/outlet/outlet-variant-editor";
+import { FilterTabs } from "@/components/admin/admin-pagination";
+import { OutletSales } from "@/components/shared/sales-insights";
 
-export default async function EditOutletProductPage(props: { params: Promise<{ slug: string; id: string }> }) {
+export default async function EditOutletProductPage(props: {
+  params: Promise<{ slug: string; id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug, id } = await props.params;
+  const searchParams = (await props.searchParams) ?? {};
   const access = await requireOutletPage(slug);
   if (!outletCan(access, "outlet_product", "update")) notFound();
   const parsed = idSchema.safeParse(id);
@@ -32,6 +38,38 @@ export default async function EditOutletProductPage(props: { params: Promise<{ s
   });
   if (!product) notFound();
 
+  // ?tab=sales: who bought it from this outlet. The form stays the default.
+  const pathname = `/outlet/${slug}/products/${product.id}`;
+  const canSeeSales = outletCan(access, "outlet_order", "read");
+  const header = (
+    <>
+      <PageHeader
+        title={product.name}
+        back={{ href: `/outlet/${slug}/products`, label: "My products" }}
+        actions={<StatusPill status={product.status} />}
+      />
+      {canSeeSales && (
+        <FilterTabs
+          param="tab"
+          label="Product views"
+          allLabel="Details"
+          options={[{ value: "sales", label: "Sales" }]}
+          active={searchParams.tab === "sales" ? "sales" : ""}
+          pathname={pathname}
+          searchParams={{}}
+        />
+      )}
+    </>
+  );
+  if (canSeeSales && searchParams.tab === "sales") {
+    return (
+      <>
+        {header}
+        <OutletSales access={access} scope={{ productId: product.id }} pathname={pathname} searchParams={searchParams} />
+      </>
+    );
+  }
+
   const [categories, pendingEdit] = await Promise.all([
     outletCategoryOptions(access.outlet.id),
     prisma.changeRequest.findFirst({
@@ -44,11 +82,7 @@ export default async function EditOutletProductPage(props: { params: Promise<{ s
 
   return (
     <>
-      <PageHeader
-        title={product.name}
-        back={{ href: `/outlet/${slug}/products`, label: "My products" }}
-        actions={<StatusPill status={product.status} />}
-      />
+      {header}
       {product.status === "REJECTED" && product.reviewNote && (
         <Notice tone="danger" title="Not approved">
           Catalogue team: {product.reviewNote}

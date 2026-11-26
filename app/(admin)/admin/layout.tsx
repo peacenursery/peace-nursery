@@ -1,10 +1,15 @@
 import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar"
 import { AdminSidebar } from "@/components/admin/admin-sidebar"
-import { WorkHeader } from "@/components/shared/work-header"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { WORK_SHEET, WorkHeader } from "@/components/shared/work-header"
 import { requireAdminOrRedirect } from "@/lib/auth-guard"
 import { auth } from "@/lib/auth"
+import { ADMIN_NAV } from "@/components/admin/admin-nav"
 
+/**
+ * The admin shell: the menu sits on the cream canvas and the work on one
+ * inset ivory sheet (DESIGN.md, staff surfaces). `pn-admin` keeps display
+ * type off admin UI; `pn-work` carries the shared table and form styling.
+ */
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   // Server-side role check. proxy.ts only confirms the visitor is signed
   // in; this is the layer that genuinely blocks a signed-in non-admin from
@@ -14,28 +19,18 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const session = await auth()
   const user = session?.user
 
-  // `pn-admin` opts the whole admin subtree out of the global Fraunces heading
-  // rule — Guide §3 keeps display type off admin UI.
   return (
-    <SidebarProvider className="pn-admin">
+    <SidebarProvider className="pn-admin pn-work [--sidebar:var(--pn-cream)]">
       <AdminSidebar />
-      <SidebarInset className="min-w-0 bg-pn-cream">
+      <SidebarInset className={WORK_SHEET}>
         {/* Staff bounce between the admin and the storefront constantly. */}
-        <WorkHeader title="Admin" external={{ href: "/", label: "View shop" }}>
-          {user && (
-            <span className="mr-1 flex items-center gap-2">
-              <Avatar size="sm">
-                {user.image && <AvatarImage src={user.image} alt="" aria-hidden />}
-                <AvatarFallback>{user.name?.charAt(0)?.toUpperCase() ?? "A"}</AvatarFallback>
-              </Avatar>
-              <span className="hidden text-sm text-muted-foreground lg:inline">
-                {user.name ?? user.email}
-              </span>
-            </span>
-          )}
-        </WorkHeader>
-
-        <div className="flex-1 p-4 md:p-6">
+        <WorkHeader
+          title="Admin"
+          external={{ href: "/", label: "View shop" }}
+          user={user ? { name: user.name, email: user.email, image: user.image, role: "Peace Nursery staff" } : null}
+          palette={{ pages: ADMIN_NAV.flatMap((s) => s.items.map((i) => ({ title: i.title, href: i.href, group: s.label }))) }}
+        />
+        <div className="flex-1 p-4 md:p-8">
           <div className="mx-auto w-full max-w-[1400px] space-y-6">{children}</div>
         </div>
       </SidebarInset>

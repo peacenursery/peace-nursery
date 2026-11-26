@@ -2,12 +2,14 @@ export const dynamic = "force-dynamic";
 
 import { getOrders } from "@/lib/actions/orders";
 import { prisma } from "@/lib/prisma";
+import { can } from "@/lib/auth-guard";
 import { formatDate } from "@/lib/utils";
 
 import { OrderStatusDropdown } from "@/components/admin/order-status-dropdown";
 import { SearchInput } from "@/components/admin/search-input";
 import { PageHeader, Panel, EmptyRow } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
+import { TextLink } from "@/components/admin/detail-blocks";
 import {
   AdminPagination,
   FilterTabs,
@@ -38,9 +40,11 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
 
   // getOrders checks the permission, so the counts run after it.
   const result = await getOrders({ page, search, status });
-  const counts = new Map(
-    (await prisma.order.groupBy({ by: ["status"], _count: true })).map((c) => [c.status as string, c._count])
-  );
+  const [groups, canSeeUsers] = await Promise.all([
+    prisma.order.groupBy({ by: ["status"], _count: true }),
+    can("user", "read"),
+  ]);
+  const counts = new Map(groups.map((c) => [c.status as string, c._count]));
   const statusFilters = Object.values(ORDER_STATUSES).map((value) => ({
     value,
     label: orderStatusLabel(value),
@@ -101,7 +105,11 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                   {result.data.map((order) => (
                     <TableRow key={order.id}>
                       <TableCell className="whitespace-nowrap">
-                        <span className="font-mono text-sm">{order.orderNumber}</span>
+                        <span className="text-sm">
+                          <TextLink href={`/admin/orders/${order.id}`} mono peek={{ kind: "order", id: order.id }}>
+                            {order.orderNumber}
+                          </TextLink>
+                        </span>
                         {/* Customer and date columns hide on a phone; keep them here. */}
                         <p className="text-xs text-muted-foreground md:hidden">
                           {order.user.name ?? order.user.email} · {formatDate(order.createdAt)}
@@ -109,7 +117,13 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                       </TableCell>
                       <TableCell className="hidden md:table-cell">
                         <p className="text-sm font-medium">
-                          {order.user.name ?? "—"}
+                          {canSeeUsers ? (
+                            <TextLink href={`/admin/customers/${order.user.id}`} peek={{ kind: "customer", id: order.user.id }}>
+                              {order.user.name ?? "No name given"}
+                            </TextLink>
+                          ) : (
+                            (order.user.name ?? "—")
+                          )}
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {order.user.email}

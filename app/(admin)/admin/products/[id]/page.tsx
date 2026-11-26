@@ -9,19 +9,56 @@ import { ProductForm } from "@/components/admin/product-form"
 import { PageHeader } from "@/components/admin/page-header";
 import { CityPricesPanel } from "@/components/admin/city-prices-panel";
 import { StatusPill } from "@/components/shared/status-pill";
+import { FilterTabs } from "@/components/admin/admin-pagination";
+import { AdminSales } from "@/components/shared/sales-insights";
+import { can } from "@/lib/auth-guard";
 
 export default async function EditProductPage(
   props: PageProps<"/admin/products/[id]">
 ) {
   const { id } = await props.params
+  const searchParams = (await props.searchParams) ?? {}
 
-  const [product, productTypes, categories] = await Promise.all([
+  const [product, productTypes, categories, canSeeSales] = await Promise.all([
     getProductById(id),
     prisma.productType.findMany({ orderBy: { name: "asc" } }),
     getAllCategories(),
+    can("product", "read"),
   ])
 
   if (!product) notFound()
+
+  // The form is the default view; ?tab=sales swaps it for who bought it.
+  const pathname = `/admin/products/${product.id}`
+  const sales = canSeeSales && searchParams.tab === "sales"
+  const header = (
+    <>
+      <PageHeader
+        title={product.name}
+        back={{ href: "/admin/products", label: "Products" }}
+        actions={<StatusPill status={product.status} />}
+      />
+      {canSeeSales && (
+        <FilterTabs
+          param="tab"
+          label="Product views"
+          allLabel="Details"
+          options={[{ value: "sales", label: "Sales" }]}
+          active={sales ? "sales" : ""}
+          pathname={pathname}
+          searchParams={{}}
+        />
+      )}
+    </>
+  )
+  if (sales) {
+    return (
+      <>
+        {header}
+        <AdminSales scope={{ productId: product.id }} pathname={pathname} searchParams={searchParams} />
+      </>
+    )
+  }
 
   // City prices are the platform catalogue's: an outlet product has one
   // price, its outlet's.
@@ -30,11 +67,7 @@ export default async function EditProductPage(
 
   return (
     <>
-      <PageHeader
-        title={product.name}
-        back={{ href: "/admin/products", label: "Products" }}
-        actions={<StatusPill status={product.status} />}
-      />
+      {header}
       <ProductForm
         // Only plain values cross into a client component: variant prices
         // and a category's commissionRate are Prisma Decimals.

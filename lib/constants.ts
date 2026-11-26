@@ -23,6 +23,8 @@ export const APP_DESCRIPTION =
 
 export const ITEMS_PER_PAGE = 12;
 export const ADMIN_ITEMS_PER_PAGE = 20;
+/** A customer's own lists (orders, complaints, points, wishlist). */
+export const ACCOUNT_ITEMS_PER_PAGE = 10;
 
 
 /**
@@ -101,7 +103,11 @@ export const LISTING_STATUSES = {
  */
 export const MIN_CONTRIBUTION_MARGIN_RUPEES = 20;
 
-/** Razorpay's standard fee, used to estimate margins before a payment exists. */
+/**
+ * The payment gateway's (Cashfree's) standard fee: estimates margins before a
+ * payment exists, and is what a partner is charged on its online share.
+ * Owner-to-confirm against the Cashfree plan.
+ */
 export const GATEWAY_FEE_RATE = 0.02;
 
 /**

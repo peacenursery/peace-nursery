@@ -39,7 +39,14 @@ const decisionSchema = z
 type Decision = z.input<typeof decisionSchema>;
 
 /** Tell everyone on an outlet's team. Never throws. */
-async function notifyOutlet(outletId: string, slug: string, title: string, message: string, path: string) {
+async function notifyOutlet(
+  outletId: string,
+  slug: string,
+  title: string,
+  message: string,
+  path: string,
+  action: string
+) {
   const members = await prisma.membership.findMany({
     where: { outletId, role: { slug: { in: ["OUTLET_OWNER", "OUTLET_MANAGER"] } } },
     select: { userId: true },
@@ -48,10 +55,11 @@ async function notifyOutlet(outletId: string, slug: string, title: string, messa
   for (const m of members) {
     await createNotification({
       userId: m.userId,
-      type: "SYSTEM",
+      type: "APPROVAL",
       title,
       message,
       link: `/outlet/${slug}${path}`,
+      actions: [{ label: action, href: `/outlet/${slug}${path}` }],
     });
   }
 }
@@ -90,7 +98,8 @@ export async function reviewOutletProduct(productId: string, decision: Decision)
     product.ownerOutlet.slug,
     d.approve ? `${product.name} is live` : `${product.name} needs changes`,
     d.approve ? "Customers near you can now buy it." : (d.note ?? ""),
-    `/products/${product.id}`
+    `/products/${product.id}`,
+    "View product"
   );
   invalidateProducts(product.slug);
   refreshQueue();
@@ -141,7 +150,8 @@ export async function reviewListing(inventoryId: string, decision: Decision) {
     row.outlet.slug,
     d.approve ? `Listing approved: ${label}` : `Listing not approved: ${label}`,
     d.approve ? "Orders for it can now come to you." : (d.note ?? ""),
-    "/listings"
+    "/listings",
+    "View listings"
   );
   invalidateProducts(row.variant.product.slug);
   refreshQueue();
@@ -175,10 +185,12 @@ export async function reviewChangeRequest(requestId: string, decision: Decision)
 
   let title = "";
   let path = "";
+  let action = "";
   if (request.kind === CHANGE_REQUEST_KINDS.SERVICE_AREA) {
     const area = areaPayloadSchema.parse(request.payload);
     title = d.approve ? `Delivery area approved: ${area.name}` : `Delivery area not approved: ${area.name}`;
     path = "/delivery";
+    action = "View delivery areas";
     if (d.approve) {
       const { latitude, longitude } = request.outlet;
       const cells =
@@ -220,6 +232,7 @@ export async function reviewChangeRequest(requestId: string, decision: Decision)
     if (!product) throw new Error("That product no longer exists");
     title = d.approve ? `Changes to ${product.name} are live` : `Changes to ${product.name} not approved`;
     path = `/products/${product.id}`;
+    action = "View product";
     if (d.approve) {
       await applyOutletProductContent(product.id, productContentSchema.parse(request.payload));
       invalidateProducts(product.slug);
@@ -243,7 +256,8 @@ export async function reviewChangeRequest(requestId: string, decision: Decision)
     resourceId: request.id,
     newData: { kind: request.kind, outletId: request.outletId, note: d.note ?? null },
   });
-  await notifyOutlet(request.outlet.id, request.outlet.slug, title, d.note ?? "", path);
+  // An approval may come without a note; an empty message would drop the notice.
+  await notifyOutlet(request.outlet.id, request.outlet.slug, title, d.note || "Approved by Peace Nursery.", path, action);
   refreshQueue();
   return { ok: true };
 }

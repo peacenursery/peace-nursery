@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { Fragment } from "react";
+import Link from "next/link";
 import { getAllCategories } from "@/lib/actions/categories";
 import {
   AddCategoryDialog,
@@ -17,6 +18,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+
+/** A category's name opens its sales (/admin/categories/[id]). */
+const salesLink = "underline-offset-4 hover:text-primary hover:underline";
 
 export default async function CategoriesPage() {
   const categories = await getAllCategories();
@@ -69,7 +73,11 @@ export default async function CategoriesPage() {
                   // React cannot reconcile and warns about on every render.
                   <Fragment key={cat.id}>
                     <TableRow>
-                      <TableCell className="font-medium">{cat.name}</TableCell>
+                      <TableCell className="font-medium">
+                        <Link href={`/admin/categories/${cat.id}`} className={salesLink}>
+                          {cat.name}
+                        </Link>
+                      </TableCell>
                       <TableCell className="hidden font-mono text-xs md:table-cell">
                         {cat.slug}
                       </TableCell>
@@ -102,8 +110,10 @@ export default async function CategoriesPage() {
                           <span aria-hidden className="mr-1 opacity-50">
                             └
                           </span>
-                          {child.name}
-                          <span className="sr-only"> (inside {cat.name})</span>
+                          <Link href={`/admin/categories/${child.id}`} className={salesLink}>
+                            {child.name}
+                            <span className="sr-only"> (inside {cat.name})</span>
+                          </Link>
                         </TableCell>
                         <TableCell className="hidden font-mono text-xs md:table-cell">
                           {child.slug}

@@ -4,10 +4,12 @@ import { prisma } from "@/lib/prisma";
 import { can, requirePermissionOrRedirect } from "@/lib/auth-guard";
 import { resolveCoverage } from "@/lib/coverage";
 import { expireDeliveryDeadlines } from "@/lib/deliveries";
-import { DELIVERY_STATUS_LABELS, OPEN_DELIVERY_STATUSES } from "@/lib/constants";
+import { ADMIN_ITEMS_PER_PAGE, DELIVERY_STATUS_LABELS, OPEN_DELIVERY_STATUSES } from "@/lib/constants";
+import { pageSlice } from "@/lib/validation";
 import Link from "next/link";
+import { EntityPeek } from "@/components/shared/entity-peek";
 import { EmptyRow, Notice, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
-import { FilterTabs } from "@/components/admin/admin-pagination";
+import { AdminPagination, FilterTabs } from "@/components/admin/admin-pagination";
 import { SearchInput } from "@/components/admin/search-input";
 import { StatusPill } from "@/components/shared/status-pill";
 import { DeliveryOverride } from "@/components/admin/delivery-override";
@@ -37,6 +39,7 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
 
   const include = {
     outlet: { select: { name: true } },
+    rider: { select: { id: true, name: true } },
     items: { where: { cancelledAt: null }, select: { id: true, name: true, quantity: true, kind: true } },
     order: {
       select: {
@@ -47,18 +50,22 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
     },
   } as const;
 
-  const [held, offered, live, refunds, cash, liveCounts] = await Promise.all([
+  const liveWhere = {
+    status: status ?? { in: LIVE_STATUSES },
+    ...(search ? { order: { orderNumber: { contains: search, mode: "insensitive" as const } } } : {}),
+  };
+  const at = pageSlice(searchParams.page, ADMIN_ITEMS_PER_PAGE);
+  const [held, offered, live, liveMatching, refunds, cash, liveCounts] = await Promise.all([
     prisma.delivery.findMany({ where: { status: "ON_HOLD" }, include, orderBy: { holdExpiresAt: "asc" } }),
     prisma.delivery.findMany({ where: { status: "OFFERED" }, include, orderBy: { offerExpiresAt: "asc" } }),
     prisma.delivery.findMany({
-      where: {
-        status: status ?? { in: LIVE_STATUSES },
-        ...(search ? { order: { orderNumber: { contains: search, mode: "insensitive" as const } } } : {}),
-      },
+      where: liveWhere,
       include,
-      orderBy: { createdAt: "asc" },
-      take: 50,
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      skip: at.skip,
+      take: at.take,
     }),
+    prisma.delivery.count({ where: liveWhere }),
     prisma.refund.findMany({
       where: { status: { in: ["FAILED", "PENDING"] } },
       include: { order: { select: { orderNumber: true } } },
@@ -101,12 +108,29 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
           <p className="font-medium">
-            <Link href={`/admin/orders?search=${encodeURIComponent(d.order.orderNumber)}`} className="font-mono hover:underline">
+            <EntityPeek kind="order" id={d.order.id} href={`/admin/orders/${d.order.id}`} className="font-mono hover:underline">
               {d.order.orderNumber}
-            </Link>
+            </EntityPeek>
             <span className="text-sm font-normal text-muted-foreground">
               {" "}
-              · {d.outlet?.name ?? "No outlet"} · {d.mode === "COURIER" ? "Courier" : "Local"} · {d.order.address?.pincode}
+              ·{" "}
+              {d.outletId && d.outlet ? (
+                <EntityPeek kind="outlet" id={d.outletId} href={`/admin/outlets/${d.outletId}`} className="hover:underline">
+                  {d.outlet.name}
+                </EntityPeek>
+              ) : (
+                "No outlet"
+              )}{" "}
+              · {d.mode === "COURIER" ? "Courier" : "Local"} · {d.order.address?.pincode}
+              {d.rider && (
+                <>
+                  {" "}
+                  · rider{" "}
+                  <Link href={`/admin/riders/${d.rider.id}`} className="hover:underline">
+                    {d.rider.name ?? "unnamed"}
+                  </Link>
+                </>
+              )}
             </span>
           </p>
           {/* One line of items: the list was a row each, which made 30 deliveries a 5,000px page. */}
@@ -178,7 +202,9 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
           <ul className="divide-y">
             {cash.map((c) => (
               <li key={c.outletId} className="flex flex-wrap justify-between gap-3 px-5 py-4 text-sm">
-                <span className="font-medium">{cashOutlets.get(c.outletId) ?? c.outletId}</span>
+                <EntityPeek kind="outlet" id={c.outletId} href={`/admin/outlets/${c.outletId}`} className="font-medium hover:underline">
+                  {cashOutlets.get(c.outletId) ?? c.outletId}
+                </EntityPeek>
                 <span>
                   ₹{Number(c._sum.amount ?? 0).toLocaleString("en-IN")}
                   {c._min.createdAt && (
@@ -194,14 +220,17 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
       {refunds.length > 0 && (
         <Panel
           title={`Refunds to settle by hand (${refunds.length})`}
-          description="The gateway refused these or they were paid another way. Refund from the Razorpay dashboard and note it on the order."
+          description="The gateway refused these or they were paid another way. Refund from the Cashfree dashboard and note it on the order."
           bodyClassName="p-0"
         >
           <ul className="divide-y">
             {refunds.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm">
                 <span>
-                  <span className="font-medium">{r.order.orderNumber}</span> · ₹{Number(r.amount).toLocaleString("en-IN")} ·{" "}
+                  <EntityPeek kind="order" id={r.orderId} href={`/admin/orders/${r.orderId}`} className="font-mono font-medium hover:underline">
+                    {r.order.orderNumber}
+                  </EntityPeek>{" "}
+                  · ₹{Number(r.amount).toLocaleString("en-IN")} ·{" "}
                   {r.reason}
                   {r.error && <span className="block text-muted-foreground">{r.error}</span>}
                 </span>
@@ -231,7 +260,14 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
             {live.map((d) => row(d, d.status === "DELIVERY_FAILED" ? `Attempt failed: ${d.failReason}` : undefined))}
           </ul>
         )}
-        {live.length === 50 && <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground">Showing the oldest 50. Filter or search to narrow it.</p>}
+        <AdminPagination
+          page={at.page}
+          totalPages={at.pages(liveMatching)}
+          total={liveMatching}
+          pathname="/admin/deliveries"
+          searchParams={searchParams}
+          noun={["delivery", "deliveries"]}
+        />
       </Panel>
     </>
   );

@@ -7,10 +7,11 @@ import { cache } from "react";
 import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { invalidateOrders } from "@/lib/cache/invalidate";
-import { ADMIN_ITEMS_PER_PAGE, ORDER_STATUSES, SELF_CANCELLABLE_DELIVERY_STATUSES } from "@/lib/constants";
+import { ACCOUNT_ITEMS_PER_PAGE, ADMIN_ITEMS_PER_PAGE, ORDER_STATUSES, SELF_CANCELLABLE_DELIVERY_STATUSES } from "@/lib/constants";
 import { requirePermission } from "@/lib/auth-guard";
 import {
   idSchema,
+  pageSlice,
   parseOrThrow,
   safePageNumber,
   safeQueryString,
@@ -137,11 +138,15 @@ export async function getOrderById(id: string) {
   });
 }
 
-export async function getUserOrders() {
+/** The signed-in customer's orders, newest first. `page` given: that page only (ACCOUNT_ITEMS_PER_PAGE). */
+export async function getUserOrders(page?: number) {
   const session = await auth();
   if (!session?.user?.id) return [];
+  const slice = page === undefined ? undefined : pageSlice(page, ACCOUNT_ITEMS_PER_PAGE);
 
   return prisma.order.findMany({
+    skip: slice?.skip,
+    take: slice?.take,
     where: { userId: session.user.id },
     include: {
       items: {
@@ -153,7 +158,7 @@ export async function getUserOrders() {
       },
       payments: true,
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
 }
 
@@ -635,7 +640,7 @@ export async function getRecentOrders(limit = 5) {
   );
   return prisma.order.findMany({
     include: {
-      user: { select: { name: true, email: true } },
+      user: { select: { id: true, name: true, email: true } },
       _count: { select: { items: true } },
     },
     orderBy: { createdAt: "desc" },

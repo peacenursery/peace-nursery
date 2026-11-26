@@ -1,7 +1,10 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
-import { getOutlets } from "@/lib/actions/inventory";
+import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
+import { pageSlice } from "@/lib/validation";
+import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
 import { qualityScore } from "@/lib/quality";
 import { requirePermissionOrRedirect } from "@/lib/auth-guard";
 import {
@@ -13,7 +16,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { EmptyRow, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
-import { FilterTabs } from "@/components/admin/admin-pagination";
+import { AdminPagination, FilterTabs } from "@/components/admin/admin-pagination";
 import { SearchInput } from "@/components/admin/search-input";
 import { StatusPill } from "@/components/shared/status-pill";
 import { OutletFormDialog } from "@/components/admin/outlet-form-dialog";
@@ -30,18 +33,33 @@ const STATUS_LABELS: Record<string, string> = {
 export default async function OutletsPage(props: PageProps<"/admin/outlets">) {
   await requirePermissionOrRedirect("outlet", "read");
   const searchParams = await props.searchParams;
-  const all = await getOutlets();
   const type = searchParams.type === "OWN" || searchParams.type === "PARTNER" ? searchParams.type : undefined;
   const status = typeof searchParams.status === "string" ? searchParams.status : undefined;
-  const search = typeof searchParams.search === "string" ? searchParams.search.trim().toLowerCase() : "";
-  const outlets = all.filter(
-    (o) =>
-      (!type || o.type === type) &&
-      (!status || o.status === status) &&
-      (!search || `${o.name} ${o.city}`.toLowerCase().includes(search))
-  );
-  const count = (f: (o: (typeof all)[number]) => boolean) => all.filter(f).length;
-  const statuses = [...new Set(all.map((o) => o.status))];
+  const search = typeof searchParams.search === "string" ? searchParams.search.trim().slice(0, 100) : "";
+  const at = pageSlice(searchParams.page, ADMIN_ITEMS_PER_PAGE);
+  const where: Prisma.OutletWhereInput = {
+    ...(type && { type }),
+    ...(status && { status }),
+    ...(search && {
+      OR: [{ name: { contains: search, mode: "insensitive" } }, { city: { contains: search, mode: "insensitive" } }],
+    }),
+  };
+  const [outlets, total, byType, byStatus] = await Promise.all([
+    prisma.outlet.findMany({
+      where,
+      include: { _count: { select: { inventory: true, serviceAreas: true, products: true } } },
+      orderBy: [{ type: "asc" }, { name: "asc" }, { id: "asc" }],
+      skip: at.skip,
+      take: at.take,
+    }),
+    prisma.outlet.count({ where }),
+    prisma.outlet.groupBy({ by: ["type"], _count: true }),
+    prisma.outlet.groupBy({ by: ["status"], _count: true }),
+  ]);
+  const typeCount = (t: string) => byType.find((r) => r.type === t)?._count ?? 0;
+  const statusCount = (s: string) => byStatus.find((r) => r.status === s)?._count ?? 0;
+  const statuses = byStatus.map((r) => r.status);
+  const anyOutlets = byType.length > 0;
   const quality = new Map(await Promise.all(outlets.map(async (o) => [o.id, await qualityScore(o.id)] as const)));
 
   return (
@@ -53,13 +71,13 @@ export default async function OutletsPage(props: PageProps<"/admin/outlets">) {
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Live" value={count((o) => o.status === "ACTIVE")} hint="Taking orders" />
-        <StatTile label="Own nurseries" value={count((o) => o.type === "OWN")} />
-        <StatTile label="Partners" value={count((o) => o.type === "PARTNER")} />
+        <StatTile label="Live" value={statusCount("ACTIVE")} hint="Taking orders" />
+        <StatTile label="Own nurseries" value={typeCount("OWN")} />
+        <StatTile label="Partners" value={typeCount("PARTNER")} />
         <StatTile
           label="Applications"
-          value={count((o) => o.status === "APPLIED")}
-          tone={count((o) => o.status === "APPLIED") ? "warning" : "default"}
+          value={statusCount("APPLIED")}
+          tone={statusCount("APPLIED") ? "warning" : "default"}
           hint="Waiting on a visit"
           href="/admin/approvals"
         />
@@ -74,8 +92,8 @@ export default async function OutletsPage(props: PageProps<"/admin/outlets">) {
               param="type"
               label="Filter by outlet type"
               options={[
-                { value: "OWN", label: "Own", count: count((o) => o.type === "OWN") },
-                { value: "PARTNER", label: "Partner", count: count((o) => o.type === "PARTNER") },
+                { value: "OWN", label: "Own", count: typeCount("OWN") },
+                { value: "PARTNER", label: "Partner", count: typeCount("PARTNER") },
               ]}
               active={type}
               pathname="/admin/outlets"
@@ -87,7 +105,7 @@ export default async function OutletsPage(props: PageProps<"/admin/outlets">) {
             <FilterTabs
               param="status"
               label="Filter by status"
-              options={statuses.map((s) => ({ value: s, label: STATUS_LABELS[s] ?? s, count: count((o) => o.status === s) }))}
+              options={statuses.map((s) => ({ value: s, label: STATUS_LABELS[s] ?? s, count: statusCount(s) }))}
               active={status}
               pathname="/admin/outlets"
               searchParams={searchParams}
@@ -95,7 +113,7 @@ export default async function OutletsPage(props: PageProps<"/admin/outlets">) {
           </div>
         </div>
         {outlets.length === 0 ? (
-          all.length === 0 ? (
+          !anyOutlets ? (
             <EmptyRow message="No outlets yet" hint="Add Peace Nursery's own nursery first." />
           ) : (
             <EmptyRow message="No outlets match that" hint="Clear the search or filters to see them all." />
@@ -160,6 +178,14 @@ export default async function OutletsPage(props: PageProps<"/admin/outlets">) {
             </Table>
           </div>
         )}
+        <AdminPagination
+          page={at.page}
+          totalPages={at.pages(total)}
+          total={total}
+          pathname="/admin/outlets"
+          searchParams={searchParams}
+          noun={["outlet", "outlets"]}
+        />
       </Panel>
     </>
   );

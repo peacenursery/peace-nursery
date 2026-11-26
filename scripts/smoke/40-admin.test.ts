@@ -177,6 +177,11 @@ test("every dynamic admin route has a fixture resolver", () => {
     "/admin/rules/[id]",
     "/admin/outlets/[id]",
     "/admin/support/[id]",
+    "/admin/orders/[id]",
+    "/admin/customers/[id]",
+    "/admin/riders/[id]",
+    "/admin/categories/[id]",
+    "/admin/coupons/[code]",
   ];
   const found = dynamicRoutes.map((r) => r.url).sort();
   expect(found, `discovered dynamic admin routes: ${found.join(", ")}`).toEqual([...expected].sort());

@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { requireOutlet } from "@/lib/outlet-guard";
 import { recordAudit } from "@/lib/audit";
+import { notifyStaff } from "@/lib/notify";
 import { rateLimit, userKey } from "@/lib/rate-limit";
 import { invalidateLocations, invalidateProducts } from "@/lib/cache/invalidate";
 import {
@@ -50,6 +51,15 @@ const slugify = (text: string) =>
     .slice(0, 60);
 
 const suffix = () => randomBytes(3).toString("hex");
+
+/** Something waits on the approvals queue: tell whoever can decide it. */
+async function askForReview(permission: string, title: string, message: string, actorId: string) {
+  await notifyStaff(
+    permission,
+    { type: "APPROVAL", title, message, link: "/admin/approvals", actions: [{ label: "Review", href: "/admin/approvals" }] },
+    actorId
+  );
+}
 
 const urlList = z.array(catalogueImageUrl).max(8, "At most 8 photos");
 
@@ -111,6 +121,12 @@ export async function applyForOutlet(input: z.input<typeof applySchema>) {
     resourceId: outlet.id,
     newData: { name: outlet.name, status: "APPLIED", via: "application" },
   });
+  await askForReview(
+    "outlet:update",
+    `${outlet.name} applied to sell`,
+    `A nursery in ${fields.city}, ${fields.state} wants to join. Check its details before it goes live.`,
+    userId
+  );
   invalidateLocations();
   return { slug: outlet.slug };
 }
@@ -243,6 +259,12 @@ export async function createOutletProduct(
     resourceId: product.id,
     newData: { name: product.name, outletId: access.outlet.id, status: "PENDING_REVIEW" },
   });
+  await askForReview(
+    "product:publish",
+    `${access.outlet.name}: new product to review`,
+    `${product.name} waits for review before customers can see it.`,
+    access.userId
+  );
   refresh(slug);
   revalidatePath("/admin/approvals");
   return { id: product.id };
@@ -294,6 +316,12 @@ export async function updateOutletProduct(
         },
       }),
     ]);
+    await askForReview(
+      "product:publish",
+      `${access.outlet.name} wants to change ${content.name}`,
+      "Customers keep seeing the live version until the change is approved.",
+      access.userId
+    );
     refresh(slug);
     revalidatePath("/admin/approvals");
     return { pendingReview: true };
@@ -310,6 +338,12 @@ export async function updateOutletProduct(
     resourceId: product.id,
     newData: { name: content.name, status: "PENDING_REVIEW" },
   });
+  await askForReview(
+    "product:publish",
+    `${access.outlet.name}: ${content.name} is back for review`,
+    "Edited before it went live. It waits for review again.",
+    access.userId
+  );
   refresh(slug);
   revalidatePath("/admin/approvals");
   return { pendingReview: true };
@@ -448,7 +482,7 @@ export async function saveListing(slug: string, input: z.input<typeof listingSch
 
   const variant = await prisma.productVariant.findFirst({
     where: { id: fields.variantId, isActive: true, isBundle: false, product: { kind: "PLATFORM", status: "PUBLISHED" } },
-    select: { id: true },
+    select: { id: true, name: true, product: { select: { name: true } } },
   });
   if (!variant) throw new Error("That product is not in the platform catalogue");
 
@@ -486,6 +520,14 @@ export async function saveListing(slug: string, input: z.input<typeof listingSch
       : undefined,
     newData: { supplyPrice: fields.supplyPrice, listingStatus },
   });
+  if (listingStatus === "PENDING" && termsChanged) {
+    await askForReview(
+      "product:publish",
+      `${access.outlet.name} listed ${variant.product.name} (${variant.name})`,
+      `Supply price ₹${fields.supplyPrice.toLocaleString("en-IN")}${fields.actualHeightCm ? `, ${fields.actualHeightCm} cm tall` : ""}. Check the size and margin.`,
+      access.userId
+    );
+  }
   refresh(slug);
   revalidatePath("/admin/approvals");
   return { listingStatus };
@@ -591,6 +633,12 @@ export async function requestAreaChange(
       requestedBy: access.userId,
     },
   });
+  await askForReview(
+    "outlet:update",
+    `${access.outlet.name}: delivery area ${targetId ? "change" : "request"}`,
+    `${fields.name}${fields.radiusKm ? ` · ${fields.radiusKm} km` : ""}${fields.pincodes.length ? ` · ${fields.pincodes.length} pincodes` : ""}`,
+    access.userId
+  );
   refresh(slug);
   revalidatePath("/admin/approvals");
   return { requestId: request.id };

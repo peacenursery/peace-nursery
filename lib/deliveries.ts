@@ -1,15 +1,26 @@
 import "server-only";
 import { randomInt, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { razorpay } from "@/lib/razorpay";
+import {
+  cancelCashfreeLink,
+  cashfreeLinkPaidOrder,
+  cashfreeOrderPaid,
+  cashfreeUpiQr,
+  createCashfreeLink,
+  createCashfreeOrder,
+  getCashfreeLink,
+  getCashfreeOrder,
+  paiseOf,
+  terminateCashfreeOrder,
+} from "@/lib/cashfree";
 import type { Prisma } from "@/generated/prisma/client";
 import { resolveCoverage, type Coverage, type OutletRef } from "@/lib/coverage";
 import { reserveOrderInventory } from "@/lib/inventory-reservation";
 import { route, type RouteLine } from "@/lib/routing";
 import { applyOrderStatus } from "@/lib/order-status";
-import { createNotification } from "@/lib/notify";
+import { createNotification, notifyOutletTeam, notifyStaff } from "@/lib/notify";
 import { issueRefund, linesValuePaise } from "@/lib/refunds";
-import { toPaise } from "@/lib/commerce/money";
+import { formatINR, toPaise } from "@/lib/commerce/money";
 import { invalidateOrders } from "@/lib/cache/invalidate";
 import { isRiderAt } from "@/lib/outlet-guard";
 import { settleDelivery } from "@/lib/settlement";
@@ -106,20 +117,6 @@ async function coverageFor(orderId: string): Promise<Coverage | null> {
   });
   const a = order?.address;
   return a ? resolveCoverage(a.pincode, a.latitude ?? undefined, a.longitude ?? undefined) : null;
-}
-
-/** Everyone at an outlet who works its orders. */
-async function notifyOutletTeam(outletId: string, title: string, message: string, link: string) {
-  const members = await prisma.membership.findMany({
-    where: {
-      outletId,
-      role: { rolePermissions: { some: { permission: { resource: "outlet_order", action: "read" } } } },
-    },
-    select: { userId: true },
-  });
-  for (const userId of new Set(members.map((m) => m.userId))) {
-    await createNotification({ userId, type: "ORDER_UPDATE", title, message, link });
-  }
 }
 
 /** In-app (and push); with `sms`, a text too — the order number is always var1. */
@@ -248,15 +245,17 @@ export async function syncOrderStatus(orderId: string) {
 export async function offerDeliveries(orderId: string) {
   const waiting = await prisma.delivery.findMany({
     where: { orderId, status: S.AWAITING_PAYMENT },
-    select: { id: true, outletId: true, mode: true, order: { select: { orderNumber: true } } },
+    select: { id: true, outletId: true, mode: true, order: { select: { orderNumber: true, total: true } } },
   });
   let sendCode = false;
+  let offered = false;
   for (const d of waiting) {
     const won = await prisma.delivery.updateMany({
       where: { id: d.id, status: S.AWAITING_PAYMENT },
       data: { status: S.OFFERED, offerExpiresAt: await offerDeadline(prisma, d.outletId) },
     });
     if (won.count === 0) continue;
+    offered = true;
     // Only this call won the confirmation, so the code goes out once. A
     // courier box has no rider at the door to read it to.
     if (d.mode === "LOCAL") sendCode = true;
@@ -265,17 +264,33 @@ export async function offerDeliveries(orderId: string) {
     await announceOffer(d.outletId, d.order.orderNumber);
   }
   if (sendCode) await sendDeliveryCode(orderId);
+  // Every payment path calls this; only the one that offered something tells
+  // staff, so a paid order is announced once.
+  // ponytail: two confirmations racing over a multi-delivery order can each
+  // win a delivery and both announce; a "confirmedAt" claim on Order fixes it.
+  if (offered) {
+    const { orderNumber, total } = waiting[0].order;
+    await notifyStaff("order:read", {
+      type: "NEW_ORDER",
+      title: `New order ${orderNumber} · ${formatINR(toPaise(Number(total)))}`,
+      message: `Paid and offered to ${waiting.length === 1 ? "its nursery" : `${waiting.length} nurseries`}.`,
+      link: `/admin/orders/${orderId}`,
+      actions: [{ label: "View order", href: `/admin/orders/${orderId}` }],
+    });
+  }
 }
 
 async function announceOffer(outletId: string, orderNumber: string) {
   const outlet = await prisma.outlet.findUnique({ where: { id: outletId }, select: { slug: true } });
   if (!outlet) return;
-  await notifyOutletTeam(
-    outletId,
-    `New order ${orderNumber}`,
-    `Accept it within ${DELIVERY_OFFER_HOURS} opening hours or it goes to another nursery.`,
-    `/outlet/${outlet.slug}/orders`
-  );
+  const link = `/outlet/${outlet.slug}/orders`;
+  await notifyOutletTeam(outletId, "outlet_order:read", {
+    type: "NEW_ORDER",
+    title: `New order ${orderNumber}`,
+    message: `Accept it within ${DELIVERY_OFFER_HOURS} opening hours or it goes to another nursery.`,
+    link,
+    actions: [{ label: "Review offer", href: link }],
+  });
 }
 
 /** The outlet says yes. Only while the offer stands. */
@@ -551,7 +566,7 @@ async function rerouteHeld(holdId: string, exclude: string[], previousEtaMax: nu
   });
   if (!hold || hold.status !== S.ON_HOLD) return;
   const coverage = await coverageFor(hold.orderId);
-  if (!coverage) return;
+  if (!coverage) return holdNeedsOperator(hold.orderId);
 
   const plan = await route(toRouteLines(hold.items), coverage, exclude);
   for (const group of plan.groups) {
@@ -565,6 +580,7 @@ async function rerouteHeld(holdId: string, exclude: string[], previousEtaMax: nu
   const after = await prisma.delivery.findUnique({ where: { id: holdId }, select: { status: true } });
   const names = hold.items.map((i) => i.variant.product.name).join(", ");
   if (after?.status === S.ON_HOLD) {
+    await holdNeedsOperator(hold.orderId);
     await notifyCustomer(
       hold.orderId,
       `Finding another nursery for ${names}`,
@@ -580,6 +596,18 @@ async function rerouteHeld(holdId: string, exclude: string[], previousEtaMax: nu
       );
     }
   }
+}
+
+/** No nursery took a hold's lines: the delivery desk has to place them. */
+async function holdNeedsOperator(orderId: string) {
+  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { orderNumber: true } });
+  await notifyStaff("order:reassign", {
+    type: "DELIVERY",
+    title: `Order ${order?.orderNumber ?? orderId} needs an outlet`,
+    message: `No nursery could take it. Assign one within ${DELIVERY_HOLD_HOURS} hours or it's cancelled and refunded.`,
+    link: "/admin/deliveries",
+    actions: [{ label: "Reassign", href: "/admin/deliveries" }],
+  });
 }
 
 /**
@@ -922,23 +950,22 @@ export async function codDuePaise(deliveryId: string): Promise<number> {
 
 /**
  * COD paid online at the door, by the UPI QR or the payment link: whether
- * Razorpay has the money for at least `due` paise, and its payment id.
- * Asked of Razorpay every time — never taken from the rider's phone.
+ * Cashfree has the money for at least `due` paise, and the Cashfree order it
+ * landed in (what a refund goes against). Asked of Cashfree every time —
+ * never taken from the rider's phone.
  */
 async function codPaidOnline(
   delivery: { codQrId: string | null; codLinkId: string | null },
   due: number
-): Promise<{ paid: boolean; paymentId?: string }> {
+): Promise<{ paid: boolean; gatewayOrderId?: string }> {
   if (delivery.codQrId) {
-    const { items } = await razorpay.qrCode.fetchAllPayments(delivery.codQrId);
-    const payment = items.find((p) => p.status === "captured" && Number(p.amount) >= due);
-    if (payment) return { paid: true, paymentId: payment.id };
+    const qr = await cashfreeOrderPaid(delivery.codQrId, due);
+    if (qr.paid) return { paid: true, gatewayOrderId: delivery.codQrId };
   }
   if (delivery.codLinkId) {
-    const link = await razorpay.paymentLink.fetch(delivery.codLinkId);
-    if (link.status === "paid" && Number(link.amount_paid) >= due) {
-      const payments = (link as { payments?: Array<{ payment_id: string }> | null }).payments;
-      return { paid: true, paymentId: payments?.[0]?.payment_id };
+    const link = await getCashfreeLink(delivery.codLinkId);
+    if (link.link_status === "PAID" && paiseOf(link.link_amount_paid) >= due) {
+      return { paid: true, gatewayOrderId: await cashfreeLinkPaidOrder(delivery.codLinkId) };
     }
   }
   return { paid: false };
@@ -954,19 +981,28 @@ const COD_ONLINE_SELECT = {
   order: {
     select: {
       orderNumber: true,
+      userId: true,
       user: { select: { email: true } },
       address: { select: { name: true, phone: true } },
     },
   },
 } as const;
 
-/** How long a doorstep QR stays payable. */
+/**
+ * How long a doorstep QR stays payable. Cashfree won't expire an order
+ * sooner than 15 minutes out; an unused QR is closed when it's replaced.
+ */
 const COD_QR_MINUTES = 30;
 
+/** Closes a QR or link nobody paid, so the customer can't pay twice. Best effort. */
+const closeQr = (id: string) => terminateCashfreeOrder(id).catch(() => null);
+const closeLink = (id: string) => cancelCashfreeLink(id).catch(() => null);
+
 /**
- * COD paid online: a single-use, fixed-amount Razorpay UPI QR for what's due,
- * shown on the rider's phone for the customer to scan with any UPI app. The
- * same QR is reused while it is open and the amount stands.
+ * COD paid online: a UPI QR for exactly what's due, shown on the rider's
+ * phone for the customer to scan with any UPI app. Behind it is a Cashfree
+ * order of its own (codQrId); the same QR is reused while that order is open
+ * and the amount stands.
  *
  * Only one online way to pay is open at a time, so a customer can't pay
  * twice: an unpaid payment link is cancelled first (and vice versa in
@@ -985,34 +1021,37 @@ export async function createCodQr(
   const due = await codDuePaise(deliveryId);
   if (due <= 0) throw new Error("Nothing to collect on this one");
 
-  if (delivery.codLinkId) await razorpay.paymentLink.cancel(delivery.codLinkId).catch(() => null);
+  if (delivery.codLinkId) await closeLink(delivery.codLinkId);
   if ((await codPaidOnline(delivery, due)).paid) {
     return { image: delivery.codQrImage ?? "", amountPaise: due, paid: true };
   }
 
   if (delivery.codQrId && delivery.codQrImage) {
-    const existing = await razorpay.qrCode.fetch(delivery.codQrId);
-    if (existing.status === "active" && Number(existing.payment_amount) === due) {
+    const existing = await getCashfreeOrder(delivery.codQrId).catch(() => null);
+    if (existing?.order_status === "ACTIVE" && paiseOf(existing.order_amount) === due) {
       return { image: delivery.codQrImage, amountPaise: due, paid: false };
     }
-    if (existing.status === "active") await razorpay.qrCode.close(existing.id).catch(() => null);
+    if (existing?.order_status === "ACTIVE") await closeQr(delivery.codQrId);
   }
 
-  const qr = await razorpay.qrCode.create({
-    type: "upi_qr",
-    name: "Peace Nursery",
-    usage: "single_use",
-    fixed_amount: true,
-    payment_amount: due,
-    description: `Order ${delivery.order.orderNumber}`,
-    close_by: Math.floor(Date.now() / 1000) + COD_QR_MINUTES * 60,
-    notes: { deliveryId },
+  const order = await createCashfreeOrder({
+    orderId: `cod_${deliveryId}_${Date.now()}`,
+    amountPaise: due,
+    customer: {
+      id: delivery.order.userId,
+      phone: delivery.order.address?.phone,
+      name: delivery.order.address?.name,
+      email: delivery.order.user.email,
+    },
+    note: `Cash on delivery, order ${delivery.order.orderNumber}`,
+    expiresAt: new Date(Date.now() + COD_QR_MINUTES * 60_000),
   });
+  const image = await cashfreeUpiQr(order.payment_session_id);
   await prisma.delivery.update({
     where: { id: deliveryId },
-    data: { codQrId: qr.id, codQrImage: qr.image_url },
+    data: { codQrId: order.order_id, codQrImage: image },
   });
-  return { image: qr.image_url, amountPaise: due, paid: false };
+  return { image, amountPaise: due, paid: false };
 }
 
 /** For the rider's screen while the customer pays: has the money arrived? */
@@ -1028,62 +1067,50 @@ export async function codOnlineStatus(deliveryId: string, riderId: string): Prom
 }
 
 /**
- * COD by UPI: a Razorpay payment link for what's due, texted and emailed to
- * the customer and shown to the rider — for a customer who can't scan the
+ * COD by UPI: a Cashfree payment link for what's due, texted (and emailed)
+ * to the customer and shown to the rider — for a customer who can't scan the
  * QR. The same link is reused while the amount stands; an open QR is closed
  * first (see createCodQr).
  */
 export async function createCodPaymentLink(deliveryId: string, riderId: string) {
   const delivery = await prisma.delivery.findFirst({
     where: { id: deliveryId, riderId, status: S.OUT_FOR_DELIVERY },
-    select: {
-      id: true,
-      attempts: true,
-      codLinkId: true,
-      codLinkUrl: true,
-      codQrId: true,
-      order: {
-        select: {
-          orderNumber: true,
-          user: { select: { email: true } },
-          address: { select: { name: true, phone: true } },
-        },
-      },
-    },
+    select: COD_ONLINE_SELECT,
   });
   if (!delivery) throw new Error("This delivery isn't with you any more");
   const due = await codDuePaise(deliveryId);
   if (due <= 0) throw new Error("Nothing to collect on this one");
 
   if (delivery.codQrId) {
-    await razorpay.qrCode.close(delivery.codQrId).catch(() => null);
+    await closeQr(delivery.codQrId);
     if ((await codPaidOnline({ codQrId: delivery.codQrId, codLinkId: null }, due)).paid) {
       throw new Error("Already paid by QR. Mark it delivered.");
     }
   }
 
   if (delivery.codLinkId && delivery.codLinkUrl) {
-    const existing = await razorpay.paymentLink.fetch(delivery.codLinkId);
-    if (Number(existing.amount) === due && ["created", "paid"].includes(existing.status)) return delivery.codLinkUrl;
+    const existing = await getCashfreeLink(delivery.codLinkId).catch(() => null);
+    if (existing && paiseOf(existing.link_amount) === due && ["ACTIVE", "PAID"].includes(existing.link_status)) {
+      return delivery.codLinkUrl;
+    }
   }
-  const link = await razorpay.paymentLink.create({
-    amount: due,
-    currency: "INR",
-    description: `Peace Nursery order ${delivery.order.orderNumber}`,
-    reference_id: `${deliveryId}-${delivery.attempts}-${Date.now()}`.slice(0, 40),
+  const link = await createCashfreeLink({
+    // Unique per try: Cashfree never reuses a link_id.
+    linkId: `cod_${deliveryId}_${delivery.attempts}_${Date.now()}`,
+    amountPaise: due,
+    purpose: `Peace Nursery order ${delivery.order.orderNumber}`,
     customer: {
-      name: delivery.order.address?.name ?? undefined,
-      contact: delivery.order.address?.phone ?? undefined,
-      email: delivery.order.user.email ?? undefined,
+      phone: delivery.order.address?.phone,
+      name: delivery.order.address?.name,
+      email: delivery.order.user.email,
     },
-    notify: { sms: true, email: !!delivery.order.user.email },
     notes: { deliveryId },
   });
   await prisma.delivery.update({
     where: { id: deliveryId },
-    data: { codLinkId: link.id, codLinkUrl: link.short_url },
+    data: { codLinkId: link.link_id, codLinkUrl: link.link_url },
   });
-  return link.short_url;
+  return link.link_url;
 }
 
 function otpMatches(given: string, expected: string) {
@@ -1128,12 +1155,12 @@ export async function completeDelivery(input: {
 
   const due = await codDuePaise(delivery.id);
   if (due > 0 && !input.cod) throw new Error(`Collect ₹${(due / 100).toLocaleString("en-IN")} first`);
-  let upiPaymentId: string | undefined;
+  let upiOrderId: string | undefined;
   if (due > 0 && input.cod === "UPI") {
-    // Paid by the doorstep QR or the texted link, as Razorpay reports it.
+    // Paid by the doorstep QR or the texted link, as Cashfree reports it.
     const online = await codPaidOnline(delivery, due);
     if (!online.paid) throw new Error("The online payment hasn't come through yet");
-    upiPaymentId = online.paymentId;
+    upiOrderId = online.gatewayOrderId;
   }
   // A QR or link went out: if the customer paid it, recording cash as well
   // would count the money twice (and debit the outlet for cash it never got).
@@ -1167,9 +1194,9 @@ export async function completeDelivery(input: {
           riderId: input.riderId,
           amount: due / 100,
           mode: input.cod!,
-          // UPI went straight to Razorpay: nothing to hand in.
+          // UPI went straight to Cashfree: nothing to hand in.
           ...(input.cod === "UPI"
-            ? { depositedAt: new Date(), confirmedBy: "razorpay", gatewayPaymentId: upiPaymentId }
+            ? { depositedAt: new Date(), confirmedBy: "cashfree", gatewayOrderId: upiOrderId }
             : {}),
         },
       });
@@ -1212,13 +1239,22 @@ export async function failDelivery(
     },
   });
   if (d.outletId && d.outlet) {
-    await notifyOutletTeam(
-      d.outletId,
-      `Delivery failed: ${d.order.orderNumber}`,
-      `${reason}. Send it again or take it back.`,
-      `/outlet/${d.outlet.slug}/orders`
-    );
+    const link = `/outlet/${d.outlet.slug}/orders`;
+    await notifyOutletTeam(d.outletId, "outlet_order:read", {
+      type: "DELIVERY",
+      title: `Delivery failed: ${d.order.orderNumber}`,
+      message: `${reason}. Send it again or take it back.`,
+      link,
+      actions: [{ label: "Open orders", href: link }],
+    });
   }
+  await notifyStaff("order:reassign", {
+    type: "DELIVERY",
+    title: `Delivery failed: ${d.order.orderNumber}`,
+    message: `${reason}. The nursery will send it again or take it back.`,
+    link: "/admin/deliveries",
+    actions: [{ label: "Open deliveries", href: "/admin/deliveries" }],
+  });
   await notifyCustomer(d.orderId, "We couldn't deliver your plants", `${reason}. The nursery will be in touch to try again.`, {
     event: "FAILED",
     vars: [reason],

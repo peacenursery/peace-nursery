@@ -4,7 +4,7 @@
  * That module's doc comments assert some strong properties — the
  * check-and-decrement is atomic under concurrency, a failed line rolls back
  * every reservation already made for the order, bundles expand and merge, and
- * capture/release are idempotent because verifyPayment and the Razorpay webhook
+ * capture/release are idempotent because verifyPayment and the Cashfree webhook
  * can both fire for the same payment. Each of those is the kind of claim that
  * is true when written and quietly stops being true later, and each one costs
  * either oversold stock or stock locked forever when it breaks.

@@ -1,12 +1,16 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
+import { EntityPeek } from "@/components/shared/entity-peek";
 import { prisma } from "@/lib/prisma";
 import { can, requirePermissionOrRedirect } from "@/lib/auth-guard";
-import { walletSummary } from "@/lib/settlement";
+import { ledgerPage, walletSummary } from "@/lib/settlement";
+import { pageSlice } from "@/lib/validation";
+import { AdminPagination } from "@/components/admin/admin-pagination";
 import { byOutlet, reportLines, reportRange } from "@/lib/finance-report";
 import { ChevronDown } from "lucide-react";
 import {
+  ADMIN_ITEMS_PER_PAGE,
   DEFAULT_COMMISSION_PERCENT,
   LEDGER_KIND_EXPLAINED,
   LEDGER_KIND_LABELS,
@@ -36,7 +40,8 @@ const signed = (paise: number) => `${paise < 0 ? "−" : "+"}${rupees(Math.abs(p
 const pct = (part: number, of: number) => `${Number(((Math.abs(part) / of) * 100).toFixed(2))}%`;
 /** Deductions charged at a rate: what the rate is a share of, so the % can be checked at a glance. */
 const RATE_BASE: Record<string, "SALE" | "COMMISSION"> = { COMMISSION: "SALE", TCS: "SALE", TDS: "SALE", COMMISSION_GST: "COMMISSION" };
-const LEDGER_LINES = 300;
+/** Ledger rows per page: an order row with all its lines counts as one. */
+const LEDGER_PER_PAGE = 25;
 
 const num = "px-4 py-2.5 text-right tabular-nums";
 const select = "h-8 rounded-lg border border-input bg-transparent px-2 text-sm";
@@ -56,7 +61,9 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
 
   const str = (k: string) => (typeof params[k] === "string" ? (params[k] as string).slice(0, 100) : "");
   const filters = { outlet: str("outlet"), market: str("market"), category: str("category") };
-  const [partners, categories, recent, lines, outlets, markets, openRequests, decided] = await Promise.all([
+  const ledgerAt = pageSlice(params.page, LEDGER_PER_PAGE);
+  const decidedAt = pageSlice(params.paidPage, ADMIN_ITEMS_PER_PAGE);
+  const [partners, categories, ledger, lines, outlets, markets, openRequests, decided, decidedTotal] = await Promise.all([
     prisma.outlet.findMany({
       where: { type: "PARTNER", status: { in: ["ACTIVE", "SUSPENDED", "APPLIED"] } },
       select: { id: true, name: true, status: true, codEnabled: true },
@@ -68,13 +75,8 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
       orderBy: { sortOrder: "asc" },
     }),
     tab === "ledger"
-      ? prisma.outletLedgerEntry.findMany({
-          where: filters.outlet ? { outletId: filters.outlet } : {},
-          include: { outlet: { select: { name: true } }, delivery: { select: { order: { select: { orderNumber: true } } } } },
-          orderBy: { createdAt: "desc" },
-          take: LEDGER_LINES,
-        })
-      : [],
+      ? ledgerPage({ outletId: filters.outlet || undefined, skip: ledgerAt.skip, take: ledgerAt.take })
+      : { groups: [], total: 0 },
     tab === "report" ? reportLines(range.start, range.end, filters) : [],
     tab === "report"
       ? prisma.outlet.findMany({ where: { status: { not: "APPLIED" } }, select: { id: true, name: true }, orderBy: { name: "asc" } })
@@ -89,10 +91,12 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
       ? prisma.withdrawalRequest.findMany({
           where: { status: { in: ["PAID", "REJECTED"] } },
           include: { outlet: { select: { name: true } } },
-          orderBy: { decidedAt: "desc" },
-          take: 20,
+          orderBy: [{ decidedAt: "desc" }, { id: "desc" }],
+          skip: decidedAt.skip,
+          take: decidedAt.take,
         })
       : [],
+    tab === "payouts" ? prisma.withdrawalRequest.count({ where: { status: { in: ["PAID", "REJECTED"] } } }) : 0,
   ]);
   const summaries = new Map(await Promise.all(partners.map(async (p) => [p.id, await walletSummary(p.id)] as const)));
   // Requests can come from an outlet that is no longer listed above (closed).
@@ -113,26 +117,19 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
   );
   const csv = `/api/admin/finance/export?${new URLSearchParams({ from: range.from, to: range.to, ...filters })}`;
 
-  // Ledger: one group per delivered order; withdrawals and adjustments stand alone.
-  type Entry = (typeof recent)[number];
-  const groups: Array<{ key: string; orderNumber: string | null; entries: Entry[] }> = [];
-  const byDelivery = new Map<string, (typeof groups)[number]>();
-  for (const e of recent) {
-    if (e.deliveryId && e.kind !== "WITHDRAWAL" && e.kind !== "ADJUSTMENT") {
-      let g = byDelivery.get(e.deliveryId);
-      if (!g) {
-        g = { key: e.deliveryId, orderNumber: e.delivery?.order.orderNumber ?? null, entries: [] };
-        byDelivery.set(e.deliveryId, g);
-        groups.push(g);
-      }
-      g.entries.push(e);
-    } else {
-      groups.push({ key: e.id, orderNumber: null, entries: [e] });
-    }
-  }
-  const moneyIn = recent.reduce((t, e) => t + Math.max(0, e.amount), 0);
-  const moneyOut = recent.reduce((t, e) => t + Math.min(0, e.amount), 0);
-  const actorIds = [...new Set(recent.map((e) => e.createdBy).filter((id): id is string => !!id))];
+  const { groups } = ledger;
+  // Totals over the whole ledger (or one partner), not just the lines shown.
+  const ledgerWhere = filters.outlet ? { outletId: filters.outlet } : {};
+  const [sumIn, sumOut] =
+    tab === "ledger"
+      ? await Promise.all([
+          prisma.outletLedgerEntry.aggregate({ where: { ...ledgerWhere, amount: { gt: 0 } }, _sum: { amount: true } }),
+          prisma.outletLedgerEntry.aggregate({ where: { ...ledgerWhere, amount: { lt: 0 } }, _sum: { amount: true } }),
+        ])
+      : [];
+  const moneyIn = sumIn?._sum.amount ?? 0;
+  const moneyOut = sumOut?._sum.amount ?? 0;
+  const actorIds = [...new Set(groups.flatMap((g) => g.entries.map((e) => e.createdBy)).filter((id): id is string => !!id))];
   const actors = new Map(
     actorIds.length
       ? (await prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true, email: true } })).map(
@@ -205,7 +202,10 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
                     <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-3">
                       <div className="min-w-0 space-y-1">
                         <p>
-                          <span className="font-medium">{r.outlet.name}</span> asks for{" "}
+                          <EntityPeek kind="outlet" id={r.outlet.id} href={`/admin/outlets/${r.outlet.id}`} className="font-medium hover:underline">
+                            {r.outlet.name}
+                          </EntityPeek>{" "}
+                          asks for{" "}
                           <span className="font-semibold tabular-nums">{rupees(r.amount)}</span>
                           <span className="text-muted-foreground"> · {date.format(r.createdAt)}</span>
                         </p>
@@ -278,13 +278,17 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
             )}
           </Panel>
 
-          {decided.length > 0 && (
-            <Panel title="Paid and rejected withdrawals" description="The last 20." bodyClassName="p-0">
+          {decidedTotal > 0 && (
+            <Panel title="Paid and rejected withdrawals" description="Newest first." bodyClassName="p-0">
               <ul className="divide-y text-sm">
                 {decided.map((r) => (
                   <li key={r.id} className="flex flex-wrap justify-between gap-3 px-5 py-2.5">
                     <span>
-                      <span className="text-muted-foreground">{r.decidedAt ? date.format(r.decidedAt) : ""}</span> · {r.outlet.name} ·{" "}
+                      <span className="text-muted-foreground">{r.decidedAt ? date.format(r.decidedAt) : ""}</span> ·{" "}
+                      <EntityPeek kind="outlet" id={r.outletId} href={`/admin/outlets/${r.outletId}`} className="hover:underline">
+                        {r.outlet.name}
+                      </EntityPeek>{" "}
+                      ·{" "}
                       {r.status === "PAID"
                         ? `paid by ${WITHDRAWAL_METHODS[r.method as keyof typeof WITHDRAWAL_METHODS] ?? r.method} · ref ${r.reference}`
                         : `rejected · ${r.adminNote}`}
@@ -296,6 +300,15 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
                   </li>
                 ))}
               </ul>
+              <AdminPagination
+                page={decidedAt.page}
+                totalPages={decidedAt.pages(decidedTotal)}
+                total={decidedTotal}
+                pathname="/admin/finance"
+                searchParams={params}
+                param="paidPage"
+                noun={["withdrawal", "withdrawals"]}
+              />
             </Panel>
           )}
         </>
@@ -412,7 +425,7 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
       {tab === "ledger" && (
         <Panel
           title="Ledger"
-          description={`The last ${LEDGER_LINES} money movements in partner wallets, one row per delivered order. Open an order to see where every rupee went.`}
+          description="Every money movement in partner wallets, newest first, one row per delivered order. Open an order to see where every rupee went."
           bodyClassName="p-0"
         >
           <form className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">
@@ -428,9 +441,9 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
             <Button type="submit" variant="outline">
               Show
             </Button>
-            {recent.length > 0 && (
+            {ledger.total > 0 && (
               <p className="text-sm text-muted-foreground tabular-nums sm:ml-auto">
-                In <span className="font-medium text-pn-green-700">{signed(moneyIn)}</span> · Out{" "}
+                All time: In<span className="font-medium text-pn-green-700">{signed(moneyIn)}</span> · Out{" "}
                 <span className="font-medium text-foreground">{signed(moneyOut)}</span> · Net{" "}
                 <span className="font-semibold text-foreground">{signed(moneyIn + moneyOut)}</span>
               </p>
@@ -471,6 +484,7 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
                 const off = gross - net;
                 const cod = g.entries.some((e) => e.kind === "COD_CASH");
                 const release = g.entries.find((e) => e.releaseAt)?.releaseAt;
+                const orderId = g.entries.find((e) => e.delivery)?.delivery?.order.id;
                 return (
                   <li key={g.key}>
                     <details className="group">
@@ -522,9 +536,15 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
                           <span className="tabular-nums">{signed(net)}</span>
                         </li>
                         <li>
-                          <Link href={`/admin/orders?search=${encodeURIComponent(g.orderNumber)}`} className="text-xs underline">
-                            Open order {g.orderNumber}
-                          </Link>
+                          {orderId ? (
+                            <EntityPeek kind="order" id={orderId} href={`/admin/orders/${orderId}`} className="text-xs underline">
+                              Open order {g.orderNumber}
+                            </EntityPeek>
+                          ) : (
+                            <Link href={`/admin/orders?search=${encodeURIComponent(g.orderNumber)}`} className="text-xs underline">
+                              Open order {g.orderNumber}
+                            </Link>
+                          )}
                         </li>
                       </ul>
                     </details>
@@ -533,6 +553,14 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
               })}
             </ul>
           )}
+          <AdminPagination
+            page={ledgerAt.page}
+            totalPages={ledgerAt.pages(ledger.total)}
+            total={ledger.total}
+            pathname="/admin/finance"
+            searchParams={params}
+            noun={["row", "rows"]}
+          />
         </Panel>
       )}
     </>

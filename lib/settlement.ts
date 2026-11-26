@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { toPaise } from "@/lib/commerce/money";
-import { createNotification } from "@/lib/notify";
+import { notifyOutletTeam, notifyStaff } from "@/lib/notify";
 import { daysAgo } from "@/lib/outlet-products";
 import {
   COD_DEBT_DAYS,
@@ -24,7 +24,7 @@ import {
  * Money between Peace Nursery and its partner outlets: each partner's wallet.
  * Own outlets never appear here: their money is Peace Nursery's.
  *
- * Every online payment lands in Peace Nursery's Razorpay account; cash on
+ * Every online payment lands in Peace Nursery's Cashfree account; cash on
  * delivery stays with the outlet's rider. The ledger (OutletLedgerEntry) is
  * the wallet: signed paise, + Peace Nursery owes the outlet, − the outlet
  * owes Peace Nursery. A delivered order books itemised lines — sale, supply,
@@ -358,15 +358,64 @@ export async function walletSummary(outletId: string, db: Pick<typeof prisma, "o
   };
 }
 
+/**
+ * One page of the ledger, newest first, as statement groups: one per
+ * delivered order (all its lines), withdrawals and adjustments on their own.
+ * Paged by group in SQL, so an order's lines never split across pages.
+ * No `outletId`: every partner (the admin ledger).
+ */
+export async function ledgerPage(opts: { outletId?: string; skip: number; take: number }) {
+  const outletId = opts.outletId ?? null;
+  // The group key: the delivery for an order's lines, the line itself otherwise.
+  const [keys, counted] = await Promise.all([
+    prisma.$queryRaw<{ k: string }[]>`
+      SELECT CASE WHEN "deliveryId" IS NOT NULL AND kind NOT IN ('WITHDRAWAL', 'ADJUSTMENT') THEN "deliveryId" ELSE id END AS k
+      FROM "OutletLedgerEntry"
+      WHERE (${outletId}::text IS NULL OR "outletId" = ${outletId})
+      GROUP BY 1
+      ORDER BY MAX("createdAt") DESC, 1
+      LIMIT ${opts.take} OFFSET ${opts.skip}
+    `,
+    prisma.$queryRaw<[{ count: bigint }]>`
+      SELECT COUNT(DISTINCT CASE WHEN "deliveryId" IS NOT NULL AND kind NOT IN ('WITHDRAWAL', 'ADJUSTMENT') THEN "deliveryId" ELSE id END) AS count
+      FROM "OutletLedgerEntry"
+      WHERE (${outletId}::text IS NULL OR "outletId" = ${outletId})
+    `,
+  ]);
+  const ids = keys.map((r) => r.k);
+  const entries = ids.length
+    ? await prisma.outletLedgerEntry.findMany({
+        where: {
+          ...(opts.outletId ? { outletId: opts.outletId } : {}),
+          OR: [{ id: { in: ids } }, { deliveryId: { in: ids }, kind: { notIn: [L.WITHDRAWAL, L.ADJUSTMENT] } }],
+        },
+        include: { outlet: { select: { name: true } }, delivery: { select: { order: { select: { id: true, orderNumber: true } } } } },
+        orderBy: { createdAt: "desc" },
+      })
+    : [];
+
+  type Entry = (typeof entries)[number];
+  const groups = new Map(ids.map((k) => [k, { key: k, orderNumber: null as string | null, entries: [] as Entry[] }]));
+  for (const e of entries) {
+    const g = groups.get(e.deliveryId && e.kind !== L.WITHDRAWAL && e.kind !== L.ADJUSTMENT ? e.deliveryId : e.id);
+    if (!g) continue;
+    if (g.key === e.deliveryId) g.orderNumber = e.delivery?.order.orderNumber ?? null;
+    g.entries.push(e);
+  }
+  return { groups: [...groups.values()], total: Number(counted[0]?.count ?? 0) };
+}
+
+/** The outlet's owner and managers: the roles that see its earnings. */
 async function notifyOutletLeads(outletId: string, title: string, message: string) {
   const outlet = await prisma.outlet.findUnique({ where: { id: outletId }, select: { slug: true } });
-  const leads = await prisma.membership.findMany({
-    where: { outletId, role: { slug: { in: ["OUTLET_OWNER", "OUTLET_MANAGER"] } } },
-    select: { userId: true },
+  const link = `/outlet/${outlet?.slug}/earnings`;
+  await notifyOutletTeam(outletId, "outlet_earnings:read", {
+    type: "WITHDRAWAL",
+    title,
+    message,
+    link,
+    actions: [{ label: "View earnings", href: link }],
   });
-  for (const userId of new Set(leads.map((m) => m.userId))) {
-    await createNotification({ userId, type: "SYSTEM", title, message, link: `/outlet/${outlet?.slug}/earnings` });
-  }
 }
 
 /**
@@ -406,6 +455,19 @@ export async function requestWithdrawal(input: {
       },
     });
   });
+  const outlet = await prisma.outlet.findUnique({ where: { id: input.outletId }, select: { name: true } });
+  await notifyStaff(
+    "finance:update",
+    {
+      type: "WITHDRAWAL",
+      title: `${outlet?.name ?? "An outlet"} asked for ${rupees(input.amountPaise)}`,
+      // Payout details stay on the finance page, off lock-screen pushes.
+      message: "Pay it by cash, bank transfer or UPI, then record how it went.",
+      link: "/admin/finance",
+      actions: [{ label: "Review & pay", href: "/admin/finance" }],
+    },
+    input.actorId
+  );
   return request;
 }
 

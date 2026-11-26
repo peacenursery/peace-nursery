@@ -2,70 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  Boxes,
-  ClipboardList,
-  LayoutDashboard,
-  Menu,
-  Package,
-  Store,
-  Tags,
-  TicketPercent,
-  Truck,
-  Users,
-  Wallet,
-  LifeBuoy,
-  type LucideIcon,
-} from "lucide-react";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarMenu,
-  SidebarMenuBadge,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  useSidebar,
-} from "@/components/ui/sidebar";
+import { Menu } from "lucide-react";
+import { OUTLET_NAV as SECTIONS, type OutletNavItem as Item } from "@/components/outlet/outlet-nav";
+import { Sidebar, useSidebar } from "@/components/ui/sidebar";
+import { WorkNav, type WorkNavSection } from "@/components/shared/work-nav";
 import { SidebarBrand } from "@/components/shared/sidebar-brand";
 import { cn } from "@/lib/utils";
-
-type Item = { title: string; path: string; icon: LucideIcon; permission?: string };
-
-/**
- * Each item names the permission it needs; the panel hides what a role
- * cannot use. Grouped the way the admin is: the day's work first, then what
- * you sell, then how the store runs.
- */
-const SECTIONS: { label?: string; items: Item[] }[] = [
-  {
-    items: [
-      { title: "Today", path: "", icon: LayoutDashboard },
-      { title: "Orders", path: "/orders", icon: ClipboardList, permission: "outlet_order:read" },
-    ],
-  },
-  {
-    label: "Catalogue",
-    items: [
-      { title: "My products", path: "/products", icon: Package, permission: "outlet_product:create" },
-      { title: "Platform listings", path: "/listings", icon: Tags, permission: "outlet_listing:update" },
-      { title: "Stock", path: "/stock", icon: Boxes, permission: "outlet_stock:update" },
-      { title: "Coupons", path: "/coupons", icon: TicketPercent, permission: "outlet_coupon:manage" },
-    ],
-  },
-  {
-    label: "Store",
-    items: [
-      { title: "Delivery", path: "/delivery", icon: Truck, permission: "outlet_delivery:update" },
-      { title: "Store profile", path: "/profile", icon: Store, permission: "outlet_profile:update" },
-      { title: "Team", path: "/team", icon: Users, permission: "outlet_team:manage" },
-      { title: "Earnings", path: "/earnings", icon: Wallet, permission: "outlet_earnings:read" },
-      { title: "Support", path: "/support", icon: LifeBuoy },
-    ],
-  },
-];
 
 /** The phone tab bar: the four screens used every day, then everything else. */
 const TAB_PATHS = ["", "/orders", "/stock", "/products"];
@@ -92,45 +34,22 @@ export function OutletSidebar({
   offers: number;
 }) {
   const { base, can, isActive } = useNav(slug, permissions);
-  const { setOpenMobile } = useSidebar();
+  const sections: WorkNavSection[] = SECTIONS.map((section) => ({
+    label: section.label ?? "Today",
+    items: section.items.filter(can).map((item) => ({
+      title: item.title,
+      href: base + item.path,
+      icon: item.icon,
+      ...(item.path === "/orders" && offers > 0 ? { badge: offers, badgeLabel: "waiting" } : {}),
+    })),
+  })).filter((s) => s.items.length > 0);
+  const active = SECTIONS.flatMap((s) => s.items).find(isActive);
 
   return (
-    <Sidebar>
+    <Sidebar variant="inset" className="border-none">
       {/* The outlet's own name is in the top bar. */}
       <SidebarBrand href="/outlet" subtitle="Outlet panel · switch" />
-      <SidebarContent>
-        {SECTIONS.map((section, i) => {
-          const items = section.items.filter(can);
-          if (items.length === 0) return null;
-          return (
-            <SidebarGroup key={section.label ?? i}>
-              {section.label && <SidebarGroupLabel>{section.label}</SidebarGroupLabel>}
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {items.map((item) => (
-                    <SidebarMenuItem key={item.path}>
-                      <SidebarMenuButton
-                        render={<Link href={base + item.path} onClick={() => setOpenMobile(false)} />}
-                        isActive={isActive(item)}
-                        tooltip={item.title}
-                      >
-                        <item.icon />
-                        <span>{item.title}</span>
-                      </SidebarMenuButton>
-                      {item.path === "/orders" && offers > 0 && (
-                        <SidebarMenuBadge className="rounded-full bg-pn-warning text-pn-charcoal peer-hover/menu-button:text-pn-charcoal peer-data-active/menu-button:text-pn-charcoal">
-                          {offers}
-                          <span className="sr-only"> waiting</span>
-                        </SidebarMenuBadge>
-                      )}
-                    </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          );
-        })}
-      </SidebarContent>
+      <WorkNav sections={sections} activeHref={active ? base + active.path : undefined} />
     </Sidebar>
   );
 }

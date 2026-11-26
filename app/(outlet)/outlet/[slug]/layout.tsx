@@ -1,9 +1,11 @@
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { OutletSidebar, OutletTabBar } from "@/components/outlet/outlet-sidebar";
 import { StatusPill } from "@/components/shared/status-pill";
-import { WorkHeader } from "@/components/shared/work-header";
+import { WORK_SHEET, WorkHeader } from "@/components/shared/work-header";
 import { prisma } from "@/lib/prisma";
 import { requireOutletPage } from "@/lib/outlet-guard";
+import { auth } from "@/lib/auth";
+import { OUTLET_NAV } from "@/components/outlet/outlet-nav";
 
 /**
  * The outlet panel shell: the same quiet staff-tool frame as the admin
@@ -26,21 +28,31 @@ export default async function OutletLayout(props: {
     access.outlet.type === "PARTNER"
       ? permissions
       : permissions.filter((p) => p !== "outlet_coupon:manage" && p !== "outlet_earnings:read");
+  const user = (await auth())?.user;
   const offers = permissions.includes("outlet_order:read")
     ? await prisma.delivery.count({ where: { outletId: access.outlet.id, status: "OFFERED" } })
     : 0;
 
   return (
-    <SidebarProvider className="pn-admin">
+    <SidebarProvider className="pn-admin pn-work [--sidebar:var(--pn-cream)]">
       <OutletSidebar slug={access.outlet.slug} permissions={nav} offers={offers} />
-      <SidebarInset className="min-w-0 bg-pn-cream">
+      <SidebarInset className={WORK_SHEET}>
         <WorkHeader
           title={access.outlet.name}
           badge={access.outlet.status !== "ACTIVE" && <StatusPill status={access.outlet.status} />}
           external={{ href: `/store/${access.outlet.slug}`, label: "Store page" }}
+          user={user ? { name: user.name, email: user.email, image: user.image, role: access.outlet.name } : null}
+          palette={{
+            outlet: access.outlet.slug,
+            pages: OUTLET_NAV.flatMap((s) =>
+              s.items
+                .filter((i) => !i.permission || nav.includes(i.permission))
+                .map((i) => ({ title: i.title, href: `/outlet/${access.outlet.slug}${i.path}`, group: s.label ?? "Today" }))
+            ),
+          }}
         />
         {/* Bottom padding on phones clears the tab bar. */}
-        <div className="flex-1 p-4 pb-24 md:p-6">
+        <div className="flex-1 p-4 pb-24 md:p-8">
           <div className="mx-auto w-full max-w-[1200px] space-y-6">{props.children}</div>
         </div>
         <OutletTabBar slug={access.outlet.slug} permissions={nav} offers={offers} />

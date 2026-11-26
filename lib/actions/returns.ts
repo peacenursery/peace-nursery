@@ -3,11 +3,11 @@
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { requirePermission } from "@/lib/auth-guard";
-import { ADMIN_ITEMS_PER_PAGE, RETURN_WINDOW_HOURS } from "@/lib/constants";
+import { ACCOUNT_ITEMS_PER_PAGE, ADMIN_ITEMS_PER_PAGE, RETURN_WINDOW_HOURS } from "@/lib/constants";
 import { createNotification } from "@/lib/notify";
 import { createAuditLog } from "@/lib/actions/audit";
 import { invalidateOrders, invalidateReturns } from "@/lib/cache/invalidate";
-import { idSchema, parseOrThrow, safePageNumber, safeQueryString } from "@/lib/validation";
+import { idSchema, pageSlice, parseOrThrow, safePageNumber, safeQueryString } from "@/lib/validation";
 import { parseCreateReturn, resolveComplaintSchema } from "@/lib/validation/checkout";
 import { issueRefund, linesValuePaise } from "@/lib/refunds";
 import { replaceLines } from "@/lib/deliveries";
@@ -148,7 +148,7 @@ export async function getReturnRequests(
             items: true,
           },
         },
-        delivery: { select: { outlet: { select: { name: true, type: true } } } },
+        delivery: { select: { outlet: { select: { id: true, name: true, type: true } } } },
       },
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * limit,
@@ -160,14 +160,18 @@ export async function getReturnRequests(
   return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
 }
 
-export async function getUserReturnRequests() {
+/** The signed-in customer's complaints, newest first. `page` given: that page only (ACCOUNT_ITEMS_PER_PAGE). */
+export async function getUserReturnRequests(page?: number) {
   const session = await auth();
   if (!session?.user?.id) return [];
+  const slice = page === undefined ? undefined : pageSlice(page, ACCOUNT_ITEMS_PER_PAGE);
 
   return prisma.returnRequest.findMany({
     where: { order: { userId: session.user.id } },
     include: { order: { select: { orderNumber: true, total: true, createdAt: true } } },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: slice?.skip,
+    take: slice?.take,
   });
 }
 

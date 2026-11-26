@@ -57,3 +57,31 @@ export async function markAllNotificationsRead(): Promise<void> {
   });
   revalidatePath("/account");
 }
+
+/**
+ * The staff bell's one read: the newest notifications (with their quick
+ * actions) and the unread count, for the signed-in user only. `limit` comes
+ * from the browser, so it is clamped.
+ */
+export async function getMyInbox(limit: number = 30) {
+  const session = await auth();
+  if (!session?.user?.id) return { items: [], unread: 0 };
+  const take = Math.min(50, Math.max(1, Math.trunc(Number(limit)) || 30));
+  const [items, unread] = await Promise.all([
+    prisma.notification.findMany({
+      where: { userId: session.user.id },
+      orderBy: { createdAt: "desc" },
+      take,
+      select: { id: true, type: true, title: true, message: true, link: true, actions: true, isRead: true, createdAt: true },
+    }),
+    prisma.notification.count({ where: { userId: session.user.id, isRead: false } }),
+  ]);
+  return {
+    items: items.map((n) => ({
+      ...n,
+      createdAt: n.createdAt.toISOString(),
+      actions: Array.isArray(n.actions) ? (n.actions as Array<{ label: string; href: string }>) : [],
+    })),
+    unread,
+  };
+}

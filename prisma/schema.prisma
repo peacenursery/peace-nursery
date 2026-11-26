@@ -872,7 +872,7 @@ model Order {
   pointsRedeemed    Int      @default(0)
   pointsDiscount    Decimal  @default(0) @db.Decimal(10, 2)
   /// Paid by gift card. NOT a discount — it does not reduce `total`, it
-  /// reduces what the customer is charged through Razorpay. An order settled
+  /// reduces what the customer is charged through Cashfree. An order settled
   /// entirely by gift card still records its full total; the difference is
   /// who paid it.
   giftCardAmount    Decimal  @default(0) @db.Decimal(10, 2)
@@ -918,6 +918,13 @@ model Order {
   statusEvents   OrderStatusEvent[]
   deliveries     Delivery[]
   refunds        Refund[]
+
+  /// A customer's orders, newest first (account, admin customer page).
+  @@index([userId, createdAt])
+  /// Date-range reports and sales insights.
+  @@index([createdAt])
+  /// Coupon sales insights.
+  @@index([couponCode])
 }
 
 /// One parcel of an order: the lines one outlet sends, with its own fee,
@@ -962,11 +969,11 @@ model Delivery {
   /// Why the last attempt failed (DELIVERY_FAILED), and how many attempts so far.
   failReason     String?
   attempts       Int       @default(0)
-  /// Razorpay payment link for cash on delivery paid by UPI at the door.
+  /// Cashfree payment link (link_id) for cash on delivery paid by UPI at the door.
   codLinkId      String?
   codLinkUrl     String?
-  /// Razorpay single-use UPI QR for the same, shown on the rider's phone for
-  /// the customer to scan. Only one of link and QR is open at a time.
+  /// The same as a UPI QR on the rider's phone: codQrId is the Cashfree order
+  /// behind it, codQrImage its PNG (data: URL). Only one of link and QR is open at a time.
   codQrId        String?
   codQrImage     String?
   createdAt      DateTime  @default(now())
@@ -989,7 +996,7 @@ model Delivery {
 }
 
 /// Cash on delivery taken at the door. CASH stays with the rider until the
-/// outlet confirms it was handed in; UPI went straight to Razorpay.
+/// outlet confirms it was handed in; UPI went straight to Cashfree.
 model CashCollection {
   id          String    @id @default(cuid())
   deliveryId  String    @unique
@@ -998,8 +1005,8 @@ model CashCollection {
   amount      Decimal   @db.Decimal(10, 2)
   /// CASH or UPI
   mode        String
-  /// The Razorpay payment behind a UPI collection, for refunds and transfers.
-  gatewayPaymentId String?
+  /// The Cashfree order behind a UPI collection (QR or link): refunds go against it.
+  gatewayOrderId String?
   depositedAt DateTime?
   confirmedBy String?
   createdAt   DateTime  @default(now())
@@ -1092,7 +1099,8 @@ model Refund {
   /// PENDING, PROCESSED (gateway accepted it), FAILED, NONE_DUE (nothing was
   /// collected online — cash on delivery not yet paid, say).
   status          String   @default("PENDING")
-  gatewayRefundId String?
+  /// Cashfree's cf_refund_id. Unique: a replayed webhook can't record a refund twice.
+  gatewayRefundId String?  @unique
   error           String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -1218,14 +1226,18 @@ model OrderItem {
   delivery Delivery?      @relation(fields: [deliveryId], references: [id])
 
   @@index([deliveryId])
+  /// An order's lines, and sales insights by variant and outlet.
+  @@index([orderId])
+  @@index([variantId])
+  @@index([outletId])
 }
 
 model Payment {
   id                String   @id @default(cuid())
   orderId           String
-  razorpayOrderId   String?
-  razorpayPaymentId String?
-  razorpaySignature String?
+  /// Cashfree order (ours: "pn_<order id>"), and the successful payment in it.
+  gatewayOrderId    String?  @unique
+  gatewayPaymentId  String?
   amount            Decimal  @db.Decimal(10, 2)
   currency          String   @default("INR")
   status            String   @default("PENDING")
@@ -1663,10 +1675,15 @@ model PushSubscription {
 model Notification {
   id        String   @id @default(cuid())
   userId    String
-  type      String // ORDER_UPDATE, PAYMENT, RETURN_UPDATE, PROMOTION, PLANT_CARE, SYSTEM
+  /// ORDER_UPDATE, PAYMENT, RETURN_UPDATE, PROMOTION, PLANT_CARE, SYSTEM;
+  /// staff portals add NEW_ORDER, DELIVERY, WITHDRAWAL, MESSAGE, APPROVAL, STOCK.
+  type      String
   title     String
   message   String
-  link      String? // where clicking it should take the customer
+  link      String? // where clicking it should take the reader
+  /// Quick actions shown as buttons on the notification: [{ label, href }],
+  /// at most three, in-app paths only (lib/notify.ts validates them).
+  actions   Json?
   isRead    Boolean  @default(false)
   createdAt DateTime @default(now())
 

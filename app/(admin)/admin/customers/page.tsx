@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { EntityPeek } from "@/components/shared/entity-peek";
 import { getUsers } from "@/lib/actions/users";
 import { evaluateSegmentsForUsers } from "@/lib/segments";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
@@ -120,9 +121,14 @@ export default async function CustomersPage(
                             </AvatarFallback>
                           </Avatar>
                           <span className="min-w-0">
-                            <span className="block font-medium">
+                            <EntityPeek
+                              kind="customer"
+                              id={user.id}
+                              href={`/admin/customers/${user.id}`}
+                              className="block font-medium text-pn-green-700 underline-offset-4 hover:underline"
+                            >
                               {user.name ?? "No name given"}
-                            </span>
+                            </EntityPeek>
                             <span className="block truncate text-xs text-muted-foreground md:hidden">
                               {user.email}
                             </span>

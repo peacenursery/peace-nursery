@@ -93,3 +93,104 @@ export async function demandByMarket(days = 30) {
   }
   return [...out.values()].sort((a, b) => b.orders - a.orders);
 }
+
+export type ActivityItem = {
+  id: string;
+  at: Date;
+  kind: "order" | "delivered" | "cancelled" | "complaint" | "review" | "outlet";
+  who: string;
+  what: string;
+  href: string;
+};
+
+/**
+ * The dashboard's recent-activity feed: the newest things that happened, each
+ * source only when the viewer's role may read it. Real rows only — an empty
+ * shop shows an empty feed.
+ */
+export async function recentActivity(scope: { orders: boolean; reviews: boolean; outlets: boolean }, take = 8) {
+  const [orders, events, complaints, reviews, outlets] = await Promise.all([
+    scope.orders
+      ? prisma.order.findMany({
+          where: { status: { not: "PENDING" } },
+          orderBy: { createdAt: "desc" },
+          take,
+          select: { id: true, orderNumber: true, total: true, createdAt: true, user: { select: { name: true } } },
+        })
+      : [],
+    scope.orders
+      ? prisma.orderStatusEvent.findMany({
+          where: { status: { in: ["DELIVERED", "CANCELLED"] } },
+          orderBy: { createdAt: "desc" },
+          take,
+          select: { id: true, status: true, createdAt: true, orderId: true, order: { select: { orderNumber: true, user: { select: { name: true } } } } },
+        })
+      : [],
+    scope.orders
+      ? prisma.returnRequest.findMany({
+          orderBy: { createdAt: "desc" },
+          take,
+          select: { id: true, reason: true, createdAt: true, order: { select: { orderNumber: true, user: { select: { name: true } } } } },
+        })
+      : [],
+    scope.reviews
+      ? prisma.review.findMany({
+          orderBy: { createdAt: "desc" },
+          take,
+          select: { id: true, rating: true, createdAt: true, user: { select: { name: true } }, product: { select: { name: true } } },
+        })
+      : [],
+    scope.outlets
+      ? prisma.outlet.findMany({
+          where: { type: "PARTNER" },
+          orderBy: { createdAt: "desc" },
+          take,
+          select: { id: true, name: true, status: true, createdAt: true },
+        })
+      : [],
+  ]);
+  const rupees = (n: unknown) => `₹${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+  const items: ActivityItem[] = [
+    ...orders.map((o) => ({
+      id: `o-${o.id}`,
+      at: o.createdAt,
+      kind: "order" as const,
+      who: o.user?.name ?? "A customer",
+      what: `placed ${o.orderNumber} · ${rupees(o.total)}`,
+      href: `/admin/orders/${o.id}`,
+    })),
+    ...events.map((e) => ({
+      id: `e-${e.id}`,
+      at: e.createdAt,
+      kind: e.status === "DELIVERED" ? ("delivered" as const) : ("cancelled" as const),
+      who: e.order.orderNumber,
+      what: e.status === "DELIVERED" ? `delivered to ${e.order.user?.name ?? "the customer"}` : "was cancelled",
+      href: `/admin/orders/${e.orderId}`,
+    })),
+    ...complaints.map((c) => ({
+      id: `c-${c.id}`,
+      at: c.createdAt,
+      kind: "complaint" as const,
+      who: c.order.user?.name ?? "A customer",
+      what: `raised a complaint on ${c.order.orderNumber}`,
+      href: "/admin/returns",
+    })),
+    ...reviews.map((r) => ({
+      id: `r-${r.id}`,
+      at: r.createdAt,
+      kind: "review" as const,
+      who: r.user?.name ?? "A customer",
+      what: `rated ${r.product.name} ${r.rating} out of 5`,
+      href: "/admin/reviews",
+    })),
+    ...outlets.map((o) => ({
+      id: `n-${o.id}`,
+      at: o.createdAt,
+      kind: "outlet" as const,
+      who: o.name,
+      what: o.status === "APPLIED" ? "applied to sell on Peace Nursery" : "joined as a partner nursery",
+      href: o.status === "APPLIED" ? "/admin/approvals" : `/admin/outlets/${o.id}`,
+    })),
+  ];
+  return items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, take);
+}

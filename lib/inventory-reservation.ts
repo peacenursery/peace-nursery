@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { RESERVATION_TIMEOUT_MINUTES } from "@/lib/constants";
+import { notifyOutletTeam, notifyStaff } from "@/lib/notify";
 
 type TxClient = Prisma.TransactionClient;
 
@@ -198,25 +199,25 @@ export async function reserveOrderInventory(
  * Payment success: convert a RESERVED order's reservation into a sale
  * (decrement `reserved` — `available` was already decremented at order
  * creation). Idempotent on Order.inventoryStatus: the client-side
- * verifyPayment and the razorpay webhook can both fire for the same
- * payment, and only the first to observe status "RESERVED" does anything.
+ * verifyPayment and the Cashfree webhook can both fire for the same
+ * payment, and only the first to flip it from "RESERVED" does anything —
+ * the flip is a conditional update, so two racing calls can't both win.
  */
 export async function captureOrderInventory(orderId: string): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    const order = await tx.order.findUnique({
-      where: { id: orderId },
-      select: {
-        inventoryStatus: true,
-        // The stock ledger, not the customer-facing lines: a bundle line
-        // has no Inventory row of its own.
-        stockMovements: {
-          select: { variantId: true, outletId: true, quantity: true },
-        },
-      },
+  const captured = await prisma.$transaction(async (tx) => {
+    const won = await tx.order.updateMany({
+      where: { id: orderId, inventoryStatus: "RESERVED" },
+      data: { inventoryStatus: "CAPTURED" },
     });
-    if (!order || order.inventoryStatus !== "RESERVED") return;
+    if (won.count === 0) return [];
 
-    for (const move of order.stockMovements) {
+    // The stock ledger, not the customer-facing lines: a bundle line has no
+    // Inventory row of its own.
+    const moves = await tx.orderStockMovement.findMany({
+      where: { orderId },
+      select: { variantId: true, outletId: true, quantity: true },
+    });
+    for (const move of moves) {
       await tx.inventory.updateMany({
         where: {
           variantId: move.variantId,
@@ -225,12 +226,56 @@ export async function captureOrderInventory(orderId: string): Promise<void> {
         data: { reserved: { decrement: move.quantity } },
       });
     }
-
-    await tx.order.update({
-      where: { id: orderId },
-      data: { inventoryStatus: "CAPTURED" },
-    });
+    return moves;
   });
+  // The sale is committed; a failed warning must not fail the payment path.
+  await warnLowStock(captured).catch((error) => console.warn("[inventory] low-stock warning failed", orderId, error));
+}
+
+/**
+ * After a sale: tell whoever restocks each shelf this order took below its
+ * low-stock line. Only the order that crossed it says so — `available` fell
+ * when the order reserved, so the line was crossed if it was above the
+ * threshold before this order's quantity came off.
+ */
+async function warnLowStock(moves: Array<{ variantId: string; outletId: string; quantity: number }>) {
+  for (const move of moves) {
+    const row = await prisma.inventory.findUnique({
+      where: { variantId_outletId: { variantId: move.variantId, outletId: move.outletId } },
+      select: {
+        available: true,
+        lowStockThreshold: true,
+        outlet: { select: { slug: true, type: true } },
+        variant: { select: { name: true, product: { select: { name: true } } } },
+      },
+    });
+    if (!row || row.available > row.lowStockThreshold || row.available + move.quantity <= row.lowStockThreshold) continue;
+
+    const label = `${row.variant.product.name} (${row.variant.name})`;
+    const title = row.available <= 0 ? `Out of stock: ${label}` : `Running low: ${label} (${row.available} left)`;
+    const message =
+      row.available <= 0
+        ? "The last one just sold. Customers can't order it from you until you restock."
+        : `At or below your low-stock line of ${row.lowStockThreshold}. Restock before it runs out.`;
+    const restock = `/outlet/${row.outlet.slug}/stock`;
+    await notifyOutletTeam(move.outletId, "outlet_stock:update", {
+      type: "STOCK",
+      title,
+      message,
+      link: restock,
+      actions: [{ label: "Restock", href: restock }],
+    });
+    if (row.outlet.type === "OWN") {
+      const open = `/admin/stock?outlet=${move.outletId}&level=low`;
+      await notifyStaff("inventory:adjust", {
+        type: "STOCK",
+        title,
+        message,
+        link: open,
+        actions: [{ label: "Open stock", href: open }],
+      });
+    }
+  }
 }
 
 /**

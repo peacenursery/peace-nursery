@@ -4,13 +4,13 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { requirePermission } from "@/lib/auth-guard";
-import { createNotification } from "@/lib/notify";
+import { createNotification, notifyOutletTeam, notifyStaff } from "@/lib/notify";
 import { rateLimit, userKey } from "@/lib/rate-limit";
-import { TICKET_STATUSES } from "@/lib/constants";
+import { ADMIN_ITEMS_PER_PAGE, TICKET_STATUSES } from "@/lib/constants";
 import { invalidateSupport } from "@/lib/cache/invalidate";
 import { nudgeSupport } from "@/lib/realtime";
 import { requireOutletMember } from "@/lib/outlet-guard";
-import { idSchema, parseOrThrow, textSchema } from "@/lib/validation";
+import { idSchema, pageSlice, parseOrThrow, textSchema } from "@/lib/validation";
 
 const ticketStatusSchema = z.enum(TICKET_STATUSES, {
   message: "Unknown status",
@@ -46,6 +46,50 @@ const createTicketSchema = z
 function ticketLink(t: { id: string; orderId?: string | null; outlet?: { slug: string } | null }) {
   if (t.outlet) return `/outlet/${t.outlet.slug}/support/${t.id}`;
   return t.orderId ? `/account/orders/${t.orderId}?chat=${t.id}` : `/account?chat=${t.id}`;
+}
+
+/** "Priya Sharma" → "Priya S.": enough for staff to know who, in a push. */
+function shortName(name: string | null | undefined) {
+  const [first, ...rest] = (name ?? "").trim().split(/\s+/);
+  if (!first) return "A customer";
+  const last = rest.at(-1);
+  return last ? `${first} ${last[0].toUpperCase()}.` : first;
+}
+
+/**
+ * A customer or an outlet wrote: the assigned agent hears, or — nobody
+ * assigned — everyone who can reply. Never the writer.
+ */
+async function notifySupportStaff(
+  ticket: { id: string; subject: string; assignedTo: string | null },
+  title: string,
+  body: string,
+  senderId: string
+) {
+  const link = `/admin/support/${ticket.id}`;
+  const notice = {
+    type: "MESSAGE" as const,
+    title,
+    message: body.slice(0, 120),
+    link,
+    actions: [{ label: "Reply", href: link }],
+  };
+  if (ticket.assignedTo) {
+    if (ticket.assignedTo !== senderId) await createNotification({ userId: ticket.assignedTo, ...notice });
+  } else {
+    await notifyStaff("support:reply", notice, senderId);
+  }
+}
+
+/** Who wrote, as staff read it: the outlet's name, or the customer and their order. */
+function writerTitle(t: {
+  subject: string;
+  outlet?: { name: string } | null;
+  order?: { orderNumber: string } | null;
+  user?: { name: string | null } | null;
+}) {
+  if (t.outlet) return `${t.outlet.name}: ${t.subject}`;
+  return `${shortName(t.user?.name)} wrote about ${t.order?.orderNumber ?? t.subject}`;
 }
 
 const MESSAGE_LIMIT = 20;
@@ -106,9 +150,10 @@ export async function createTicket(input: {
         },
       },
     },
-    include: { messages: true },
+    include: { messages: true, order: { select: { orderNumber: true } }, user: { select: { name: true } } },
   });
 
+  await notifySupportStaff(ticket, writerTitle(ticket), fields.message, userId);
   invalidateSupport(ticket.id);
   return ticket;
 }
@@ -209,7 +254,11 @@ export async function sendTicketMessage(input: {
             { outlet: { memberships: { some: { userId: senderId, role: { scope: "OUTLET", slug: { not: "RIDER" } } } } } },
           ],
         },
-    include: { outlet: { select: { slug: true } } },
+    include: {
+      outlet: { select: { id: true, slug: true, name: true } },
+      order: { select: { orderNumber: true } },
+      user: { select: { name: true } },
+    },
   });
   if (!ticket) throw new Error("Conversation not found");
   if (ticket.status === "CLOSED") throw new Error("This conversation is closed");
@@ -240,7 +289,23 @@ export async function sendTicketMessage(input: {
     },
   });
 
-  if (isStaff) {
+  if (isStaff && ticket.outlet) {
+    // The ticket is the outlet's, so its whole team (riders aside) hears.
+    const link = ticketLink(ticket);
+    await notifyOutletTeam(
+      ticket.outlet.id,
+      "outlet_dashboard:read",
+      {
+        type: "MESSAGE",
+        title: "Peace Nursery replied",
+        message: `${ticket.subject}: ${body}`.slice(0, 120),
+        link,
+        actions: [{ label: "Reply", href: link }],
+      },
+      senderId
+    );
+    await nudgeSupport(ticket.userId);
+  } else if (isStaff) {
     await createNotification({
       userId: ticket.userId,
       type: "SYSTEM",
@@ -249,6 +314,8 @@ export async function sendTicketMessage(input: {
       link: ticketLink(ticket),
     });
     await nudgeSupport(ticket.userId);
+  } else {
+    await notifySupportStaff(ticket, writerTitle(ticket), body, senderId);
   }
 
   invalidateSupport(ticket.id);
@@ -271,11 +338,31 @@ export async function getUnreadSupportCount(): Promise<number> {
 
 // ─── Admin ───────────────────────────────────
 
-export async function getSupportQueue(status?: string) {
+/**
+ * One page of the support queue, most recently active first. No status: every
+ * ticket that isn't closed. `search` matches the subject, customer, order
+ * number or outlet.
+ */
+export async function getSupportQueue(status?: string, opts: { search?: unknown; page?: unknown } = {}) {
   await requirePermission("support", "read");
+  const at = pageSlice(opts.page, ADMIN_ITEMS_PER_PAGE);
+  const q = typeof opts.search === "string" ? opts.search.trim().slice(0, 100) : "";
+  const has = { contains: q, mode: "insensitive" as const };
+  const where = {
+    ...(typeof status === "string" && status ? { status } : { status: { not: "CLOSED" } }),
+    ...(q && {
+      OR: [
+        { subject: has },
+        { user: { name: has } },
+        { user: { email: has } },
+        { order: { orderNumber: has } },
+        { outlet: { name: has } },
+      ],
+    }),
+  };
 
-  return prisma.supportTicket.findMany({
-    where: status ? { status } : { status: { not: "CLOSED" } },
+  const [rows, total] = await Promise.all([prisma.supportTicket.findMany({
+    where,
     include: {
       user: { select: { name: true, email: true } },
       order: { select: { orderNumber: true } },
@@ -286,8 +373,11 @@ export async function getSupportQueue(status?: string) {
         select: { id: true },
       },
     },
-    orderBy: { updatedAt: "desc" },
-  });
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+    skip: at.skip,
+    take: at.take,
+  }), prisma.supportTicket.count({ where })]);
+  return { rows, total, page: at.page, totalPages: at.pages(total) };
 }
 
 export async function updateTicketStatus(ticketId: string, status: string) {
@@ -384,11 +474,13 @@ export async function createOutletTicket(slug: string, input: { subject: string;
       messages: { create: { senderId: access.userId, body: fields.message, images: [], readByUser: true } },
     },
   });
+  await notifySupportStaff(ticket, writerTitle({ ...ticket, outlet: access.outlet }), fields.message, access.userId);
   invalidateSupport(ticket.id);
   return ticket.id;
 }
 
-export async function getOutletTickets(slug: string) {
+/** `paging` loads one page (skip/take); without it, every ticket. */
+export async function getOutletTickets(slug: string, paging?: { skip: number; take: number }) {
   const access = await requireOutletMember(slug);
   return prisma.supportTicket.findMany({
     where: { outletId: access.outlet.id },
@@ -397,7 +489,12 @@ export async function getOutletTickets(slug: string) {
       messages: { where: { isStaff: true, readByUser: false }, select: { id: true } },
       _count: { select: { messages: true } },
     },
-    orderBy: { updatedAt: "desc" },
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+    // A server action: paging comes from the client, so it's clamped.
+    ...(paging && {
+      skip: Math.max(0, Math.trunc(Number(paging.skip)) || 0),
+      take: Math.min(100, Math.max(1, Math.trunc(Number(paging.take)) || 1)),
+    }),
   });
 }
 

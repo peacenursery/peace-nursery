@@ -20,6 +20,7 @@ import {
 } from "@/components/admin/admin-pagination";
 import { formatDate } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
+import { TextLink } from "@/components/admin/detail-blocks";
 
 /**
  * Request type is a category, not a state, so it renders as a neutral pill
@@ -103,13 +104,25 @@ export default async function ReturnsPage(props: PageProps<"/admin/returns">) {
                 <TableBody>
                   {result.data.map((req) => (
                     <TableRow key={req.id}>
-                      <TableCell className="font-mono text-sm whitespace-nowrap">
-                        {req.order?.orderNumber ?? "—"}
+                      <TableCell className="text-sm whitespace-nowrap">
+                        {req.order ? (
+                          <TextLink href={`/admin/orders/${req.orderId}`} mono peek={{ kind: "order", id: req.orderId }}>
+                            {req.order.orderNumber}
+                          </TextLink>
+                        ) : (
+                          "—"
+                        )}
                       </TableCell>
                       <TableCell className="hidden text-sm md:table-cell">
-                        {req.order?.user?.name ?? "—"}
+                        {req.order?.user ? (
+                          <TextLink href={`/admin/customers/${req.order.user.id}`} peek={{ kind: "customer", id: req.order.user.id }}>{req.order.user.name ?? req.order.user.email ?? "Customer"}</TextLink>
+                        ) : (
+                          "—"
+                        )}
                         {req.delivery?.outlet && (
-                          <span className="block text-xs text-muted-foreground">from {req.delivery.outlet.name}</span>
+                          <span className="block text-xs text-muted-foreground">
+                            from <TextLink href={`/admin/outlets/${req.delivery.outlet.id}`} peek={{ kind: "outlet", id: req.delivery.outlet.id }}>{req.delivery.outlet.name}</TextLink>
+                          </span>
                         )}
                       </TableCell>
                       <TableCell className="hidden md:table-cell">
