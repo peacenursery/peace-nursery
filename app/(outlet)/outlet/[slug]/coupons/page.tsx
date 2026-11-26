@@ -1,18 +1,27 @@
 export const dynamic = "force-dynamic";
 
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Button } from "@/components/ui/button";
 import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
 import { createOutletCoupon, getOutletCoupons, setOutletCouponStatus } from "@/lib/actions/outlet-coupons";
 import { Notice, PageHeader, Panel } from "@/components/admin/page-header";
 import { NewCouponForm } from "@/components/outlet/coupon-forms";
 import { CouponList } from "@/components/shared/coupon-list";
+import { AdminPagination } from "@/components/admin/admin-pagination";
+import { prisma } from "@/lib/prisma";
+import { pageSlice } from "@/lib/validation";
 
 /**
  * The shop's own coupons: codes it hands out that take money off its own
  * products. It funds them — each order's share comes off its wallet.
  */
-export default async function OutletCouponsPage(props: { params: Promise<{ slug: string }> }) {
+export default async function OutletCouponsPage(props: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug } = await props.params;
+  const search = (await props.searchParams) ?? {};
   const access = await requireOutletPage(slug);
   if (!outletCan(access, "outlet_coupon", "manage")) notFound();
 
@@ -25,7 +34,11 @@ export default async function OutletCouponsPage(props: { params: Promise<{ slug:
     );
   }
 
-  const coupons = await getOutletCoupons(slug);
+  const at = pageSlice(search.page, 20);
+  const [coupons, total] = await Promise.all([
+    getOutletCoupons(slug, { skip: at.skip, take: at.take }),
+    prisma.commerceRule.count({ where: { ownerOutletId: access.outlet.id, type: "COUPON_RULE" } }),
+  ]);
 
   return (
     <>
@@ -52,6 +65,21 @@ export default async function OutletCouponsPage(props: { params: Promise<{ slug:
           toggleFor={(c) => setOutletCouponStatus.bind(null, slug, { ruleId: c.id, status: c.status === "ACTIVE" ? "PAUSED" : "ACTIVE" })}
           spendSuffix=" of your products"
           emptyHint="Create one above, then give the code to your customers."
+          extra={(c) =>
+            c.code && (
+              <Button variant="ghost" size="sm" asChild>
+                <Link href={`/outlet/${slug}/coupons/${encodeURIComponent(c.code)}`}>Sales</Link>
+              </Button>
+            )
+          }
+        />
+        <AdminPagination
+          page={at.page}
+          totalPages={at.pages(total)}
+          total={total}
+          pathname={`/outlet/${slug}/coupons`}
+          searchParams={search}
+          noun={["coupon", "coupons"]}
         />
       </Panel>
     </>

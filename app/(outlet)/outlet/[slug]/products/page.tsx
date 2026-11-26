@@ -7,13 +7,24 @@ import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
 import { Button } from "@/components/ui/button";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
+import { AdminPagination } from "@/components/admin/admin-pagination";
+import { pageSlice } from "@/lib/validation";
 
-export default async function OutletProductsPage(props: { params: Promise<{ slug: string }> }) {
+export default async function OutletProductsPage(props: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug } = await props.params;
+  const search = (await props.searchParams) ?? {};
   const access = await requireOutletPage(slug);
 
+  const where = { ownerOutletId: access.outlet.id, kind: "OUTLET" };
+  const at = pageSlice(search.page, 20);
+  const total = await prisma.product.count({ where });
   const products = await prisma.product.findMany({
-    where: { ownerOutletId: access.outlet.id, kind: "OUTLET" },
+    where,
+    skip: at.skip,
+    take: at.take,
     select: {
       id: true,
       name: true,
@@ -22,7 +33,7 @@ export default async function OutletProductsPage(props: { params: Promise<{ slug
       variants: { select: { price: true }, orderBy: { sortOrder: "asc" } },
       _count: { select: { variants: true } },
     },
-    orderBy: { updatedAt: "desc" },
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
   });
   const pendingEdits = new Set(
     (
@@ -47,7 +58,7 @@ export default async function OutletProductsPage(props: { params: Promise<{ slug
       <PageHeader
         title="My products"
         description="Plants and things only your nursery sells. Each one is checked by our catalogue team before customers see it; your price and stock are yours to change any time."
-        actions={products.length > 0 && newProduct}
+        actions={total > 0 && newProduct}
       />
       <Panel bodyClassName="p-0">
         {products.length === 0 ? (
@@ -85,6 +96,14 @@ export default async function OutletProductsPage(props: { params: Promise<{ slug
             ))}
           </ul>
         )}
+        <AdminPagination
+          page={at.page}
+          totalPages={at.pages(total)}
+          total={total}
+          pathname={`/outlet/${slug}/products`}
+          searchParams={search}
+          noun={["product", "products"]}
+        />
       </Panel>
     </>
   );

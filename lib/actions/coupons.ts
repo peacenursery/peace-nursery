@@ -3,8 +3,8 @@
 import { prisma } from "@/lib/prisma";
 import { can, requirePermission } from "@/lib/auth-guard";
 import { invalidateRules } from "@/lib/cache/invalidate";
-import { isHighRiskRule } from "@/lib/constants";
-import { parseOrThrow } from "@/lib/validation";
+import { ADMIN_ITEMS_PER_PAGE, isHighRiskRule } from "@/lib/constants";
+import { pageSlice, parseOrThrow } from "@/lib/validation";
 import { simpleCouponRule, simpleCouponSchema, type SimpleCouponInput } from "@/lib/coupon-rule";
 
 /**
@@ -51,16 +51,32 @@ export async function createStoreCoupon(input: SimpleCouponInput) {
   return { id: rule.id, live: !needsApproval };
 }
 
-/** Peace Nursery's coupons (not the shops' own), newest first. */
-export async function getStoreCoupons() {
+/**
+ * One page of Peace Nursery's coupons (not the shops' own), newest first,
+ * with totals across all of them: how many, how many are live, and the
+ * discount they have given.
+ */
+export async function getStoreCoupons(pageNo: unknown = 1) {
   await requirePermission("coupon", "read");
-  const rules = await prisma.commerceRule.findMany({
-    where: { type: "COUPON_RULE", ownerOutletId: null, status: { not: "ARCHIVED" }, couponCode: { isNot: null } },
-    include: { couponCode: { include: { redemptions: { select: { amount: true } } } } },
-    orderBy: { createdAt: "desc" },
-    take: 100,
-  });
-  return rules.map((r) => ({
+  const page = pageSlice(pageNo, ADMIN_ITEMS_PER_PAGE);
+  const where = { type: "COUPON_RULE", ownerOutletId: null, status: { not: "ARCHIVED" }, couponCode: { isNot: null } };
+  const now = new Date();
+  const [rules, total, live, given] = await Promise.all([
+    prisma.commerceRule.findMany({
+      where,
+      include: { couponCode: { include: { redemptions: { select: { amount: true } } } } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: page.skip,
+      take: page.take,
+    }),
+    prisma.commerceRule.count({ where }),
+    prisma.commerceRule.count({ where: { ...where, status: "ACTIVE", OR: [{ endAt: null }, { endAt: { gte: now } }] } }),
+    prisma.couponRedemption.aggregate({
+      where: { couponCode: { rule: { type: "COUPON_RULE", ownerOutletId: null, status: { not: "ARCHIVED" } } } },
+      _sum: { amount: true },
+    }),
+  ]);
+  const rows = rules.map((r) => ({
     id: r.id,
     code: r.couponCode!.code,
     status: r.status,
@@ -74,4 +90,5 @@ export async function getStoreCoupons() {
     endAt: r.endAt,
     discountGiven: r.couponCode!.redemptions.reduce((s, x) => s + Number(x.amount), 0),
   }));
+  return { rows, total, live, given: Number(given._sum.amount ?? 0) };
 }

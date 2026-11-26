@@ -144,6 +144,15 @@ export function safePageNumber(value: unknown, max = 10_000): number {
   return Math.min(Math.trunc(n), max);
 }
 
+/**
+ * One page of a list, from a `?page=` value: pass `skip`/`take` to Prisma,
+ * then `pages(total)` to AdminPagination. Server-side, so only the page is loaded.
+ */
+export function pageSlice(value: unknown, perPage = 20) {
+  const page = safePageNumber(value);
+  return { page, perPage, skip: (page - 1) * perPage, take: perPage, pages: (total: number) => Math.max(1, Math.ceil(total / perPage)) };
+}
+
 /** Constrains a URL value to a known set, falling back to a default. */
 export function safeEnum<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
   return typeof value === "string" && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;

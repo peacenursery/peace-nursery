@@ -19,8 +19,10 @@ import {
   optionalTextSchema,
   parseOrError,
   parseOrThrow,
+  pageSlice,
   stripNullBytes,
 } from "@/lib/validation";
+import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
 
 const giftCardCodeSchema = z
   .string({ message: "A gift card code is required" })
@@ -123,16 +125,35 @@ export async function setGiftCardStatus(id: string, status: "ACTIVE" | "DISABLED
   return card;
 }
 
-export async function getGiftCards() {
+/**
+ * One page of gift cards, newest first, with totals across all of them:
+ * how many, how many active cards still hold money, and that unspent balance.
+ */
+export async function getGiftCards(pageNo: unknown = 1) {
   await requirePermission("order", "read");
+  const page = pageSlice(pageNo, ADMIN_ITEMS_PER_PAGE);
 
-  const cards = await prisma.giftCard.findMany({
-    include: { transactions: { select: { amount: true } } },
-    orderBy: { createdAt: "desc" },
-    take: 200,
-  });
+  const [cards, total, [open]] = await Promise.all([
+    prisma.giftCard.findMany({
+      include: { transactions: { select: { amount: true } } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: page.skip,
+      take: page.take,
+    }),
+    prisma.giftCard.count(),
+    // Balance = initial + transactions (spends are negative), active cards only.
+    prisma.$queryRaw<[{ active: bigint; outstanding: string | null }]>`
+      SELECT COUNT(*) FILTER (WHERE bal > 0) AS active, SUM(bal)::text AS outstanding
+      FROM (
+        SELECT g."initialAmount" + COALESCE(SUM(t.amount), 0) AS bal
+        FROM "GiftCard" g LEFT JOIN "GiftCardTransaction" t ON t."giftCardId" = g.id
+        WHERE g.status = 'ACTIVE'
+        GROUP BY g.id
+      ) b
+    `,
+  ]);
 
-  return cards.map((c) => {
+  const rows = cards.map((c) => {
     const spent = c.transactions.reduce((s, t) => s + Number(t.amount), 0);
     return {
       id: c.id,
@@ -147,6 +168,7 @@ export async function getGiftCards() {
       usageCount: c.transactions.length,
     };
   });
+  return { rows, total, active: Number(open?.active ?? 0), outstanding: Number(open?.outstanding ?? 0) };
 }
 
 // ─── Customer ────────────────────────────────

@@ -3,7 +3,8 @@
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { getPointsBalance } from "@/lib/loyalty";
-import { POINTS_REASONS } from "@/lib/constants";
+import { ACCOUNT_ITEMS_PER_PAGE, POINTS_REASONS } from "@/lib/constants";
+import { pageSlice } from "@/lib/validation";
 
 /**
  * Customer-facing reads of the Peace Points ledger. Everything scopes by the
@@ -50,14 +51,17 @@ export async function getMyPointsSummary(): Promise<{
   };
 }
 
-export async function getMyPointsHistory(limit = 50) {
+/** The signed-in customer's points lines, newest first: the latest `limit`, or `page` of ACCOUNT_ITEMS_PER_PAGE when given. */
+export async function getMyPointsHistory(limit = 50, page?: number) {
   const session = await auth();
   if (!session?.user?.id) return [];
+  const slice = page === undefined ? undefined : pageSlice(page, ACCOUNT_ITEMS_PER_PAGE);
 
   return prisma.pointsLedger.findMany({
     where: { userId: session.user.id },
-    orderBy: { createdAt: "desc" },
-    take: limit,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: slice?.skip,
+    take: slice?.take ?? Math.min(Math.max(1, Math.trunc(Number(limit)) || 50), 200),
     select: {
       id: true,
       delta: true,

@@ -8,24 +8,33 @@ import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { AreaRequestForm, CodSwitch, DeliveryFeesForm } from "@/components/outlet/delivery-forms";
 import { AreasMapPanel } from "@/components/shared/areas-map-loader";
+import { AdminPagination } from "@/components/admin/admin-pagination";
+import { pageSlice } from "@/lib/validation";
 
 const date = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
 
 type AreaPayload = { name?: string };
 
-export default async function OutletDeliveryPage(props: { params: Promise<{ slug: string }> }) {
+export default async function OutletDeliveryPage(props: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug } = await props.params;
+  const search = (await props.searchParams) ?? {};
   const access = await requireOutletPage(slug);
   if (!outletCan(access, "outlet_delivery", "update")) notFound();
   const outletId = access.outlet.id;
+  const requestsAt = pageSlice(search.requestsPage, 10);
 
-  const [areas, requests, rules, outlet] = await Promise.all([
+  const [areas, requests, requestCount, rules, outlet] = await Promise.all([
     prisma.serviceArea.findMany({ where: { outletId }, orderBy: { createdAt: "asc" } }),
     prisma.changeRequest.findMany({
       where: { outletId, kind: "SERVICE_AREA" },
-      orderBy: { createdAt: "desc" },
-      take: 10,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: requestsAt.skip,
+      take: requestsAt.take,
     }),
+    prisma.changeRequest.count({ where: { outletId, kind: "SERVICE_AREA" } }),
     prisma.commerceRule.findMany({
       where: {
         type: "DELIVERY_RULE",
@@ -109,7 +118,7 @@ export default async function OutletDeliveryPage(props: { params: Promise<{ slug
         <AreaRequestForm slug={slug} />
       </Panel>
 
-      {requests.length > 0 && (
+      {requestCount > 0 && (
         <Panel title="Your requests" bodyClassName="p-0">
           <ul className="divide-y">
             {requests.map((r) => (
@@ -121,6 +130,15 @@ export default async function OutletDeliveryPage(props: { params: Promise<{ slug
               </li>
             ))}
           </ul>
+          <AdminPagination
+            page={requestsAt.page}
+            totalPages={requestsAt.pages(requestCount)}
+            total={requestCount}
+            pathname={`/outlet/${slug}/delivery`}
+            searchParams={search}
+            param="requestsPage"
+            noun={["request", "requests"]}
+          />
         </Panel>
       )}
     </>

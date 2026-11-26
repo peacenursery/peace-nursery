@@ -7,6 +7,8 @@ import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { ListingForm } from "@/components/outlet/listing-form";
+import { AdminPagination } from "@/components/admin/admin-pagination";
+import { pageSlice } from "@/lib/validation";
 
 const LISTING_LABELS: Record<string, string> = {
   PENDING: "In review",
@@ -15,15 +17,23 @@ const LISTING_LABELS: Record<string, string> = {
   PAUSED: "Paused",
 };
 
-export default async function OutletListingsPage(props: { params: Promise<{ slug: string }> }) {
+export default async function OutletListingsPage(props: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug } = await props.params;
+  const search = (await props.searchParams) ?? {};
   const access = await requireOutletPage(slug);
   if (!outletCan(access, "outlet_listing", "update")) notFound();
   const outletId = access.outlet.id;
+  const listed = { outletId, variant: { product: { kind: "PLATFORM" } } };
+  const at = pageSlice(search.page, 20);
 
-  const [listings, catalogue] = await Promise.all([
+  const [listings, total, catalogue] = await Promise.all([
     prisma.inventory.findMany({
-      where: { outletId, variant: { product: { kind: "PLATFORM" } } },
+      where: listed,
+      skip: at.skip,
+      take: at.take,
       include: {
         variant: {
           select: {
@@ -34,8 +44,9 @@ export default async function OutletListingsPage(props: { params: Promise<{ slug
           },
         },
       },
-      orderBy: { updatedAt: "desc" },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     }),
+    prisma.inventory.count({ where: listed }),
     // ponytail: one select of every platform variant. A search box takes its
     // place once the catalogue runs to hundreds.
     prisma.productVariant.findMany({
@@ -80,7 +91,7 @@ export default async function OutletListingsPage(props: { params: Promise<{ slug
         </Panel>
       )}
 
-      <Panel title={`Your listings (${listings.length})`} bodyClassName="p-0">
+      <Panel title={`Your listings (${total})`} bodyClassName="p-0">
         {listings.length === 0 ? (
           <EmptyRow message="Nothing listed yet" hint="Choose a catalogue product above and set what you're paid for it." />
         ) : (
@@ -127,6 +138,14 @@ export default async function OutletListingsPage(props: { params: Promise<{ slug
             ))}
           </ul>
         )}
+        <AdminPagination
+          page={at.page}
+          totalPages={at.pages(total)}
+          total={total}
+          pathname={`/outlet/${slug}/listings`}
+          searchParams={search}
+          noun={["listing", "listings"]}
+        />
       </Panel>
     </>
   );

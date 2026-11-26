@@ -4,6 +4,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/customer/empty-state";
 import { TrendingUp } from "lucide-react";
 import { getProducts } from "@/lib/actions/products";
+import { AdminPagination } from "@/components/admin/admin-pagination";
 import { getCategories } from "@/lib/actions/categories";
 import { getTrendingSearches } from "@/lib/actions/analytics";
 import { ProductCard } from "@/components/customer/product-card";
@@ -33,6 +34,7 @@ export default async function SearchPage(props: {
     q
       ? getProducts({
           search: q,
+          page: Number(searchParams.page) || 1,
           status: "PUBLISHED",
           // Search only finds what this pincode can receive.
           available: catalogueWhere(visitor.coverage),
@@ -144,6 +146,9 @@ export default async function SearchPage(props: {
               body="We stock about ten things, so it may simply not be one of them yet."
               action={{ href: "/shop", label: "Browse the shop" }}
             />
+          )}
+          {result.total > 0 && (
+            <AdminPagination page={result.page} totalPages={result.totalPages} total={result.total} pathname="/search" searchParams={searchParams} noun={["result", "results"]} />
           )}
         </div>
       )}

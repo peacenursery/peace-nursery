@@ -3,16 +3,25 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { MapPin, PackageCheck, Store } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { pageSlice } from "@/lib/validation";
+import { AdminPagination } from "@/components/admin/admin-pagination";
 
 export const metadata = { title: "Our nurseries", alternates: { canonical: "/stores" } };
 
 /** Every live store, with the one number anyone can check: orders delivered. */
-export default async function StoresPage() {
-  const outlets = await prisma.outlet.findMany({
-    where: { status: "ACTIVE" },
-    select: { id: true, slug: true, name: true, type: true, city: true, state: true, logo: true, about: true },
-    orderBy: [{ type: "asc" }, { name: "asc" }],
-  });
+export default async function StoresPage(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const search = await props.searchParams;
+  const at = pageSlice(search.page, 24);
+  const [outlets, total] = await Promise.all([
+    prisma.outlet.findMany({
+      where: { status: "ACTIVE" },
+      select: { id: true, slug: true, name: true, type: true, city: true, state: true, logo: true, about: true },
+      orderBy: [{ type: "asc" }, { name: "asc" }, { id: "asc" }],
+      skip: at.skip,
+      take: at.take,
+    }),
+    prisma.outlet.count({ where: { status: "ACTIVE" } }),
+  ]);
   const delivered = await prisma.delivery.groupBy({
     by: ["outletId"],
     where: { status: "DELIVERED", outletId: { in: outlets.map((o) => o.id) } },
@@ -54,6 +63,7 @@ export default async function StoresPage() {
           </li>
         ))}
       </ul>
+      <AdminPagination page={at.page} totalPages={at.pages(total)} total={total} pathname="/stores" searchParams={search} noun={["nursery", "nurseries"]} />
     </div>
   );
 }

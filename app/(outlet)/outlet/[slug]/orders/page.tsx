@@ -12,6 +12,8 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { DeliveryActions } from "@/components/outlet/delivery-actions";
 import { ConfirmCashButton } from "@/components/outlet/confirm-cash-button";
 import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
+import { AdminPagination } from "@/components/admin/admin-pagination";
+import { pageSlice } from "@/lib/validation";
 
 const time = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
@@ -32,8 +34,12 @@ const RIDER_PICKABLE: string[] = ["ACCEPTED", "PREPARING", "READY", "DELIVERY_FA
  * then the ones being worked on. Customer contact shows only while the
  * delivery is open — the outlet needs it to deliver, not afterwards.
  */
-export default async function OutletOrdersPage(props: { params: Promise<{ slug: string }> }) {
+export default async function OutletOrdersPage(props: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug } = await props.params;
+  const search = (await props.searchParams) ?? {};
   const access = await requireOutletPage(slug);
   if (!outletCan(access, "outlet_order", "read")) notFound();
 
@@ -41,12 +47,16 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
   await expireDeliveryDeadlines().catch((error) => console.error("[orders] deadline sweep failed", error));
 
   const weekAgo = daysAgo(7);
-  const [riders, complaints, cash] = await Promise.all([
+  const doneAt = pageSlice(search.page, 20);
+  const complaintsAt = pageSlice(search.complaintsPage, 10);
+  const complaintWhere = { delivery: { outletId: access.outlet.id }, createdAt: { gt: daysAgo(60) } };
+  const deliveredWhere = { outletId: access.outlet.id, status: "DELIVERED" };
+  const [riders, complaints, complaintCount, cash, doneThisWeek, doneTotal] = await Promise.all([
     outletRiders(access.outlet.id),
     // Complaints on this outlet's deliveries (plan §10): the customer's
     // photos and what was decided, nothing about the customer themselves.
     prisma.returnRequest.findMany({
-      where: { delivery: { outletId: access.outlet.id }, createdAt: { gt: daysAgo(60) } },
+      where: complaintWhere,
       select: {
         id: true,
         reason: true,
@@ -60,45 +70,53 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
         createdAt: true,
         order: { select: { orderNumber: true, items: { select: { id: true, name: true, quantity: true } } } },
       },
-      orderBy: { createdAt: "desc" },
-      take: 30,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: complaintsAt.skip,
+      take: complaintsAt.take,
     }),
+    prisma.returnRequest.count({ where: complaintWhere }),
     prisma.cashCollection.groupBy({
       by: ["riderId"],
       where: { outletId: access.outlet.id, mode: "CASH", depositedAt: null },
       _sum: { amount: true },
       _count: true,
     }),
+    prisma.delivery.count({ where: { ...deliveredWhere, deliveredAt: { gt: weekAgo } } }),
+    prisma.delivery.count({ where: deliveredWhere }),
   ]);
   const riderOptions = riders.map((r) => ({ id: r.id, label: r.name ?? r.email ?? r.phone ?? "Rider" }));
   const riderName = (id: string | null) => riderOptions.find((r) => r.id === id)?.label ?? null;
-  const deliveries = await prisma.delivery.findMany({
-    where: {
-      outletId: access.outlet.id,
-      OR: [
-        { status: { in: OPEN_DELIVERY_STATUSES } },
-        { status: "DELIVERED", deliveredAt: { gt: weekAgo } },
-      ],
-    },
-    include: {
-      items: { where: { cancelledAt: null }, select: { id: true, name: true, quantity: true } },
-      order: {
-        select: {
-          orderNumber: true,
-          createdAt: true,
-          notes: true,
-          address: {
-            select: { name: true, phone: true, addressLine1: true, addressLine2: true, city: true, pincode: true },
-          },
+  const include = {
+    items: { where: { cancelledAt: null }, select: { id: true, name: true, quantity: true } },
+    order: {
+      select: {
+        orderNumber: true,
+        createdAt: true,
+        notes: true,
+        address: {
+          select: { name: true, phone: true, addressLine1: true, addressLine2: true, city: true, pincode: true },
         },
       },
     },
-    orderBy: [{ offerExpiresAt: "asc" }, { createdAt: "asc" }],
-  });
+  } as const;
+  // Open deliveries all show: each needs someone. Delivered ones are history, a page at a time.
+  const [deliveries, done] = await Promise.all([
+    prisma.delivery.findMany({
+      where: { outletId: access.outlet.id, status: { in: OPEN_DELIVERY_STATUSES } },
+      include,
+      orderBy: [{ offerExpiresAt: "asc" }, { createdAt: "asc" }],
+    }),
+    prisma.delivery.findMany({
+      where: deliveredWhere,
+      include,
+      orderBy: [{ deliveredAt: "desc" }, { id: "desc" }],
+      skip: doneAt.skip,
+      take: doneAt.take,
+    }),
+  ]);
 
   const offered = deliveries.filter((d) => d.status === "OFFERED");
   const working = deliveries.filter((d) => d.status !== "OFFERED" && d.status !== "DELIVERED");
-  const done = deliveries.filter((d) => d.status === "DELIVERED");
   const canAccept = outletCan(access, "outlet_order", "accept");
   const canUpdate = outletCan(access, "outlet_order", "update");
 
@@ -185,7 +203,7 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="New, to accept" value={offered.length} tone={offered.length ? "warning" : "default"} />
         <StatTile label="In progress" value={working.length} />
-        <StatTile label="Delivered this week" value={done.length} />
+        <StatTile label="Delivered this week" value={doneThisWeek} />
         <StatTile
           label="Cash with riders"
           value={`₹${cash.reduce((n, c) => n + Number(c._sum.amount ?? 0), 0).toLocaleString("en-IN")}`}
@@ -226,12 +244,20 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
           </ul>
         </Panel>
       )}
-      {done.length > 0 && (
-        <Panel title="Delivered this week" bodyClassName="p-0">
+      {doneTotal > 0 && (
+        <Panel title="Delivered" description="Newest first." bodyClassName="p-0">
           <ul className="divide-y">{done.map(card)}</ul>
+          <AdminPagination
+            page={doneAt.page}
+            totalPages={doneAt.pages(doneTotal)}
+            total={doneTotal}
+            pathname={`/outlet/${slug}/orders`}
+            searchParams={search}
+            noun={["delivery", "deliveries"]}
+          />
         </Panel>
       )}
-      {complaints.length > 0 && (
+      {complaintCount > 0 && (
         <Panel
           title="Complaints"
           description="What customers reported about your deliveries, last 60 days. Upheld ones you were at fault for count against your quality score."
@@ -264,6 +290,15 @@ export default async function OutletOrdersPage(props: { params: Promise<{ slug: 
               </li>
             ))}
           </ul>
+          <AdminPagination
+            page={complaintsAt.page}
+            totalPages={complaintsAt.pages(complaintCount)}
+            total={complaintCount}
+            pathname={`/outlet/${slug}/orders`}
+            searchParams={search}
+            param="complaintsPage"
+            noun={["complaint", "complaints"]}
+          />
         </Panel>
       )}
     </>

@@ -19,12 +19,18 @@ import { simpleCouponRule, simpleCouponSchema, type SimpleCouponInput } from "@/
  * Nursery's own.
  */
 
-export async function getOutletCoupons(slug: string) {
+/** `paging` loads one page (skip/take); without it, every coupon. */
+export async function getOutletCoupons(slug: string, paging?: { skip: number; take: number }) {
   const access = await requireOutlet(slug, "outlet_coupon", "manage");
   const rules = await prisma.commerceRule.findMany({
     where: { ownerOutletId: access.outlet.id, type: "COUPON_RULE" },
     include: { couponCode: { include: { redemptions: { select: { amount: true } } } } },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    // A server action: paging comes from the client, so it's clamped.
+    ...(paging && {
+      skip: Math.max(0, Math.trunc(Number(paging.skip)) || 0),
+      take: Math.min(100, Math.max(1, Math.trunc(Number(paging.take)) || 1)),
+    }),
   });
   return rules.map((r) => ({
     id: r.id,

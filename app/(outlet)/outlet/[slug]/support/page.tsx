@@ -7,14 +7,25 @@ import { getOutletTickets } from "@/lib/actions/support";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { NewOutletTicket } from "@/components/outlet/new-outlet-ticket";
+import { AdminPagination } from "@/components/admin/admin-pagination";
+import { prisma } from "@/lib/prisma";
+import { pageSlice } from "@/lib/validation";
 
 const date = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /** The outlet's line to Peace Nursery: payouts, listings, a stuck order, anything. */
-export default async function OutletSupportPage(props: { params: Promise<{ slug: string }> }) {
+export default async function OutletSupportPage(props: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug } = await props.params;
-  await requireOutletPage(slug);
-  const tickets = await getOutletTickets(slug);
+  const search = (await props.searchParams) ?? {};
+  const access = await requireOutletPage(slug);
+  const at = pageSlice(search.page, 20);
+  const [tickets, total] = await Promise.all([
+    getOutletTickets(slug, { skip: at.skip, take: at.take }),
+    prisma.supportTicket.count({ where: { outletId: access.outlet.id } }),
+  ]);
 
   return (
     <>
@@ -53,6 +64,14 @@ export default async function OutletSupportPage(props: { params: Promise<{ slug:
             ))}
           </ul>
         )}
+        <AdminPagination
+          page={at.page}
+          totalPages={at.pages(total)}
+          total={total}
+          pathname={`/outlet/${slug}/support`}
+          searchParams={search}
+          noun={["conversation", "conversations"]}
+        />
       </Panel>
     </>
   );

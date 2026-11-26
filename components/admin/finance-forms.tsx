@@ -34,9 +34,11 @@ function useSave() {
 /** Credit (+) or charge (−) an outlet, with the reason kept in the audit log. */
 export function AdjustForm({ outletId }: { outletId: string }) {
   const [open, setOpen] = useState(false);
+  const [direction, setDirection] = useState<"" | "add" | "take">("");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const { pending, save } = useSave();
+  const rupees = Math.abs(Number(amount));
 
   if (!open) {
     return (
@@ -50,31 +52,46 @@ export function AdjustForm({ outletId }: { outletId: string }) {
       className="flex flex-wrap items-end gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        save(() => adjustOutletBalance({ outletId, amount: Number(amount), note }), "Ledger adjusted", () => {
+        const signed = direction === "take" ? -rupees : rupees;
+        save(() => adjustOutletBalance({ outletId, amount: signed, note }), "Ledger adjusted", () => {
           setOpen(false);
+          setDirection("");
           setAmount("");
           setNote("");
         });
       }}
     >
+      <select
+        aria-label="Add to or take from the wallet"
+        className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
+        value={direction}
+        onChange={(e) => setDirection(e.target.value as typeof direction)}
+        required
+      >
+        <option value="" disabled>
+          Add or take?
+        </option>
+        <option value="add">Add to wallet (we owe them more)</option>
+        <option value="take">Take from wallet (they owe us)</option>
+      </select>
       <Input
-        aria-label="Amount in rupees, minus to charge the outlet"
-        placeholder="₹ (− to charge)"
+        aria-label="Amount in rupees"
+        placeholder="₹"
         inputMode="decimal"
-        className="h-8 w-32"
+        className="h-8 w-24"
         value={amount}
         onChange={(e) => setAmount(e.target.value)}
         required
       />
       <Input
         aria-label="Reason"
-        placeholder="Reason, e.g. cash paid in"
+        placeholder={direction === "take" ? "Reason, e.g. damaged plant charge" : "Reason, e.g. cash they paid back"}
         className="h-8 w-56"
         value={note}
         onChange={(e) => setNote(e.target.value)}
         required
       />
-      <Button type="submit" disabled={pending || !Number(amount) || !note.trim()}>
+      <Button type="submit" disabled={pending || !direction || !rupees || !note.trim()}>
         <ButtonSpinner pending={pending} />
         Save
       </Button>

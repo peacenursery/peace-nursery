@@ -3,7 +3,8 @@
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
-import { idSchema, parseOrError } from "@/lib/validation";
+import { idSchema, pageSlice, parseOrError } from "@/lib/validation";
+import { ACCOUNT_ITEMS_PER_PAGE } from "@/lib/constants";
 
 export async function addToWishlist(productId: string) {
   try {
@@ -60,11 +61,15 @@ export async function removeFromWishlist(productId: string) {
   }
 }
 
-export async function getWishlist() {
+/** The signed-in customer's saved products, newest first. `page` given: that page only (ACCOUNT_ITEMS_PER_PAGE). */
+export async function getWishlist(page?: number) {
   const session = await auth();
   if (!session?.user?.id) return [];
+  const slice = page === undefined ? undefined : pageSlice(page, ACCOUNT_ITEMS_PER_PAGE);
 
   return prisma.wishlistItem.findMany({
+    skip: slice?.skip,
+    take: slice?.take,
     where: { userId: session.user.id },
     include: {
       product: {
@@ -80,7 +85,7 @@ export async function getWishlist() {
         },
       },
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
 }
 

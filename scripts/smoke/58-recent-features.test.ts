@@ -529,7 +529,7 @@ describe("outlet ↔ Peace Nursery support", () => {
   test("support staff see it in the queue tagged with the outlet, and their reply reaches the outlet", async () => {
     const queue = await callAction(SUPPORT, "getSupportQueue", [], as(support));
     ok(queue);
-    const row = (queue.value as Array<{ id: string; outlet: { name: string } | null }>).find((t) => t.id === ticketId);
+    const row = (queue.value as { rows: Array<{ id: string; outlet: { name: string } | null }> }).rows.find((t) => t.id === ticketId);
     expect(row?.outlet?.name).toBeTruthy();
 
     ok(await callAction(SUPPORT, "sendTicketMessage", [{ ticketId, body: "Replacement on the way." }], as(support)));

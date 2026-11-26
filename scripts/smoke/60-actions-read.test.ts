@@ -625,7 +625,7 @@ describe("lib/actions/gift-cards.ts", () => {
   test.skipIf(!hasAction(file, "getGiftCards"))("getGiftCards() admin", async () => {
     const r = await callAction(file, "getGiftCards", [], { cookie: admin.cookie, ip: IP });
     assertOk(file, "getGiftCards", r);
-    expect(Array.isArray(r.value), JSON.stringify(r.value)).toBe(true);
+    expect(Array.isArray((r.value as { rows?: unknown }).rows), JSON.stringify(r.value)).toBe(true);
   }, T);
 
   test.skipIf(!hasAction(file, "checkGiftCard"))("checkGiftCard() customer, bogus code", async () => {
@@ -830,7 +830,7 @@ describe("lib/actions/inventory.ts", () => {
   test.skipIf(!hasAction(file, "getInventory"))("getInventory() admin, no args", async () => {
     const r = await callAction(file, "getInventory", [], { cookie: admin.cookie, ip: IP });
     assertOk(file, "getInventory", r);
-    expect(Array.isArray(r.value), JSON.stringify(r.value)).toBe(true);
+    expect(Array.isArray((r.value as { rows?: unknown }).rows), JSON.stringify(r.value)).toBe(true);
   }, TL);
 
   test.skipIf(!hasAction(file, "getInventory") || !outletId)(
@@ -838,7 +838,7 @@ describe("lib/actions/inventory.ts", () => {
     async () => {
       const r = await callAction(file, "getInventory", [outletId], { cookie: admin.cookie, ip: IP });
       assertOk(file, "getInventory", r);
-      expect(Array.isArray(r.value), JSON.stringify(r.value)).toBe(true);
+      expect(Array.isArray((r.value as { rows?: unknown }).rows), JSON.stringify(r.value)).toBe(true);
     },
     TL,
   );

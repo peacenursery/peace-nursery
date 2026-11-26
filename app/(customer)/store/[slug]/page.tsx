@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getProducts } from "@/lib/actions/products";
+import { AdminPagination } from "@/components/admin/admin-pagination";
 import { getRatingsForProducts } from "@/lib/actions/reviews";
 import { outletCatalogueWhere, visitorCatalogue } from "@/lib/delivery-availability";
 import { qualityScore } from "@/lib/quality";
@@ -139,24 +140,29 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
  * customers, speed, acceptance, complaint-free rate and reviews from people
  * who received their order from this store.
  */
-export default async function StorePage(props: { params: Promise<{ slug: string }> }) {
+export default async function StorePage(props: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug } = await props.params;
+  const search = await props.searchParams;
   const store = await loadStore(slug);
   if (!store) notFound();
 
-  const [{ data: products }, visitor, record] = await Promise.all([
+  const [listing, visitor, record] = await Promise.all([
     getProducts({
       status: "PUBLISHED",
       available: outletCatalogueWhere(store.id),
-      limit: 120,
+      page: Number(search.page) || 1,
+      limit: 48,
       sort: "name",
       order: "asc",
-      withTotal: false,
       withCategories: true,
     }),
     visitorCatalogue(),
     trackRecord(store.id),
   ]);
+  const products = listing.data;
   const ratings = await getRatingsForProducts(products.map((p) => p.id));
   const reachesVisitor = visitor.coverage.local.some((o) => o.id === store.id);
   const own = store.type === "OWN";
@@ -276,6 +282,9 @@ export default async function StorePage(props: { params: Promise<{ slug: string 
                   </div>
                 </section>
               ))
+            )}
+            {listing.total > 0 && (
+              <AdminPagination page={listing.page} totalPages={listing.totalPages} total={listing.total} pathname={`/store/${slug}`} searchParams={search} noun={["product", "products"]} />
             )}
 
             <section aria-labelledby="reviews">

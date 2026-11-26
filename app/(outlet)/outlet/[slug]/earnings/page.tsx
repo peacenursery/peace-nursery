@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
-import { walletSummary } from "@/lib/settlement";
+import { ledgerPage, walletSummary } from "@/lib/settlement";
+import { pageSlice } from "@/lib/validation";
+import { AdminPagination } from "@/components/admin/admin-pagination";
 import { daysAgo } from "@/lib/outlet-products";
 import {
   LEDGER_KIND_EXPLAINED,
@@ -34,8 +36,12 @@ const EARNED_KINDS = [
  * Online payments come to Peace Nursery; the outlet asks for its share and
  * Peace Nursery pays it offline (lib/settlement.ts).
  */
-export default async function OutletEarningsPage(props: { params: Promise<{ slug: string }> }) {
+export default async function OutletEarningsPage(props: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug } = await props.params;
+  const search = (await props.searchParams) ?? {};
   const access = await requireOutletPage(slug);
   if (!outletCan(access, "outlet_earnings", "read")) notFound();
   const outletId = access.outlet.id;
@@ -51,40 +57,26 @@ export default async function OutletEarningsPage(props: { params: Promise<{ slug
     );
   }
 
-  const [wallet, entries, requests, earned] = await Promise.all([
+  const statementAt = pageSlice(search.page, 25);
+  const requestsAt = pageSlice(search.requestsPage, 10);
+  const [wallet, statement, requests, requestCount, open, earned] = await Promise.all([
     walletSummary(outletId),
-    prisma.outletLedgerEntry.findMany({
+    ledgerPage({ outletId, skip: statementAt.skip, take: statementAt.take }),
+    prisma.withdrawalRequest.findMany({
       where: { outletId },
-      include: { delivery: { select: { order: { select: { orderNumber: true } } } } },
-      orderBy: { createdAt: "desc" },
-      take: 200,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: requestsAt.skip,
+      take: requestsAt.take,
     }),
-    prisma.withdrawalRequest.findMany({ where: { outletId }, orderBy: { createdAt: "desc" }, take: 10 }),
+    prisma.withdrawalRequest.count({ where: { outletId } }),
+    prisma.withdrawalRequest.findFirst({ where: { outletId, status: "REQUESTED" } }),
     prisma.outletLedgerEntry.findMany({
       where: { outletId, kind: { in: EARNED_KINDS }, createdAt: { gte: daysAgo(30) } },
       select: { createdAt: true, amount: true },
     }),
   ]);
-  const open = requests.find((r) => r.status === "REQUESTED");
-
-  // One group per delivered order, newest first; withdrawals and
-  // adjustments stand alone.
-  type Entry = (typeof entries)[number];
-  const groups: Array<{ key: string; orderNumber: string | null; entries: Entry[] }> = [];
-  const byDelivery = new Map<string, (typeof groups)[number]>();
-  for (const e of entries) {
-    if (e.deliveryId && e.kind !== "WITHDRAWAL" && e.kind !== "ADJUSTMENT") {
-      let g = byDelivery.get(e.deliveryId);
-      if (!g) {
-        g = { key: e.deliveryId, orderNumber: e.delivery?.order.orderNumber ?? null, entries: [] };
-        byDelivery.set(e.deliveryId, g);
-        groups.push(g);
-      }
-      g.entries.push(e);
-    } else {
-      groups.push({ key: e.id, orderNumber: null, entries: [e] });
-    }
-  }
+  // One group per delivered order, newest first; withdrawals and adjustments stand alone.
+  const { groups } = statement;
   const now = new Date();
 
   const tiles = [
@@ -139,7 +131,7 @@ export default async function OutletEarningsPage(props: { params: Promise<{ slug
         )}
       </Panel>
 
-      {requests.length > 0 && (
+      {requestCount > 0 && (
         <Panel title="Your withdrawal requests" bodyClassName="p-0">
           <ul className="divide-y text-sm">
             {requests.map((r) => (
@@ -163,6 +155,15 @@ export default async function OutletEarningsPage(props: { params: Promise<{ slug
               </li>
             ))}
           </ul>
+          <AdminPagination
+            page={requestsAt.page}
+            totalPages={requestsAt.pages(requestCount)}
+            total={requestCount}
+            pathname={`/outlet/${slug}/earnings`}
+            searchParams={search}
+            param="requestsPage"
+            noun={["request", "requests"]}
+          />
         </Panel>
       )}
 
@@ -230,6 +231,14 @@ export default async function OutletEarningsPage(props: { params: Promise<{ slug
             })}
           </ul>
         )}
+        <AdminPagination
+          page={statementAt.page}
+          totalPages={statementAt.pages(statement.total)}
+          total={statement.total}
+          pathname={`/outlet/${slug}/earnings`}
+          searchParams={search}
+          noun={["row", "rows"]}
+        />
       </Panel>
     </>
   );
