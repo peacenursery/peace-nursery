@@ -1,0 +1,8 @@
+#!/bin/sh
+# Each deploy runs this as `postgres` inside the postgres container. Idempotent: creates the pgBackRest stanza,
+# proves WAL reaches R2 (fails the deploy if it doesn't), and takes the first full backup when there is none yet.
+set -eu
+pgbackrest stanza-create
+pgbackrest check
+pgbackrest info | grep -q 'full backup' || pgbackrest --type=full backup
+pgbackrest info

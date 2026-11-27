@@ -1,0 +1,50 @@
+# Production on the Oracle VM shared with other projects. infra/deploy.sh adds this file on top of docker-compose.yml.
+#
+# - The shared edge Caddy (separate stack, ~/edge) owns 80/443 and reaches the app over the external `edge` network as
+#   `peacenursery-app`, so this stack's own `caddy` is off (profile `standalone`, never started).
+# - Postgres runs infra/postgres (pgBackRest): every WAL segment goes to R2 within a minute (archive_timeout=60), plus
+#   the nightly base backups from the host crontab (infra/server-setup.sh). Restore: docs/DEPLOYMENT.md "Backups".
+services:
+  postgres:
+    build: ./postgres
+    image: peacenursery-postgres
+    # tini as PID 1. pgBackRest's async archiver forks a background process; with postgres as PID 1 that orphan is
+    # reaped by the postmaster, and a non-zero exit (R2 hiccup) would crash-restart the whole database.
+    init: true
+    environment:
+      # pgBackRest connects as this role (its default, "postgres", doesn't exist here)
+      PGBACKREST_PG1_USER: ${POSTGRES_USER:-peacenursery}
+      PGBACKREST_PG1_DATABASE: ${POSTGRES_DB:-peacenursery}
+      PGBACKREST_REPO1_S3_ENDPOINT: ${PGBACKREST_REPO1_S3_ENDPOINT:?set in infra/.env}
+      PGBACKREST_REPO1_S3_BUCKET: ${PGBACKREST_REPO1_S3_BUCKET:-pn-pgbackrest}
+      PGBACKREST_REPO1_PATH: /peacenursery
+      PGBACKREST_REPO1_S3_KEY: ${PGBACKREST_REPO1_S3_KEY:?set in infra/.env}
+      PGBACKREST_REPO1_S3_KEY_SECRET: ${PGBACKREST_REPO1_S3_KEY_SECRET:?set in infra/.env}
+      PGBACKREST_REPO1_CIPHER_PASS: ${PGBACKREST_REPO1_CIPHER_PASS:?set in infra/.env}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-256MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-1GB}
+      - -c
+      - max_connections=100
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=pgbackrest archive-push %p
+      - -c
+      - archive_timeout=60
+
+  app:
+    networks:
+      default: {}
+      edge:
+        aliases: [peacenursery-app]
+
+  caddy:
+    profiles: [standalone]
+
+networks:
+  edge:
+    external: true

@@ -2,3 +2,4 @@
 infra/crontab text eol=lf
 infra/Caddyfile text eol=lf
 Dockerfile text eol=lf
+infra/postgres/pgbackrest-ensure text eol=lf
