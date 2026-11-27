@@ -28,12 +28,24 @@ function createClient() {
 // brand new pg connection pool, while the old pool stayed open — so a long dev
 // session slowly accumulated idle connections until the database refused new
 // ones. In production the module is evaluated once, so the guard is inert.
-const globalForPrisma = globalThis as unknown as { __prisma?: PrismaClient };
+//
+// The guard is keyed on the generated PrismaClient class: after
+// `prisma generate` (a new column, a new model) the generated module is
+// re-evaluated with a new class, and the old cached client — which doesn't
+// know the new fields — is replaced instead of failing every query that uses
+// them until someone restarts `next dev`. The old one is left open, not
+// disconnected: modules that weren't reloaded may still hold it.
+const globalForPrisma = globalThis as unknown as { __prisma?: PrismaClient; __prismaClass?: unknown };
+
+if (globalForPrisma.__prisma && globalForPrisma.__prismaClass !== PrismaClient) {
+  globalForPrisma.__prisma = undefined;
+}
 
 const prisma = globalForPrisma.__prisma ?? createClient();
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.__prisma = prisma;
+  globalForPrisma.__prismaClass = PrismaClient;
 }
 
 export { prisma };

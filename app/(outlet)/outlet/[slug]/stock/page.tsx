@@ -6,8 +6,15 @@ import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
 import { staleStockCutoff } from "@/lib/outlet-products";
 import { EmptyRow, Notice, PageHeader, Panel } from "@/components/admin/page-header";
 import { ConfirmAllStockButton, StockTable } from "@/components/outlet/stock-table";
-import { AdminPagination } from "@/components/admin/admin-pagination";
-import { pageSlice } from "@/lib/validation";
+import { StockImport } from "@/components/outlet/stock-import";
+import { StockHealthPanels } from "@/components/shared/management-insights";
+import { AdminPagination, FilterTabs } from "@/components/admin/admin-pagination";
+import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Download, History, ShoppingBag } from "lucide-react";
+import type { Prisma } from "@/generated/prisma/client";
+import { pageSlice, safeQueryString } from "@/lib/validation";
+import { readSort, SortableHead } from "@/components/admin/sortable-head";
 
 export default async function OutletStockPage(props: {
   params: Promise<{ slug: string }>;
@@ -19,17 +26,52 @@ export default async function OutletStockPage(props: {
   if (!outletCan(access, "outlet_stock", "update")) notFound();
 
   const at = pageSlice(search.page, 50);
+  const staleCut = staleStockCutoff();
+  // ?level=low|stale|out narrows to what needs doing; low is "at or under
+  // the line", a column comparison Prisma can't express, so it's ids first.
+  const level = ["low", "stale", "out"].includes(String(search.level)) ? String(search.level) : "";
+  const lowIds =
+    level === "low"
+      ? (
+          await prisma.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM "Inventory" WHERE "outletId" = ${access.outlet.id} AND available <= "lowStockThreshold"`
+        ).map((r) => r.id)
+      : [];
+  const q = safeQueryString(typeof search.search === "string" ? search.search : undefined);
+  const sort = readSort(search, ["name", "shelf", "held"] as const, ["name", "asc"]);
+  const pathname = `/outlet/${slug}/stock`;
+  const orderBy: Prisma.InventoryOrderByWithRelationInput[] =
+    sort.key === "shelf"
+      ? [{ available: sort.dir }]
+      : sort.key === "held"
+        ? [{ reserved: sort.dir }]
+        : [{ variant: { product: { name: sort.dir } } }, { variant: { sortOrder: "asc" } }];
+  const where: Prisma.InventoryWhereInput = {
+    outletId: access.outlet.id,
+    ...(q
+      ? {
+          OR: [
+            { variant: { sku: { contains: q, mode: "insensitive" } } },
+            { variant: { name: { contains: q, mode: "insensitive" } } },
+            { variant: { product: { name: { contains: q, mode: "insensitive" } } } },
+          ],
+        }
+      : {}),
+    ...(level === "low" ? { id: { in: lowIds } } : {}),
+    ...(level === "stale" ? { OR: [{ confirmedAt: null }, { confirmedAt: { lt: staleCut } }] } : {}),
+    ...(level === "out" ? { available: { lte: 0 } } : {}),
+  };
   const [rows, total] = await Promise.all([
     prisma.inventory.findMany({
-      where: { outletId: access.outlet.id },
+      where,
       include: { variant: { select: { name: true, product: { select: { name: true } } } } },
-      orderBy: [{ variant: { product: { name: "asc" } } }, { variant: { sortOrder: "asc" } }, { id: "asc" }],
+      orderBy: [...orderBy, { id: "asc" }],
       skip: at.skip,
       take: at.take,
     }),
-    prisma.inventory.count({ where: { outletId: access.outlet.id } }),
+    prisma.inventory.count({ where }),
   ]);
-  const staleBefore = staleStockCutoff().getTime();
+  const staleBefore = staleCut.getTime();
   const outlet = await prisma.outlet.findUniqueOrThrow({ where: { id: access.outlet.id }, select: { codEnabled: true } });
   const canSetCod = outletCan(access, "outlet_delivery", "update");
 
@@ -38,18 +80,64 @@ export default async function OutletStockPage(props: {
       <PageHeader
         title="Stock"
         description="Count what's on the shelf. Lines nobody has counted for three days are flagged. Choose which products you take cash on delivery for: one switched off means an order with it must be paid online."
-        actions={total > 0 && <ConfirmAllStockButton slug={slug} />}
+        actions={
+          <>
+            <Button variant="outline" size="sm" asChild>
+              <Link href={`/outlet/${slug}/stock/history`}>
+                <History data-icon="inline-start" />
+                Stock history
+              </Link>
+            </Button>
+            {!access.viewer && (
+              <Button variant="outline" size="sm" asChild>
+                <Link href={`/outlet/${slug}/sales`}>
+                  <ShoppingBag data-icon="inline-start" />
+                  Record a counter sale
+                </Link>
+              </Button>
+            )}
+            {total > 0 && <ConfirmAllStockButton slug={slug} />}
+          </>
+        }
       />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <FilterTabs
+          param="level"
+          label="Stock views"
+          options={[
+            { value: "low", label: "Running low" },
+            { value: "stale", label: "Not counted in 3 days" },
+            { value: "out", label: "Out of stock" },
+          ]}
+          active={level}
+          pathname={`/outlet/${slug}/stock`}
+          searchParams={search}
+        />
+        <Button variant="outline" size="sm" asChild>
+          <a href={`/api/outlet/${slug}/stock.csv`} download>
+            <Download data-icon="inline-start" />
+            Download CSV
+          </a>
+        </Button>
+      </div>
       {!outlet.codEnabled && (
         <Notice>Cash on delivery is off for your whole shop (Delivery settings), so nothing here takes cash right now.</Notice>
       )}
       <Panel bodyClassName="p-0">
-        {rows.length === 0 ? (
-          <EmptyRow message="Nothing to count yet" hint="Add your own products or list catalogue ones first." />
+        {rows.length === 0 && !q ? (
+          <EmptyRow
+            message={level ? "Nothing here" : "Nothing to count yet"}
+            hint={level ? "All clear for this view." : "Add your own products or list catalogue ones first."}
+          />
         ) : (
           <StockTable
-            key={at.page}
+            key={`${at.page}-${sort.key}-${sort.dir}-${q ?? ""}`}
             slug={slug}
+            heads={{
+              item: <SortableHead label="Item" sortKey="name" current={sort} pathname={pathname} searchParams={search} className="pl-5" />,
+              held: <SortableHead label="Held for orders" sortKey="held" current={sort} pathname={pathname} searchParams={search} align="right" className="hidden md:table-cell" />,
+              shelf: <SortableHead label="On the shelf" sortKey="shelf" current={sort} pathname={pathname} searchParams={search} className="hidden md:table-cell" />,
+            }}
             canSetCod={canSetCod}
             outletCod={outlet.codEnabled}
             lines={rows.map((r) => ({
@@ -72,6 +160,10 @@ export default async function OutletStockPage(props: {
           searchParams={search}
           noun={["line", "lines"]}
         />
+      </Panel>
+      {!level && <StockHealthPanels outletId={access.outlet.id} />}
+      <Panel title="Update from a spreadsheet" bodyClassName="p-0">
+        <StockImport slug={slug} />
       </Panel>
     </>
   );

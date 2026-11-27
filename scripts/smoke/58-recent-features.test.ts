@@ -347,17 +347,12 @@ describe("routing demotes a low-quality outlet", () => {
 describe("shop price filter uses the visitor's market price", () => {
   let cheapInMarket = "";
   let plain = "";
+  // getProducts is server-only (lib/products.ts) since it stopped being a
+  // public action, so it is called in-process rather than over HTTP.
   const find = async (filter: { minPrice?: number; maxPrice?: number; marketId?: string | null }) => {
-    const r = await callAction(
-      "lib/actions/products.ts",
-      "getProducts",
-      [{ ...filter, available: { id: { in: [cheapInMarket, plain] } }, limit: 10 }],
-      // Posted to the page warmed in beforeAll: on a fresh dev server only its
-      // bundle holds this action.
-      { ip: IP, cookie: admin.cookie, postTo: "/admin/products" }
-    );
-    ok(r);
-    return (r.value as { data: Array<{ id: string }> }).data.map((p) => p.id).sort();
+    const { getProducts } = await import("@/lib/products");
+    const r = await getProducts({ ...filter, available: { id: { in: [cheapInMarket, plain] } }, limit: 10 });
+    return r.data.map((p) => p.id).sort();
   };
 
   beforeAll(async () => {
@@ -393,11 +388,15 @@ describe("rider app and delivery chat", () => {
 
   test("while packing, the rider sees the order but not the customer's address or phone", async () => {
     deliveryId = await packedWithRider();
-    const page = await renderCheck("/rider", as(rider));
-    expect(page.kind).toBe("ok");
-    expect(page.html).toContain((await prisma.order.findFirstOrThrow({ where: { deliveries: { some: { id: deliveryId } } } })).orderNumber);
-    expect(page.html).not.toContain(ADDRESS_LINE);
-    expect(page.html).not.toContain(PHONE);
+    const orderNumber = (await prisma.order.findFirstOrThrow({ where: { deliveries: { some: { id: deliveryId } } } })).orderNumber;
+    // Today lists it, and its own page opens; neither shows where or who.
+    for (const path of ["/rider", `/rider/deliveries/${deliveryId}`]) {
+      const page = await renderCheck(path, as(rider));
+      expect(page.kind, path).toBe("ok");
+      expect(page.html).toContain(orderNumber);
+      expect(page.html, path).not.toContain(ADDRESS_LINE);
+      expect(page.html, path).not.toContain(PHONE);
+    }
   }, 60_000);
 
   test("while packing, the chat is read-only for both sides", async () => {
@@ -410,7 +409,7 @@ describe("rider app and delivery chat", () => {
 
   test("once ready, the rider sees the address and phone", async () => {
     await markReady(deliveryId);
-    const page = await renderCheck("/rider", as(rider));
+    const page = await renderCheck(`/rider/deliveries/${deliveryId}`, as(rider));
     expect(page.kind).toBe("ok");
     expect(page.visible).toContain(ADDRESS_LINE);
     expect(page.visible).toContain(PHONE);

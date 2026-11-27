@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { paiseOf, verifyCashfreeWebhook } from "@/lib/cashfree";
-import { captureOrderInventory, releaseOrderInventory } from "@/lib/inventory-reservation";
+import { releaseOrderInventory } from "@/lib/inventory-reservation";
+import { confirmCheckoutPayment } from "@/lib/confirm-payment";
 import { toPaise, toRupees } from "@/lib/commerce/money";
 import { rateLimit, clientKey } from "@/lib/rate-limit";
-import { reversePointsForOrder } from "@/lib/loyalty";
-import { refundGiftCardForOrder } from "@/lib/gift-cards";
-import { offerDeliveries } from "@/lib/deliveries";
+import { releaseOrderBenefits } from "@/lib/order-status";
 
 /**
  * Cashfree delivers a modest number of events; anything far above this is not
@@ -16,6 +15,8 @@ import { offerDeliveries } from "@/lib/deliveries";
  */
 const WEBHOOK_LIMIT = 120;
 const WEBHOOK_WINDOW_MS = 60_000;
+/** A signed event older than this is a replay, not a retry worth acting on. */
+const WEBHOOK_MAX_AGE_MS = 5 * 60_000;
 
 type CashfreeEvent = {
   type?: string;
@@ -53,6 +54,12 @@ export async function POST(request: NextRequest) {
   if (!verifyCashfreeWebhook(body, timestamp, signature)) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
+  // Cashfree signs a millisecond timestamp; it's part of the signed payload,
+  // so checking its age stops a captured request being replayed later.
+  const sentAt = Number(timestamp);
+  if (!Number.isFinite(sentAt) || Math.abs(Date.now() - (sentAt < 1e12 ? sentAt * 1000 : sentAt)) > WEBHOOK_MAX_AGE_MS) {
+    return NextResponse.json({ error: "Stale webhook" }, { status: 400 });
+  }
 
   let event: CashfreeEvent;
   try {
@@ -80,19 +87,12 @@ export async function POST(request: NextRequest) {
       const p = event.data?.payment;
       // Signed by Cashfree, but still: the money must be what we asked for.
       if (p?.payment_status !== "SUCCESS" || paiseOf(p.payment_amount ?? 0) < toPaise(Number(payment.amount))) break;
-      if (payment.status !== "CAPTURED") {
-        await prisma.$transaction([
-          prisma.payment.update({
-            where: { id: payment.id },
-            data: { status: "CAPTURED", gatewayPaymentId: String(p.cf_payment_id ?? ""), method: p.payment_group ?? null },
-          }),
-          prisma.order.update({ where: { id: payment.orderId }, data: { status: "CONFIRMED" } }),
-        ]);
-      }
-      // Idempotent — captureOrderInventory only acts on an order still
-      // RESERVED, and only deliveries still AWAITING_PAYMENT are offered.
-      await captureOrderInventory(payment.orderId);
-      await offerDeliveries(payment.orderId);
+      // Captures only from PENDING/FAILED and confirms only a PENDING order;
+      // money for an order already closed is refunded (lib/confirm-payment.ts).
+      await confirmCheckoutPayment(payment, {
+        cfPaymentId: String(p.cf_payment_id ?? ""),
+        method: p.payment_group ?? null,
+      });
       break;
     }
 
@@ -184,8 +184,7 @@ export async function POST(request: NextRequest) {
         // refund from the Cashfree dashboard is still a refund. All three
         // are idempotent.
         await releaseOrderInventory(payment.orderId);
-        await reversePointsForOrder(payment.orderId);
-        await refundGiftCardForOrder(payment.orderId);
+        await releaseOrderBenefits(payment.orderId);
       }
       break;
     }

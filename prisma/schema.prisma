@@ -312,6 +312,26 @@ model Product {
   ownerOutletId    String?
   /// Why the catalogue team rejected an outlet product, shown to the outlet.
   reviewNote       String?
+  /// Commission Peace Nursery takes when a PARTNER outlet sells this, per
+  /// unit: percent of what the customer paid + flat, kept within min/max
+  /// (rupees). lib/commission.ts. All null: an outlet product uses its
+  /// category's rate; a platform product keeps the supply-price model.
+  /// Floats, not Decimals, on purpose: whole Product rows are handed to client
+  /// components, which can't take a Decimal; amounts are rounded to paise
+  /// wherever they're used (lib/commission.ts).
+  commissionPercent Float?
+  commissionFlat    Float?
+  commissionMin     Float?
+  commissionMax     Float?
+  /// What the owning outlet offered when it listed the product, until a
+  /// reviewer approves (or counters) it into the fields above.
+  proposedCommissionPercent Float?
+  /// Admin switches for what a partner is charged on top of the commission
+  /// when it sells this product. Frozen on OrderItem.commissionTerms with the
+  /// commission. Off, e.g., for GST-exempt live plants (no TCS on them).
+  chargeCommissionGst Boolean @default(true)
+  chargeTcs           Boolean @default(true)
+  chargeGatewayFee    Boolean @default(true)
   /// NONE, or LOCAL_ONLY for things a courier must not carry (large palms).
   deliveryRestriction String @default("NONE")
   productTypeId    String?
@@ -330,6 +350,7 @@ model Product {
   reviews            Review[]
   wishlistItems      WishlistItem[]
   userPlants         UserPlant[]
+  changes            ProductChange[]
 
   /// The shop grid filters on status and sorts by createdAt; the homepage and
   /// "featured" rails add isFeatured. Without these every listing was a seq
@@ -338,6 +359,27 @@ model Product {
   @@index([status, isFeatured])
   @@index([productTypeId])
   @@index([kind, ownerOutletId])
+}
+
+/// Price and commission history: one row per change, whoever made it.
+model ProductChange {
+  id        String   @id @default(cuid())
+  productId String
+  variantId String?
+  /// PRICE, COMPARE_PRICE, COMMISSION, STATUS
+  field     String
+  fromValue String?
+  toValue   String?
+  /// User id; null for the system.
+  changedBy String?
+  /// ADMIN, OUTLET, APPROVAL
+  source    String
+  note      String?
+  createdAt DateTime @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, createdAt])
 }
 
 // ─────────────────────────────────────────────
@@ -449,6 +491,8 @@ model ProductVariant {
   bundleComponents    BundleComponent[] @relation("BundleParent")
   partOfBundles       BundleComponent[] @relation("BundleChild")
   stockMovements      OrderStockMovement[]
+  stockLedger         StockMovement[]
+  counterSaleItems    CounterSaleItem[]
 
   /// Every product page and listing resolves its variants by productId, and
   /// the price filter / cheapest-variant sort ride along on the second column.
@@ -500,6 +544,76 @@ model OrderStockMovement {
 
   @@unique([deliveryId, variantId])
   @@index([orderId])
+}
+
+/// Every change to an outlet's sellable count (Inventory.available), with
+/// where it went and why: an online order took 2, a counter sale took 1, a
+/// count found 3 more. Append-only; written in the same step as the change
+/// (lib/stock-ledger.ts). Order and user ids are looked up for display.
+model StockMovement {
+  id         String   @id @default(cuid())
+  outletId   String
+  variantId  String
+  /// Signed change to `available`: -2 sold, +5 counted in.
+  change     Int
+  /// STOCK_MOVE_KINDS in lib/stock-ledger.ts.
+  kind       String
+  orderId    String?
+  deliveryId String?
+  saleId     String?
+  /// Who did it (null: the system, e.g. an expired checkout).
+  userId     String?
+  note       String?
+  createdAt  DateTime @default(now())
+
+  outlet  Outlet         @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  sale    CounterSale?   @relation(fields: [saleId], references: [id], onDelete: SetNull)
+
+  @@index([outletId, createdAt])
+  @@index([outletId, variantId, createdAt])
+}
+
+/// A sale made in the shop, off the platform, recorded so the platform's
+/// stock stays true. No money moves through Peace Nursery for it.
+model CounterSale {
+  id            String    @id @default(cuid())
+  /// Shown as CS-<number>.
+  number        Int       @unique @default(autoincrement())
+  outletId      String
+  customerName  String?
+  customerPhone String?
+  /// CASH, UPI, CARD, OTHER
+  paymentMode   String
+  total         Decimal   @db.Decimal(10, 2)
+  note          String?
+  recordedBy    String
+  createdAt     DateTime  @default(now())
+  /// Entered by mistake: the stock went back on the shelf.
+  voidedAt      DateTime?
+  voidedBy      String?
+  voidReason    String?
+
+  outlet    Outlet            @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  items     CounterSaleItem[]
+  movements StockMovement[]
+
+  @@index([outletId, createdAt])
+}
+
+model CounterSaleItem {
+  id        String  @id @default(cuid())
+  saleId    String
+  variantId String
+  /// "Snake Plant — Small (4 inch)" as it was named when sold.
+  name      String
+  quantity  Int
+  unitPrice Decimal @db.Decimal(10, 2)
+
+  sale    CounterSale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id])
+
+  @@index([saleId])
 }
 
 model ProductMedia {
@@ -592,6 +706,12 @@ model Outlet {
   prepDays       Int      @default(0)
   /// The outlet takes cash on delivery (its market must allow it too).
   codEnabled     Boolean  @default(false)
+  /// Accept a new delivery the moment it's offered when every line is in stock here.
+  autoAccept     Boolean  @default(false)
+  /// Not taking orders until then (a holiday, short-staffed); routing skips
+  /// it. Opening hours are openHour/closeHour below.
+  pausedUntil    DateTime?
+  pauseReason    String?
   /// Razorpay Route linked account (acc_…). Unused since 18 Nov 2026:
   /// partners are paid offline on request (WithdrawalRequest). Kept so old
   /// values aren't lost.
@@ -616,6 +736,8 @@ model Outlet {
   categories     Category[]
   memberships    Membership[]
   stockMovements OrderStockMovement[]
+  stockLedger    StockMovement[]
+  counterSales   CounterSale[]
   changeRequests ChangeRequest[]
   invites        OutletInvite[]
   deliveries     Delivery[]
@@ -780,7 +902,8 @@ model ChangeRequest {
 model OutletInvite {
   id         String    @id @default(cuid())
   outletId   String
-  email      String
+  /// +91 mobile, E.164: accepted by whoever signs in with that number.
+  phone      String
   roleId     String
   invitedBy  String
   expiresAt  DateTime
@@ -790,8 +913,8 @@ model OutletInvite {
   outlet Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
   role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
 
-  @@unique([outletId, email])
-  @@index([email])
+  @@unique([outletId, phone])
+  @@index([phone])
 }
 
 /// Someone at a pincode nobody serves yet — where to recruit outlets next.
@@ -865,6 +988,9 @@ model Order {
   discount          Decimal  @default(0) @db.Decimal(10, 2)
   promotionDiscount Decimal  @default(0) @db.Decimal(10, 2)
   couponDiscount    Decimal  @default(0) @db.Decimal(10, 2)
+  /// Shops' own coupons used alongside `couponCode` (Peace Nursery's): one
+  /// per outlet at most. Their discount is on each line's outletDiscount.
+  shopCouponCodes   String[] @default([])
   /// Points spent on this order, and what they were worth in rupees. Both
   /// stored: the point count is what the customer sees in their history, the
   /// rupee value is what the order arithmetic needs, and the conversion rate
@@ -1214,6 +1340,10 @@ model OrderItem {
   /// an outlet line when it is delivered.
   supplyPrice    Decimal? @db.Decimal(10, 2)
   commission     Decimal? @db.Decimal(10, 2)
+  /// The commission terms this line sold under (lib/commission.ts), frozen
+  /// when the order was placed. Null on a platform line still on the
+  /// supply-price model, and on lines from before per-product commission.
+  commissionTerms Json?
   /// The outlet's own coupon on this line, in rupees: the outlet funds it,
   /// so settlement debits it from the outlet's wallet (SHOP_COUPON). Part of
   /// Order.couponDiscount; per line so a cancelled line stops being charged.

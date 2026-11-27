@@ -93,7 +93,7 @@ export function DeliveryChat({
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="bottom" className="mx-auto max-h-[85dvh] w-full max-w-xl rounded-t-2xl">
           <SheetHeader>
-            <SheetTitle>Chat with {chat?.otherName ?? (as === "rider" ? "the customer" : "your rider")}</SheetTitle>
+            <SheetTitle>Chat with {chat?.otherName ?? (as === "rider" ? "the customer" : "your delivery person")}</SheetTitle>
             <SheetDescription>
               {chat && !chat.canWrite ? "This delivery is closed. The chat is kept here for reference." : "Messages arrive instantly. For anything urgent, call."}
             </SheetDescription>

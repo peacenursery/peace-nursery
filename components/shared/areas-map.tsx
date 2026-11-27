@@ -36,7 +36,7 @@ export function AreasMap({
   shapes.forEach((s) => s.bounds && bounds.extend(s.bounds));
 
   return (
-    <MapContainer bounds={bounds.pad(0.1)} className="h-80 w-full rounded-lg ring-1 ring-border" scrollWheelZoom={false}>
+    <MapContainer bounds={bounds.pad(0.1)} className="isolate z-0 h-80 w-full rounded-lg ring-1 ring-border" scrollWheelZoom={false}>
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

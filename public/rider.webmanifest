@@ -1,6 +1,6 @@
 {
-  "name": "Peace Nursery Rider",
-  "short_name": "PN Rider",
+  "name": "Peace Nursery Delivery",
+  "short_name": "PN Delivery",
   "description": "Today's deliveries, OTP and cash on delivery.",
   "start_url": "/rider",
   "scope": "/rider",

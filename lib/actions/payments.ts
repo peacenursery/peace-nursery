@@ -5,8 +5,10 @@ import { auth } from "@/lib/auth";
 import { createOrder } from "@/lib/actions/orders";
 import { cashfreeMode, cashfreeOrderPaid, createCashfreeOrder } from "@/lib/cashfree";
 import { toPaise } from "@/lib/commerce";
+import { RESERVATION_TIMEOUT_MINUTES } from "@/lib/constants";
 import { captureOrderInventory } from "@/lib/inventory-reservation";
 import { offerDeliveries } from "@/lib/deliveries";
+import { announceConfirmedOrder, confirmCheckoutPayment } from "@/lib/confirm-payment";
 import { createNotification } from "@/lib/notify";
 import { invalidateOrders } from "@/lib/cache/invalidate";
 import { parseCheckoutInput, parseVerifyPayment } from "@/lib/validation/checkout";
@@ -94,6 +96,7 @@ export async function initiatePayment(raw: {
     });
     await captureOrderInventory(order.id);
     await offerDeliveries(order.id);
+    await announceConfirmedOrder(order.id);
 
     await createNotification({
       userId: session.user.id,
@@ -138,6 +141,9 @@ export async function initiatePayment(raw: {
     note: `Peace Nursery order ${order.orderNumber}`,
     // A method that leaves the page comes back here; the webhook confirms it.
     returnUrl: `${site}/order-confirmation/${order.id}`,
+    // Closes just after the reservation sweep would cancel the order; money
+    // that lands in that last minute is refunded (lib/confirm-payment.ts).
+    expiresAt: new Date(Date.now() + (RESERVATION_TIMEOUT_MINUTES + 1) * 60_000),
   });
 
   const payment = await prisma.payment.create({
@@ -215,26 +221,19 @@ export async function verifyPayment(raw: { orderId: string }): Promise<{ success
     return { success: false, orderId: payment.orderId, error: "Payment not completed" };
   }
 
-  await prisma.$transaction([
-    prisma.payment.update({
-      where: { id: payment.id },
-      data: {
-        status: "CAPTURED",
-        gatewayPaymentId: String(result.payment.cf_payment_id),
-        method: result.payment.payment_group ?? null,
-      },
-    }),
-    prisma.order.update({
-      where: { id: payment.orderId },
-      data: { status: "CONFIRMED" },
-    }),
-  ]);
-
-  // Idempotent — the webhook's PAYMENT_SUCCESS can fire for this same
-  // payment; only the first to see inventoryStatus "RESERVED" decrements.
-  await captureOrderInventory(payment.orderId);
-  // Idempotent too: only deliveries still AWAITING_PAYMENT are offered.
-  await offerDeliveries(payment.orderId);
+  const outcome = await confirmCheckoutPayment(payment, {
+    cfPaymentId: String(result.payment.cf_payment_id),
+    method: result.payment.payment_group ?? null,
+  });
+  if (outcome === "late") {
+    invalidateOrders(payment.orderId);
+    return { success: false, orderId: payment.orderId, error: "This order had already closed, so your payment is being refunded." };
+  }
+  if (outcome === "already") {
+    // Captured by the webhook first — or long since refunded or cancelled.
+    const closed = ["CANCELLED", "REFUNDED"].includes(payment.order.status);
+    return closed ? { success: false, orderId: payment.orderId, error: "This order is closed." } : { success: true, orderId: payment.orderId };
+  }
 
   await createNotification({
     userId: payment.order.userId,

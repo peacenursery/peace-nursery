@@ -6,6 +6,9 @@ import { prisma } from "@/lib/prisma";
 import { requireOutletPage } from "@/lib/outlet-guard";
 import { auth } from "@/lib/auth";
 import { OUTLET_NAV } from "@/components/outlet/outlet-nav";
+import { Notice } from "@/components/admin/page-header";
+import { Eye } from "lucide-react";
+import Link from "next/link";
 
 /**
  * The outlet panel shell: the same quiet staff-tool frame as the admin
@@ -41,7 +44,7 @@ export default async function OutletLayout(props: {
           title={access.outlet.name}
           badge={access.outlet.status !== "ACTIVE" && <StatusPill status={access.outlet.status} />}
           external={{ href: `/store/${access.outlet.slug}`, label: "Store page" }}
-          user={user ? { name: user.name, email: user.email, image: user.image, role: access.outlet.name } : null}
+          user={user ? { name: user.name, email: user.email, image: user.image, role: access.viewer ? "Peace Nursery staff (viewing)" : access.outlet.name } : null}
           palette={{
             outlet: access.outlet.slug,
             pages: OUTLET_NAV.flatMap((s) =>
@@ -53,7 +56,17 @@ export default async function OutletLayout(props: {
         />
         {/* Bottom padding on phones clears the tab bar. */}
         <div className="flex-1 p-4 pb-24 md:p-8">
-          <div className="mx-auto w-full max-w-[1200px] space-y-6">{props.children}</div>
+          <div className="mx-auto w-full max-w-[1200px] space-y-6">
+            {access.viewer && (
+              <Notice tone="info" icon={Eye} title="You're viewing this outlet as Peace Nursery staff.">
+                Read-only: you see what its owner sees, but nothing you try here is saved.{" "}
+                <Link href={`/admin/outlets/${access.outlet.id}`} className="font-medium underline underline-offset-2">
+                  Back to the admin
+                </Link>
+              </Notice>
+            )}
+            {props.children}
+          </div>
         </div>
         <OutletTabBar slug={access.outlet.slug} permissions={nav} offers={offers} />
       </SidebarInset>

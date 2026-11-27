@@ -12,6 +12,8 @@ import { idSchema, optionalTextSchema } from "@/lib/validation";
 import { guardInput } from "@/lib/validation/request-guard";
 import { CHANGE_REQUEST_KINDS } from "@/lib/constants";
 import { applyOutletProductContent, productContentSchema } from "@/lib/outlet-products";
+import { commissionTermsInput, describeTerms, productCommissionData, type CommissionTermsInput } from "@/lib/commission";
+import { recordProductChange } from "@/lib/product-history";
 
 /**
  * The platform's side of the outlet panel: everything an outlet submits that
@@ -30,6 +32,8 @@ const decisionSchema = z
     approve: z.boolean(),
     // A rejection must say why: the outlet has to know what to fix.
     note: optionalTextSchema(1_000).optional(),
+    /** The commission approved — the outlet's offer as-is, or countered. */
+    commission: commissionTermsInput.optional(),
   })
   .strip()
   .refine((d) => d.approve || (d.note && d.note.length > 0), {
@@ -37,6 +41,14 @@ const decisionSchema = z
   });
 
 type Decision = z.input<typeof decisionSchema>;
+
+const termsText = (t: CommissionTermsInput) =>
+  describeTerms({
+    percent: t.percent,
+    flatPaise: t.flat ? Math.round(t.flat * 100) : undefined,
+    minPaise: t.min == null ? undefined : Math.round(t.min * 100),
+    maxPaise: t.max == null ? undefined : Math.round(t.max * 100),
+  });
 
 /** Tell everyone on an outlet's team. Never throws. */
 async function notifyOutlet(
@@ -70,21 +82,51 @@ function refreshQueue() {
 
 /** Publish or reject a new outlet product. */
 export async function reviewOutletProduct(productId: string, decision: Decision) {
-  await requirePermission("product", "publish");
+  const session = await requirePermission("product", "publish");
   const id = guardInput(idSchema, productId);
   const d = guardInput(decisionSchema, decision ?? {});
 
   const product = await prisma.product.findFirst({
     where: { id, kind: "OUTLET", status: "PENDING_REVIEW" },
-    select: { id: true, name: true, slug: true, ownerOutlet: { select: { id: true, slug: true } } },
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      commissionPercent: true,
+      proposedCommissionPercent: true,
+      ownerOutlet: { select: { id: true, slug: true } },
+    },
   });
   if (!product || !product.ownerOutlet) throw new Error("Nothing waiting for review here");
+
+  // Going live means agreeing the commission: the reviewer's counter, else
+  // the outlet's offer, else the terms it already has (an edit re-reviewed).
+  const offered = product.proposedCommissionPercent ?? product.commissionPercent;
+  const terms: CommissionTermsInput | null = d.approve
+    ? (d.commission ?? (offered != null ? { percent: Number(offered) } : null))
+    : null;
+  if (d.approve && !terms) throw new Error("Set the commission before approving");
 
   const status = d.approve ? "PUBLISHED" : "REJECTED";
   await prisma.product.update({
     where: { id: product.id },
-    data: { status, reviewNote: d.approve ? null : d.note },
+    data: {
+      status,
+      reviewNote: d.approve ? null : d.note,
+      ...(terms ? productCommissionData(terms) : {}),
+    },
   });
+  if (terms) {
+    await recordProductChange({
+      productId: product.id,
+      field: "COMMISSION",
+      from: product.commissionPercent == null ? null : `${Number(product.commissionPercent)}%`,
+      to: termsText(terms),
+      changedBy: session.user.id,
+      source: "APPROVAL",
+      note: offered != null && Number(offered) !== terms.percent ? `Outlet offered ${Number(offered)}%` : null,
+    });
+  }
 
   await recordAudit({
     action: "STATUS_CHANGED",
@@ -97,7 +139,7 @@ export async function reviewOutletProduct(productId: string, decision: Decision)
     product.ownerOutlet.id,
     product.ownerOutlet.slug,
     d.approve ? `${product.name} is live` : `${product.name} needs changes`,
-    d.approve ? "Customers near you can now buy it." : (d.note ?? ""),
+    d.approve ? `Customers near you can now buy it. Commission: ${termsText(terms!)}.` : (d.note ?? ""),
     `/products/${product.id}`,
     "View product"
   );
@@ -237,6 +279,32 @@ export async function reviewChangeRequest(requestId: string, decision: Decision)
       await applyOutletProductContent(product.id, productContentSchema.parse(request.payload));
       invalidateProducts(product.slug);
     }
+  } else if (request.kind === CHANGE_REQUEST_KINDS.COMMISSION) {
+    const product = await prisma.product.findFirst({
+      where: { id: request.targetId ?? "", ownerOutletId: request.outletId, kind: "OUTLET" },
+      select: { id: true, name: true, slug: true, commissionPercent: true },
+    });
+    if (!product) throw new Error("That product no longer exists");
+    const offered = z.object({ percent: z.number() }).parse(request.payload).percent;
+    const terms = d.commission ?? { percent: offered };
+    title = d.approve
+      ? `New commission on ${product.name}: ${termsText(terms)}`
+      : `Commission change on ${product.name} not approved`;
+    path = `/products/${product.id}`;
+    action = "View product";
+    if (d.approve) {
+      await prisma.product.update({ where: { id: product.id }, data: productCommissionData(terms) });
+      await recordProductChange({
+        productId: product.id,
+        field: "COMMISSION",
+        from: product.commissionPercent == null ? null : `${Number(product.commissionPercent)}%`,
+        to: termsText(terms),
+        changedBy: session.user.id,
+        source: "APPROVAL",
+        note: offered !== terms.percent ? `Outlet offered ${offered}%` : null,
+      });
+      invalidateProducts(product.slug);
+    }
   } else {
     throw new Error("Unknown request type");
   }
@@ -260,4 +328,74 @@ export async function reviewChangeRequest(requestId: string, decision: Decision)
   await notifyOutlet(request.outlet.id, request.outlet.slug, title, d.note || "Approved by Peace Nursery.", path, action);
   refreshQueue();
   return { ok: true };
+}
+
+/** Let a shop's big coupon go live, or refuse it with a reason. */
+export async function reviewShopCoupon(ruleId: string, decision: Decision) {
+  const session = await requirePermission("outlet", "update");
+  const id = guardInput(idSchema, ruleId);
+  const d = guardInput(decisionSchema, decision ?? {});
+  const rule = await prisma.commerceRule.findFirst({
+    where: { id, type: "COUPON_RULE", status: "PENDING_APPROVAL", ownerOutletId: { not: null } },
+    select: { id: true, couponCode: { select: { code: true } }, ownerOutlet: { select: { id: true, slug: true } } },
+  });
+  if (!rule?.ownerOutlet) throw new Error("Nothing waiting for review here");
+
+  const status = d.approve ? "ACTIVE" : "REJECTED";
+  const won = await prisma.commerceRule.updateMany({
+    where: { id: rule.id, status: "PENDING_APPROVAL" },
+    data: { status, updatedBy: session.user.id, ...(d.approve ? {} : { description: d.note }) },
+  });
+  if (won.count === 0) throw new Error("Someone else just decided this one");
+  await recordAudit({
+    action: d.approve ? "APPROVED" : "REJECTED",
+    resource: "commerce_rule",
+    resourceId: rule.id,
+    newData: { outletId: rule.ownerOutlet.id, note: d.note ?? null },
+  });
+  const code = rule.couponCode?.code ?? "Your coupon";
+  await notifyOutlet(
+    rule.ownerOutlet.id,
+    rule.ownerOutlet.slug,
+    d.approve ? `${code} is live` : `${code} wasn't approved`,
+    d.approve ? "Customers can use it now." : (d.note ?? ""),
+    "/coupons",
+    "View coupons"
+  );
+  revalidatePath(`/outlet/${rule.ownerOutlet.slug}/coupons`);
+  refreshQueue();
+  return { status };
+}
+
+/**
+ * Accept a nursery's application (it goes live: customers in its delivery
+ * areas can see it) or turn it down with a reason. Its asked-for delivery
+ * areas stay on this page to approve one by one.
+ */
+export async function reviewOutletApplication(outletId: string, decision: Decision) {
+  const session = await requirePermission("outlet", "suspend");
+  const id = guardInput(idSchema, outletId);
+  const d = guardInput(decisionSchema, decision ?? {});
+  const status = d.approve ? "ACTIVE" : "REJECTED";
+  const won = await prisma.outlet.updateMany({ where: { id, status: "APPLIED" }, data: { status } });
+  if (won.count === 0) throw new Error("Nothing waiting for review here");
+  const outlet = await prisma.outlet.findUniqueOrThrow({ where: { id }, select: { slug: true, name: true } });
+  await recordAudit({
+    action: "STATUS_CHANGED",
+    resource: "outlet",
+    resourceId: id,
+    oldData: { status: "APPLIED" },
+    newData: { status, note: d.note ?? null, by: session.user.id },
+  });
+  await notifyOutlet(
+    id,
+    outlet.slug,
+    d.approve ? `${outlet.name} is approved` : `${outlet.name}: application not approved`,
+    d.approve ? "Welcome to Peace Nursery. Add stock and ask for your delivery area to start getting orders." : (d.note ?? ""),
+    "",
+    "Open your panel"
+  );
+  invalidateLocations();
+  refreshQueue();
+  return { status };
 }

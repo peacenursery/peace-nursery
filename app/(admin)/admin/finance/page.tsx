@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { EntityPeek } from "@/components/shared/entity-peek";
+import { DetailTabs } from "@/components/admin/detail-blocks";
 import { prisma } from "@/lib/prisma";
 import { can, requirePermissionOrRedirect } from "@/lib/auth-guard";
 import { ledgerPage, walletSummary } from "@/lib/settlement";
@@ -71,7 +72,12 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
     }),
     prisma.category.findMany({
       where: { ownerOutletId: null, parentId: null },
-      select: { id: true, name: true, commissionRate: true },
+      select: {
+        id: true,
+        name: true,
+        commissionRate: true,
+        children: { where: { ownerOutletId: null }, select: { id: true, name: true, commissionRate: true }, orderBy: { sortOrder: "asc" } },
+      },
       orderBy: { sortOrder: "asc" },
     }),
     tab === "ledger"
@@ -143,7 +149,7 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
     <>
       <PageHeader
         title="Finance"
-        description="Each partner has a wallet: delivered orders add their share after commission and fees, cash their riders kept comes off, and earnings become withdrawable once the return window closes."
+        description="Each partner has a wallet: delivered orders add their share after commission and fees, cash their delivery people kept comes off, and earnings become withdrawable once the return window closes."
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -159,30 +165,17 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
         <StatTile
           label="Partners in debt"
           value={inDebt}
-          hint="Cash their riders kept is more than they earned"
+          hint="Cash their delivery people kept is more than they earned"
           tone={inDebt ? "warning" : "default"}
         />
       </div>
 
-      <nav aria-label="Finance sections" className="-mb-2 flex gap-1 overflow-x-auto border-b border-border">
-        {TABS.map((t) => (
-          <Link
-            key={t.value}
-            href={t.value === "payouts" ? "/admin/finance" : `/admin/finance?tab=${t.value}`}
-            aria-current={tab === t.value ? "page" : undefined}
-            className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors ${
-              tab === t.value
-                ? "border-primary font-semibold text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {t.label}
-            {t.value === "payouts" && openRequests.length > 0 && (
-              <span className="ml-1.5 rounded-full bg-pn-gold-100 px-1.5 text-xs tabular-nums">{openRequests.length}</span>
-            )}
-          </Link>
-        ))}
-      </nav>
+      <DetailTabs
+        tabs={TABS.map((t) => ({ ...t, count: t.value === "payouts" && openRequests.length ? openRequests.length : undefined }))}
+        active={tab}
+        pathname="/admin/finance"
+        searchParams={{ tab: params.tab }}
+      />
 
       {tab === "payouts" && (
         <>
@@ -265,7 +258,7 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
                           <td className="px-4 py-3">
                             {canEdit && (
                               <div className="flex justify-end">
-                                <AdjustForm outletId={p.id} />
+                                <AdjustForm outletId={p.id} outletName={p.name} balanceLabel={s.balance < 0 ? `owes ${rupees(-s.balance)}` : rupees(s.balance)} />
                               </div>
                             )}
                           </td>
@@ -399,22 +392,29 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
 
       {tab === "commission" && (
         <Panel
-          title="Commission on outlet products"
-          description={`Per platform category. Blank uses the default, ${DEFAULT_COMMISSION_PERCENT}%. Applies to deliveries from now on.`}
+          title="Category commission (the fallback)"
+          description={`Each product can have its own terms (percent, flat ₹, min and max), agreed on Approvals or set on the product page. These rates apply to outlet products without their own terms: a subcategory left blank uses its parent's, and blank everywhere is ${DEFAULT_COMMISSION_PERCENT}%. Orders keep the terms they were placed under.`}
           bodyClassName="p-0"
         >
           <ul className="divide-y text-sm">
-            {categories.map((c) => (
+            {categories.flatMap((c) => [
+              { ...c, depth: 0, inherited: DEFAULT_COMMISSION_PERCENT },
+              ...c.children.map((k) => ({
+                ...k,
+                depth: 1,
+                inherited: c.commissionRate === null ? DEFAULT_COMMISSION_PERCENT : Number(c.commissionRate),
+              })),
+            ]).map((c) => (
               <li key={c.id} className="flex items-center justify-between gap-3 px-5 py-2">
-                <span>{c.name}</span>
+                <span className={c.depth ? "pl-5 text-muted-foreground" : "font-medium"}>{c.name}</span>
                 {canEdit ? (
                   <CommissionInput
                     categoryId={c.id}
                     percent={c.commissionRate === null ? null : Number(c.commissionRate)}
-                    fallback={DEFAULT_COMMISSION_PERCENT}
+                    fallback={c.inherited}
                   />
                 ) : (
-                  <span>{c.commissionRate === null ? `${DEFAULT_COMMISSION_PERCENT}%` : `${Number(c.commissionRate)}%`}</span>
+                  <span>{c.commissionRate === null ? `${c.inherited}%` : `${Number(c.commissionRate)}%`}</span>
                 )}
               </li>
             ))}

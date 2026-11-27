@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ButtonSpinner } from "@/components/ui/loaders";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -67,6 +69,7 @@ export function DeliveryActions({
   const [courier, setCourier] = useState("");
   const [failing, setFailing] = useState(false);
   const [failReason, setFailReason] = useState<string>(DELIVERY_FAIL_REASONS[0]);
+  const [shipping, setShipping] = useState(false);
   const [, startTransition] = useTransition();
   const router = useRouter();
 
@@ -88,47 +91,7 @@ export function DeliveryActions({
 
   if (status === "OFFERED") {
     if (!canAccept) return <p className="text-sm text-muted-foreground">Waiting for a manager to accept</p>;
-    return rejecting ? (
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          run(
-            "reject",
-            () => rejectOutletDelivery(slug, { deliveryId, reason, ...(note ? { note } : {}) }),
-            "Turned down. We'll send it to another nursery."
-          );
-        }}
-      >
-        <Select items={REASONS} value={reason} onValueChange={(v) => v && setReason(v)}>
-          <SelectTrigger aria-label="Reason" className={field}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {DELIVERY_REJECT_REASONS.map((r) => (
-              <SelectItem key={r} value={r}>
-                {r}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Input
-          aria-label="Note (optional)"
-          placeholder="Note (optional)"
-          className={field}
-          value={note}
-          maxLength={300}
-          onChange={(e) => setNote(e.target.value)}
-        />
-        <Button type="submit" variant="destructive" className={tap} disabled={busy !== null}>
-          <ButtonSpinner pending={busy === "reject"} />
-          Turn down
-        </Button>
-        <Button type="button" variant="ghost" className={tap} onClick={() => setRejecting(false)}>
-          Back
-        </Button>
-      </form>
-    ) : (
+    return (
       <div className="flex flex-wrap gap-2">
         <Button
           className={tap}
@@ -138,9 +101,56 @@ export function DeliveryActions({
           <ButtonSpinner pending={busy === "accept"} />
           Accept
         </Button>
-        <Button variant="outline" className={tap} disabled={busy !== null} onClick={() => setRejecting(true)}>
-          Can&apos;t do it
-        </Button>
+        <Dialog open={rejecting} onOpenChange={setRejecting}>
+          <DialogTrigger render={<Button variant="outline" className={tap} disabled={busy !== null}>Can&apos;t do it</Button>} />
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Can&apos;t do this order?</DialogTitle>
+              <DialogDescription>It goes to another nursery so the customer still gets it.</DialogDescription>
+            </DialogHeader>
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                run(
+                  "reject",
+                  () => rejectOutletDelivery(slug, { deliveryId, reason, ...(note ? { note } : {}) }),
+                  "Turned down. We'll send it to another nursery."
+                );
+                setRejecting(false);
+              }}
+            >
+              <div className="space-y-1.5">
+                <Label>Why</Label>
+                <Select items={REASONS} value={reason} onValueChange={(v) => v && setReason(v)}>
+                  <SelectTrigger aria-label="Reason" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {DELIVERY_REJECT_REASONS.map((r) => (
+                      <SelectItem key={r} value={r}>
+                        {r}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor={`reject-note-${deliveryId}`}>Note (optional)</Label>
+                <Input id={`reject-note-${deliveryId}`} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="ghost" onClick={() => setRejecting(false)}>
+                  Back
+                </Button>
+                <Button type="submit" variant="destructive" disabled={busy !== null}>
+                  <ButtonSpinner pending={busy === "reject"} />
+                  Turn down
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
     );
   }
@@ -166,55 +176,22 @@ export function DeliveryActions({
   const canPickRider = mode === "LOCAL" && ["ACCEPTED", "PREPARING", "READY", "DELIVERY_FAILED"].includes(status);
   const canFail = status === "OUT_FOR_DELIVERY" || status === "SHIPPED";
 
-  if (failing) {
-    return (
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          run("fail", () => failOutletDelivery(slug, { deliveryId, reason: failReason }), "Marked as not delivered");
-          setFailing(false);
-        }}
-      >
-        <Select items={FAIL_REASONS} value={failReason} onValueChange={(v) => v && setFailReason(v)}>
-          <SelectTrigger aria-label="Why" className={field}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {DELIVERY_FAIL_REASONS.map((r) => (
-              <SelectItem key={r} value={r}>
-                {r}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button type="submit" variant="destructive" className={tap} disabled={busy !== null}>
-          <ButtonSpinner pending={busy === "fail"} />
-          Couldn&apos;t deliver
-        </Button>
-        <Button type="button" variant="ghost" className={tap} onClick={() => setFailing(false)}>
-          Back
-        </Button>
-      </form>
-    );
-  }
-
   // The rider and the next step sit on one row: choose who, then send it.
   return (
     <div className="flex flex-wrap items-center gap-2">
       {canPickRider &&
         (riders.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Invite a rider from Team to send this out.</p>
+          <p className="text-sm text-muted-foreground">Invite a delivery person from Team to send this out.</p>
         ) : (
           <Select
             items={Object.fromEntries(riders.map((r) => [r.id, r.label]))}
             value={riderId ?? ""}
             onValueChange={(v) =>
-              v && v !== riderId && run("rider", () => assignOutletRider(slug, { deliveryId, riderId: v }), "Rider set")
+              v && v !== riderId && run("rider", () => assignOutletRider(slug, { deliveryId, riderId: v }), "Delivery person set")
             }
           >
-            <SelectTrigger aria-label="Rider" className={field}>
-              <SelectValue placeholder="Choose the rider" />
+            <SelectTrigger aria-label="Delivery person" className={field}>
+              <SelectValue placeholder="Choose the delivery person" />
             </SelectTrigger>
             <SelectContent>
               {riders.map((r) => (
@@ -227,52 +204,112 @@ export function DeliveryActions({
         ))}
       {(next || canFail || status === "DELIVERY_FAILED") && (
         <div className="flex flex-wrap items-center gap-2">
-          {next && (
-            <form
-              className="flex flex-wrap items-end gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                run(
-                  next,
-                  () =>
-                    advanceOutletDelivery(slug, {
-                      deliveryId,
-                      to: next,
-                      ...(next === "SHIPPED" ? { trackingNumber: tracking, ...(courier ? { courierName: courier } : {}) } : {}),
-                    }),
-                  "Updated"
-                );
-              }}
+          {next && next !== "SHIPPED" && (
+            <Button
+              className={tap}
+              disabled={busy !== null}
+              onClick={() => run(next, () => advanceOutletDelivery(slug, { deliveryId, to: next }), "Updated")}
             >
-              {next === "SHIPPED" && (
-                <>
-                  <Input
-                    aria-label="AWB number"
-                    placeholder="AWB number"
-                    className="w-full sm:w-48"
-                    value={tracking}
-                    onChange={(e) => setTracking(e.target.value)}
-                    required
-                  />
-                  <Input
-                    aria-label="Courier"
-                    placeholder="Courier (optional)"
-                    className="w-full sm:w-40"
-                    value={courier}
-                    onChange={(e) => setCourier(e.target.value)}
-                  />
-                </>
-              )}
-              <Button type="submit" className={tap} disabled={busy !== null}>
-                <ButtonSpinner pending={busy === next} />
-                {status === "DELIVERY_FAILED" ? "Send it again" : STEP_LABELS[next]}
-              </Button>
-            </form>
+              <ButtonSpinner pending={busy === next} />
+              {status === "DELIVERY_FAILED" ? "Send it again" : STEP_LABELS[next]}
+            </Button>
+          )}
+          {next === "SHIPPED" && (
+            <Dialog open={shipping} onOpenChange={setShipping}>
+              <DialogTrigger render={<Button className={tap} disabled={busy !== null}>Mark shipped</Button>} />
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Handed to the courier</DialogTitle>
+                  <DialogDescription>The customer gets the AWB number to track it.</DialogDescription>
+                </DialogHeader>
+                <form
+                  className="space-y-4"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    run(
+                      "SHIPPED",
+                      () =>
+                        advanceOutletDelivery(slug, {
+                          deliveryId,
+                          to: "SHIPPED",
+                          trackingNumber: tracking,
+                          ...(courier ? { courierName: courier } : {}),
+                        }),
+                      "Marked shipped"
+                    );
+                    setShipping(false);
+                  }}
+                >
+                  <div className="space-y-1.5">
+                    <Label htmlFor={`awb-${deliveryId}`}>AWB number</Label>
+                    <Input id={`awb-${deliveryId}`} value={tracking} onChange={(e) => setTracking(e.target.value)} required />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor={`courier-${deliveryId}`}>Courier (optional)</Label>
+                    <Input id={`courier-${deliveryId}`} value={courier} onChange={(e) => setCourier(e.target.value)} />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" variant="ghost" onClick={() => setShipping(false)}>
+                      Back
+                    </Button>
+                    <Button type="submit" disabled={busy !== null || !tracking.trim()}>
+                      <ButtonSpinner pending={busy === "SHIPPED"} />
+                      Mark shipped
+                    </Button>
+                  </div>
+                </form>
+              </DialogContent>
+            </Dialog>
           )}
           {canFail && (
-            <Button variant="outline" className={tap} disabled={busy !== null} onClick={() => setFailing(true)}>
-              {mode === "COURIER" ? "Courier sent it back" : "Couldn't deliver"}
-            </Button>
+            <Dialog open={failing} onOpenChange={setFailing}>
+              <DialogTrigger
+                render={
+                  <Button variant="outline" className={tap} disabled={busy !== null}>
+                    {mode === "COURIER" ? "Courier sent it back" : "Couldn't deliver"}
+                  </Button>
+                }
+              />
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>{mode === "COURIER" ? "Courier sent it back" : "Couldn't deliver"}</DialogTitle>
+                  <DialogDescription>You can send it again, or take it back and the customer is refunded.</DialogDescription>
+                </DialogHeader>
+                <form
+                  className="space-y-4"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    run("fail", () => failOutletDelivery(slug, { deliveryId, reason: failReason }), "Marked as not delivered");
+                    setFailing(false);
+                  }}
+                >
+                  <div className="space-y-1.5">
+                    <Label>Why</Label>
+                    <Select items={FAIL_REASONS} value={failReason} onValueChange={(v) => v && setFailReason(v)}>
+                      <SelectTrigger aria-label="Why" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {DELIVERY_FAIL_REASONS.map((r) => (
+                          <SelectItem key={r} value={r}>
+                            {r}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" variant="ghost" onClick={() => setFailing(false)}>
+                      Back
+                    </Button>
+                    <Button type="submit" variant="destructive" disabled={busy !== null}>
+                      <ButtonSpinner pending={busy === "fail"} />
+                      Couldn&apos;t deliver
+                    </Button>
+                  </div>
+                </form>
+              </DialogContent>
+            </Dialog>
           )}
           {status === "DELIVERY_FAILED" && canAccept && (
             <Button

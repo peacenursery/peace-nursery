@@ -33,6 +33,39 @@ const ORDER_STATUS_MESSAGES: Record<string, string> = {
 };
 
 /**
+ * Give back everything an order that will never be delivered consumed:
+ * points (net of any earned), gift-card spend, and its coupon uses, so an
+ * abandoned or cancelled order can't burn a limited coupon. Idempotent:
+ * the first two are keyed per order, and redemptions are deleted before
+ * their count is returned, so a second call finds nothing to undo.
+ */
+export async function releaseOrderBenefits(orderId: string): Promise<void> {
+  await reversePointsForOrder(orderId);
+  await refundGiftCardForOrder(orderId);
+  // The card got its money back just now, so the "return it to the card by
+  // hand" refunds written while the deliveries were cancelled are done.
+  await prisma.refund.updateMany({
+    where: { orderId, status: "FAILED", error: { startsWith: "Paid by gift card" } },
+    data: { status: "NONE_DUE", error: "Returned to the gift card automatically" },
+  });
+  await prisma.$transaction(async (tx) => {
+    const redemptions = await tx.couponRedemption.findMany({
+      where: { orderId },
+      select: { id: true, couponCode: { select: { ruleId: true } } },
+    });
+    if (redemptions.length === 0) return;
+    const gone = await tx.couponRedemption.deleteMany({ where: { id: { in: redemptions.map((r) => r.id) } } });
+    if (gone.count !== redemptions.length) return; // a concurrent call took them
+    for (const r of redemptions) {
+      await tx.commerceRule.updateMany({
+        where: { id: r.couponCode.ruleId, usedCount: { gt: 0 } },
+        data: { usedCount: { decrement: 1 } },
+      });
+    }
+  });
+}
+
+/**
  * Move an order to a status, with everything that hangs off the move: the
  * timeline event, points on delivery, reversals on refund, the audit row and
  * the customer's notification and email.
@@ -77,11 +110,10 @@ export async function applyOrderStatus(orderId: string, nextStatus: string) {
       data: { status: "CAPTURED" },
     });
   }
-  // A refund takes back what the order earned and returns what it spent.
-  // Gift-card value goes back on the card, not to the payment method.
-  if (nextStatus === ORDER_STATUSES.REFUNDED) {
-    await reversePointsForOrder(order.id);
-    await refundGiftCardForOrder(order.id);
+  // A refund or cancellation takes back what the order earned and returns
+  // what it spent: points, gift-card value (to the card) and coupon uses.
+  if (nextStatus === ORDER_STATUSES.REFUNDED || nextStatus === ORDER_STATUSES.CANCELLED) {
+    await releaseOrderBenefits(order.id);
   }
 
   await recordAudit({

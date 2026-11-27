@@ -1,5 +1,6 @@
 "use server";
 
+import { publicError } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
@@ -32,7 +33,7 @@ export async function addToWishlist(productId: string) {
     revalidatePath("/account/wishlist");
     return { success: true };
   } catch (error) {
-    return { success: false, error: (error as Error).message };
+    return { success: false, error: publicError(error) };
   }
 }
 
@@ -57,7 +58,7 @@ export async function removeFromWishlist(productId: string) {
     revalidatePath("/account/wishlist");
     return { success: true };
   } catch (error) {
-    return { success: false, error: (error as Error).message };
+    return { success: false, error: publicError(error) };
   }
 }
 

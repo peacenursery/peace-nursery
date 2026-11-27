@@ -53,6 +53,7 @@ export function OutletProductForm({
   storeCategories,
   outletName,
   prices = [],
+  defaultCommission = 12,
 }: {
   slug: string;
   productId?: string;
@@ -63,6 +64,8 @@ export function OutletProductForm({
   outletName: string;
   /** An existing product's prices, for the preview (new ones come from the form). */
   prices?: { price: number; comparePrice: number | null }[];
+  /** Prefilled offer: the shop category's usual rate. */
+  defaultCommission?: number;
 }) {
   const [content, setContent] = useState<Content>(
     initial ?? {
@@ -79,6 +82,7 @@ export function OutletProductForm({
   const [variants, setVariants] = useState<NewVariant[]>([
     { name: "", price: "", comparePrice: "", stock: "" },
   ]);
+  const [commission, setCommission] = useState(String(defaultCommission));
   const [categories, setCategories] = useState(storeCategories);
   const [newCategory, setNewCategory] = useState("");
   const [pending, startTransition] = useTransition();
@@ -122,6 +126,7 @@ export function OutletProductForm({
               comparePrice: v.comparePrice ? Number(v.comparePrice) : null,
               stock: Number(v.stock || 0),
             })),
+            commissionPercent: Number(commission),
           });
           toast.success("Sent to the catalogue team — it goes live once they approve it");
           router.push(`/outlet/${slug}/products/${id}`);
@@ -315,6 +320,29 @@ export function OutletProductForm({
         </Panel>
       )}
 
+      {!productId && (
+        <Panel title="Commission you offer" bodyClassName="space-y-3 p-5">
+          <p className="text-sm text-muted-foreground">
+            What Peace Nursery keeps from each sale of this product. The catalogue team agrees it or suggests another
+            rate when they review the product; it goes live only once you both agree.
+          </p>
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="op-commission">Commission (%)</Label>
+              <Input
+                id="op-commission"
+                className="w-32"
+                inputMode="decimal"
+                value={commission}
+                onChange={(e) => setCommission(e.target.value.replace(/[^\d.]/g, ""))}
+                required
+              />
+            </div>
+            <CommissionPreview percent={Number(commission)} price={Number(variants[0]?.price) || 0} />
+          </div>
+        </Panel>
+      )}
+
       <Button type="submit" size="lg" disabled={pending} aria-busy={pending}>
         <ButtonSpinner pending={pending} />
         {pending ? "Saving…" : productId ? "Send changes for review" : "Send for review"}
@@ -333,5 +361,18 @@ export function OutletProductForm({
       />
     </aside>
     </div>
+  );
+}
+
+/** "On ₹500 you keep ₹440": the first size's price at the offered rate. */
+export function CommissionPreview({ percent, price }: { percent: number; price: number }) {
+  if (!price || !Number.isFinite(percent)) return null;
+  const cut = Math.round(price * percent) / 100;
+  const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+  return (
+    <p className="pb-2 text-sm">
+      On {inr(price)} Peace Nursery keeps <strong>{inr(cut)}</strong> and you keep <strong>{inr(price - cut)}</strong>
+      <span className="block text-xs text-muted-foreground">Before GST on the commission, TCS and TDS.</span>
+    </p>
   );
 }

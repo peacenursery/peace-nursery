@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
-import { MoreHorizontal, Pencil, Eye, EyeOff, Archive, X } from "lucide-react"
+import { MoreHorizontal, Pencil, Eye, EyeOff, Archive } from "lucide-react"
 import { updateProduct, deleteProduct } from "@/lib/actions/products"
 import { toast } from "sonner"
 
@@ -28,8 +28,8 @@ export function ProductTableActions({
       await updateProduct(productId, { status })
       router.refresh()
       toast.success(done)
-    } catch {
-      toast.error("Failed to update product status")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to update product status")
     }
   }
 
@@ -60,18 +60,17 @@ export function ProductTableActions({
           <Pencil />
           Edit
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={handleTogglePublish}>
-          {productStatus === "PUBLISHED" ? <EyeOff /> : <Eye />}
-          {productStatus === "PUBLISHED"
-            ? "Unpublish"
-            : productStatus === "PENDING_REVIEW"
-              ? "Approve and publish"
-              : "Publish"}
-        </DropdownMenuItem>
-        {productStatus === "PENDING_REVIEW" && (
-          <DropdownMenuItem onClick={() => setStatus("REJECTED", "Product rejected")}>
-            <X />
-            Reject
+        {productStatus === "PENDING_REVIEW" ? (
+          // Reviewed on Approvals: the commission is agreed and the outlet
+          // gets a reason there, which a one-click publish would skip.
+          <DropdownMenuItem render={<Link href="/admin/approvals#products" />}>
+            <Eye />
+            Review on Approvals
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem onClick={handleTogglePublish}>
+            {productStatus === "PUBLISHED" ? <EyeOff /> : <Eye />}
+            {productStatus === "PUBLISHED" ? "Unpublish" : "Publish"}
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />

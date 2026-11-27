@@ -98,16 +98,31 @@ async function validateRuleBasedCoupon(
     }
   }
 
-  // A shop's own coupon counts only that shop's own products: its minimum,
-  // its percentage and its cap all apply to them, and the shop funds it.
+  // A shop's coupon counts only what that shop sells in this cart: its own
+  // products, and Peace Nursery products the router has it sending (known
+  // once there's an address: context.deliveryGroups). Its minimum, its
+  // percentage and its cap all apply to those lines, and the shop funds it.
   let shopLines: Array<{ variantId: string; paise: number }> = [];
   if (ownerOutletId) {
+    const owner = await prisma.outlet.findUnique({ where: { id: ownerOutletId }, select: { status: true } });
+    if (owner?.status !== "ACTIVE") {
+      return { valid: false, discount: 0, error: "That shop isn't taking orders right now, so its coupon can't be used." };
+    }
+    const sentByShop = new Set(
+      (context.deliveryGroups ?? []).filter((g) => g.key === ownerOutletId).flatMap((g) => g.variantIds)
+    );
     shopLines = context.cart.items
-      .filter((i) => i.kind === "OUTLET" && i.ownerOutletId === ownerOutletId)
+      .filter((i) => (i.kind === "OUTLET" && i.ownerOutletId === ownerOutletId) || sentByShop.has(i.variantId))
       .map((i) => ({ variantId: i.variantId, paise: lineTotals?.get(i.variantId) ?? i.basePrice * i.quantity }));
     const shopBase = shopLines.reduce((s, l) => s + l.paise, 0);
     if (shopBase <= 0) {
-      return { valid: false, discount: 0, error: "This coupon is only for that shop's own products. Add one to use it." };
+      return {
+        valid: false,
+        discount: 0,
+        error: context.deliveryGroups
+          ? "This coupon is only for what that shop sends you. Add something from it to use it."
+          : "This coupon is only for that shop's products. Add one, or pick your address at checkout to see what else it covers.",
+      };
     }
     subtotalPaise = Math.min(subtotalPaise, shopBase);
     context = { ...context, cart: { ...context.cart, subtotal: subtotalPaise } };

@@ -39,7 +39,8 @@ export default async function EditRulePage(
     description: rule.description ?? "",
 
     visibility: rule.visibility,
-    conditions: (rule.conditions ?? { operator: "AND", rules: [] }) as unknown as ConditionGroup,
+    // A simple coupon with no minimum stores {}: fill in the empty group.
+    conditions: { operator: "AND", rules: [], ...((rule.conditions ?? {}) as object) } as unknown as ConditionGroup,
     action: (rule.actions ?? { type: "PERCENT_DISCOUNT", value: 0 }) as unknown as RuleAction,
     scopes: rule.scopes.map((s) => ({
       scopeType: s.scopeType,

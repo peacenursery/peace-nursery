@@ -203,7 +203,7 @@ export function DetailTabs({
 }) {
   const base = Object.fromEntries(Object.entries(searchParams).filter(([k]) => !/^page$|Page$/.test(k)));
   return (
-    <nav aria-label="Sections" className="-mx-1 overflow-x-auto border-b border-pn-neutral-200">
+    <nav aria-label="Sections" className="-mx-1 overflow-x-auto overflow-y-hidden border-b border-pn-neutral-200">
       <ul className="flex min-w-max gap-1 px-1">
         {tabs.map(({ value, label, icon: Icon, count }, i) => {
           const on = value === active;
@@ -216,7 +216,7 @@ export function DetailTabs({
               <Link
                 href={{ pathname, query }}
                 aria-current={on ? "page" : undefined}
-                className={`relative inline-flex min-h-11 items-center gap-2 rounded-t-lg px-3 text-sm whitespace-nowrap transition-colors after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full ${
+                className={`relative inline-flex min-h-11 items-center gap-2 rounded-t-lg px-3 text-sm whitespace-nowrap transition-colors after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full ${
                   on
                     ? "font-semibold text-pn-green-600 after:bg-pn-green-600"
                     : "font-medium text-pn-neutral-650 hover:bg-pn-sage-50 hover:text-pn-charcoal"

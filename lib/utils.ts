@@ -14,3 +14,12 @@ export function formatDate(d: Date | string) {
     timeZone: "Asia/Kolkata",
   })
 }
+
+/**
+ * The message an action may hand back to the browser: our own `new Error(…)`
+ * text is written for people; anything else (Prisma, a library, the network)
+ * can carry table names or internals, so it becomes a generic line.
+ */
+export function publicError(error: unknown): string {
+  return error instanceof Error && error.constructor === Error ? error.message : "Something went wrong. Please try again.";
+}

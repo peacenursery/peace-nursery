@@ -59,7 +59,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
     label: "Network",
     items: [
       { title: "Outlets", href: "/admin/outlets", icon: MapPin },
-      { title: "Riders", href: "/admin/riders", icon: Bike },
+      { title: "Delivery people", href: "/admin/riders", icon: Bike },
       { title: "Stock", href: "/admin/stock", icon: Warehouse },
       { title: "Markets", href: "/admin/markets", icon: Tags },
     ],

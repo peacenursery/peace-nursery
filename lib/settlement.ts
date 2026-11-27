@@ -1,11 +1,12 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@/generated/prisma/client";
 import { toPaise } from "@/lib/commerce/money";
 import { notifyOutletTeam, notifyStaff } from "@/lib/notify";
 import { daysAgo } from "@/lib/outlet-products";
+import { categoryRatesOf, commissionPaise, resolveTerms, termsFromJson, type CommissionTerms } from "@/lib/commission";
 import {
   COD_DEBT_DAYS,
-  DEFAULT_COMMISSION_PERCENT,
   DELIVERY_STATUSES,
   GATEWAY_FEE_RATE,
   GST_ON_COMMISSION_RATE,
@@ -42,9 +43,10 @@ export type EarningLine = {
   kind: string;
   unitPaise: number;
   quantity: number;
-  /** Per unit, for a platform line. */
+  /** Per unit, for a platform line on the supply-price model. */
   supplyPaise: number | null;
-  commissionPercent: number;
+  /** Commission terms (lib/commission.ts); null = a supply-price platform line. */
+  terms: CommissionTerms | null;
   /** The outlet's own coupon on this line (it funds it). */
   shopDiscountPaise?: number;
   /** Peace Nursery's coupon and points on this line (Peace Nursery funds it). */
@@ -73,25 +75,34 @@ export function deliveryEarning(lines: EarningLine[], feePaise: number, online: 
   let gatewayBase = feePaise;
 
   const perLine = lines.map((l) => {
-    if (l.kind === PRODUCT_KINDS.OUTLET) {
+    // An outlet's own product, or a platform product sold on commission: the
+    // outlet sells it and Peace Nursery takes its cut. Otherwise Peace Nursery
+    // sold it and pays the outlet the supply price.
+    if (l.terms) {
       const value = l.unitPaise * l.quantity;
       const shop = Math.min(value, Math.max(0, l.shopDiscountPaise ?? 0));
       const paid = value - shop;
-      const commission = Math.round((paid * l.commissionPercent) / 100);
+      const commission = commissionPaise(l.terms, paid, l.quantity);
       add(L.SALE, value);
       add(L.SHOP_COUPON, -shop);
       add(L.COMMISSION, -commission);
-      add(L.COMMISSION_GST, -Math.round(commission * GST_ON_COMMISSION_RATE));
-      add(L.TCS, -Math.round(paid * TCS_RATE));
+      // GST on commission, TCS and the gateway fee each have a per-product
+      // switch (frozen in the terms); off, the line isn't charged.
+      add(L.COMMISSION_GST, l.terms.noGst ? 0 : -Math.round(commission * GST_ON_COMMISSION_RATE));
+      add(L.TCS, l.terms.noTcs ? 0 : -Math.round(paid * TCS_RATE));
       add(L.TDS, -Math.round(paid * TDS_RATE));
       add(L.PLATFORM_DISCOUNT, 0);
       // The gateway only charged on what the customer actually paid: Peace
       // Nursery's coupon and points were never collected, so no fee on them.
       const platform = Math.min(paid, Math.max(0, l.platformDiscountPaise ?? 0));
-      gatewayBase += paid - platform;
+      if (!l.terms.noGateway) gatewayBase += paid - platform;
       return { commission, supplyPaise: null, platformDiscount: platform };
     }
     add(L.SUPPLY, (l.supplyPaise ?? 0) * l.quantity);
+    // The outlet's own coupon on a platform line it supplied (its coupons
+    // cover what it sells): it funds that too.
+    const shop = Math.min((l.supplyPaise ?? 0) * l.quantity, Math.max(0, l.shopDiscountPaise ?? 0));
+    add(L.SHOP_COUPON, -shop);
     return { commission: null, supplyPaise: l.supplyPaise, platformDiscount: 0 };
   });
   add(L.DELIVERY_FEE, feePaise);
@@ -153,6 +164,7 @@ export async function settleDelivery(deliveryId: string) {
         select: {
           orderNumber: true,
           couponCode: true,
+          shopCouponCodes: true,
           couponDiscount: true,
           pointsDiscount: true,
           items: { where: { cancelledAt: null }, select: { id: true, total: true, outletDiscount: true } },
@@ -167,13 +179,15 @@ export async function settleDelivery(deliveryId: string) {
           quantity: true,
           supplyPrice: true,
           outletDiscount: true,
+          commissionTerms: true,
           variant: {
             select: {
               product: {
                 select: {
+                  kind: true,
                   categories: {
                     where: { category: { ownerOutletId: null } },
-                    select: { category: { select: { commissionRate: true } } },
+                    select: { category: { select: { commissionRate: true, parent: { select: { commissionRate: true } } } } },
                   },
                 },
               },
@@ -201,13 +215,20 @@ export async function settleDelivery(deliveryId: string) {
   // Supply prices were frozen when the delivery was offered (lib/deliveries.ts freezeSupply).
   const lines: EarningLine[] = d.items.map((i) => {
     const sp = i.supplyPrice;
-    const rate = i.variant.product.categories.find((c) => c.category.commissionRate !== null)?.category.commissionRate;
+    // The terms frozen with the order; a line from before per-product
+    // commission resolves them now, as settlement always did (an outlet
+    // product by its category, a platform line by supply price).
+    const terms =
+      termsFromJson(i.commissionTerms) ??
+      (i.kind === PRODUCT_KINDS.OUTLET
+        ? resolveTerms({ kind: PRODUCT_KINDS.OUTLET }, categoryRatesOf(i.variant.product.categories))
+        : null);
     return {
       kind: i.kind,
       unitPaise: toPaise(Number(i.price)),
       quantity: i.quantity,
       supplyPaise: sp == null ? null : toPaise(Number(sp)),
-      commissionPercent: rate == null ? DEFAULT_COMMISSION_PERCENT : Number(rate),
+      terms,
       shopDiscountPaise: toPaise(Number(i.outletDiscount)),
       platformDiscountPaise: platformShare.get(i.id) ?? 0,
     };
@@ -217,8 +238,15 @@ export async function settleDelivery(deliveryId: string) {
   const releaseAt = await releaseAtFor(d.id, d.deliveredAt ?? new Date());
 
   const notes: Record<string, string> = {
-    SHOP_COUPON: d.order.couponCode ? `Coupon ${d.order.couponCode}` : "Your coupon",
-    PLATFORM_DISCOUNT: [platformCoupon > 0 ? `Coupon ${d.order.couponCode ?? ""}`.trim() : null, points > 0 ? "Peace Points" : null]
+    SHOP_COUPON: d.order.shopCouponCodes.length ? `Coupon ${d.order.shopCouponCodes.join(", ")}` : "Your coupon",
+    PLATFORM_DISCOUNT: [
+      platformCoupon > 0 && d.order.couponCode && !d.order.shopCouponCodes.includes(d.order.couponCode)
+        ? `Coupon ${d.order.couponCode}`
+        : platformCoupon > 0
+          ? "Peace Nursery's coupon"
+          : null,
+      points > 0 ? "Peace Points" : null,
+    ]
       .filter(Boolean)
       .join(" + ")
       .concat(` · customer saved ${rupees(result.platformDiscount)} on your products, paid by Peace Nursery`),
@@ -364,8 +392,17 @@ export async function walletSummary(outletId: string, db: Pick<typeof prisma, "o
  * Paged by group in SQL, so an order's lines never split across pages.
  * No `outletId`: every partner (the admin ledger).
  */
-export async function ledgerPage(opts: { outletId?: string; skip: number; take: number }) {
+export async function ledgerPage(opts: {
+  outletId?: string;
+  skip: number;
+  take: number;
+  /** Newest first unless asked; "amount" orders by each row's net. */
+  order?: { key: "date" | "amount"; dir: "asc" | "desc" };
+}) {
   const outletId = opts.outletId ?? null;
+  // Whitelisted fragments only: never a caller's string in the ORDER BY.
+  const by = opts.order?.key === "amount" ? Prisma.sql`SUM(amount)` : Prisma.sql`MAX("createdAt")`;
+  const dir = opts.order?.dir === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
   // The group key: the delivery for an order's lines, the line itself otherwise.
   const [keys, counted] = await Promise.all([
     prisma.$queryRaw<{ k: string }[]>`
@@ -373,7 +410,7 @@ export async function ledgerPage(opts: { outletId?: string; skip: number; take: 
       FROM "OutletLedgerEntry"
       WHERE (${outletId}::text IS NULL OR "outletId" = ${outletId})
       GROUP BY 1
-      ORDER BY MAX("createdAt") DESC, 1
+      ORDER BY ${by} ${dir}, 1
       LIMIT ${opts.take} OFFSET ${opts.skip}
     `,
     prisma.$queryRaw<[{ count: bigint }]>`

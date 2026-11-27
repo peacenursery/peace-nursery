@@ -1,10 +1,13 @@
 "use server";
 
+import { z } from "zod";
+import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { recordAudit } from "@/lib/audit";
 import { can, requirePermission } from "@/lib/auth-guard";
 import { invalidateRules } from "@/lib/cache/invalidate";
 import { ADMIN_ITEMS_PER_PAGE, isHighRiskRule } from "@/lib/constants";
-import { pageSlice, parseOrThrow } from "@/lib/validation";
+import { idSchema, pageSlice, parseOrThrow } from "@/lib/validation";
 import { simpleCouponRule, simpleCouponSchema, type SimpleCouponInput } from "@/lib/coupon-rule";
 
 /**
@@ -91,4 +94,66 @@ export async function getStoreCoupons(pageNo: unknown = 1) {
     discountGiven: r.couponCode!.redemptions.reduce((s, x) => s + Number(x.amount), 0),
   }));
   return { rows, total, live, given: Number(given._sum.amount ?? 0) };
+}
+
+/**
+ * Every shop's own coupons, for oversight: what each shop is running, how
+ * big, and what it has given. Waiting-for-approval ones first.
+ */
+export async function getShopCoupons(pageNo: unknown = 1) {
+  await requirePermission("coupon", "read");
+  const page = pageSlice(pageNo, ADMIN_ITEMS_PER_PAGE);
+  const where = { type: "COUPON_RULE", ownerOutletId: { not: null }, status: { not: "ARCHIVED" }, couponCode: { isNot: null } };
+  const [rules, total] = await Promise.all([
+    prisma.commerceRule.findMany({
+      where,
+      include: {
+        couponCode: { include: { redemptions: { select: { amount: true } } } },
+        ownerOutlet: { select: { id: true, name: true, slug: true, status: true } },
+      },
+      // "PENDING_APPROVAL" sorts after "ACTIVE" and before "PAUSED"; waiting
+      // ones are pulled to the top below.
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: page.skip,
+      take: page.take,
+    }),
+    prisma.commerceRule.count({ where }),
+  ]);
+  const rows = rules
+    .map((r) => ({
+      id: r.id,
+      code: r.couponCode!.code,
+      status: r.status,
+      outlet: r.ownerOutlet,
+      action: r.actions as { type: string; value: number },
+      conditions: r.conditions as { rules?: Array<{ field?: string; operator?: string; value?: number }> },
+      maximumDiscount: r.maximumDiscount === null ? null : Number(r.maximumDiscount),
+      usedCount: r.usedCount,
+      usageLimit: r.usageLimit,
+      perUserLimit: r.perUserLimit,
+      endAt: r.endAt,
+      discountGiven: r.couponCode!.redemptions.reduce((s, x) => s + Number(x.amount), 0),
+    }))
+    .sort((a, b) => Number(b.status === "PENDING_APPROVAL") - Number(a.status === "PENDING_APPROVAL"));
+  return { rows, total };
+}
+
+const shopStatusSchema = z.object({ ruleId: idSchema, status: z.enum(["ACTIVE", "PAUSED"]) });
+
+/** Pause a shop's coupon (it stops at once), or switch one Peace Nursery paused back on. */
+export async function setShopCouponStatus(input: { ruleId: string; status: "ACTIVE" | "PAUSED" }) {
+  const session = await requirePermission("coupon", "update");
+  const data = parseOrThrow(shopStatusSchema, input);
+  const won = await prisma.commerceRule.updateMany({
+    where: { id: data.ruleId, ownerOutletId: { not: null }, type: "COUPON_RULE", status: { in: ["ACTIVE", "PAUSED"] } },
+    data: { status: data.status, updatedBy: session.user!.id! },
+  });
+  if (won.count === 0) throw new Error("Coupon not found");
+  await recordAudit({
+    action: data.status === "PAUSED" ? "SHOP_COUPON_PAUSED_BY_ADMIN" : "SHOP_COUPON_RESUMED_BY_ADMIN",
+    resource: "commerce_rule",
+    resourceId: data.ruleId,
+  });
+  invalidateRules(data.ruleId);
+  revalidatePath("/admin/coupons");
 }

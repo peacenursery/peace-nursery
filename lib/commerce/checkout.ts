@@ -100,36 +100,71 @@ export async function calculateCheckout(
     })
   );
 
-  // Step 5: Validate coupon
+  // Step 5: Coupons. At most one of Peace Nursery's and one per shop. Shop
+  // coupons go first (each on its own lines); Peace Nursery's then applies
+  // to what's left, so the two never discount the same rupee twice.
   let couponDiscount = 0;
   let couponCode: string | undefined;
   let couponOutletId: string | undefined;
   let couponLineDiscounts: Record<string, number> | undefined;
+  const shopCouponCodes: string[] = [];
+  const couponsApplied: NonNullable<CheckoutResult["couponsApplied"]> = [];
 
-  if (context.couponCode) {
-    const couponResult = await validateCoupon(
-      context.couponCode,
-      { ...context, cart: { ...context.cart, subtotal } },
-      subtotal,
-      lineTotals
-    );
-    if (couponResult.valid) {
-      couponDiscount = couponResult.discount;
-      couponCode = couponResult.couponCode;
-      couponOutletId = couponResult.outletId;
-      couponLineDiscounts = couponResult.lineDiscounts;
-      if (couponResult.appliedRule) {
-        allApplied.push(couponResult.appliedRule);
+  const codes = [...new Set([context.couponCode, ...(context.couponCodes ?? [])]
+    .filter((c): c is string => !!c && c.trim() !== "")
+    .map((c) => c.trim().toUpperCase()))].slice(0, 5);
+  const reject = (code: string, reason: string) =>
+    allRejected.push({ ruleId: "", ruleName: `Coupon ${code}`, ruleType: "COUPON_RULE", reason });
+
+  const firstPass = await Promise.all(
+    codes.map(async (code) => ({
+      code,
+      result: await validateCoupon(code, { ...context, cart: { ...context.cart, subtotal } }, subtotal, lineTotals),
+    }))
+  );
+  const remaining = new Map(lineTotals);
+  let platformCandidate: string | undefined;
+  for (const { code, result } of firstPass) {
+    if (!result.valid) {
+      reject(code, result.error || "Invalid coupon");
+    } else if (result.outletId) {
+      if (shopCouponCodes.length && couponsApplied.some((c) => c.outletId === result.outletId)) {
+        reject(code, "One coupon per shop");
+        continue;
       }
+      shopCouponCodes.push(result.couponCode ?? code);
+      couponsApplied.push({ code: result.couponCode ?? code, discount: result.discount, outletId: result.outletId });
+      couponDiscount += result.discount;
+      couponOutletId ??= result.outletId;
+      couponLineDiscounts ??= {};
+      for (const [variantId, d] of Object.entries(result.lineDiscounts ?? {})) {
+        couponLineDiscounts[variantId] = (couponLineDiscounts[variantId] ?? 0) + d;
+        remaining.set(variantId, clampNonNegative((remaining.get(variantId) ?? 0) - d));
+      }
+      if (result.appliedRule) allApplied.push(result.appliedRule);
+    } else if (platformCandidate) {
+      reject(code, "One Peace Nursery coupon per order");
     } else {
-      allRejected.push({
-        ruleId: "",
-        ruleName: `Coupon ${context.couponCode}`,
-        ruleType: "COUPON_RULE",
-        reason: couponResult.error || "Invalid coupon",
-      });
+      platformCandidate = code;
     }
   }
+  if (platformCandidate) {
+    // Re-checked on what the shop coupons left: its minimum and percentage
+    // apply to the amount still to pay.
+    const left = clampNonNegative(subtotal - couponDiscount);
+    const result = await validateCoupon(platformCandidate, { ...context, cart: { ...context.cart, subtotal: left } }, left, remaining);
+    if (result.valid) {
+      couponDiscount += result.discount;
+      couponCode = result.couponCode;
+      couponsApplied.push({ code: result.couponCode ?? platformCandidate, discount: result.discount });
+      if (result.appliedRule) allApplied.push(result.appliedRule);
+    } else {
+      reject(platformCandidate, result.error || "Invalid coupon");
+    }
+  }
+  // Display and older readers: the order's one code is Peace Nursery's, or
+  // the shop's when that's all there is.
+  couponCode ??= shopCouponCodes[0];
 
   const afterCouponSubtotal = clampNonNegative(subtotal - couponDiscount);
 
@@ -289,6 +324,8 @@ export async function calculateCheckout(
     couponCode,
     couponOutletId,
     couponLineDiscounts,
+    shopCouponCodes,
+    couponsApplied,
   };
 }
 

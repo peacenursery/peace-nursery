@@ -11,7 +11,13 @@ export const CART_ITEMS_INCLUDE = {
     include: {
       product: {
         include: {
-          categories: { select: { categoryId: true } },
+          categories: {
+            select: {
+              categoryId: true,
+              // Commission falls back to the platform category's rate, then its parent's.
+              category: { select: { commissionRate: true, ownerOutletId: true, parent: { select: { commissionRate: true } } } },
+            },
+          },
           collectionProducts: true,
         },
       },
@@ -61,6 +67,7 @@ export function cartRouteLines(items: CartRow[], contexts: CartItemContext[]): R
     unitPrice: contexts.find((c) => c.variantId === item.variantId)?.basePrice ?? 0,
     productName: item.variant.product.name,
     product: item.variant.product,
+    sellable: item.variant.isActive && item.variant.product.status === "PUBLISHED",
   }));
 }
 

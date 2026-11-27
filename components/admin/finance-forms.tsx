@@ -4,8 +4,11 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { ButtonSpinner } from "@/components/ui/loaders";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   adjustOutletBalance,
   declineWithdrawal,
@@ -32,73 +35,107 @@ function useSave() {
 }
 
 /** Credit (+) or charge (−) an outlet, with the reason kept in the audit log. */
-export function AdjustForm({ outletId }: { outletId: string }) {
+export function AdjustForm({
+  outletId,
+  outletName,
+  balanceLabel,
+}: {
+  outletId: string;
+  outletName: string;
+  balanceLabel: string;
+}) {
   const [open, setOpen] = useState(false);
   const [direction, setDirection] = useState<"" | "add" | "take">("");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const { pending, save } = useSave();
   const rupees = Math.abs(Number(amount));
+  const id = `adjust-${outletId}`;
 
-  if (!open) {
-    return (
-      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-        Adjust
-      </Button>
-    );
-  }
   return (
-    <form
-      className="flex flex-wrap items-end gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const signed = direction === "take" ? -rupees : rupees;
-        save(() => adjustOutletBalance({ outletId, amount: signed, note }), "Ledger adjusted", () => {
-          setOpen(false);
-          setDirection("");
-          setAmount("");
-          setNote("");
-        });
-      }}
-    >
-      <select
-        aria-label="Add to or take from the wallet"
-        className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
-        value={direction}
-        onChange={(e) => setDirection(e.target.value as typeof direction)}
-        required
-      >
-        <option value="" disabled>
-          Add or take?
-        </option>
-        <option value="add">Add to wallet (we owe them more)</option>
-        <option value="take">Take from wallet (they owe us)</option>
-      </select>
-      <Input
-        aria-label="Amount in rupees"
-        placeholder="₹"
-        inputMode="decimal"
-        className="h-8 w-24"
-        value={amount}
-        onChange={(e) => setAmount(e.target.value)}
-        required
-      />
-      <Input
-        aria-label="Reason"
-        placeholder={direction === "take" ? "Reason, e.g. damaged plant charge" : "Reason, e.g. cash they paid back"}
-        className="h-8 w-56"
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        required
-      />
-      <Button type="submit" disabled={pending || !direction || !rupees || !note.trim()}>
-        <ButtonSpinner pending={pending} />
-        Save
-      </Button>
-      <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
-        Back
-      </Button>
-    </form>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button size="sm" variant="outline">Adjust</Button>} />
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Adjust {outletName}&apos;s wallet</DialogTitle>
+          <DialogDescription>Balance now {balanceLabel}. The reason is kept in the audit log.</DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const signed = direction === "take" ? -rupees : rupees;
+            save(() => adjustOutletBalance({ outletId, amount: signed, note }), "Ledger adjusted", () => {
+              setOpen(false);
+              setDirection("");
+              setAmount("");
+              setNote("");
+            });
+          }}
+        >
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Direction</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(
+                [
+                  ["add", "Add to wallet", "We owe them more"],
+                  ["take", "Take from wallet", "They owe us"],
+                ] as const
+              ).map(([value, label, hint]) => (
+                <label
+                  key={value}
+                  className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-pn-neutral-200 p-3 has-checked:border-pn-green-600 has-checked:bg-pn-sage-50"
+                >
+                  <input
+                    type="radio"
+                    name={`${id}-direction`}
+                    value={value}
+                    checked={direction === value}
+                    onChange={() => setDirection(value)}
+                    className="mt-0.5 accent-pn-green-600"
+                    required
+                  />
+                  <span>
+                    <span className="block text-sm font-medium">{label}</span>
+                    <span className="block text-xs text-pn-neutral-650">{hint}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="space-y-2">
+            <Label htmlFor={`${id}-amount`}>Amount (₹)</Label>
+            <Input
+              id={`${id}-amount`}
+              placeholder="e.g. 250"
+              inputMode="decimal"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              required
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor={`${id}-note`}>Reason</Label>
+            <Input
+              id={`${id}-note`}
+              placeholder={direction === "take" ? "e.g. damaged plant charge" : "e.g. cash they paid back"}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              required
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={pending || !direction || !rupees || !note.trim()}>
+              <ButtonSpinner pending={pending} />
+              {direction === "take" ? `Take ₹${rupees || 0}` : direction === "add" ? `Add ₹${rupees || 0}` : "Save"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -151,94 +188,96 @@ export function PayWithdrawalForm({ requestId, amountLabel }: { requestId: strin
   const [note, setNote] = useState("");
   const [reason, setReason] = useState("");
   const { pending, save } = useSave();
-
-  if (open === null) {
-    return (
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button size="sm" onClick={() => setOpen("pay")}>
-          Mark paid
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => setOpen("reject")}>
-          Reject
-        </Button>
-      </div>
-    );
-  }
-
-  if (open === "reject") {
-    return (
-      <form
-        className="flex flex-wrap items-end justify-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save(() => declineWithdrawal({ requestId, reason }), "Request rejected", () => setOpen(null));
-        }}
-      >
-        <Input
-          aria-label="Why it's rejected (the outlet sees this)"
-          placeholder="Reason the outlet will see"
-          className="h-8 w-64"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          required
-        />
-        <Button type="submit" variant="destructive" disabled={pending || !reason.trim()}>
-          <ButtonSpinner pending={pending} />
-          Reject
-        </Button>
-        <Button type="button" variant="ghost" onClick={() => setOpen(null)}>
-          Back
-        </Button>
-      </form>
-    );
-  }
+  const toggle = (which: "pay" | "reject") => (next: boolean) => setOpen(next ? which : null);
 
   return (
-    <form
-      className="flex flex-wrap items-end justify-end gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save(
-          () => payWithdrawal({ requestId, method, reference, note }),
-          `${amountLabel} recorded as paid`,
-          () => setOpen(null)
-        );
-      }}
-    >
-      <select
-        aria-label="How it was paid"
-        className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
-        value={method}
-        onChange={(e) => setMethod(e.target.value as keyof typeof WITHDRAWAL_METHODS)}
-      >
-        {Object.entries(WITHDRAWAL_METHODS).map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
-      <Input
-        aria-label="Reference"
-        placeholder={method === "CASH" ? "Handed to whom, by whom" : "UTR / UPI reference"}
-        className="h-8 w-48"
-        value={reference}
-        onChange={(e) => setReference(e.target.value)}
-        required
-      />
-      <Input
-        aria-label="Note (optional)"
-        placeholder="Note (optional)"
-        className="h-8 w-48"
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-      />
-      <Button type="submit" disabled={pending || !reference.trim()}>
-        <ButtonSpinner pending={pending} />
-        Paid {amountLabel}
-      </Button>
-      <Button type="button" variant="ghost" onClick={() => setOpen(null)}>
-        Back
-      </Button>
-    </form>
+    <div className="flex flex-wrap justify-end gap-2">
+      <Dialog open={open === "pay"} onOpenChange={toggle("pay")}>
+        <DialogTrigger render={<Button size="sm">Mark paid</Button>} />
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Record {amountLabel} as paid</DialogTitle>
+            <DialogDescription>Pay it outside the app first. This takes it off their wallet and is audited.</DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              save(() => payWithdrawal({ requestId, method, reference, note }), `${amountLabel} recorded as paid`, () => setOpen(null));
+            }}
+          >
+            <div className="space-y-1.5">
+              <Label>How it was paid</Label>
+              <Select items={WITHDRAWAL_METHODS} value={method} onValueChange={(v) => v && setMethod(v as keyof typeof WITHDRAWAL_METHODS)}>
+                <SelectTrigger aria-label="How it was paid" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(WITHDRAWAL_METHODS).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`ref-${requestId}`}>Reference</Label>
+              <Input
+                id={`ref-${requestId}`}
+                placeholder={method === "CASH" ? "Handed to whom, by whom" : "UTR / UPI reference"}
+                value={reference}
+                onChange={(e) => setReference(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={`paynote-${requestId}`}>Note (optional)</Label>
+              <Input id={`paynote-${requestId}`} value={note} onChange={(e) => setNote(e.target.value)} />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={() => setOpen(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={pending || !reference.trim()}>
+                <ButtonSpinner pending={pending} />
+                Paid {amountLabel}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={open === "reject"} onOpenChange={toggle("reject")}>
+        <DialogTrigger render={<Button size="sm" variant="outline">Reject</Button>} />
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reject this withdrawal?</DialogTitle>
+            <DialogDescription>The {amountLabel} stays in their wallet. The outlet sees your reason.</DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              save(() => declineWithdrawal({ requestId, reason }), "Request rejected", () => setOpen(null));
+            }}
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor={`decline-${requestId}`}>Reason</Label>
+              <Input id={`decline-${requestId}`} value={reason} onChange={(e) => setReason(e.target.value)} required />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={() => setOpen(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="destructive" disabled={pending || !reason.trim()}>
+                <ButtonSpinner pending={pending} />
+                Reject
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

@@ -96,6 +96,8 @@ export async function updateUserProfile(data: {
       ...(fields.phone !== undefined ? { phone: fields.phone } : {}),
       ...(fields.image !== undefined ? { image: fields.image } : {}),
     },
+    // Returned to the browser: never the password hash or login phone.
+    select: { id: true, name: true, email: true, phone: true, image: true },
   });
 
   revalidatePath("/account");
@@ -162,23 +164,26 @@ export async function updateAddress(id: string, data: {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Not authenticated");
 
-  if (data.isDefault) {
-    await prisma.address.updateMany({
-      where: { userId: session.user.id },
-      data: { isDefault: false },
-    });
-  }
-
+  const addressId = parseOrThrow(idSchema, id);
+  const fields = parseOrThrow(addressUpdateSchema, data ?? {});
   // updateMany scopes by userId directly rather than fetch-then-compare, and
   // a 0-count result (id exists but belongs to someone else, or doesn't
-  // exist at all) becomes one generic error — never a leak of which.
-  const result = await prisma.address.updateMany({
-    where: { id: parseOrThrow(idSchema, id), userId: session.user.id },
-    data: parseOrThrow(addressUpdateSchema, data ?? {}),
+  // exist at all) becomes one generic error — never a leak of which. In one
+  // transaction with the default reset, so a foreign id can't clear the
+  // caller's default and leave none.
+  const result = await prisma.$transaction(async (tx) => {
+    const updated = await tx.address.updateMany({ where: { id: addressId, userId: session.user!.id! }, data: fields });
+    if (updated.count > 0 && data.isDefault) {
+      await tx.address.updateMany({
+        where: { userId: session.user!.id!, id: { not: addressId } },
+        data: { isDefault: false },
+      });
+    }
+    return updated;
   });
   if (result.count === 0) throw new Error("Address not found");
 
-  const address = await prisma.address.findUniqueOrThrow({ where: { id } });
+  const address = await prisma.address.findUniqueOrThrow({ where: { id: addressId } });
 
   revalidatePath("/account");
   return address;

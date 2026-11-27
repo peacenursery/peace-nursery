@@ -213,7 +213,7 @@ export function ZoneMapEditor({
         <MapContainer
           center={[centre.lat, centre.lng]}
           zoom={13}
-          className="h-full w-full"
+          className="isolate z-0 h-full w-full"
           scrollWheelZoom
         >
           <TileLayer

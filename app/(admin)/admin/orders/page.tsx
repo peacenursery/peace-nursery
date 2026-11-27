@@ -5,7 +5,6 @@ import { prisma } from "@/lib/prisma";
 import { can } from "@/lib/auth-guard";
 import { formatDate } from "@/lib/utils";
 
-import { OrderStatusDropdown } from "@/components/admin/order-status-dropdown";
 import { SearchInput } from "@/components/admin/search-input";
 import { PageHeader, Panel, EmptyRow } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
@@ -22,7 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ORDER_STATUSES, orderStatusLabel } from "@/lib/constants";
+import { DELIVERY_STATUS_LABELS, ORDER_STATUSES, orderStatusLabel } from "@/lib/constants";
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-IN", {
@@ -55,7 +54,7 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
     <>
       <PageHeader
         title="Orders"
-        description="Changing a status notifies the customer and is written to the audit log."
+        description="Each order's status follows its deliveries. Open an order to move a delivery to another outlet, cancel it or change its status by hand."
       />
 
       <Panel bodyClassName="p-0">
@@ -97,7 +96,7 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                     <TableHead className="hidden text-right md:table-cell">Items</TableHead>
                     <TableHead className="text-right">Total</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead>Move to</TableHead>
+                    <TableHead className="hidden lg:table-cell">Outlet</TableHead>
                     <TableHead className="hidden md:table-cell">Placed</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -149,15 +148,23 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                           label={orderStatusLabel(order.status)}
                         />
                       </TableCell>
-                      <TableCell>
-                        {/* `OrderStatusDropdown` was built, wired to
-                            `updateOrderStatus`, and rendered by nothing — so
-                            no order could be moved past PENDING from anywhere
-                            in the admin. */}
-                        <OrderStatusDropdown
-                          orderId={order.id}
-                          currentStatus={order.status}
-                        />
+                      <TableCell className="hidden lg:table-cell">
+                        {/* Each delivery's outlet and step; one that's on hold or sat still for 2 h is flagged. */}
+                        <ul className="space-y-0.5 text-sm">
+                          {order.deliveries.map((d) => {
+                            const stuck =
+                              d.status === "ON_HOLD" ||
+                              (["OFFERED", "ACCEPTED", "PREPARING", "READY"].includes(d.status) &&
+                                Date.now() - d.updatedAt.getTime() > 2 * 3_600_000);
+                            return (
+                              <li key={d.id} className={stuck ? "font-medium text-pn-warning-ink" : ""}>
+                                {d.outlet?.name ?? "No outlet yet"}
+                                <span className="text-muted-foreground"> · {DELIVERY_STATUS_LABELS[d.status] ?? d.status}</span>
+                                {stuck && <span className="sr-only"> (needs a look)</span>}
+                              </li>
+                            );
+                          })}
+                        </ul>
                       </TableCell>
                       <TableCell className="hidden text-sm whitespace-nowrap text-muted-foreground md:table-cell">
                         {formatDate(order.createdAt)}

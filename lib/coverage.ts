@@ -52,10 +52,14 @@ export function sourceOutletIds(coverage: Coverage): string[] {
   return [...new Set([...coverage.local, ...coverage.courier].map((o) => o.id))];
 }
 
-const ACTIVE_AREA = {
-  isActive: true,
-  outlet: { status: OUTLET_STATUSES.ACTIVE },
-} as const;
+/**
+ * Outlets that can take a new order now: active, and not paused by their
+ * owner (Outlet.pausedUntil) — a paused shop's orders go to the next one.
+ */
+export const takingOrders = () => ({
+  status: OUTLET_STATUSES.ACTIVE,
+  OR: [{ pausedUntil: null }, { pausedUntil: { lte: new Date() } }],
+});
 
 /**
  * Resolve once per request: the header pill, the shop grid and the product
@@ -85,7 +89,8 @@ export const resolveCoverage = cache(async function resolveCoverage(
     // for areas whose coverage has not been generated yet — by radius below.
     prisma.serviceArea.findMany({
       where: {
-        ...ACTIVE_AREA,
+        isActive: true,
+        outlet: takingOrders(),
         OR: [
           { pincodes: { has: pincode } },
           ...(cell ? [{ h3Cells: { has: cell } }] : []),
@@ -110,7 +115,7 @@ export const resolveCoverage = cache(async function resolveCoverage(
     prisma.outlet.findMany({
       where: {
         type: OUTLET_TYPES.OWN,
-        status: OUTLET_STATUSES.ACTIVE,
+        ...takingOrders(),
         courierEnabled: true,
       },
       orderBy: [{ courierEtaDaysMin: "asc" }, { id: "asc" }],
@@ -176,3 +181,25 @@ export const resolveCoverage = cache(async function resolveCoverage(
     city: geo?.city ?? null,
   };
 });
+
+/**
+ * For deliveries an operator may move: the other outlets that reach each
+ * one's address, local first, as options for DeliveryOverride.
+ */
+export async function reassignOptions(
+  deliveries: Array<{ id: string; outletId: string | null; order: { address: { pincode: string; latitude: number | null; longitude: number | null } | null } }>
+): Promise<Map<string, Array<{ id: string; label: string }>>> {
+  const options = new Map<string, Array<{ id: string; label: string }>>();
+  for (const d of deliveries) {
+    const a = d.order.address;
+    if (!a) continue;
+    const coverage = await resolveCoverage(a.pincode, a.latitude ?? undefined, a.longitude ?? undefined);
+    options.set(d.id, [
+      ...coverage.local.filter((o) => o.id !== d.outletId).map((o) => ({ id: o.id, label: `${o.name} (local)` })),
+      ...coverage.courier
+        .filter((o) => o.id !== d.outletId && !coverage.local.some((l) => l.id === o.id))
+        .map((o) => ({ id: o.id, label: `${o.name} (courier)` })),
+    ]);
+  }
+  return options;
+}

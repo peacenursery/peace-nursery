@@ -273,6 +273,60 @@ describe("PAYMENT_SUCCESS_WEBHOOK", () => {
   });
 });
 
+describe("PAYMENT_SUCCESS after the order closed", () => {
+  test("money for an order the sweep already cancelled is refunded, not used to confirm it", async () => {
+    const fx = await makeOrder({
+      totalRupees: 500,
+      quantity: 1,
+      availableStart: 1,
+      reservedStart: 0,
+      orderStatus: "CANCELLED",
+      inventoryStatus: "RELEASED",
+      paymentStatus: "PENDING",
+    });
+    const { status } = await postWebhook(paymentEvent("PAYMENT_SUCCESS_WEBHOOK", fx.gatewayOrderId, 500));
+    expect(status).toBe(200);
+
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: fx.orderId } });
+    expect(order.status, "a late payment must not revive a cancelled order").toBe("CANCELLED");
+    const inv = await prisma.inventory.findFirstOrThrow({ where: { variantId: fx.variantId } });
+    expect(inv.available, "released stock stays on sale").toBe(1);
+    // The refund is attempted (it FAILS here: the sandbox has no such order).
+    const refunds = await prisma.refund.count({ where: { orderId: fx.orderId } });
+    expect(refunds, "a refund must be issued for money taken on a closed order").toBe(1);
+  });
+
+  test("a success replayed onto a refunded order changes nothing", async () => {
+    const fx = await makeOrder({
+      totalRupees: 300,
+      quantity: 1,
+      availableStart: 1,
+      reservedStart: 0,
+      orderStatus: "REFUNDED",
+      inventoryStatus: "RELEASED",
+      paymentStatus: "REFUNDED",
+    });
+    await postWebhook(paymentEvent("PAYMENT_SUCCESS_WEBHOOK", fx.gatewayOrderId, 300));
+    const payment = await prisma.payment.findUniqueOrThrow({ where: { id: fx.paymentId } });
+    expect(payment.status).toBe("REFUNDED");
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: fx.orderId } });
+    expect(order.status).toBe("REFUNDED");
+  });
+
+  test("a signed event older than five minutes is refused as a replay", async () => {
+    const fx = await pendingOrder(200, 1);
+    const raw = JSON.stringify(paymentEvent("PAYMENT_SUCCESS_WEBHOOK", fx.gatewayOrderId, 200));
+    const timestamp = String(Date.now() - 10 * 60_000);
+    const res = await pnPostJson(WEBHOOK_URL, raw, {
+      ip: IP,
+      headers: { "x-webhook-signature": signBody(timestamp, raw), "x-webhook-timestamp": timestamp },
+    });
+    expect(res.status).toBe(400);
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: fx.orderId } });
+    expect(order.status).toBe("PENDING");
+  });
+});
+
 // ---------------------------------------------------------------------------
 // PAYMENT_FAILED
 // ---------------------------------------------------------------------------

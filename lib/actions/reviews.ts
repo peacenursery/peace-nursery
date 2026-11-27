@@ -1,10 +1,11 @@
 "use server";
 
+import { publicError } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { requirePermission } from "@/lib/auth-guard";
 import { revalidatePath } from "next/cache";
-import { ORDER_STATUSES } from "@/lib/constants";
+import { MEDIA_FOLDERS, ORDER_STATUSES } from "@/lib/constants";
 import { z } from "zod";
 import {
   idSchema,
@@ -50,7 +51,14 @@ export async function createReview(data: {
         rating,
         title,
         comment,
-        images: Array.isArray(data.images) ? data.images.slice(0, 10).map(String) : [],
+        // Only this app's review uploads: a review is public, so any other
+        // private key (a damage photo, a doorstep proof) must not ride along.
+        images: Array.isArray(data.images)
+          ? data.images
+              .slice(0, 10)
+              .map(String)
+              .filter((k) => k.startsWith(`${MEDIA_FOLDERS.REVIEWS}/`) && !k.includes("..") && k.length <= 512)
+          : [],
         isVerified: !!hasOrdered,
       },
     });
@@ -63,7 +71,7 @@ export async function createReview(data: {
     if ((error as { code?: string }).code === "P2002") {
       return { success: false, error: "You have already reviewed this product" };
     }
-    return { success: false, error: (error as Error).message };
+    return { success: false, error: publicError(error) };
   }
 }
 
@@ -171,7 +179,7 @@ export async function moderateReview(reviewId: string, approved: boolean) {
     revalidatePath(`/products`);
     return { success: true, review };
   } catch (error) {
-    return { success: false, error: (error as Error).message };
+    return { success: false, error: publicError(error) };
   }
 }
 

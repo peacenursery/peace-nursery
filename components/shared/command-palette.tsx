@@ -25,7 +25,7 @@ const KIND: Record<SearchHit["kind"], { label: string; icon: LucideIcon }> = {
   customer: { label: "Customers", icon: User },
   product: { label: "Products", icon: Package },
   outlet: { label: "Shops", icon: Store },
-  rider: { label: "Riders", icon: Bike },
+  rider: { label: "Delivery people", icon: Bike },
   ticket: { label: "Support", icon: LifeBuoy },
 };
 
@@ -156,7 +156,7 @@ export function CommandPalette({ pages, outlet }: { pages: PaletteLink[]; outlet
                   go(rows[active]);
                 }
               }}
-              placeholder={outlet ? "Order number or product…" : "Order number, customer, product, shop, rider…"}
+              placeholder={outlet ? "Order number or product…" : "Order number, customer, product, shop, delivery person…"}
               aria-label="Search"
               role="combobox"
               aria-expanded

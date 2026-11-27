@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { EmptyState } from "@/components/customer/empty-state";
 import { TrendingUp } from "lucide-react";
-import { getProducts } from "@/lib/actions/products";
+import { getProducts } from "@/lib/products";
 import { AdminPagination } from "@/components/admin/admin-pagination";
 import { getCategories } from "@/lib/actions/categories";
 import { getTrendingSearches } from "@/lib/actions/analytics";

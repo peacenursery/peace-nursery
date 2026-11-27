@@ -6,7 +6,7 @@ import Link from "next/link";
 import { IconPlantHouse } from "@/components/shared/icons";
 import { StatusBadges } from "@/components/customer/status-badges";
 import { getPlanterOffers } from "@/lib/planters";
-import { getProductBySlug } from "@/lib/actions/products";
+import { getProductBySlug } from "@/lib/products";
 import { ProductActions } from "@/components/customer/product-actions";
 import { sellableStock } from "@/lib/outlet-products";
 import { ProductGallery } from "@/components/customer/product-gallery";

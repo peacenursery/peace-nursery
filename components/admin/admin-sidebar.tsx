@@ -7,7 +7,7 @@ import { SidebarBrand } from "@/components/shared/sidebar-brand"
 import { WorkNav } from "@/components/shared/work-nav"
 
 
-export function AdminSidebar() {
+export function AdminSidebar({ badges = {} }: { badges?: Record<string, number> }) {
   const pathname = usePathname()
   // The longest matching href wins. The simulator is a sub-page of Rules
   // (its header button and back link), so it lights Rules.
@@ -19,7 +19,13 @@ export function AdminSidebar() {
   return (
     <Sidebar variant="inset" className="border-none">
       <SidebarBrand href="/admin" subtitle="Admin" />
-      <WorkNav sections={navSections} activeHref={activeHref} />
+      <WorkNav
+        sections={navSections.map((s) => ({
+          ...s,
+          items: s.items.map((i) => (badges[i.href] ? { ...i, badge: badges[i.href], badgeLabel: "waiting" } : i)),
+        }))}
+        activeHref={activeHref}
+      />
     </Sidebar>
   )
 }

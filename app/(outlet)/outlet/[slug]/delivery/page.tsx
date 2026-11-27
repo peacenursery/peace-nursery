@@ -1,13 +1,15 @@
 export const dynamic = "force-dynamic";
 
+import { ActionDialog } from "@/components/shared/action-dialog";
 import { notFound } from "next/navigation";
-import { ChevronDown } from "lucide-react";
+import { Plus } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { AreaRequestForm, CodSwitch, DeliveryFeesForm } from "@/components/outlet/delivery-forms";
 import { AreasMapPanel } from "@/components/shared/areas-map-loader";
+import { AutoAcceptSwitch } from "@/components/outlet/auto-accept-switch";
 import { AdminPagination } from "@/components/admin/admin-pagination";
 import { pageSlice } from "@/lib/validation";
 
@@ -43,7 +45,7 @@ export default async function OutletDeliveryPage(props: {
       },
       select: { actions: true, conditions: true },
     }),
-    prisma.outlet.findUniqueOrThrow({ where: { id: outletId }, select: { codEnabled: true, latitude: true, longitude: true } }),
+    prisma.outlet.findUniqueOrThrow({ where: { id: outletId }, select: { codEnabled: true, latitude: true, longitude: true, autoAccept: true } }),
   ]);
 
   const feeRule = rules.find((r) => (r.actions as { type?: string })?.type === "SET_DELIVERY_FEE");
@@ -57,8 +59,12 @@ export default async function OutletDeliveryPage(props: {
     <>
       <PageHeader
         title="Delivery"
-        description="Where your own riders deliver, and what you charge. Areas decide which customers see you, so new ones and changes wait for our approval. Fees are yours to set."
+        description="Where your own delivery people deliver, and what you charge. Areas decide which customers see you, so new ones and changes wait for our approval. Fees are yours to set."
       />
+
+      <Panel title="New orders">
+        <AutoAcceptSwitch slug={slug} on={outlet.autoAccept} />
+      </Panel>
 
       <Panel title="Delivery fee">
         <DeliveryFeesForm slug={slug} fee={fee} freeAbove={freeAbove} />
@@ -66,56 +72,64 @@ export default async function OutletDeliveryPage(props: {
 
       <Panel
         title="Cash on delivery"
-        description="Offered to customers only where Peace Nursery runs COD in your city, on orders up to ₹3,000. Your riders hand the cash in to you."
+        description="Offered to customers only where Peace Nursery runs COD in your city, on orders up to ₹3,000. Your delivery people hand the cash in to you."
       >
         <CodSwitch slug={slug} enabled={outlet.codEnabled} />
       </Panel>
 
       {/* The areas, drawn. Needs the nursery's own location to centre on. */}
       {areas.length > 0 && outlet.latitude != null && outlet.longitude != null && (
-        <Panel title="On the map" description="Where your riders deliver. Hover an area to see its name.">
+        <Panel title="On the map" description="Where your delivery people deliver. Hover an area to see its name.">
           <AreasMapPanel centre={{ lat: outlet.latitude, lng: outlet.longitude }} outletName={access.outlet.name} areas={areas} />
         </Panel>
       )}
 
-      <Panel title="Your delivery areas" bodyClassName="p-0">
+      <Panel
+        title="Your delivery areas"
+        bodyClassName="p-0"
+        actions={
+          <ActionDialog
+            label="Ask for a new area"
+            icon={<Plus data-icon="inline-start" />}
+            variant="default"
+            title="Ask for a new delivery area"
+            description="Pincodes you can reach, or a radius around your shop. Peace Nursery approves it before customers there see you."
+            wide
+          >
+            <AreaRequestForm slug={slug} />
+          </ActionDialog>
+        }
+      >
         {areas.length === 0 ? (
-          <EmptyRow message="No delivery areas yet" hint="Ask for your first one below." />
+          <EmptyRow message="No delivery areas yet" hint="Use “Ask for a new area” to ask for your first one." />
         ) : (
           <ul className="divide-y">
             {areas.map((area) => (
               <li key={area.id}>
-                {/* Same row-opens-its-form shape as Platform listings. */}
-                <details className="group">
-                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 hover:bg-muted/40">
-                    <span className="min-w-0 space-y-1">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium">{area.name}</span>
-                        <StatusPill status={area.isActive ? "ACTIVE" : "PAUSED"} />
-                      </span>
-                      <span className="block text-sm text-muted-foreground">
-                        {area.pincodes.length > 0 ? area.pincodes.join(", ") : "No listed pincodes"}
-                        {area.radiusKm ? ` · within ${area.radiusKm} km` : ""} · delivers in {area.etaDaysMin}–
-                        {area.etaDaysMax} days
-                      </span>
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-primary">
-                      Change
-                      <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
-                    </span>
-                  </summary>
-                  <div className="px-5 pb-5">
-                    <AreaRequestForm slug={slug} area={area} />
+                <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+                  <div className="min-w-0 space-y-1">
+                    <p className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{area.name}</span>
+                      <StatusPill status={area.isActive ? "ACTIVE" : "PAUSED"} />
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {area.pincodes.length > 0 ? area.pincodes.join(", ") : "No listed pincodes"}
+                      {area.radiusKm ? ` · within ${area.radiusKm} km` : ""} · delivers in {area.etaDaysMin}–{area.etaDaysMax} days
+                    </p>
                   </div>
-                </details>
+                  <ActionDialog
+                    label="Change"
+                    title={`Change ${area.name}`}
+                    description="Sent to Peace Nursery for approval. The area keeps working as it is until then."
+                    wide
+                  >
+                    <AreaRequestForm slug={slug} area={area} />
+                  </ActionDialog>
+                </div>
               </li>
             ))}
           </ul>
         )}
-      </Panel>
-
-      <Panel title="Ask for a new area">
-        <AreaRequestForm slug={slug} />
       </Panel>
 
       {requestCount > 0 && (

@@ -24,8 +24,9 @@ export const checkoutCouponCodeSchema = z
     z
       .string()
       .min(1, "Coupon code is required")
-      .max(40, "That coupon code is not valid")
-      .regex(/^[A-Z0-9_-]+$/, "That coupon code is not valid")
+      .max(170, "That coupon code is not valid")
+      // One code, or the applied ones plus a new one (see optionalCheckoutCouponSchema).
+      .regex(/^[A-Z0-9_-]{1,40}(,[A-Z0-9_-]{1,40}){0,3}$/, "That coupon code is not valid")
   );
 
 /** Empty / missing coupon → undefined so callers can omit the filter. */
@@ -36,10 +37,18 @@ export const optionalCheckoutCouponSchema = z
   .pipe(
     z
       .string()
-      .max(40, "That coupon code is not valid")
-      .regex(/^[A-Z0-9_-]+$/, "That coupon code is not valid")
+      // Up to four codes, comma-separated: one of Peace Nursery's plus
+      // shops' own (lib/commerce/checkout.ts keeps at most one per shop).
+      .max(170, "That coupon code is not valid")
+      .regex(/^[A-Z0-9_-]{1,40}(,[A-Z0-9_-]{1,40}){0,3}$/, "That coupon code is not valid")
       .optional()
   );
+
+/** "WELCOME10,SHOP5" → the context's couponCode and couponCodes. */
+export function splitCouponCodes(codes?: string): { couponCode?: string; couponCodes?: string[] } {
+  const [first, ...rest] = (codes ?? "").split(",").filter(Boolean);
+  return first ? { couponCode: first, ...(rest.length ? { couponCodes: rest } : {}) } : {};
+}
 
 export const optionalGiftCardCodeSchema = z
   .union([z.string(), z.null(), z.undefined()])

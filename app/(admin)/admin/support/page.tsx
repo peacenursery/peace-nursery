@@ -9,6 +9,9 @@ import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { AdminPagination, FilterTabs } from "@/components/admin/admin-pagination";
 import { SearchInput } from "@/components/admin/search-input";
+import { SortableHead, readSort } from "@/components/admin/sortable-head";
+import { formatDate } from "@/lib/utils";
+import { dateTime, timeAgo } from "@/components/admin/detail-blocks";
 import { prisma } from "@/lib/prisma";
 import {
   Table,
@@ -43,12 +46,22 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
   const status = (searchParams?.status as string) ?? undefined;
 
   const search = typeof searchParams?.search === "string" ? searchParams.search : "";
+  const who = searchParams?.who === "mine" || searchParams?.who === "unassigned" ? searchParams.who : "";
 
+  const sort = readSort(searchParams, ["updated", "created", "subject", "status"] as const, ["updated", "desc"]);
+  const sortProps = { current: sort, pathname: "/admin/support", searchParams };
   const [queue, counts] = await Promise.all([
-    getSupportQueue(status, { search, page: searchParams.page }),
+    getSupportQueue(status, { search, page: searchParams.page, mine: who === "mine", unassigned: who === "unassigned", sort }),
     prisma.supportTicket.groupBy({ by: ["status"], _count: true }),
   ]);
   const countOf = new Map(counts.map((c) => [c.status, c._count]));
+  const assignees = [...new Set(queue.rows.map((t) => t.assignedTo).filter((id): id is string => !!id))];
+  const staffName = new Map(
+    (await prisma.user.findMany({ where: { id: { in: assignees } }, select: { id: true, name: true, email: true } })).map((u) => [
+      u.id,
+      u.name ?? u.email ?? "Staff",
+    ])
+  );
   const tickets = queue.rows;
 
   return (
@@ -62,6 +75,18 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
         <div className="space-y-3 border-b border-border px-5 py-4">
           <SearchInput placeholder="Subject, customer, order or outlet…" label="Search conversations" />
           {/* "All" means everything not closed: getSupportQueue hides closed ones. */}
+          <FilterTabs
+            param="who"
+            label="Whose conversations"
+            allLabel="Everyone's"
+            options={[
+              { value: "mine", label: "Mine" },
+              { value: "unassigned", label: "Unassigned" },
+            ]}
+            active={who}
+            pathname="/admin/support"
+            searchParams={searchParams}
+          />
           <FilterTabs
             param="status"
             label="Filter by ticket status"
@@ -86,12 +111,14 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Subject</TableHead>
+                  <SortableHead label="Subject" sortKey="subject" {...sortProps} />
                   <TableHead>Customer</TableHead>
                   <TableHead className="hidden md:table-cell">Order</TableHead>
-                  <TableHead>Status</TableHead>
+                  <SortableHead label="Status" sortKey="status" {...sortProps} />
+                  <TableHead className="hidden lg:table-cell">With</TableHead>
                   <TableHead className="hidden text-right md:table-cell">Messages</TableHead>
-                  <TableHead className="hidden md:table-cell">Updated</TableHead>
+                  <SortableHead label="Opened" sortKey="created" {...sortProps} className="hidden 2xl:table-cell" />
+                  <SortableHead label="Updated" sortKey="updated" {...sortProps} className="hidden md:table-cell" />
                   <TableHead className="w-[1%]" />
                 </TableRow>
               </TableHeader>
@@ -135,14 +162,19 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
                           }
                         />
                       </TableCell>
+                      <TableCell className="hidden text-sm lg:table-cell">
+                        {ticket.assignedTo ? (staffName.get(ticket.assignedTo) ?? "Staff") : <span className="text-muted-foreground">Nobody yet</span>}
+                      </TableCell>
                       <TableCell className="hidden text-right tabular-nums md:table-cell">
                         {ticket._count.messages}
                       </TableCell>
+                      <TableCell className="hidden text-sm whitespace-nowrap text-muted-foreground 2xl:table-cell">
+                        {formatDate(ticket.createdAt)}
+                      </TableCell>
                       <TableCell className="hidden text-sm whitespace-nowrap text-muted-foreground md:table-cell">
-                        {ticket.updatedAt.toLocaleString("en-IN", {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        })}
+                        <time dateTime={ticket.updatedAt.toISOString()} title={dateTime(ticket.updatedAt)}>
+                          {timeAgo(ticket.updatedAt)}
+                        </time>
                       </TableCell>
                       <TableCell>
                         <Button variant="outline" size="sm" asChild>

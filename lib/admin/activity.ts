@@ -98,7 +98,7 @@ export function describeAudit(row: AuditRow, about?: string) {
         ? `delivered${on}${data.by === "otp" ? ", verified by OTP" : data.by === "photo" ? ", with photo proof" : ""}`
         : `moved the delivery${on} to ${(DELIVERY_STATUS_LABELS[status ?? ""] ?? words(status ?? "a new step")).toLowerCase()}`;
     case "DELIVERY_RIDER":
-      return `assigned a rider to the delivery${on}`;
+      return `assigned a delivery person to the delivery${on}`;
     case "DELIVERY_FAILED":
       return `marked the delivery${on} failed${reason ? `: ${reason}` : ""}`;
     case "DELIVERY_RETURNED":

@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic"
 import Link from "next/link"
 import Image from "next/image"
 import { Plus } from "lucide-react"
-import { getProducts } from "@/lib/actions/products"
+import { getProducts } from "@/lib/products"
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants"
 import {
   Table,

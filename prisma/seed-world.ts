@@ -37,8 +37,8 @@ const { deliveryEarning } = await import("../lib/settlement");
 
 import { prisma } from "../lib/prisma";
 import { toPaise } from "../lib/commerce/money";
+import { categoryRatesOf, resolveTerms } from "../lib/commission";
 import {
-  DEFAULT_COMMISSION_PERCENT,
   LEDGER_KINDS,
   POINTS_EARNED_PER_RUPEE_SPENT,
   POINTS_EXPIRY_MONTHS,
@@ -243,7 +243,7 @@ async function main() {
     const o = outletBy.get(slug)!;
     const stock = await prisma.inventory.findMany({
       where: { outletId: o.id, listingStatus: "APPROVED", available: { gt: 0 }, variant: { isActive: true, product: { status: "PUBLISHED" } } },
-      select: { supplyPrice: true, variant: { select: { id: true, name: true, sku: true, price: true, product: { select: { id: true, name: true, kind: true, categories: { where: { category: { ownerOutletId: null } }, select: { category: { select: { commissionRate: true } } } } } } } } },
+      select: { supplyPrice: true, variant: { select: { id: true, name: true, sku: true, price: true, product: { select: { id: true, name: true, kind: true, commissionPercent: true, commissionFlat: true, commissionMin: true, commissionMax: true, categories: { where: { category: { ownerOutletId: null } }, select: { category: { select: { commissionRate: true, parent: { select: { commissionRate: true } } } } } } } } } } },
     });
     if (!stock.length) continue;
 
@@ -347,7 +347,7 @@ async function main() {
             unitPaise: toPaise(l.price),
             quantity: l.qty,
             supplyPaise: l.inv.supplyPrice == null ? null : toPaise(Number(l.inv.supplyPrice)),
-            commissionPercent: Number(l.inv.variant.product.categories.find((c) => c.category.commissionRate !== null)?.category.commissionRate ?? DEFAULT_COMMISSION_PERCENT),
+            terms: resolveTerms(l.inv.variant.product, categoryRatesOf(l.inv.variant.product.categories)),
           })),
           toPaise(feeRupees),
           !cod

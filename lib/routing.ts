@@ -44,7 +44,19 @@ export type RouteLine = {
   /** What the customer pays per unit, in paise — for the partner margin check. */
   unitPrice: number;
   productName: string;
-  product: { kind: string; ownerOutletId: string | null; deliveryRestriction: string };
+  product: {
+    kind: string;
+    ownerOutletId: string | null;
+    deliveryRestriction: string;
+    /** Set when the platform product sells to partners on commission, not supply price. */
+    commissionPercent?: unknown;
+  };
+  /**
+   * False when the product is no longer on sale (not PUBLISHED, or the size
+   * switched off) — set for a new order only; re-routing a placed order
+   * still sends what the customer already bought.
+   */
+  sellable?: boolean;
 };
 
 export type DeliveryGroup = {
@@ -103,6 +115,17 @@ export async function route(
   /** Outlets already tried for these lines (a rejection or a lapsed offer). */
   exclude: string[] = []
 ): Promise<RoutePlan> {
+  const withdrawn = lines.filter((l) => l.sellable === false);
+  if (withdrawn.length > 0) {
+    const rest = await route(lines.filter((l) => l.sellable !== false), coverage, exclude);
+    return {
+      ...rest,
+      unavailable: [
+        ...withdrawn.map((l) => ({ variantId: l.variantId, productName: l.productName, reason: "No longer sold" })),
+        ...rest.unavailable,
+      ],
+    };
+  }
   const sourcesOf = new Map(
     lines.map((l) => [
       l.variantId,
@@ -142,8 +165,12 @@ export async function route(
       }
       const row = stock.find((s) => s.variantId === line.variantId && s.outletId === outlet.id);
       if (!row || row.available < line.quantity) continue;
+      // On commission the margin is the commission itself, set by Peace
+      // Nursery; only a supply-price line can be priced below its cost.
       const partnerPlatformLine =
-        line.product.kind === PRODUCT_KINDS.PLATFORM && row.outlet.type === OUTLET_TYPES.PARTNER;
+        line.product.kind === PRODUCT_KINDS.PLATFORM &&
+        row.outlet.type === OUTLET_TYPES.PARTNER &&
+        line.product.commissionPercent == null;
       if (partnerPlatformLine && !viable(line.unitPrice, row.supplyPrice === null ? null : Number(row.supplyPrice))) {
         continue;
       }

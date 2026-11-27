@@ -40,7 +40,8 @@ async function requireRiderFor(deliveryId: string) {
 }
 
 function refresh() {
-  revalidatePath("/rider");
+  // Every screen of the app: Today, the list, each delivery, map, cash.
+  revalidatePath("/rider", "layout");
 }
 
 export async function startRiderDelivery(deliveryId: string) {

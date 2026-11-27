@@ -15,7 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { getProducts } from "@/lib/actions/products";
+import { getProducts } from "@/lib/products";
 import { AdminPagination } from "@/components/admin/admin-pagination";
 import { getRatingsForProducts } from "@/lib/actions/reviews";
 import { outletCatalogueWhere, visitorCatalogue } from "@/lib/delivery-availability";
@@ -50,6 +50,7 @@ async function loadStore(slug: string) {
       phone: true,
       openHour: true,
       closeHour: true,
+      pausedUntil: true,
       prepDays: true,
       codEnabled: true,
       courierEnabled: true,
@@ -348,7 +349,13 @@ export default async function StorePage(props: {
                 {store.serviceAreas.map((a) => a.name).join(", ") || "Nearby areas"}
               </Fact>
               <Fact icon={Clock} label="Open">
-                {hourLabel(store.openHour)} to {hourLabel(store.closeHour)}, every day
+                {pausedLabel(store.pausedUntil) ? (
+                  <span className="font-medium text-pn-warning-ink">{pausedLabel(store.pausedUntil)}</span>
+                ) : (
+                  <>
+                    {hourLabel(store.openHour)} to {hourLabel(store.closeHour)}, every day
+                  </>
+                )}
               </Fact>
               <Fact icon={PackageCheck} label="Packing time">
                 {store.prepDays === 0 ? "Packed the same day" : `${store.prepDays} day${store.prepDays === 1 ? "" : "s"} to prepare`}
@@ -391,4 +398,14 @@ function Fact({ icon: Icon, label, children }: { icon: typeof MapPin; label: str
       </div>
     </div>
   );
+}
+
+/** "Not taking orders right now, back Sat 9:00 am", or null while it's open. */
+function pausedLabel(until: Date | null): string | null {
+  if (!until || until.getTime() <= Date.now()) return null;
+  const back =
+    until.getTime() - Date.now() < 7 * 86_400_000
+      ? `, back ${until.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", hour: "numeric", minute: "2-digit" })}`
+      : "";
+  return `Not taking orders right now${back}`;
 }

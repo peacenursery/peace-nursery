@@ -11,6 +11,9 @@ import { OutletProductForm } from "@/components/outlet/outlet-product-form";
 import { OutletVariantEditor } from "@/components/outlet/outlet-variant-editor";
 import { FilterTabs } from "@/components/admin/admin-pagination";
 import { OutletSales } from "@/components/shared/sales-insights";
+import { ProductHistory } from "@/components/shared/product-history";
+import { CommissionOffer } from "@/components/outlet/commission-offer";
+import { describeCharges, describeProductTerms } from "@/lib/commission";
 
 export default async function EditOutletProductPage(props: {
   params: Promise<{ slug: string; id: string }>;
@@ -53,14 +56,25 @@ export default async function EditOutletProductPage(props: {
           param="tab"
           label="Product views"
           allLabel="Details"
-          options={[{ value: "sales", label: "Sales" }]}
-          active={searchParams.tab === "sales" ? "sales" : ""}
+          options={[
+            { value: "sales", label: "Sales" },
+            { value: "history", label: "History" },
+          ]}
+          active={searchParams.tab === "sales" || searchParams.tab === "history" ? String(searchParams.tab) : ""}
           pathname={pathname}
           searchParams={{}}
         />
       )}
     </>
   );
+  if (searchParams.tab === "history") {
+    return (
+      <>
+        {header}
+        <ProductHistory productId={product.id} />
+      </>
+    );
+  }
   if (canSeeSales && searchParams.tab === "sales") {
     return (
       <>
@@ -70,13 +84,18 @@ export default async function EditOutletProductPage(props: {
     );
   }
 
-  const [categories, pendingEdit] = await Promise.all([
+  const [categories, pendingEdit, pendingCommission] = await Promise.all([
     outletCategoryOptions(access.outlet.id),
     prisma.changeRequest.findFirst({
       where: { outletId: access.outlet.id, targetId: product.id, kind: "OUTLET_PRODUCT_EDIT", status: "PENDING" },
       select: { createdAt: true },
     }),
+    prisma.changeRequest.findFirst({
+      where: { outletId: access.outlet.id, targetId: product.id, kind: "COMMISSION", status: "PENDING" },
+      select: { payload: true },
+    }),
   ]);
+  const pendingOffer = (pendingCommission?.payload as { percent?: number } | undefined)?.percent ?? null;
   const platformCategory = product.categories.find((c) => c.category.ownerOutletId === null);
   const storeCategory = product.categories.find((c) => c.category.ownerOutletId === access.outlet.id);
 
@@ -105,6 +124,25 @@ export default async function EditOutletProductPage(props: {
             comparePrice: v.comparePrice === null ? null : Number(v.comparePrice),
             stock: v.inventory[0]?.available ?? 0,
           }))}
+        />
+      </Panel>
+
+      <Panel
+        title="Commission"
+        description={
+          describeCharges(product)
+            ? `What Peace Nursery keeps from each sale of this product. ${describeCharges(product)} on it.`
+            : "What Peace Nursery keeps from each sale of this product, plus GST on the commission, TCS and, on online payments, the gateway fee."
+        }
+        bodyClassName="p-0"
+      >
+        <CommissionOffer
+          slug={slug}
+          productId={product.id}
+          agreed={describeProductTerms(product)}
+          offered={product.proposedCommissionPercent == null ? null : Number(product.proposedCommissionPercent)}
+          pendingOffer={pendingOffer}
+          price={Number(product.variants[0]?.price ?? 0)}
         />
       </Panel>
 

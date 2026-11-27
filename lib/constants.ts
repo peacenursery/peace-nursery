@@ -14,7 +14,17 @@ export const SITE_URL =
  * single leading slash followed by something else is accepted.
  */
 export function safeNext(next: string | null | undefined): string {
-  return next && /^\/(?![/\\])/.test(next) ? next : "/";
+  // Browsers drop tabs and newlines inside a URL, so "/\t/evil.com" becomes
+  // "//evil.com": control characters, spaces and backslashes are refused, and
+  // the result must still resolve to this origin.
+  if (!next || !/^\/(?![/\\])/.test(next) || /[\u0000- \u007f\\]/.test(next)) return "/";
+  try {
+    const base = "http://same.origin";
+    const url = new URL(next, base);
+    return url.origin === base ? url.pathname + url.search + url.hash : "/";
+  } catch {
+    return "/";
+  }
 }
 
 
@@ -115,6 +125,13 @@ export const GATEWAY_FEE_RATE = 0.02;
  * owner-to-confirm and the tax ones CA-to-confirm (§8.6).
  */
 export const DEFAULT_COMMISSION_PERCENT = 12;
+/** Highest commission an outlet may offer or a reviewer may set (lib/commission.ts). */
+export const MAX_COMMISSION_PERCENT = 60;
+/** A shop's coupon above this % (or this many rupees flat) off waits for Peace Nursery's approval. */
+export const OUTLET_COUPON_AUTO_APPROVE_MAX_PERCENT = 30;
+export const OUTLET_COUPON_AUTO_APPROVE_MAX_FLAT = 300;
+/** Lowest commission an outlet may offer on its own product. */
+export const MIN_OFFERED_COMMISSION_PERCENT = 5;
 export const GST_ON_COMMISSION_RATE = 0.18;
 /** GST TCS (s.52) and income-tax TDS (194-O), on outlet-product lines only. */
 export const TCS_RATE = 0.01;
@@ -169,7 +186,7 @@ export const LEDGER_KIND_LABELS: Record<string, string> = {
   GATEWAY_FEE: "Payment gateway fee",
   SHOP_COUPON: "Your coupon",
   PLATFORM_DISCOUNT: "Discount paid by Peace Nursery",
-  COD_CASH: "Cash your rider collected",
+  COD_CASH: "Cash your delivery person collected",
   WITHDRAWAL: "Paid to you",
   RECOVERY: "Recovered for a complaint",
   ADJUSTMENT: "Adjustment",
@@ -189,14 +206,14 @@ export const LEDGER_KIND_EXPLAINED: Record<string, string> = {
   SALE: "What the customer was charged for your own products in this order, before any coupon.",
   SUPPLY: "Peace Nursery's products you packed and sent, paid at the supply price agreed when you took the order.",
   DELIVERY_FEE: "The delivery fee the customer paid for this delivery goes to you.",
-  COMMISSION: "Peace Nursery's commission on your own products, at the category's rate.",
+  COMMISSION: "Peace Nursery's commission on what you sold, at each product's agreed rate.",
   COMMISSION_GST: "18% GST on the commission, charged by Peace Nursery.",
   TCS: "1% tax collected at source under GST on your own products' sales. It's credited to your GSTIN.",
   TDS: "0.1% income-tax TDS (section 194-O) on your own products' sales. It's credited to your PAN.",
   GATEWAY_FEE: "The online payment fee on your share of this order. Not charged when the customer paid cash.",
   SHOP_COUPON: "The discount your coupon gave the customer on your products. You fund it.",
   PLATFORM_DISCOUNT: "The customer saved this with Peace Nursery's coupon or points. Peace Nursery paid it: you still earn the full price.",
-  COD_CASH: "Your rider kept this cash from the customer, so it comes off what Peace Nursery owes you.",
+  COD_CASH: "Your delivery person kept this cash from the customer, so it comes off what Peace Nursery owes you.",
   WITHDRAWAL: "Peace Nursery paid you this from your wallet, at your request.",
   RECOVERY: "Taken back for a customer complaint on this delivery.",
   ADJUSTMENT: "A correction by Peace Nursery's finance team.",
@@ -224,6 +241,8 @@ export const WITHDRAWAL_METHODS = {
 export const CHANGE_REQUEST_KINDS = {
   SERVICE_AREA: "SERVICE_AREA",
   OUTLET_PRODUCT_EDIT: "OUTLET_PRODUCT_EDIT",
+  /** A new commission offer on a live outlet product (payload { percent }). */
+  COMMISSION: "COMMISSION",
 } as const;
 
 /** Outlet roles an owner may hand to someone else. Ownership is not handed out here. */
@@ -602,6 +621,10 @@ export function formatArrival(
  * unless released — see app/api/cron/release-reservations/route.ts and the
  * lazy sweep in lib/actions/orders.ts. */
 export const RESERVATION_TIMEOUT_MINUTES = 15;
+/** Orders one account may place per 10 minutes (lib/actions/orders.ts createOrder). */
+export const ORDER_RATE_LIMIT = 10;
+/** Orders one account may have open at once that are unpaid or cash on delivery. */
+export const MAX_OPEN_UNPAID_ORDERS = 3;
 
 /**
  * Customer segment slugs. These are the values the rule engine matches on via

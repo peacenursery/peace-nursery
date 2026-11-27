@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { cronAuthorized } from "@/lib/cron-auth";
 import { sweepStaleReservations } from "@/lib/inventory-reservation";
 
 /**
@@ -11,12 +12,7 @@ import { sweepStaleReservations } from "@/lib/inventory-reservation";
  * no browser session to present. Set CRON_SECRET in the environment and
  * configure the caller to send `Authorization: Bearer <CRON_SECRET>`.
  */
-function isAuthorized(request: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return false; // never allow an unconfigured route to run open
-  const header = request.headers.get("authorization");
-  return header === `Bearer ${secret}`;
-}
+const isAuthorized = cronAuthorized;
 
 export async function POST(request: NextRequest) {
   if (!isAuthorized(request)) {

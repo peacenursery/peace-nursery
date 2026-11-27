@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { cronAuthorized } from "@/lib/cron-auth";
 import { expireDeliveryDeadlines } from "@/lib/deliveries";
 
 /**
@@ -9,11 +10,7 @@ import { expireDeliveryDeadlines } from "@/lib/deliveries";
  *
  * Same shared-secret guard as the other cron routes.
  */
-function isAuthorized(request: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return false;
-  return request.headers.get("authorization") === `Bearer ${secret}`;
-}
+const isAuthorized = cronAuthorized;
 
 export async function POST(request: NextRequest) {
   if (!isAuthorized(request)) {

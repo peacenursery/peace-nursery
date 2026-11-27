@@ -2,12 +2,21 @@
 
 import { randomInt } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@/generated/prisma/client";
 import { auth } from "@/lib/auth";
 import { cache } from "react";
 import { revalidatePath } from "next/cache";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { invalidateOrders } from "@/lib/cache/invalidate";
-import { ACCOUNT_ITEMS_PER_PAGE, ADMIN_ITEMS_PER_PAGE, ORDER_STATUSES, SELF_CANCELLABLE_DELIVERY_STATUSES } from "@/lib/constants";
+import {
+  ACCOUNT_ITEMS_PER_PAGE,
+  ADMIN_ITEMS_PER_PAGE,
+  MAX_OPEN_UNPAID_ORDERS,
+  ORDER_RATE_LIMIT,
+  ORDER_STATUSES,
+  SELF_CANCELLABLE_DELIVERY_STATUSES,
+} from "@/lib/constants";
+import { rateLimit, userKey } from "@/lib/rate-limit";
 import { requirePermission } from "@/lib/auth-guard";
 import {
   idSchema,
@@ -20,6 +29,7 @@ import {
   cancelOrderSchema,
   orderStatusSchema,
   parseCheckoutInput,
+  splitCouponCodes,
 } from "@/lib/validation/checkout";
 import { redeemPointsForOrder } from "@/lib/loyalty";
 import {
@@ -27,7 +37,6 @@ import {
   getGiftCardState,
   spendGiftCardForOrder,
 } from "@/lib/gift-cards";
-import { sendOrderConfirmationEmail } from "@/lib/email";
 import { evaluateUserSegments } from "@/lib/segments";
 
 import {
@@ -41,7 +50,9 @@ import { CART_ITEMS_INCLUDE, toCartItemContexts } from "@/lib/cart-context";
 import { resolveCoverage } from "@/lib/coverage";
 import { cartRouteLines, deliveryGroupsFor } from "@/lib/cart-context";
 import { codAllowed, route } from "@/lib/routing";
-import { applyOrderStatus } from "@/lib/order-status";
+import { applyOrderStatus, releaseOrderBenefits } from "@/lib/order-status";
+import { categoryRatesOf, resolveTerms } from "@/lib/commission";
+import { closeUnpaidCheckout } from "@/lib/confirm-payment";
 import { cancelDelivery, cancelOrderDeliveries, reserveForDelivery } from "@/lib/deliveries";
 import {
   releaseOrderInventory,
@@ -99,6 +110,11 @@ export async function getOrders(
         user: { select: { id: true, name: true, email: true, image: true } },
         items: { include: { variant: true } },
         payments: true,
+        // Who is sending each part, and how far along: the list's Outlet column.
+        deliveries: {
+          select: { id: true, status: true, updatedAt: true, outlet: { select: { id: true, name: true } } },
+          orderBy: { createdAt: "asc" },
+        },
         _count: { select: { items: true } },
       },
       orderBy: { createdAt: "desc" },
@@ -176,6 +192,25 @@ export async function createOrder(raw: {
   if (!session?.user?.id) throw new Error("Not authenticated");
   const userId = session.user.id;
   const data = parseCheckoutInput(raw);
+
+  // Each attempt holds stock for RESERVATION_TIMEOUT_MINUTES and a cash order
+  // goes straight to a nursery, so placing orders is throttled per account
+  // and open unpaid / cash orders are capped.
+  if (!rateLimit(`createOrder:${userKey(userId)}`, ORDER_RATE_LIMIT, 10 * 60_000)) {
+    throw new Error("Too many orders in a short time. Please wait a few minutes and try again.");
+  }
+  const openOrders = await prisma.order.count({
+    where: {
+      userId,
+      OR: [
+        { status: ORDER_STATUSES.PENDING },
+        { status: { notIn: [ORDER_STATUSES.DELIVERED, ORDER_STATUSES.CANCELLED, ORDER_STATUSES.REFUNDED] }, payments: { some: { method: "COD", status: "PENDING" } } },
+      ],
+    },
+  });
+  if (openOrders >= MAX_OPEN_UNPAID_ORDERS) {
+    throw new Error(`You already have ${openOrders} orders waiting for payment or cash on delivery. Pay for or cancel one first.`);
+  }
 
   const cart = await prisma.cart.findUnique({
     where: { userId },
@@ -258,7 +293,7 @@ export async function createOrder(raw: {
     },
     location,
     dateTime: new Date(),
-    couponCode: data.couponCode,
+    ...splitCouponCodes(data.couponCode),
     redeemPoints: data.redeemPoints,
     deliveryGroups: deliveryGroupsFor(plan),
   };
@@ -329,6 +364,7 @@ export async function createOrder(raw: {
         tax: checkout.tax / 100,
         total: checkout.grandTotal / 100,
         couponCode: checkout.couponCode ?? null,
+        shopCouponCodes: checkout.shopCouponCodes ?? [],
         inventoryStatus: "RESERVED",
         ruleSnapshots: {
           // rule.discountAmount is signed paise from the pricing engine
@@ -397,6 +433,10 @@ export async function createOrder(raw: {
             // A shop's own coupon on this line: that shop funds it, and
             // settlement takes it off the shop's wallet (SHOP_COUPON).
             outletDiscount: (checkout.couponLineDiscounts?.[item.variantId] ?? 0) / 100,
+            // The commission it sells under, frozen now: changing a product's
+            // terms later never reprices an order already taken.
+            commissionTerms:
+              resolveTerms(item.variant.product, categoryRatesOf(item.variant.product.categories)) ?? Prisma.DbNull,
           };
         }),
       });
@@ -413,14 +453,10 @@ export async function createOrder(raw: {
       });
     }
 
-    if (checkout.couponCode) {
-      await redeemCoupon(
-        tx,
-        checkout.couponCode,
-        userId,
-        createdOrder.id,
-        checkout.couponDiscount
-      );
+    // One redemption per code used — Peace Nursery's and each shop's — each
+    // with what it took off, so limits and reports count them separately.
+    for (const applied of checkout.couponsApplied ?? []) {
+      await redeemCoupon(tx, applied.code, userId, createdOrder.id, applied.discount);
     }
 
     // Same transaction as the order, the reservation and the coupon: an
@@ -456,31 +492,8 @@ export async function createOrder(raw: {
 
   await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
 
-  // Deliberately outside the transaction and after the cart is cleared: the
-  // order is already durable, and sendOrderConfirmationEmail never throws, so
-  // a mail failure cannot undo a paid-for order.
-  const recipient = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { email: true, name: true },
-  });
-  if (recipient?.email) {
-    await sendOrderConfirmationEmail({
-      to: recipient.email,
-      customerName: recipient.name,
-      orderNumber: order.orderNumber,
-      orderId: order.id,
-      total: Number(order.total),
-      deliveryFee: Number(order.deliveryFee),
-      discount:
-        Number(order.promotionDiscount) + Number(order.couponDiscount),
-      items: order.items.map((item) => ({
-        name: item.name,
-        variantName: item.sku,
-        quantity: item.quantity,
-        lineTotal: Number(item.total),
-      })),
-    });
-  }
+  // The confirmation email goes when the order is confirmed (paid, or cash
+  // on delivery), not here: an unpaid order may never be (announceConfirmedOrder).
 
   revalidatePath("/cart");
   invalidateOrders(order.id);
@@ -598,7 +611,11 @@ export async function cancelOrder(orderId: string, reason: string) {
     where: { id: parsed.orderId, status: { notIn: ["CANCELLED", "REFUNDED", "DELIVERED"] } },
     data: { status: "CANCELLED", cancelledAt: new Date(), cancellationReason: parsed.reason },
   });
-  if (won.count > 0) await prisma.orderStatusEvent.create({ data: { orderId: parsed.orderId, status: "CANCELLED" } });
+  if (won.count > 0) {
+    await prisma.orderStatusEvent.create({ data: { orderId: parsed.orderId, status: "CANCELLED" } });
+    await releaseOrderBenefits(parsed.orderId);
+    await closeUnpaidCheckout(parsed.orderId);
+  }
   const updated = await prisma.order.findUniqueOrThrow({ where: { id: parsed.orderId } });
   // Idempotent: no-ops if this order's inventory was already released
   // (e.g. a stale-reservation sweep beat the customer to it).

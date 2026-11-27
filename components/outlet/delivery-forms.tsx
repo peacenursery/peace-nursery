@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useCloseDialog } from "@/components/shared/action-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,7 @@ export function AreaRequestForm({
   const [max, setMax] = useState(String(area?.etaDaysMax ?? 2));
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+  const close = useCloseDialog();
   const id = `area-${area?.id ?? "new"}`;
 
   function submit(e: React.FormEvent) {
@@ -42,6 +44,7 @@ export function AreaRequestForm({
           etaDaysMax: Number(max),
         });
         toast.success("Sent for approval");
+        close?.();
         router.refresh();
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Could not send the request");
@@ -148,7 +151,7 @@ export function CodSwitch({ slug, enabled }: { slug: string; enabled: boolean })
           })
         }
       />
-      {enabled ? "On: riders collect cash or UPI at the door" : "Off: every order is paid online"}
+      {enabled ? "On: delivery people collect cash or UPI at the door" : "Off: every order is paid online"}
     </label>
   );
 }

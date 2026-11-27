@@ -1,4 +1,5 @@
 import "server-only";
+import { logStock, STOCK_MOVE_KINDS } from "@/lib/stock-ledger";
 import { randomInt, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import {
@@ -167,6 +168,17 @@ export async function reserveForDelivery(
   await tx.orderStockMovement.createMany({
     data: movements.map((m) => ({ ...m, orderId: input.orderId, deliveryId: input.deliveryId })),
   });
+  await logStock(
+    tx,
+    movements.map((m) => ({
+      outletId: m.outletId,
+      variantId: m.variantId,
+      change: -m.quantity,
+      kind: STOCK_MOVE_KINDS.ONLINE_ORDER,
+      orderId: input.orderId,
+      deliveryId: input.deliveryId,
+    }))
+  );
 }
 
 /**
@@ -193,6 +205,19 @@ async function freezeSupply(tx: Tx | typeof prisma, deliveryId: string, outletId
 /** Give back what a delivery holds, by how far the order's stock got. */
 async function releaseDeliveryStock(tx: Tx, deliveryId: string, inventoryStatus: string) {
   const moves = await tx.orderStockMovement.findMany({ where: { deliveryId } });
+  if (inventoryStatus !== "RELEASED") {
+    await logStock(
+      tx,
+      moves.map((m) => ({
+        outletId: m.outletId,
+        variantId: m.variantId,
+        change: m.quantity,
+        kind: STOCK_MOVE_KINDS.ORDER_RELEASED,
+        orderId: m.orderId,
+        deliveryId,
+      }))
+    );
+  }
   for (const m of moves) {
     if (inventoryStatus === "RELEASED") continue;
     await tx.inventory.updateMany({
@@ -261,7 +286,7 @@ export async function offerDeliveries(orderId: string) {
     if (d.mode === "LOCAL") sendCode = true;
     if (!d.outletId) continue;
     await freezeSupply(prisma, d.id, d.outletId);
-    await announceOffer(d.outletId, d.order.orderNumber);
+    await announceOffer(d.outletId, d.order.orderNumber, d.id);
   }
   if (sendCode) await sendDeliveryCode(orderId);
   // Every payment path calls this; only the one that offered something tells
@@ -280,10 +305,32 @@ export async function offerDeliveries(orderId: string) {
   }
 }
 
-async function announceOffer(outletId: string, orderNumber: string) {
-  const outlet = await prisma.outlet.findUnique({ where: { id: outletId }, select: { slug: true } });
+/**
+ * Tell the outlet's team about a new offer — or, when the outlet has
+ * auto-accept on, accept it straight away (the same accept as the button:
+ * its stock was reserved when the order was routed here) and tell them it's
+ * theirs to pack.
+ */
+async function announceOffer(outletId: string, orderNumber: string, deliveryId: string) {
+  const outlet = await prisma.outlet.findUnique({ where: { id: outletId }, select: { slug: true, autoAccept: true } });
   if (!outlet) return;
   const link = `/outlet/${outlet.slug}/orders`;
+  if (outlet.autoAccept) {
+    const accepted = await acceptDelivery(deliveryId, outletId).then(
+      () => true,
+      (error) => (console.warn("[deliveries] auto-accept failed", deliveryId, error), false)
+    );
+    if (accepted) {
+      await notifyOutletTeam(outletId, "outlet_order:read", {
+        type: "NEW_ORDER",
+        title: `New order ${orderNumber}, accepted`,
+        message: "Auto-accept took it for you. Pack it and choose who delivers it.",
+        link: `${link}?view=pack`,
+        actions: [{ label: "Pack it", href: `${link}?view=pack` }],
+      });
+      return;
+    }
+  }
   await notifyOutletTeam(outletId, "outlet_order:read", {
     type: "NEW_ORDER",
     title: `New order ${orderNumber}`,
@@ -322,7 +369,7 @@ export async function advanceDelivery(
   if (to === S.OUT_FOR_DELIVERY) return dispatch(deliveryId, { outletId });
   // Cash on delivery is only ever collected by a rider (completeDelivery).
   if (to === S.DELIVERED && (await codDuePaise(deliveryId)) > 0) {
-    throw new Error("Cash on delivery is still due; only a rider can collect it");
+    throw new Error("Cash on delivery is still due; only a delivery person can collect it");
   }
 
   const won = await prisma.delivery.updateMany({
@@ -428,7 +475,7 @@ async function dispatch(deliveryId: string, scope: { outletId: string } | { ride
   });
   if (won.count === 0) {
     const d = await prisma.delivery.findFirst({ where: { id: deliveryId, ...scope }, select: { riderId: true } });
-    throw new Error(d && !d.riderId ? "Choose the rider taking it first" : "Someone else just updated this order");
+    throw new Error(d && !d.riderId ? "Choose the delivery person taking it first" : "Someone else just updated this order");
   }
   const d = await prisma.delivery.findUniqueOrThrow({
     where: { id: deliveryId },
@@ -440,8 +487,8 @@ async function dispatch(deliveryId: string, scope: { outletId: string } | { ride
   await notifyCustomer(
     d.orderId,
     "Out for delivery today",
-    `${d.rider?.name ?? "Our rider"} is bringing your plants. Keep the delivery OTP ready: it's on WhatsApp and on your order page.`,
-    { event: "DISPATCHED", vars: [d.rider?.name ?? "Our rider"] }
+    `${d.rider?.name ?? "Our delivery person"} is bringing your plants. Keep the delivery OTP ready: it's on WhatsApp and on your order page.`,
+    { event: "DISPATCHED", vars: [d.rider?.name ?? "Our delivery person"] }
   );
   // An old order's code was made just now: the customer needs it too.
   if (!order?.deliveryOtp) {
@@ -510,7 +557,10 @@ export async function rejectDelivery(
       });
       await tx.orderItem.updateMany({
         where: { id: { in: moving.map((i) => i.id) } },
-        data: { deliveryId: hold.id, outletId: null },
+        // Off to another outlet: the first shop's coupon on these lines is no
+        // longer its to fund, so Peace Nursery takes it over (settlement counts
+        // couponDiscount less the lines' outletDiscount as Peace Nursery's).
+        data: { deliveryId: hold.id, outletId: null, outletDiscount: 0 },
       });
       holdId = hold.id;
     }
@@ -522,7 +572,7 @@ export async function rejectDelivery(
   if (dropped.length > 0) {
     const order = await prisma.order.findUniqueOrThrow({
       where: { id: delivery.orderId },
-      select: { total: true, deliveryFee: true, items: { select: { id: true, total: true } } },
+      select: { total: true, deliveryFee: true, items: { select: { id: true, total: true, outletDiscount: true } } },
     });
     const amountPaise =
       linesValuePaise(order, order.items, dropped.map((i) => i.id)) +
@@ -710,9 +760,9 @@ async function offerHeldLines(holdId: string, outlet: OutletRef, mode: "LOCAL" |
       lines: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity, productName: l.name })),
     });
     await freezeSupply(tx, target.id, outlet.id);
-    return hold.order;
+    return { ...hold.order, targetId: target.id };
   });
-  await announceOffer(outlet.id, order.orderNumber);
+  await announceOffer(outlet.id, order.orderNumber, order.targetId);
 }
 
 /**
@@ -781,7 +831,10 @@ async function rejectDeliveryForOverride(deliveryId: string, actorId: string): P
     });
     await tx.orderItem.updateMany({
       where: { id: { in: d.items.map((i) => i.id) } },
-      data: { deliveryId: hold.id, outletId: null },
+      // Off to another outlet: the first shop's coupon on these lines is no
+        // longer its to fund, so Peace Nursery takes it over (settlement counts
+        // couponDiscount less the lines' outletDiscount as Peace Nursery's).
+        data: { deliveryId: hold.id, outletId: null, outletDiscount: 0 },
     });
     return hold.id;
   });
@@ -824,7 +877,7 @@ export async function cancelDelivery(
   if (refund) {
     const order = await prisma.order.findUniqueOrThrow({
       where: { id: closed.orderId },
-      select: { total: true, deliveryFee: true, items: { select: { id: true, total: true } } },
+      select: { total: true, deliveryFee: true, items: { select: { id: true, total: true, outletDiscount: true } } },
     });
     const amountPaise =
       linesValuePaise(order, order.items, closed.items.map((i) => i.id)) + toPaise(Number(closed.fee));
@@ -897,7 +950,7 @@ export async function assignRider(deliveryId: string, outletId: string, riderId:
     },
     data: { riderId },
   });
-  if (won.count === 0) throw new Error("A rider can't be chosen for this order now");
+  if (won.count === 0) throw new Error("A delivery person can't be chosen for this order now");
 }
 
 /** The rider picked it up and is on the way. */
@@ -922,7 +975,7 @@ export async function codDuePaise(deliveryId: string): Promise<number> {
         select: {
           total: true,
           deliveryFee: true,
-          items: { select: { id: true, total: true } },
+          items: { select: { id: true, total: true, outletDiscount: true } },
           payments: { where: { method: "COD", status: "PENDING" }, select: { amount: true } },
           deliveries: {
             select: { id: true, status: true, cashCollection: { select: { amount: true } } },
@@ -1149,7 +1202,7 @@ export async function completeDelivery(input: {
       const left = DELIVERY_OTP_MAX_TRIES - delivery.otpTries - 1;
       throw new Error(left > 0 ? `That OTP isn't right. ${left} tries left.` : "That OTP isn't right. Use a photo instead.");
     }
-  } else if (!input.proof?.photo.startsWith("proofs/") || !input.proof.note.trim()) {
+  } else if (!input.proof?.photo.startsWith("proofs/") || input.proof.photo.includes("..") || !input.proof.note.trim()) {
     throw new Error("Enter the customer's OTP, or add a photo and say why");
   }
 
@@ -1208,7 +1261,7 @@ export async function completeDelivery(input: {
     await notifyCustomer(
       delivery.orderId,
       "Delivered without your OTP",
-      `The rider left it with a photo: ${input.proof!.note}. Not with you? Tell us from this order.`
+      `The delivery person left it with a photo: ${input.proof!.note}. Not with you? Tell us from this order.`
     );
   }
   await afterChange(delivery.id);

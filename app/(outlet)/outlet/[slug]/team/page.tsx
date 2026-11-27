@@ -6,6 +6,7 @@ import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
 import { PageHeader } from "@/components/admin/page-header";
 import { TeamPanel } from "@/components/outlet/team-panel";
 import { isPast } from "@/lib/outlet-products";
+import { formatDate } from "@/lib/utils";
 
 export default async function OutletTeamPage(props: { params: Promise<{ slug: string }> }) {
   const { slug } = await props.params;
@@ -20,7 +21,7 @@ export default async function OutletTeamPage(props: { params: Promise<{ slug: st
   const members = await prisma.membership.findMany({
     where: { outletId: access.outlet.id },
     include: {
-      user: { select: { id: true, name: true, email: true } },
+      user: { select: { id: true, name: true, email: true, loginPhone: true } },
       role: { select: { name: true, slug: true } },
     },
     orderBy: { createdAt: "asc" },
@@ -30,21 +31,22 @@ export default async function OutletTeamPage(props: { params: Promise<{ slug: st
     <>
       <PageHeader
         title="Team"
-        description="Managers run the panel day to day, staff count stock, riders deliver. Invite someone by email; they join when they accept, signed in with that address."
+        description="Managers run the panel day to day, staff count stock, delivery people deliver. Invite someone by mobile number: they get the link on WhatsApp and join when they accept, signed in with that number."
       />
       <TeamPanel
           slug={slug}
           members={members.map((m) => ({
             id: m.id,
-            name: m.user.name ?? m.user.email ?? "Unnamed",
-            email: m.user.email,
+            name: m.user.name ?? m.user.email ?? m.user.loginPhone ?? "Unnamed",
+            contact: m.user.loginPhone ?? m.user.email,
             role: m.role.name,
             isOwner: m.role.slug === "OUTLET_OWNER",
             isSelf: m.user.id === access.userId,
+            joined: formatDate(m.createdAt),
           }))}
           invites={invites.map((i) => ({
             id: i.id,
-            email: i.email,
+            phone: i.phone,
             role: i.role.name,
             expired: isPast(i.expiresAt),
           }))}

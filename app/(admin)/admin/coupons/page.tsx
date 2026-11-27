@@ -4,7 +4,8 @@ import Link from "next/link";
 import { Settings2 } from "lucide-react";
 import { can } from "@/lib/auth-guard";
 import { pauseRule, publishRule } from "@/lib/actions/rules";
-import { createStoreCoupon, getStoreCoupons } from "@/lib/actions/coupons";
+import { createStoreCoupon, getShopCoupons, getStoreCoupons, setShopCouponStatus } from "@/lib/actions/coupons";
+import { EntityPeek } from "@/components/shared/entity-peek";
 import { getGiftCards } from "@/lib/actions/gift-cards";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
@@ -28,10 +29,12 @@ export default async function CouponsPage(props: PageProps<"/admin/coupons">) {
   const searchParams = (await props.searchParams) ?? {};
   const couponPage = safePageNumber(searchParams.page);
   const cardPage = safePageNumber(searchParams.cardsPage);
+  const shopPage = safePageNumber(searchParams.shopPage);
   const [couponAccess, giftAccess] = await Promise.all([can("coupon", "read"), can("order", "read")]);
-  const [couponData, cardData] = await Promise.all([
+  const [couponData, cardData, shopData] = await Promise.all([
     couponAccess ? getStoreCoupons(couponPage) : null,
     giftAccess ? getGiftCards(cardPage) : null,
+    couponAccess ? getShopCoupons(shopPage) : null,
   ]);
   const coupons = couponData?.rows ?? [];
   const cards = cardData?.rows ?? [];
@@ -95,6 +98,41 @@ export default async function CouponsPage(props: PageProps<"/admin/coupons">) {
             />
           </Panel>
         </>
+      )}
+
+      {couponAccess && (
+        <div id="shop-coupons" className="scroll-mt-20">
+          <Panel
+            title="Shop coupons"
+            description="Codes partner nurseries run on what they sell. The shop pays for the discount. Pause one here and it stops at once; big ones wait on Approvals."
+            bodyClassName="p-0"
+          >
+            <CouponList
+              coupons={shopData?.rows ?? []}
+              toggleFor={(c) =>
+                setShopCouponStatus.bind(null, { ruleId: c.id, status: c.status === "ACTIVE" ? "PAUSED" : "ACTIVE" })
+              }
+              emptyHint="When a partner nursery makes a coupon it shows up here."
+              extra={(c) => {
+                const outlet = shopData?.rows.find((r) => r.id === c.id)?.outlet;
+                return outlet ? (
+                  <EntityPeek kind="outlet" id={outlet.id} href={`/admin/outlets/${outlet.id}`} className="text-sm hover:underline">
+                    {outlet.name}
+                  </EntityPeek>
+                ) : null;
+              }}
+            />
+            <AdminPagination
+              page={shopPage}
+              totalPages={pages(shopData?.total ?? 0)}
+              total={shopData?.total ?? 0}
+              pathname="/admin/coupons"
+              searchParams={searchParams}
+              param="shopPage"
+              noun={["shop coupon", "shop coupons"]}
+            />
+          </Panel>
+        </div>
       )}
 
       {giftAccess && (

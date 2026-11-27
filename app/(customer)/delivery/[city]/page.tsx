@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getProducts } from "@/lib/actions/products";
+import { getProducts } from "@/lib/products";
 import { getRatingsForProducts } from "@/lib/actions/reviews";
 import { catalogueWhere } from "@/lib/delivery-availability";
 import { withMarketPrices } from "@/lib/market-prices";
@@ -52,7 +52,7 @@ export default async function CityPage(props: PageProps<"/delivery/[city]">) {
       <header className="max-w-2xl space-y-3">
         <h1>Plant delivery in {market.name}</h1>
         <p className="text-muted-foreground">
-          Delivered by our own riders from nurseries in and around {market.name}, usually in{" "}
+          Delivered by our own delivery people from nurseries in and around {market.name}, usually in{" "}
           {days <= 1 ? "a day" : `${days} days`}. Prices here are {market.name} prices.
         </p>
         {partners.length > 0 && (

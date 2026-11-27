@@ -24,7 +24,7 @@ import {
   IconPottedPlant,
 } from "@/components/shared/icons";
 import { PlantFallback } from "@/components/customer/plant-fallback";
-import { getProducts } from "@/lib/actions/products";
+import { getProducts } from "@/lib/products";
 import { getCachedPublishedProductCount } from "@/lib/data/catalogue";
 import { getRatingsForProducts } from "@/lib/actions/reviews";
 import { getCollections } from "@/lib/actions/collections";

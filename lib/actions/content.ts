@@ -1,5 +1,6 @@
 "use server";
 
+import { publicError } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/auth-guard";
 import { invalidateContent } from "@/lib/cache/invalidate";
@@ -59,7 +60,7 @@ export async function createContentBlock(data: {
     invalidateContent();
     return { success: true, block };
   } catch (error) {
-    return { success: false, error: (error as Error).message };
+    return { success: false, error: publicError(error) };
   }
 }
 
@@ -98,7 +99,7 @@ export async function updateContentBlock(
     invalidateContent();
     return { success: true, block };
   } catch (error) {
-    return { success: false, error: (error as Error).message };
+    return { success: false, error: publicError(error) };
   }
 }
 
@@ -113,7 +114,7 @@ export async function deleteContentBlock(id: string) {
     invalidateContent();
     return { success: true };
   } catch (error) {
-    return { success: false, error: (error as Error).message };
+    return { success: false, error: publicError(error) };
   }
 }
 
@@ -136,6 +137,6 @@ export async function toggleContentBlock(id: string) {
     invalidateContent();
     return { success: true, block: updated };
   } catch (error) {
-    return { success: false, error: (error as Error).message };
+    return { success: false, error: publicError(error) };
   }
 }

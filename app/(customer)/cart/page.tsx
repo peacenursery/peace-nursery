@@ -58,6 +58,8 @@ export default async function CartPage(props: PageProps<"/cart">) {
     !hasPlanter && items.some(isPlantLine) ? getPlanterOffers(1) : Promise.resolve([]),
     getEligibleCouponsForCart(),
   ]);
+  // Every code that applied: Peace Nursery's and shops' own (stacked).
+  const appliedCodes = [...new Set([...(checkout?.shopCouponCodes ?? []), ...(checkout?.couponCode ? [checkout.couponCode] : [])])].join(",");
   // The engine's unit price is the visitor's city price; the variant's own
   // price is only the national one.
   const unitPrice = (item: (typeof items)[number]) =>
@@ -328,8 +330,8 @@ export default async function CartPage(props: PageProps<"/cart">) {
           <div className="mt-6 border-t border-border pt-5">
             <CouponInput
               key={coupon ?? ""}
-              appliedCoupon={checkout?.couponCode}
-              rejected={coupon && !checkout?.couponCode ? checkout?.rejectedRules.find((r) => r.ruleType === "COUPON_RULE")?.reason : undefined}
+              appliedCoupon={appliedCodes || undefined}
+              rejected={coupon ? checkout?.rejectedRules.find((r) => r.ruleType === "COUPON_RULE")?.reason : undefined}
               offers={coupons?.eligible}
             />
           </div>
@@ -354,11 +356,7 @@ export default async function CartPage(props: PageProps<"/cart">) {
           ) : (
           <Button className="mt-5 w-full" size="lg" asChild>
             <Link
-              href={
-                checkout?.couponCode
-                  ? `/checkout?coupon=${checkout.couponCode}`
-                  : "/checkout"
-              }
+              href={appliedCodes ? `/checkout?coupon=${encodeURIComponent(appliedCodes)}` : "/checkout"}
             >
               Checkout
               <span className="font-normal opacity-85">

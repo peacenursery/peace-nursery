@@ -14,8 +14,10 @@ export type CouponOffer = { code: string; description: string; discount: number 
 const GIFT_CARD = /^([A-Z0-9]{4}-){3}[A-Z0-9]{4}$|^[A-HJ-NP-Z2-9]{16}$/;
 
 /**
- * The cart's code box. An applied coupon lives in the URL (?coupon=), so the
- * cart's total shows it and the Checkout link carries it on.
+ * The cart's code box. Applied coupons live in the URL (?coupon=CODE or
+ * ?coupon=CODE,SHOPCODE), so the cart's total shows them and the Checkout
+ * link carries them on. One Peace Nursery coupon and one per shop can be
+ * used together; the engine says why a code that doesn't fit was dropped.
  */
 export function CouponInput({
   appliedCoupon,
@@ -34,9 +36,17 @@ export function CouponInput({
   const router = useRouter();
   const pathname = usePathname();
 
+  const applied = (appliedCoupon ?? "").split(",").filter(Boolean);
+  const go = (codes: string[]) =>
+    router.replace(codes.length ? `${pathname}?coupon=${encodeURIComponent(codes.join(","))}` : pathname, { scroll: false });
+
   function apply(raw: string) {
     const trimmed = raw.trim().toUpperCase();
     if (!trimmed) return;
+    if (applied.includes(trimmed)) {
+      setError("That code is already applied.");
+      return;
+    }
     setError(null);
     if (GIFT_CARD.test(trimmed.replace(/\s+/g, ""))) {
       setError("That's a gift card. Use it at checkout, under Payment.");
@@ -44,15 +54,14 @@ export function CouponInput({
     }
     startTransition(async () => {
       try {
-        const result = await applyCoupon(trimmed);
-        if (result && result.couponDiscount > 0) {
+        const next = [...applied, trimmed];
+        const result = await applyCoupon(next.join(","));
+        const dropped = result?.rejectedRules.find((r) => r.ruleType === "COUPON_RULE" && r.ruleName === `Coupon ${trimmed}`);
+        if (result && result.couponDiscount > 0 && !dropped) {
           setCode("");
-          router.replace(`${pathname}?coupon=${encodeURIComponent(trimmed)}`, { scroll: false });
+          go(next);
         } else {
-          setError(
-            result?.rejectedRules.find((r) => r.ruleType === "COUPON_RULE")?.reason ??
-              "That code doesn't work on this cart."
-          );
+          setError(dropped?.reason ?? "That code doesn't work on this cart.");
         }
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not check that code");
@@ -60,30 +69,31 @@ export function CouponInput({
     });
   }
 
-  if (appliedCoupon) {
-    return (
-      <div className="flex items-center justify-between gap-3">
-        <p className="flex min-w-0 items-center gap-2 text-sm">
-          <Tag className="size-4 shrink-0 text-pn-green-700" aria-hidden />
-          <span className="truncate">
-            <span className="font-semibold">{appliedCoupon}</span> applied
-          </span>
-        </p>
-        <Button
-          variant="ghost"
-          size="icon-lg"
-          onClick={() => router.replace(pathname, { scroll: false })}
-          aria-label={`Remove coupon ${appliedCoupon}`}
-        >
-          <X className="size-4" aria-hidden />
-        </Button>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-3">
-      {offers.length > 0 && (
+      {applied.length > 0 && (
+        <ul className="flex flex-wrap gap-2" aria-label="Applied coupons">
+          {applied.map((c) => (
+            <li
+              key={c}
+              className="flex items-center gap-1.5 rounded-full border border-pn-green-700/30 bg-pn-sage-100 py-0.5 pl-3 pr-1 text-sm"
+            >
+              <Tag className="size-3.5 text-pn-green-700" aria-hidden />
+              <span className="font-mono font-semibold">{c}</span>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="rounded-full"
+                onClick={() => go(applied.filter((x) => x !== c))}
+                aria-label={`Remove coupon ${c}`}
+              >
+                <X className="size-3.5" aria-hidden />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {offers.length > 0 && applied.length === 0 && (
         <ul className="space-y-2" aria-label="Coupons for this cart">
           {offers.map((o) => (
             <li key={o.code}>
@@ -106,7 +116,7 @@ export function CouponInput({
       )}
       <div className="flex gap-2">
         <Input
-          placeholder="Coupon code"
+          placeholder={applied.length ? "Add a shop's coupon" : "Coupon code"}
           aria-label="Coupon code"
           aria-invalid={!!error}
           aria-describedby={error ? "coupon-error" : undefined}

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { hasPermission } from "@/lib/auth-guard";
 import { reportLines, reportRange } from "@/lib/finance-report";
+import { toCsv } from "@/lib/csv";
 
 /**
  * Every line delivered in a date range as CSV (plan §8.6), for the
@@ -32,18 +33,11 @@ export async function GET(request: NextRequest) {
       money(l.supplyPaise), money(l.commissionPaise), money(l.deliveryFeePaise),
     ]),
   ];
-  const body = rows.map((r) => r.map(cell).join(",")).join("\r\n");
+  const body = toCsv(rows);
   return new NextResponse(body, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="peace-nursery-lines-${range.from}-to-${range.to}.csv"`,
     },
   });
-}
-
-/** Quoted when needed; a leading = + - @ is defused so a spreadsheet never runs a name as a formula. */
-function cell(value: string) {
-  const numeric = /^-?\d+(\.\d+)?$/.test(value);
-  const safe = !numeric && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }

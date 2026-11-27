@@ -4,6 +4,7 @@ import { WORK_SHEET, WorkHeader } from "@/components/shared/work-header"
 import { requireAdminOrRedirect } from "@/lib/auth-guard"
 import { auth } from "@/lib/auth"
 import { ADMIN_NAV } from "@/components/admin/admin-nav"
+import { adminQueues } from "@/lib/ops-metrics"
 
 /**
  * The admin shell: the menu sits on the cream canvas and the work on one
@@ -16,12 +17,20 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   // rendering anything under /admin.
   await requireAdminOrRedirect()
 
-  const session = await auth()
+  const [session, q] = await Promise.all([auth(), adminQueues()])
   const user = session?.user
+  // A number beside each menu item that has something waiting.
+  const badges: Record<string, number> = {
+    "/admin/approvals": q.approvals,
+    "/admin/deliveries": q.onHold,
+    "/admin/returns": q.returns,
+    "/admin/support": q.tickets,
+    "/admin/finance": q.withdrawals,
+  }
 
   return (
     <SidebarProvider className="pn-admin pn-work [--sidebar:var(--pn-cream)]">
-      <AdminSidebar />
+      <AdminSidebar badges={badges} />
       <SidebarInset className={WORK_SHEET}>
         {/* Staff bounce between the admin and the storefront constantly. */}
         <WorkHeader

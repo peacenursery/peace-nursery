@@ -150,7 +150,7 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
               {initialData?.id ? "Edit Address" : "Add New Address"}
             </DialogTitle>
             <DialogDescription>
-              Set the pin on the map first — that is where the rider is sent —
+              Set the pin on the map first — that is where the delivery person is sent —
               then fill in the details.
             </DialogDescription>
           </DialogHeader>

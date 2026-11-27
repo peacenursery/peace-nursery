@@ -1,8 +1,9 @@
 "use server";
 
+import { publicError } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/auth-guard";
-import { createAuditLog } from "@/lib/actions/audit";
+import { recordAudit as createAuditLog } from "@/lib/audit";
 import { invalidateContent } from "@/lib/cache/invalidate";
 import { getCachedHomeContent } from "@/lib/data/catalogue";
 import { parseOrError } from "@/lib/validation";
@@ -52,7 +53,7 @@ export async function saveHomeContent(data: unknown) {
     invalidateContent();
     return { success: true };
   } catch (error) {
-    return { success: false, error: (error as Error).message };
+    return { success: false, error: publicError(error) };
   }
 }
 
@@ -69,7 +70,7 @@ export async function saveHomeDraft(data: unknown) {
     await upsertBlock(DRAFT_PAGE, parsed.data);
     return { success: true };
   } catch (error) {
-    return { success: false, error: (error as Error).message };
+    return { success: false, error: publicError(error) };
   }
 }
 

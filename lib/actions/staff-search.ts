@@ -126,8 +126,8 @@ export async function searchAdmin(raw: unknown): Promise<SearchHit[]> {
     ...riderRows.map((m) => ({
       kind: "rider" as const,
       id: m.user.id,
-      title: m.user.name ?? "Rider",
-      subtitle: `Rider${m.outlet ? ` · ${m.outlet.name}` : ""}`,
+      title: m.user.name ?? "Delivery person",
+      subtitle: `Delivery person${m.outlet ? ` · ${m.outlet.name}` : ""}`,
       href: `/admin/riders/${m.user.id}`,
       image: m.user.image,
     })),

@@ -3,6 +3,7 @@ import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { hasPermission } from "@/lib/auth-guard";
 
 /**
  * Outlet-panel authorization (docs/MARKETPLACE_PLAN.md §3).
@@ -22,6 +23,12 @@ export type OutletAccess = {
   userId: string;
   outlet: { id: string; slug: string; name: string; type: string; status: string };
   permissions: Set<string>;
+  /**
+   * Peace Nursery staff looking at the panel ("View as outlet"): pages show
+   * what the owner sees, but every action still goes through requireOutlet,
+   * which only a real member passes — so nothing can be changed.
+   */
+  viewer?: true;
 };
 
 /** Every outlet the user belongs to, with their roles there. */
@@ -82,8 +89,19 @@ export async function requireOutlet(
   if (!access.permissions.has(`${resource}:${action}`)) {
     throw new Error(`Unauthorized: this account cannot ${action} ${resource}`);
   }
+  // Reaching people outside the outlet — inviting a team (a WhatsApp message
+  // from our sender) or offering customers a coupon — waits until Peace
+  // Nursery has approved the outlet. Anyone signed in can start an
+  // application, so an unreviewed one must not speak for us. Running orders,
+  // stock and earnings stay open: a suspended outlet still finishes and gets
+  // paid for what it already took.
+  if (NEEDS_ACTIVE_OUTLET.has(resource) && access.outlet.status !== "ACTIVE") {
+    throw new Error("Unauthorized: this works once Peace Nursery has approved the outlet");
+  }
   return access;
 }
+
+const NEEDS_ACTIVE_OUTLET = new Set(["outlet_team", "outlet_coupon"]);
 
 /**
  * Any member of the outlet except a rider (riders have their own app). For
@@ -95,7 +113,7 @@ export async function requireOutletMember(slug: string): Promise<OutletAccess> {
   if (typeof slug !== "string" || !/^[a-z0-9-]{1,80}$/.test(slug)) throw new Error("Unauthorized: outlet not found");
   const access = await loadAccess(session.user.id, slug);
   if (!access) throw new Error("Unauthorized: outlet not found");
-  if (await isRiderOnly(session.user.id, access.outlet.id)) throw new Error("Unauthorized: riders use the rider app");
+  if (await isRiderOnly(session.user.id, access.outlet.id)) throw new Error("Unauthorized: delivery people use the delivery app");
   return access;
 }
 
@@ -111,10 +129,30 @@ async function isRiderOnly(userId: string, outletId: string) {
 export async function requireOutletPage(slug: string): Promise<OutletAccess> {
   const session = await auth();
   if (!session?.user?.id) redirect(`/auth/login?next=${encodeURIComponent(`/outlet/${slug}`)}`);
-  const access = await loadAccess(session.user.id, slug);
+  const access = (await loadAccess(session.user.id, slug)) ?? (await staffViewer(session.user.id, slug));
   if (!access) notFound();
   return access;
 }
+
+/**
+ * Platform staff who may read outlets see any outlet's panel as its owner
+ * would, read-only. Pages decide what to show from the owner's permissions;
+ * writes are refused by the actions themselves (requireOutlet).
+ */
+const staffViewer = cache(async (userId: string, slug: string): Promise<OutletAccess | null> => {
+  if (typeof slug !== "string" || !/^[a-z0-9-]{1,80}$/.test(slug)) return null;
+  if (!(await hasPermission(userId, "outlet", "read"))) return null;
+  const [outlet, owner] = await Promise.all([
+    prisma.outlet.findUnique({ where: { slug }, select: { id: true, slug: true, name: true, type: true, status: true } }),
+    prisma.role.findUnique({
+      where: { slug: "OUTLET_OWNER" },
+      select: { rolePermissions: { select: { permission: { select: { resource: true, action: true } } } } },
+    }),
+  ]);
+  if (!outlet) return null;
+  const permissions = new Set((owner?.rolePermissions ?? []).map((rp) => `${rp.permission.resource}:${rp.permission.action}`));
+  return { userId, outlet, permissions, viewer: true };
+});
 
 /** Non-throwing check for showing or hiding a control. */
 export function outletCan(access: OutletAccess, resource: string, action: string): boolean {

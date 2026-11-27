@@ -21,7 +21,7 @@ import {
   LIGHT_VALUES,
   WATER_VALUES,
 } from "@/lib/plant-attributes";
-import { getProducts } from "@/lib/actions/products";
+import { getProducts } from "@/lib/products";
 import { getCategories } from "@/lib/actions/categories";
 import { getCollections } from "@/lib/actions/collections";
 import {

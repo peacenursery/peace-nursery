@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { ButtonSpinner } from "@/components/ui/loaders"
+import { Label } from "@/components/ui/label"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import {
   Select,
   SelectContent,
@@ -23,8 +25,6 @@ const DECISIONS = {
   REJECT: "Reject",
 } as const
 
-/** Refunds above this ask again before they go (plan §11). */
-const CONFIRM_ABOVE_RUPEES = 2000
 
 /**
  * Support's decision on a complaint: what the customer gets, whether the
@@ -47,6 +47,7 @@ export function ReturnActions({
   const [amount, setAmount] = useState("")
   const [atFault, setAtFault] = useState(false)
   const [notes, setNotes] = useState("")
+  const [open, setOpen] = useState(false)
   const [pending, startTransition] = useTransition()
   const router = useRouter()
 
@@ -55,7 +56,6 @@ export function ReturnActions({
   const refund = resolution === "REFUND" ? valueRupees : resolution === "PARTIAL" ? Number(amount) || 0 : 0
 
   function submit() {
-    if (refund > CONFIRM_ABOVE_RUPEES && !window.confirm(`Refund ₹${refund.toLocaleString("en-IN")}?`)) return
     startTransition(async () => {
       try {
         await resolveComplaint({
@@ -66,6 +66,7 @@ export function ReturnActions({
           notes,
         })
         toast.success("Decided")
+        setOpen(false)
         router.refresh()
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Could not save")
@@ -74,54 +75,69 @@ export function ReturnActions({
   }
 
   return (
-    <form
-      className="flex w-60 flex-col gap-2"
-      onSubmit={(e) => {
-        e.preventDefault()
-        submit()
-      }}
-    >
-      <Select items={DECISIONS} value={resolution} onValueChange={(v) => v && setResolution(v as keyof typeof DECISIONS)}>
-        <SelectTrigger size="sm" aria-label="Decision">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {Object.entries(DECISIONS).map(([value, label]) => (
-            <SelectItem key={value} value={value}>
-              {label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {resolution === "PARTIAL" && (
-        <Input
-          aria-label="Amount to refund in rupees"
-          placeholder={`₹ up to ${valueRupees.toLocaleString("en-IN")}`}
-          inputMode="decimal"
-          className="h-8"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          required
-        />
-      )}
-      {resolution !== "REJECT" && (
-        <label className="flex items-center gap-2 text-xs">
-          <Checkbox checked={atFault} onCheckedChange={(checked: boolean) => setAtFault(checked)} />
-          Outlet at fault{partner ? " (charged back)" : ""}
-        </label>
-      )}
-      <Input
-        aria-label="Note for the customer"
-        placeholder="Note for the customer"
-        className="h-8"
-        value={notes}
-        onChange={(e) => setNotes(e.target.value)}
-        required
-      />
-      <Button type="submit" size="sm" disabled={pending || !notes.trim()}>
-        <ButtonSpinner pending={pending} />
-        Decide
-      </Button>
-    </form>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button size="sm">Decide</Button>} />
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Decide this complaint</DialogTitle>
+          <DialogDescription>The complained items were worth ₹{valueRupees.toLocaleString("en-IN")}. The customer reads your note.</DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            submit()
+          }}
+        >
+          <div className="space-y-1.5">
+            <Label>What the customer gets</Label>
+            <Select items={DECISIONS} value={resolution} onValueChange={(v) => v && setResolution(v as keyof typeof DECISIONS)}>
+              <SelectTrigger aria-label="Decision" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(DECISIONS).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          {resolution === "PARTIAL" && (
+            <div className="space-y-1.5">
+              <Label htmlFor={`refund-${requestId}`}>Amount to refund (₹)</Label>
+              <Input
+                id={`refund-${requestId}`}
+                placeholder={`up to ${valueRupees.toLocaleString("en-IN")}`}
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                required
+              />
+            </div>
+          )}
+          {resolution !== "REJECT" && (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={atFault} onCheckedChange={(checked: boolean) => setAtFault(checked)} />
+              The outlet was at fault{partner ? " (they're charged it back)" : ""}
+            </label>
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor={`note-${requestId}`}>Note for the customer</Label>
+            <Input id={`note-${requestId}`} value={notes} onChange={(e) => setNotes(e.target.value)} required />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant={resolution === "REJECT" ? "destructive" : "default"} disabled={pending || !notes.trim()}>
+              <ButtonSpinner pending={pending} />
+              {refund > 0 ? `Refund ₹${refund.toLocaleString("en-IN")}` : resolution === "REJECT" ? "Reject" : "Send replacement"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }

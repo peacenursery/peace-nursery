@@ -121,7 +121,7 @@ export default async function AdminRiderPage(props: {
               id: `c-${d.cashCollection.id}`,
               at: d.cashCollection.createdAt,
               kind: "cash" as const,
-              who: rider.name ?? "The rider",
+              who: rider.name ?? "The delivery person",
               what: `collected ${inr(d.cashCollection.amount)} ${d.cashCollection.mode === "CASH" ? "in cash" : "by UPI"} on ${d.order.orderNumber}`,
               href: orderHref(d),
             },
@@ -170,8 +170,8 @@ export default async function AdminRiderPage(props: {
     <>
       <PageHeader
         title={rider.name ?? "No name given"}
-        back={{ href: "/admin/riders", label: "Riders" }}
-        description={`Rider${outlets.length ? ` for ${outlets.map((m) => m.outlet!.name).join(", ")}` : ", no longer at an outlet"}`}
+        back={{ href: "/admin/riders", label: "Delivery people" }}
+        description={`Delivery person${outlets.length ? ` for ${outlets.map((m) => m.outlet!.name).join(", ")}` : ", no longer at an outlet"}`}
         actions={
           <>
             {outlets[0]?.outlet && (
@@ -235,7 +235,7 @@ export default async function AdminRiderPage(props: {
           {tab === "overview" && (
             <Panel title="With them now" bodyClassName="p-0">
               {active.length === 0 ? (
-                <EmptyRow message="Nothing with this rider right now" />
+                <EmptyRow message="Nothing with this delivery person right now" />
               ) : (
                 <div className="overflow-x-auto">
                   <Table>
@@ -349,7 +349,7 @@ export default async function AdminRiderPage(props: {
                               ) : c.depositedAt ? (
                                 dateTime(c.depositedAt)
                               ) : (
-                                <StatusPill status="PENDING" label="Still with the rider" tone="warning" />
+                                <StatusPill status="PENDING" label="Still with the delivery person" tone="warning" />
                               )}
                             </TableCell>
                             <TableCell className="text-sm whitespace-nowrap text-muted-foreground">{dateTime(c.createdAt)}</TableCell>

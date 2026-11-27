@@ -5,21 +5,23 @@ import { toPaise } from "@/lib/commerce/money";
 
 /**
  * What a set of order lines is worth to the customer, in paise: each line's
- * share of what was actually paid for goods (the order total less delivery),
- * so cart-wide promotions, the coupon and points come off proportionally
- * rather than all landing on whichever line is refunded first.
+ * share of what was actually paid for goods (the order total less delivery).
+ * A shop's own coupon belongs to its lines alone, so it comes off them first;
+ * cart-wide promotions, Peace Nursery's coupon and points are then shared by
+ * every line in proportion, rather than all landing on whichever line is
+ * refunded first.
  */
 export function linesValuePaise(
   order: { total: unknown; deliveryFee: unknown },
-  allLines: Array<{ id: string; total: unknown }>,
+  allLines: Array<{ id: string; total: unknown; outletDiscount?: unknown }>,
   lineIds: string[]
 ): number {
   const goodsPaid = toPaise(Number(order.total)) - toPaise(Number(order.deliveryFee));
-  const all = allLines.reduce((sum, l) => sum + toPaise(Number(l.total)), 0);
+  const net = (l: { total: unknown; outletDiscount?: unknown }) =>
+    Math.max(0, toPaise(Number(l.total)) - toPaise(Number(l.outletDiscount ?? 0)));
+  const all = allLines.reduce((sum, l) => sum + net(l), 0);
   if (all <= 0 || goodsPaid <= 0) return 0;
-  const these = allLines
-    .filter((l) => lineIds.includes(l.id))
-    .reduce((sum, l) => sum + toPaise(Number(l.total)), 0);
+  const these = allLines.filter((l) => lineIds.includes(l.id)).reduce((sum, l) => sum + net(l), 0);
   return Math.round((these / all) * goodsPaid);
 }
 

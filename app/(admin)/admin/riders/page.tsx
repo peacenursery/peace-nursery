@@ -81,13 +81,13 @@ export default async function RidersPage(props: { searchParams: Promise<Record<s
 
   return (
     <>
-      <PageHeader title="Riders" description="Everyone who delivers for an outlet, what they're carrying and the cash they hold." />
+      <PageHeader title="Delivery people" description="Everyone who delivers for an outlet, what they're carrying and the cash they hold." />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
-        <StatTile label="Riders" value={allRiders} icon={<Bike aria-hidden />} />
+        <StatTile label="Delivery people" value={allRiders} icon={<Bike aria-hidden />} />
         <StatTile label="Out delivering" value={outNow} hint="Deliveries on the road now" icon={<Truck aria-hidden />} />
         <StatTile
-          label="Cash held by riders"
+          label="Cash held by delivery people"
           value={inr(cashHeld)}
           hint="Collected, not yet handed in"
           tone={cashHeld > 0 ? "warning" : "default"}
@@ -97,12 +97,12 @@ export default async function RidersPage(props: { searchParams: Promise<Record<s
 
       <Panel bodyClassName="p-0">
         <div className="border-b border-border px-5 py-4">
-          <SearchInput placeholder="Name, email or phone…" label="Search riders" />
+          <SearchInput placeholder="Name, email or phone…" label="Search delivery people" />
         </div>
         {riders.length === 0 ? (
           <EmptyRow
-            message={search ? "No riders match that" : "No riders yet"}
-            hint={search ? "Clear the search to see everyone." : "An outlet adds riders from its Team page."}
+            message={search ? "No delivery people match that" : "No delivery people yet"}
+            hint={search ? "Clear the search to see everyone." : "An outlet adds delivery people from its Team page."}
           />
         ) : (
           <>
@@ -110,7 +110,7 @@ export default async function RidersPage(props: { searchParams: Promise<Record<s
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Rider</TableHead>
+                    <TableHead>Delivery person</TableHead>
                     <TableHead>Outlet</TableHead>
                     <TableHead className="text-right">Delivered</TableHead>
                     <TableHead>Now</TableHead>

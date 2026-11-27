@@ -1,5 +1,6 @@
 "use server";
 
+import { logStock, STOCK_MOVE_KINDS } from "@/lib/stock-ledger";
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -7,8 +8,11 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { requireOutlet } from "@/lib/outlet-guard";
 import { recordAudit } from "@/lib/audit";
+import { sendOrderUpdate } from "@/lib/order-updates";
 import { notifyStaff } from "@/lib/notify";
 import { rateLimit, userKey } from "@/lib/rate-limit";
+import { parseCsv } from "@/lib/csv";
+import { recordProductChange } from "@/lib/product-history";
 import { invalidateLocations, invalidateProducts } from "@/lib/cache/invalidate";
 import {
   emailSchema,
@@ -20,7 +24,13 @@ import {
   textSchema,
 } from "@/lib/validation";
 import { guardInput } from "@/lib/validation/request-guard";
-import { ASSIGNABLE_OUTLET_ROLES, CHANGE_REQUEST_KINDS } from "@/lib/constants";
+import {
+  ASSIGNABLE_OUTLET_ROLES,
+  CHANGE_REQUEST_KINDS,
+  MAX_COMMISSION_PERCENT,
+  MIN_OFFERED_COMMISSION_PERCENT,
+  SITE_URL,
+} from "@/lib/constants";
 import {
   applyOutletProductContent,
   catalogueImageUrl,
@@ -54,6 +64,10 @@ const suffix = () => randomBytes(3).toString("hex");
 
 /** Something waits on the approvals queue: tell whoever can decide it. */
 async function askForReview(permission: string, title: string, message: string, actorId: string) {
+  // Every edit asks again, so a busy (or hostile) account could flood the
+  // staff inbox and their phones: past 30 an hour the change still saves and
+  // shows on /admin/approvals, it just doesn't ping anyone.
+  if (!rateLimit(`askForReview:${userKey(actorId)}`, 30, 60 * 60_000)) return;
   await notifyStaff(
     permission,
     { type: "APPROVAL", title, message, link: "/admin/approvals", actions: [{ label: "Review", href: "/admin/approvals" }] },
@@ -205,9 +219,19 @@ async function checkCategories(outletId: string, content: ProductContent) {
  * and no customer sees it until they publish it (plan §10). Its price is the
  * outlet's own; its stock is held at this outlet only.
  */
+const offeredCommission = z
+  .number({ message: "Say what commission you offer" })
+  .min(MIN_OFFERED_COMMISSION_PERCENT, `At least ${MIN_OFFERED_COMMISSION_PERCENT}%`)
+  .max(MAX_COMMISSION_PERCENT, `At most ${MAX_COMMISSION_PERCENT}%`)
+  .multipleOf(0.01);
+
 export async function createOutletProduct(
   slug: string,
-  input: z.input<typeof productContentSchema> & { variants: z.input<typeof newVariantSchema>[] }
+  input: z.input<typeof productContentSchema> & {
+    variants: z.input<typeof newVariantSchema>[];
+    /** The commission % the outlet offers Peace Nursery; a reviewer agrees or counters it. */
+    commissionPercent: number;
+  }
 ) {
   const access = await requireOutlet(slug, "outlet_product", "create");
   const content = guardInput(productContentSchema, input ?? {});
@@ -215,6 +239,7 @@ export async function createOutletProduct(
     z.array(newVariantSchema).min(1, "Add at least one size").max(20),
     input?.variants
   );
+  const commission = guardInput(offeredCommission, input?.commissionPercent);
   await checkCategories(access.outlet.id, content);
 
   const productSlug = `${access.outlet.slug}-${slugify(content.name)}-${suffix()}`;
@@ -229,6 +254,7 @@ export async function createOutletProduct(
       kind: "OUTLET",
       ownerOutletId: access.outlet.id,
       status: "PENDING_REVIEW",
+      proposedCommissionPercent: commission,
       categories: { create: categoryLinks(content) },
       media: {
         create: content.images.map((url, i) => ({ url, sortOrder: i, isPrimary: i === 0 })),
@@ -253,6 +279,14 @@ export async function createOutletProduct(
     },
   });
 
+  const opening = await prisma.inventory.findMany({
+    where: { outletId: access.outlet.id, variant: { productId: product.id } },
+    select: { variantId: true, available: true },
+  });
+  await logStock(
+    prisma,
+    opening.map((o) => ({ outletId: access.outlet.id, variantId: o.variantId, change: o.available, kind: STOCK_MOVE_KINDS.NEW_LINE, userId: access.userId }))
+  );
   await recordAudit({
     action: "CREATED",
     resource: "product",
@@ -262,7 +296,7 @@ export async function createOutletProduct(
   await askForReview(
     "product:publish",
     `${access.outlet.name}: new product to review`,
-    `${product.name} waits for review before customers can see it.`,
+    `${product.name} waits for review before customers can see it. Commission offered: ${commission}%.`,
     access.userId
   );
   refresh(slug);
@@ -374,7 +408,7 @@ export async function setOutletProductPrice(
       id: fields.variantId,
       product: { ownerOutletId: access.outlet.id, kind: "OUTLET" },
     },
-    select: { id: true, price: true, product: { select: { slug: true } } },
+    select: { id: true, price: true, comparePrice: true, productId: true, product: { select: { slug: true } } },
   });
   if (!variant) throw new Error("Variant not found");
 
@@ -382,6 +416,12 @@ export async function setOutletProductPrice(
     where: { id: variant.id },
     data: { price: fields.price, comparePrice: fields.comparePrice ?? null },
   });
+  for (const [field, from, to] of [
+    ["PRICE", Number(variant.price), fields.price],
+    ["COMPARE_PRICE", variant.comparePrice == null ? null : Number(variant.comparePrice), fields.comparePrice ?? null],
+  ] as const) {
+    await recordProductChange({ productId: variant.productId, variantId: variant.id, field, from, to, changedBy: access.userId, source: "OUTLET" });
+  }
   await recordAudit({
     action: "UPDATED",
     resource: "variant_price",
@@ -392,6 +432,55 @@ export async function setOutletProductPrice(
   invalidateProducts(variant.product.slug);
   refresh(slug);
   return { ok: true };
+}
+
+/**
+ * Offer a different commission on one of the outlet's own products. Before
+ * it is live the offer simply replaces the old one (the reviewer sees it with
+ * the product). Once live it becomes a request: the agreed terms stay in
+ * force until a reviewer approves or counters the new offer.
+ */
+export async function proposeOutletCommission(slug: string, productId: string, percent: number) {
+  const access = await requireOutlet(slug, "outlet_product", "update");
+  const id = guardInput(idSchema, productId);
+  const offer = guardInput(offeredCommission, percent);
+
+  const product = await prisma.product.findFirst({
+    where: { id, ownerOutletId: access.outlet.id, kind: "OUTLET" },
+    select: { id: true, name: true, status: true, proposedCommissionPercent: true },
+  });
+  if (!product) throw new Error("Product not found");
+
+  if (product.status !== "PUBLISHED") {
+    await prisma.product.update({ where: { id: product.id }, data: { proposedCommissionPercent: offer } });
+    refresh(slug);
+    revalidatePath("/admin/approvals");
+    return { pendingReview: true };
+  }
+
+  await prisma.$transaction([
+    prisma.changeRequest.deleteMany({
+      where: { outletId: access.outlet.id, kind: CHANGE_REQUEST_KINDS.COMMISSION, targetId: product.id, status: "PENDING" },
+    }),
+    prisma.changeRequest.create({
+      data: {
+        outletId: access.outlet.id,
+        kind: CHANGE_REQUEST_KINDS.COMMISSION,
+        targetId: product.id,
+        payload: { percent: offer },
+        requestedBy: access.userId,
+      },
+    }),
+  ]);
+  await askForReview(
+    "product:publish",
+    `${access.outlet.name} offers ${offer}% on ${product.name}`,
+    "The current commission stays until you approve or counter the new offer.",
+    access.userId
+  );
+  refresh(slug);
+  revalidatePath("/admin/approvals");
+  return { pendingReview: true };
 }
 
 /** Add a size to one of the outlet's own products, with its stock. */
@@ -406,7 +495,7 @@ export async function addOutletVariant(
 
   const product = await prisma.product.findFirst({
     where: { id, ownerOutletId: access.outlet.id, kind: "OUTLET" },
-    select: { id: true, slug: true, _count: { select: { variants: true } } },
+    select: { id: true, slug: true, name: true, status: true, _count: { select: { variants: true } } },
   });
   if (!product) throw new Error("Product not found");
 
@@ -428,12 +517,25 @@ export async function addOutletVariant(
       },
     },
   });
+  await logStock(prisma, [
+    { outletId: access.outlet.id, variantId: variant.id, change: v.stock, kind: STOCK_MOVE_KINDS.NEW_LINE, userId: access.userId },
+  ]);
   await recordAudit({
     action: "CREATED",
     resource: "variant",
     resourceId: variant.id,
     newData: { productId: product.id, name: v.name, price: v.price },
   });
+  // A size on a live product sells at once (like a price change), so the
+  // catalogue team hears about it and can pull it from the product page.
+  if (product.status === "PUBLISHED") {
+    await askForReview(
+      "product:publish",
+      `${access.outlet.name} added a size to ${product.name}`,
+      `"${v.name}" at ₹${v.price.toLocaleString("en-IN")}. It's live now; check the name and price.`,
+      access.userId
+    );
+  }
   invalidateProducts(product.slug);
   refresh(slug);
   return { id: variant.id };
@@ -505,11 +607,23 @@ export async function saveListing(slug: string, input: z.input<typeof listingSch
     listingStatus,
     ...(termsChanged && !own ? { reviewNote: null, reviewedBy: null, reviewedAt: null } : {}),
   };
+  const stockDelta = Math.max(-(existing?.available ?? 0), fields.available - (existing?.available ?? 0));
   const row = await prisma.inventory.upsert({
     where: { variantId_outletId: { variantId: variant.id, outletId: access.outlet.id } },
-    update: data,
+    // The count as a difference from the one read above, so a reservation
+    // landing in between isn't overwritten (never below zero: Math.max).
+    update: { ...data, available: { increment: stockDelta } },
     create: { variantId: variant.id, outletId: access.outlet.id, ...data },
   });
+  await logStock(prisma, [
+    {
+      outletId: access.outlet.id,
+      variantId: variant.id,
+      change: existing ? stockDelta : fields.available,
+      kind: existing ? STOCK_MOVE_KINDS.COUNT : STOCK_MOVE_KINDS.NEW_LINE,
+      userId: access.userId,
+    },
+  ]);
 
   await recordAudit({
     action: existing ? "UPDATED" : "CREATED",
@@ -539,26 +653,36 @@ export async function saveListing(slug: string, input: z.input<typeof listingSch
  * Set how many of a variant this outlet has. Counting is confirming
  * (PRD §5.1 rule 10), so it stamps confirmedAt too.
  */
-export async function setOutletStock(slug: string, variantId: string, available: number) {
+/**
+ * Set a line's count. `expected` is the count the screen showed when the
+ * person started typing: the change is applied as the difference from it,
+ * so an order that reserved stock in the meantime isn't wiped out (and the
+ * item oversold). Without it, the change is against the count read here.
+ */
+export async function setOutletStock(slug: string, variantId: string, available: number, expected?: number) {
   const access = await requireOutlet(slug, "outlet_stock", "update");
   const id = guardInput(idSchema, variantId);
   const count = guardInput(z.number().int().min(0).max(100_000), available);
+  const seen = expected === undefined ? undefined : guardInput(z.number().int().min(0).max(100_000), expected);
 
   const row = await prisma.inventory.findUnique({
     where: { variantId_outletId: { variantId: id, outletId: access.outlet.id } },
   });
   if (!row) throw new Error("This outlet does not stock that item");
 
-  await prisma.inventory.update({
-    where: { id: row.id },
-    data: { available: count, confirmedAt: new Date() },
+  const delta = count - (seen ?? row.available);
+  const won = await prisma.inventory.updateMany({
+    where: { id: row.id, available: { gte: -delta } },
+    data: { available: { increment: delta }, confirmedAt: new Date() },
   });
+  if (won.count === 0) throw new Error("Orders took some of this while you were counting. Reload and count again.");
+  await logStock(prisma, [{ outletId: access.outlet.id, variantId: id, change: delta, kind: STOCK_MOVE_KINDS.COUNT, userId: access.userId }]);
   await recordAudit({
     action: "UPDATED",
     resource: "inventory",
     resourceId: row.id,
     oldData: { available: row.available },
-    newData: { available: count, via: "outlet" },
+    newData: { available: row.available + delta, via: "outlet" },
   });
   refresh(slug);
   return { ok: true };
@@ -773,43 +897,188 @@ export async function setProductCod(slug: string, variantId: string, enabled: bo
   refresh(slug);
 }
 
+// ─── Taking orders ──────────────────────────────
+
+const pauseSchema = z
+  .object({
+    hours: z.union([z.number().positive().max(24 * 30), z.literal("tomorrow")]),
+    reason: optionalTextSchema(120).optional(),
+  })
+  .strip();
+
+/**
+ * Stop new orders for a while (or start them again with null). Routing skips
+ * a paused outlet, so its customers are served by the next nursery; orders
+ * already accepted carry on. "tomorrow" means the next opening hour.
+ */
+export async function setOutletPause(slug: string, input: z.input<typeof pauseSchema> | null) {
+  const access = await requireOutlet(slug, "outlet_delivery", "update");
+  let pausedUntil: Date | null = null;
+  let pauseReason: string | null = null;
+  if (input !== null) {
+    const p = guardInput(pauseSchema, input ?? {});
+    if (p.hours === "tomorrow") {
+      const o = await prisma.outlet.findUniqueOrThrow({ where: { id: access.outlet.id }, select: { openHour: true } });
+      // Tomorrow at opening, India time (UTC+5:30).
+      const ist = new Date(Date.now() + 330 * 60_000);
+      ist.setUTCDate(ist.getUTCDate() + 1);
+      ist.setUTCHours(o.openHour, 0, 0, 0);
+      pausedUntil = new Date(ist.getTime() - 330 * 60_000);
+    } else {
+      pausedUntil = new Date(Date.now() + p.hours * 3_600_000);
+    }
+    pauseReason = p.reason ?? null;
+  }
+  await prisma.outlet.update({ where: { id: access.outlet.id }, data: { pausedUntil, pauseReason } });
+  await recordAudit({
+    action: pausedUntil ? "OUTLET_PAUSED" : "OUTLET_RESUMED",
+    resource: "outlet",
+    resourceId: access.outlet.id,
+    newData: { pausedUntil: pausedUntil?.toISOString() ?? null, reason: pauseReason },
+  });
+  invalidateLocations();
+  refresh(slug);
+  revalidatePath(`/store/${slug}`);
+}
+
+/** Accept new orders the moment they come in, when everything is in stock here. */
+export async function setOutletAutoAccept(slug: string, on: boolean) {
+  const access = await requireOutlet(slug, "outlet_delivery", "update");
+  const autoAccept = guardInput(z.boolean(), on);
+  await prisma.outlet.update({ where: { id: access.outlet.id }, data: { autoAccept } });
+  await recordAudit({ action: "UPDATED", resource: "outlet_auto_accept", resourceId: access.outlet.id, newData: { autoAccept } });
+  refresh(slug);
+}
+
+// ─── Stock from a spreadsheet ───────────────────
+
+const STOCK_IMPORT_MAX_ROWS = 2_000;
+
+/**
+ * Counts (and cash-on-delivery choices) from the CSV the Stock page exports,
+ * matched by SKU to this outlet's own lines. `apply: false` only checks and
+ * reports what would change. Counts are applied as the difference from the
+ * shelf count in the file, like a count typed on the page, so orders that
+ * came in since the download aren't wiped out.
+ */
+export async function importOutletStockCsv(slug: string, csv: string, apply: boolean) {
+  const access = await requireOutlet(slug, "outlet_stock", "update");
+  const text = guardInput(z.string().max(1_000_000, "That file is too big"), csv);
+  const canSetCod = access.permissions.has("outlet_delivery:update");
+  const [header, ...rows] = parseCsv(text);
+  const col = (name: string) => header?.findIndex((h) => h.trim().toLowerCase() === name) ?? -1;
+  const iSku = col("sku");
+  const iCount = col("on_the_shelf");
+  const iCod = col("cod");
+  if (iSku < 0 || iCount < 0) throw new Error("The file needs the sku and on_the_shelf columns. Download the CSV and edit that.");
+  if (rows.length > STOCK_IMPORT_MAX_ROWS) throw new Error(`At most ${STOCK_IMPORT_MAX_ROWS} rows at a time`);
+
+  const lines = await prisma.inventory.findMany({
+    where: { outletId: access.outlet.id },
+    select: { id: true, available: true, codEnabled: true, variantId: true, variant: { select: { sku: true, name: true, product: { select: { name: true } } } } },
+  });
+  const bySku = new Map(lines.map((l) => [l.variant.sku.toUpperCase(), l]));
+
+  const changes: Array<{ id: string; variantId: string; label: string; from: number; to: number; cod?: boolean }> = [];
+  const problems: string[] = [];
+  rows.forEach((r, n) => {
+    const sku = (r[iSku] ?? "").trim().toUpperCase();
+    const line = bySku.get(sku);
+    if (!line) return void problems.push(`Row ${n + 2}: ${sku || "(no sku)"} isn't one of your lines`);
+    const raw = (r[iCount] ?? "").trim();
+    const count = Number(raw);
+    if (raw === "" || !Number.isInteger(count) || count < 0 || count > 100_000) {
+      return void problems.push(`Row ${n + 2}: "${raw}" isn't a count`);
+    }
+    const codRaw = iCod >= 0 ? (r[iCod] ?? "").trim().toLowerCase() : "";
+    const cod = codRaw === "yes" ? true : codRaw === "no" ? false : undefined;
+    const codChange = canSetCod && cod !== undefined && cod !== line.codEnabled ? cod : undefined;
+    if (count !== line.available || codChange !== undefined) {
+      changes.push({ id: line.id, variantId: line.variantId, label: `${line.variant.product.name} — ${line.variant.name}`, from: line.available, to: count, cod: codChange });
+    }
+  });
+
+  if (apply) {
+    for (const c of changes) {
+      const delta = c.to - c.from;
+      const won = await prisma.inventory.updateMany({
+        where: { id: c.id, available: { gte: -delta } },
+        data: { available: { increment: delta }, confirmedAt: new Date(), ...(c.cod !== undefined ? { codEnabled: c.cod } : {}) },
+      });
+      if (won.count) {
+        await logStock(prisma, [
+          { outletId: access.outlet.id, variantId: c.variantId, change: delta, kind: STOCK_MOVE_KINDS.CSV_IMPORT, userId: access.userId },
+        ]);
+      }
+    }
+    // Every line in the file was counted, changed or not.
+    await prisma.inventory.updateMany({
+      where: { outletId: access.outlet.id, variant: { sku: { in: rows.map((r) => (r[iSku] ?? "").trim()) } } },
+      data: { confirmedAt: new Date() },
+    });
+    await recordAudit({
+      action: "UPDATED",
+      resource: "outlet_stock",
+      resourceId: access.outlet.id,
+      newData: { via: "csv", lines: changes.length },
+    });
+    refresh(slug);
+  }
+  return { changes: changes.slice(0, 200), changed: changes.length, problems: problems.slice(0, 50), rows: rows.length };
+}
+
 // ─── Team ───────────────────────────────────────
 
 const INVITE_DAYS = 14;
 
+/** A 10-digit Indian mobile, with or without +91 / 0, as E.164. */
+const mobileSchema = z
+  .string()
+  .transform((s) => s.replace(/[\s\-()]/g, ""))
+  .pipe(z.string().regex(/^(?:\+?91|0)?[6-9]\d{9}$/, "Enter a 10-digit Indian mobile number"))
+  .transform((s) => `+91${s.slice(-10)}`);
+
+/** The number the signed-in user proved at sign-in; an invite is theirs only if it went to it. */
+async function signedInPhone() {
+  const session = await auth();
+  if (!session?.user?.id) throw new Error("Unauthorized: sign-in required");
+  const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { loginPhone: true } });
+  return { userId: session.user.id, phone: user?.loginPhone ?? null };
+}
+
 /**
- * Invite someone to the team by email. Nothing is granted here: the person
- * accepts from /outlet once signed in with that address. The answer is the
- * same whether or not the email has an account, so an owner learns nothing
- * about who uses Peace Nursery. Only roles below owner can be offered.
+ * Invite someone to the team by mobile number and send them the link on
+ * WhatsApp. Nothing is granted here: they accept from /outlet once signed in
+ * with that number. The answer is the same whether or not the number has an
+ * account, so an owner learns nothing about who uses Peace Nursery. Only
+ * roles below owner can be offered.
  */
-export async function inviteTeamMember(slug: string, email: string, roleSlug: string) {
+export async function inviteTeamMember(slug: string, mobile: string, roleSlug: string) {
   const access = await requireOutlet(slug, "outlet_team", "manage");
-  const address = guardInput(emailSchema, email);
+  // Each invite is a paid WhatsApp template from our business number.
+  if (!rateLimit(`invite:${access.outlet.id}`, 20, 24 * 60 * 60_000)) {
+    throw new Error("That's a lot of invites for one day. Try again tomorrow, or ask Peace Nursery support.");
+  }
+  const phone = guardInput(mobileSchema, mobile);
   const role = guardInput(z.enum(ASSIGNABLE_OUTLET_ROLES), roleSlug);
   const roleRow = await prisma.role.findUniqueOrThrow({ where: { slug: role } });
 
   // Re-inviting refreshes the offer (and its role) rather than stacking two.
   const expiresAt = new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000);
   await prisma.outletInvite.upsert({
-    where: { outletId_email: { outletId: access.outlet.id, email: address } },
+    where: { outletId_phone: { outletId: access.outlet.id, phone } },
     update: { roleId: roleRow.id, invitedBy: access.userId, expiresAt, acceptedAt: null },
-    create: {
-      outletId: access.outlet.id,
-      email: address,
-      roleId: roleRow.id,
-      invitedBy: access.userId,
-      expiresAt,
-    },
+    create: { outletId: access.outlet.id, phone, roleId: roleRow.id, invitedBy: access.userId, expiresAt },
   });
   await recordAudit({
     action: "CREATED",
     resource: "outlet_invite",
     resourceId: access.outlet.id,
-    newData: { email: address, role },
+    newData: { phone: `…${phone.slice(-4)}`, role },
   });
+  const whatsapp = await sendOrderUpdate(phone, "INVITE", [access.outlet.name, roleRow.name, `${SITE_URL}/outlet`]);
   refresh(slug);
-  return { ok: true };
+  return { ok: true, whatsapp };
 }
 
 /** Withdraw an invite that has not been accepted. */
@@ -825,30 +1094,26 @@ export async function revokeInvite(slug: string, inviteId: string) {
 }
 
 /**
- * Accept an invite addressed to the signed-in user's own email. The email is
- * the session's, never the request's, so an invite can only be taken up by
- * the person it was sent to.
+ * Accept an invite sent to the signed-in user's own sign-in number. The
+ * number is the account's, never the request's, so an invite can only be
+ * taken up by the person it was sent to.
  */
 export async function acceptOutletInvite(inviteId: string) {
-  const session = await auth();
-  if (!session?.user?.id) throw new Error("Unauthorized: sign-in required");
-  const email = session.user.email?.toLowerCase();
-  if (!email) throw new Error("Invite not found");
+  const { userId, phone } = await signedInPhone();
+  if (!phone) throw new Error("Invite not found");
   const id = guardInput(idSchema, inviteId);
 
   const invite = await prisma.outletInvite.findFirst({
-    where: { id, email, acceptedAt: null, expiresAt: { gt: new Date() } },
+    where: { id, phone, acceptedAt: null, expiresAt: { gt: new Date() } },
     select: { id: true, outletId: true, roleId: true, outlet: { select: { slug: true } } },
   });
   if (!invite) throw new Error("Invite not found");
 
   await prisma.$transaction([
     prisma.membership.upsert({
-      where: {
-        userId_roleId_outletId: { userId: session.user.id, roleId: invite.roleId, outletId: invite.outletId },
-      },
+      where: { userId_roleId_outletId: { userId, roleId: invite.roleId, outletId: invite.outletId } },
       update: {},
-      create: { userId: session.user.id, roleId: invite.roleId, outletId: invite.outletId },
+      create: { userId, roleId: invite.roleId, outletId: invite.outletId },
     }),
     prisma.outletInvite.update({ where: { id: invite.id }, data: { acceptedAt: new Date() } }),
   ]);
@@ -862,13 +1127,11 @@ export async function acceptOutletInvite(inviteId: string) {
   return { slug: invite.outlet.slug };
 }
 
-/** Turn down an invite addressed to the signed-in user. */
+/** Turn down an invite sent to the signed-in user's number. */
 export async function declineOutletInvite(inviteId: string) {
-  const session = await auth();
-  if (!session?.user?.id) throw new Error("Unauthorized: sign-in required");
-  const email = session.user.email?.toLowerCase();
+  const { phone } = await signedInPhone();
   const id = guardInput(idSchema, inviteId);
-  if (email) await prisma.outletInvite.deleteMany({ where: { id, email, acceptedAt: null } });
+  if (phone) await prisma.outletInvite.deleteMany({ where: { id, phone, acceptedAt: null } });
   revalidatePath("/outlet");
   return { ok: true };
 }
