@@ -15,6 +15,7 @@ import { SortableHead, readSort } from "@/components/admin/sortable-head";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { pageSlice, safeEnum, safeQueryString } from "@/lib/validation";
 import { formatDate } from "@/lib/utils";
+import { committedStock } from "@/lib/stock-ledger";
 
 const LISTING_LABELS: Record<string, string> = {
   PENDING: "In review",
@@ -108,6 +109,8 @@ export default async function OutletListingsPage(props: {
       orderBy: [{ product: { name: "asc" } }, { sortOrder: "asc" }],
     }),
   ]);
+  // The form edits the shelf count: free + held for orders.
+  const committed = await committedStock(access.outlet.id, listings.map((l) => l.variantId));
   const counts = new Map(groups.map((g) => [g.listingStatus, g._count._all]));
   const listedCount = [...counts.values()].reduce((s, n) => s + n, 0);
 
@@ -171,7 +174,7 @@ export default async function OutletListingsPage(props: {
                   <SortableHead label="Product" sortKey="name" {...head} />
                   <TableHead className="hidden md:table-cell">Size</TableHead>
                   <SortableHead label="You're paid" sortKey="paid" align="right" {...head} />
-                  <SortableHead label="In stock" sortKey="stock" align="right" {...head} />
+                  <SortableHead label="Free to sell" sortKey="stock" align="right" {...head} />
                   <SortableHead label="Status" sortKey="status" {...head} />
                   <SortableHead label="Updated" sortKey="updated" align="right" className="hidden md:table-cell" {...head} />
                   <TableHead>
@@ -229,7 +232,7 @@ export default async function OutletListingsPage(props: {
                           supplyPrice: Number(row.supplyPrice ?? 0),
                           actualHeightCm: row.actualHeightCm,
                           photos: row.listingPhotos,
-                          available: row.available,
+                          available: row.available + row.reserved + (committed.get(row.variantId) ?? 0),
                         }}
                       />
                       </ActionDialog>

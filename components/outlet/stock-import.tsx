@@ -39,6 +39,8 @@ export function StockImport({ slug }: { slug: string }) {
       try {
         const r = await importOutletStockCsv(slug, csv, true);
         toast.success(`${r.changed} line${r.changed === 1 ? "" : "s"} updated`);
+        // A line an order touched mid-upload is skipped and named last.
+        if (r.problems.length) toast.warning(r.problems[r.problems.length - 1]);
         setCsv(null);
         setPreview(null);
         if (file.current) file.current.value = "";
@@ -54,6 +56,10 @@ export function StockImport({ slug }: { slug: string }) {
       <p className="text-muted-foreground">
         Download the CSV, change the <span className="font-mono">on_the_shelf</span> (and{" "}
         <span className="font-mono">cod</span>: yes / no) columns in any spreadsheet, and upload it here.
+      </p>
+      <p className="text-muted-foreground">
+        <span className="font-mono">on_the_shelf</span> is everything physically here, including plants held for orders that
+        haven&apos;t gone out yet. We keep those aside and the rest is free to sell.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <input
@@ -78,7 +84,8 @@ export function StockImport({ slug }: { slug: string }) {
             <ul className="max-h-48 overflow-y-auto text-muted-foreground">
               {preview.changes.map((c) => (
                 <li key={c.id}>
-                  {c.label}: {c.from} → <span className="font-medium text-foreground">{c.to}</span>
+                  {c.label}: on the shelf {c.from} → <span className="font-medium text-foreground">{c.to}</span>
+                  {c.to !== c.from ? ` (${c.free} free to sell)` : ""}
                   {c.cod !== undefined ? ` · COD ${c.cod ? "on" : "off"}` : ""}
                 </li>
               ))}

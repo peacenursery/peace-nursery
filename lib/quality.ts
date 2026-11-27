@@ -4,6 +4,7 @@ import { createNotification } from "@/lib/notify";
 import { recordAudit } from "@/lib/audit";
 import { invalidateLocations } from "@/lib/cache/invalidate";
 import { daysAgo } from "@/lib/outlet-products";
+import { rerouteOutletOffers } from "@/lib/deliveries";
 import {
   QUALITY_ALERT_SCORE,
   QUALITY_MIN_DELIVERIES,
@@ -73,7 +74,8 @@ export async function qualityScores(outletIds: string[]): Promise<Map<string, nu
 /**
  * After an upheld complaint: below ALERT, the people who can suspend outlets
  * are told; below SUSPEND, a partner is suspended — routing and its products
- * stop at once, deliveries already on their way carry on. Own outlets are
+ * stop at once, offers it hasn't accepted go to the next outlet, deliveries
+ * it already accepted carry on. Own outlets are
  * only ever alerted on. Returns what happened.
  */
 export async function checkQuality(outletId: string): Promise<"ok" | "alert" | "suspended"> {
@@ -94,6 +96,7 @@ export async function checkQuality(outletId: string): Promise<"ok" | "alert" | "
       try {
         invalidateLocations();
       } catch {}
+      await rerouteOutletOffers(outletId, "Store suspended");
       await recordAudit({
         action: "STATUS_CHANGED",
         resource: "outlet",

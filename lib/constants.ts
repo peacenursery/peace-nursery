@@ -140,6 +140,8 @@ export const TDS_RATE = 0.001;
 export const RETURN_WINDOW_HOURS = { PLANT: 48, OTHER: 7 * 24 } as const;
 /** Cash an outlet still owes after this many days switches its COD off. */
 export const COD_DEBT_DAYS = 14;
+/** Cash a rider of an own outlet hasn't handed in after this many days: staff are told. */
+export const CASH_HANDOVER_ALERT_DAYS = 3;
 /** Smallest withdrawal an outlet can ask for, in rupees. */
 export const MIN_WITHDRAWAL_RUPEES = 100;
 
@@ -335,6 +337,11 @@ export const DELIVERY_REJECT_REASONS = [
   "Other",
 ] as const;
 export const DELIVERY_HOLD_HOURS = 24;
+/**
+ * A failed delivery the outlet neither sent again nor took back within this
+ * many hours is taken back for it: stock back, customer refunded.
+ */
+export const FAILED_DELIVERY_MAX_HOURS = 48;
 
 /** A customer can cancel a delivery themselves until the outlet starts packing it (plan §9.1). */
 export const SELF_CANCELLABLE_DELIVERY_STATUSES: string[] = ["AWAITING_PAYMENT", "OFFERED", "ACCEPTED", "ON_HOLD"];

@@ -20,8 +20,8 @@ const PAUSES = [
 
 /**
  * The shop's "open for orders" switch, in the Today header. Paused, new
- * orders go to other nurseries (routing skips it); orders already accepted
- * carry on. It switches itself back on when the time runs out.
+ * orders and ones still waiting for an answer go to other nurseries; orders
+ * already accepted carry on. It switches itself back on when the time runs out.
  */
 export function TakingOrdersSwitch({
   slug,
@@ -38,8 +38,12 @@ export function TakingOrdersSwitch({
   function set(hours: number | "tomorrow" | null) {
     start(async () => {
       try {
-        await setOutletPause(slug, hours === null ? null : { hours });
-        toast.success(hours === null ? "Taking orders again" : "Paused: new orders go to other nurseries");
+        const { rerouted } = await setOutletPause(slug, hours === null ? null : { hours });
+        toast.success(hours === null ? "Taking orders again" : "Paused: new orders go to other nurseries", {
+          description: rerouted
+            ? `${rerouted} waiting order${rerouted === 1 ? "" : "s"} sent to other nurseries`
+            : undefined,
+        });
         router.refresh();
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Could not change it");

@@ -16,6 +16,7 @@ import { OutletOrdersTable } from "@/components/outlet/orders-table";
 import { ConfirmCashButton } from "@/components/outlet/confirm-cash-button";
 import { StockTable } from "@/components/outlet/stock-table";
 import { TakingOrdersSwitch } from "@/components/outlet/taking-orders-switch";
+import { committedStock } from "@/lib/stock-ledger";
 
 /** How many of each queue Today shows before "See all". */
 const SHOW = 5;
@@ -110,6 +111,7 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
       }),
     ]);
 
+  const committed = lowLines.length ? await committedStock(outletId, lowLines.map((r) => r.variantId)) : new Map<string, number>();
   const riderOptions = riders.map((r) => ({ id: r.id, label: r.name ?? r.email ?? r.phone ?? "Delivery person" }));
   const riderName = (id: string | null) => riderOptions.find((r) => r.id === id)?.label ?? null;
   const cashTotal = cash.reduce((n, c) => n + Number(c._sum.amount ?? 0), 0);
@@ -227,6 +229,7 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
               label: `${r.variant.product.name} — ${r.variant.name}`,
               available: r.available,
               reserved: r.reserved,
+              committed: committed.get(r.variantId) ?? 0,
               stale: !r.confirmedAt || r.confirmedAt < staleBefore,
               low: true,
               listingStatus: r.listingStatus,

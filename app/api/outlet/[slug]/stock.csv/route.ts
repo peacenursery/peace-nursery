@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireOutlet } from "@/lib/outlet-guard";
 import { toCsv } from "@/lib/csv";
+import { committedStock } from "@/lib/stock-ledger";
 
 /**
  * The outlet's stock as a spreadsheet: one row per line, with the SKU the
@@ -19,6 +20,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
   const rows = await prisma.inventory.findMany({
     where: { outletId },
     select: {
+      variantId: true,
       available: true,
       reserved: true,
       codEnabled: true,
@@ -28,14 +30,18 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
     },
     orderBy: [{ variant: { product: { name: "asc" } } }, { variant: { sortOrder: "asc" } }],
   });
+  // Shelf = free + held, so uploading an unchanged export changes nothing.
+  const committed = await committedStock(outletId);
+  const held = (r: (typeof rows)[number]) => r.reserved + (committed.get(r.variantId) ?? 0);
   const body = toCsv([
-    ["sku", "product", "size", "on_the_shelf", "held_for_orders", "low_stock_line", "cod", "last_counted"],
+    ["sku", "product", "size", "on_the_shelf", "held_for_orders", "free_to_sell", "low_stock_line", "cod", "last_counted"],
     ...rows.map((r) => [
       r.variant.sku,
       r.variant.product.name,
       r.variant.name,
+      String(r.available + held(r)),
+      String(held(r)),
       String(r.available),
-      String(r.reserved),
       String(r.lowStockThreshold),
       r.codEnabled ? "yes" : "no",
       r.confirmedAt?.toISOString().slice(0, 10) ?? "",

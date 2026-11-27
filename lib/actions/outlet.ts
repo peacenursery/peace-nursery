@@ -1,6 +1,6 @@
 "use server";
 
-import { logStock, STOCK_MOVE_KINDS } from "@/lib/stock-ledger";
+import { committedStock, logStock, STOCK_MOVE_KINDS } from "@/lib/stock-ledger";
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -24,9 +24,12 @@ import {
   textSchema,
 } from "@/lib/validation";
 import { guardInput } from "@/lib/validation/request-guard";
+import { rerouteOutletOffers } from "@/lib/deliveries";
+import { formatINR, toPaise } from "@/lib/commerce/money";
 import {
   ASSIGNABLE_OUTLET_ROLES,
   CHANGE_REQUEST_KINDS,
+  DELIVERY_STATUSES as S,
   MAX_COMMISSION_PERCENT,
   MIN_OFFERED_COMMISSION_PERCENT,
   SITE_URL,
@@ -607,11 +610,16 @@ export async function saveListing(slug: string, input: z.input<typeof listingSch
     listingStatus,
     ...(termsChanged && !own ? { reviewNote: null, reviewedBy: null, reviewedAt: null } : {}),
   };
-  const stockDelta = Math.max(-(existing?.available ?? 0), fields.available - (existing?.available ?? 0));
+  // `available` here is the shelf count: what's held for orders stays held,
+  // the rest is free to sell (see shelfToFree).
+  const free = existing
+    ? shelfToFree(fields.available, existing.reserved + ((await committedStock(access.outlet.id, [variant.id])).get(variant.id) ?? 0))
+    : fields.available;
+  const stockDelta = free - (existing?.available ?? 0);
   const row = await prisma.inventory.upsert({
     where: { variantId_outletId: { variantId: variant.id, outletId: access.outlet.id } },
     // The count as a difference from the one read above, so a reservation
-    // landing in between isn't overwritten (never below zero: Math.max).
+    // landing in between isn't overwritten.
     update: { ...data, available: { increment: stockDelta } },
     create: { variantId: variant.id, outletId: access.outlet.id, ...data },
   });
@@ -619,7 +627,7 @@ export async function saveListing(slug: string, input: z.input<typeof listingSch
     {
       outletId: access.outlet.id,
       variantId: variant.id,
-      change: existing ? stockDelta : fields.available,
+      change: stockDelta,
       kind: existing ? STOCK_MOVE_KINDS.COUNT : STOCK_MOVE_KINDS.NEW_LINE,
       userId: access.userId,
     },
@@ -649,43 +657,51 @@ export async function saveListing(slug: string, input: z.input<typeof listingSch
 
 // ─── Stock ──────────────────────────────────────
 
+/** A physical shelf count → what's free to sell: everything not held for an order. */
+const shelfToFree = (shelf: number, held: number) => Math.max(0, shelf - held);
+
 /**
- * Set how many of a variant this outlet has. Counting is confirming
- * (PRD §5.1 rule 10), so it stamps confirmedAt too.
+ * Set a line from a shelf count: everything physically here, including what's
+ * held for orders. Free to sell becomes the count minus what's held (never
+ * below zero). Counting is confirming (PRD §5.1 rule 10), so it stamps
+ * confirmedAt too. `expected` is the free-to-sell count the screen showed:
+ * if that moved (an order or a counter sale meanwhile), the count may be
+ * stale, so it asks for a recount instead of guessing. Returns how many held
+ * units the shelf is short of, if any.
  */
-/**
- * Set a line's count. `expected` is the count the screen showed when the
- * person started typing: the change is applied as the difference from it,
- * so an order that reserved stock in the meantime isn't wiped out (and the
- * item oversold). Without it, the change is against the count read here.
- */
-export async function setOutletStock(slug: string, variantId: string, available: number, expected?: number) {
+export async function setOutletStock(slug: string, variantId: string, shelf: number, expected?: number) {
   const access = await requireOutlet(slug, "outlet_stock", "update");
   const id = guardInput(idSchema, variantId);
-  const count = guardInput(z.number().int().min(0).max(100_000), available);
+  const count = guardInput(z.number().int().min(0).max(100_000), shelf);
   const seen = expected === undefined ? undefined : guardInput(z.number().int().min(0).max(100_000), expected);
+  const recount = "Orders or sales changed this while you were counting. Reload and count again.";
 
   const row = await prisma.inventory.findUnique({
     where: { variantId_outletId: { variantId: id, outletId: access.outlet.id } },
   });
   if (!row) throw new Error("This outlet does not stock that item");
+  if (seen !== undefined && seen !== row.available) throw new Error(recount);
 
-  const delta = count - (seen ?? row.available);
+  const held = row.reserved + ((await committedStock(access.outlet.id, [id])).get(id) ?? 0);
+  const free = shelfToFree(count, held);
+  // Only if nothing moved since the read: a reservation landing in between
+  // changes what's held, and the count would be applied against stale numbers.
   const won = await prisma.inventory.updateMany({
-    where: { id: row.id, available: { gte: -delta } },
-    data: { available: { increment: delta }, confirmedAt: new Date() },
+    where: { id: row.id, available: row.available, reserved: row.reserved },
+    data: { available: free, confirmedAt: new Date() },
   });
-  if (won.count === 0) throw new Error("Orders took some of this while you were counting. Reload and count again.");
+  if (won.count === 0) throw new Error(recount);
+  const delta = free - row.available;
   await logStock(prisma, [{ outletId: access.outlet.id, variantId: id, change: delta, kind: STOCK_MOVE_KINDS.COUNT, userId: access.userId }]);
   await recordAudit({
     action: "UPDATED",
     resource: "inventory",
     resourceId: row.id,
     oldData: { available: row.available },
-    newData: { available: row.available + delta, via: "outlet" },
+    newData: { available: free, shelf: count, held, via: "outlet" },
   });
   refresh(slug);
-  return { ok: true };
+  return { ok: true, short: Math.max(0, held - count) };
 }
 
 /** "Everything on the shelf matches the panel." Re-confirms every stock line. */
@@ -908,8 +924,9 @@ const pauseSchema = z
 
 /**
  * Stop new orders for a while (or start them again with null). Routing skips
- * a paused outlet, so its customers are served by the next nursery; orders
- * already accepted carry on. "tomorrow" means the next opening hour.
+ * a paused outlet, so its customers are served by the next nursery, and
+ * orders offered here but not yet accepted go to them too; orders already
+ * accepted carry on. "tomorrow" means the next opening hour.
  */
 export async function setOutletPause(slug: string, input: z.input<typeof pauseSchema> | null) {
   const access = await requireOutlet(slug, "outlet_delivery", "update");
@@ -936,9 +953,13 @@ export async function setOutletPause(slug: string, input: z.input<typeof pauseSc
     resourceId: access.outlet.id,
     newData: { pausedUntil: pausedUntil?.toISOString() ?? null, reason: pauseReason },
   });
+  // Orders already offered here would otherwise sit until each offer runs
+  // out: send them on to the next nursery now.
+  const rerouted = pausedUntil ? await rerouteOutletOffers(access.outlet.id, "Nursery paused") : 0;
   invalidateLocations();
   refresh(slug);
   revalidatePath(`/store/${slug}`);
+  return { rerouted };
 }
 
 /** Accept new orders the moment they come in, when everything is in stock here. */
@@ -957,9 +978,9 @@ const STOCK_IMPORT_MAX_ROWS = 2_000;
 /**
  * Counts (and cash-on-delivery choices) from the CSV the Stock page exports,
  * matched by SKU to this outlet's own lines. `apply: false` only checks and
- * reports what would change. Counts are applied as the difference from the
- * shelf count in the file, like a count typed on the page, so orders that
- * came in since the download aren't wiped out.
+ * reports what would change. on_the_shelf is the physical count, like one
+ * typed on the page: what's held for orders right now (read fresh on apply)
+ * stays held and the rest is free to sell.
  */
 export async function importOutletStockCsv(slug: string, csv: string, apply: boolean) {
   const access = await requireOutlet(slug, "outlet_stock", "update");
@@ -975,11 +996,22 @@ export async function importOutletStockCsv(slug: string, csv: string, apply: boo
 
   const lines = await prisma.inventory.findMany({
     where: { outletId: access.outlet.id },
-    select: { id: true, available: true, codEnabled: true, variantId: true, variant: { select: { sku: true, name: true, product: { select: { name: true } } } } },
+    select: { id: true, available: true, reserved: true, codEnabled: true, variantId: true, variant: { select: { sku: true, name: true, product: { select: { name: true } } } } },
   });
+  const committed = await committedStock(access.outlet.id);
   const bySku = new Map(lines.map((l) => [l.variant.sku.toUpperCase(), l]));
 
-  const changes: Array<{ id: string; variantId: string; label: string; from: number; to: number; cod?: boolean }> = [];
+  // from/to are shelf counts; free is what's left to sell after what's held.
+  const changes: Array<{
+    id: string;
+    variantId: string;
+    label: string;
+    from: number;
+    to: number;
+    free: number;
+    seen: { available: number; reserved: number };
+    cod?: boolean;
+  }> = [];
   const problems: string[] = [];
   rows.forEach((r, n) => {
     const sku = (r[iSku] ?? "").trim().toUpperCase();
@@ -993,22 +1025,36 @@ export async function importOutletStockCsv(slug: string, csv: string, apply: boo
     const codRaw = iCod >= 0 ? (r[iCod] ?? "").trim().toLowerCase() : "";
     const cod = codRaw === "yes" ? true : codRaw === "no" ? false : undefined;
     const codChange = canSetCod && cod !== undefined && cod !== line.codEnabled ? cod : undefined;
-    if (count !== line.available || codChange !== undefined) {
-      changes.push({ id: line.id, variantId: line.variantId, label: `${line.variant.product.name} — ${line.variant.name}`, from: line.available, to: count, cod: codChange });
+    const held = line.reserved + (committed.get(line.variantId) ?? 0);
+    const free = shelfToFree(count, held);
+    if (free !== line.available || codChange !== undefined) {
+      changes.push({
+        id: line.id,
+        variantId: line.variantId,
+        label: `${line.variant.product.name} — ${line.variant.name}`,
+        from: line.available + held,
+        to: count,
+        free,
+        seen: { available: line.available, reserved: line.reserved },
+        cod: codChange,
+      });
     }
   });
 
   if (apply) {
     for (const c of changes) {
-      const delta = c.to - c.from;
+      // Only against the numbers read above: an order landing in between
+      // changes what's held, so that line is left for a recount.
       const won = await prisma.inventory.updateMany({
-        where: { id: c.id, available: { gte: -delta } },
-        data: { available: { increment: delta }, confirmedAt: new Date(), ...(c.cod !== undefined ? { codEnabled: c.cod } : {}) },
+        where: { id: c.id, ...c.seen },
+        data: { available: c.free, confirmedAt: new Date(), ...(c.cod !== undefined ? { codEnabled: c.cod } : {}) },
       });
       if (won.count) {
         await logStock(prisma, [
-          { outletId: access.outlet.id, variantId: c.variantId, change: delta, kind: STOCK_MOVE_KINDS.CSV_IMPORT, userId: access.userId },
+          { outletId: access.outlet.id, variantId: c.variantId, change: c.free - c.seen.available, kind: STOCK_MOVE_KINDS.CSV_IMPORT, userId: access.userId },
         ]);
+      } else {
+        problems.push(`${c.label}: an order came in while uploading. Count it again.`);
       }
     }
     // Every line in the file was counted, changed or not.
@@ -1024,7 +1070,12 @@ export async function importOutletStockCsv(slug: string, csv: string, apply: boo
     });
     refresh(slug);
   }
-  return { changes: changes.slice(0, 200), changed: changes.length, problems: problems.slice(0, 50), rows: rows.length };
+  return {
+    changes: changes.slice(0, 200).map(({ id, label, from, to, free, cod }) => ({ id, label, from, to, free, cod })),
+    changed: changes.length,
+    problems: problems.slice(0, 50),
+    rows: rows.length,
+  };
 }
 
 // ─── Team ───────────────────────────────────────
@@ -1136,7 +1187,12 @@ export async function declineOutletInvite(inviteId: string) {
   return { ok: true };
 }
 
-/** Remove a team member. An outlet always keeps at least one owner. */
+/**
+ * Remove a team member. An outlet always keeps at least one owner. Someone
+ * with a delivery on the road, a failed one not back, or cash not handed in
+ * stays until that's settled; deliveries they were assigned but hadn't taken
+ * out go back to needing a rider.
+ */
 export async function removeTeamMember(slug: string, membershipId: string) {
   const access = await requireOutlet(slug, "outlet_team", "manage");
   const id = guardInput(idSchema, membershipId);
@@ -1153,13 +1209,37 @@ export async function removeTeamMember(slug: string, membershipId: string) {
     if (owners <= 1) throw new Error("An outlet needs at least one owner");
   }
 
+  // Not while they have plants or cash of ours: those have to come back first.
+  const outletId = access.outlet.id;
+  const [out, failed, cash] = await Promise.all([
+    prisma.delivery.count({ where: { outletId, riderId: membership.userId, status: S.OUT_FOR_DELIVERY } }),
+    prisma.delivery.count({ where: { outletId, riderId: membership.userId, status: S.DELIVERY_FAILED } }),
+    prisma.cashCollection.aggregate({
+      where: { outletId, riderId: membership.userId, mode: "CASH", depositedAt: null },
+      _sum: { amount: true },
+    }),
+  ]);
+  const cashPaise = toPaise(Number(cash._sum.amount ?? 0));
+  const open = [
+    out && `${out} ${out === 1 ? "delivery" : "deliveries"} out`,
+    failed && `${failed} failed ${failed === 1 ? "delivery" : "deliveries"} not brought back`,
+    cashPaise && `${formatINR(cashPaise)} cash not handed in`,
+  ].filter(Boolean);
+  if (open.length) throw new Error(`Can't remove them yet: ${open.join(", ")}. Settle that first.`);
+
+  // Deliveries they were going to take, not yet out: back to "needs a rider".
+  const { count: unassigned } = await prisma.delivery.updateMany({
+    where: { outletId, riderId: membership.userId, status: { in: [S.ACCEPTED, S.PREPARING, S.READY] } },
+    data: { riderId: null },
+  });
   await prisma.membership.delete({ where: { id: membership.id } });
   await recordAudit({
     action: "DELETED",
     resource: "membership",
     resourceId: access.outlet.id,
     oldData: { userId: membership.userId, role: membership.role.slug },
+    newData: { unassignedDeliveries: unassigned },
   });
   refresh(slug);
-  return { ok: true };
+  return { ok: true, unassigned };
 }

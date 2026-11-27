@@ -23,7 +23,8 @@ import { codAllowed, noCodVariants, route, type RoutePlan } from "@/lib/routing"
 import { PRODUCT_KINDS, formatArrival } from "@/lib/constants";
 import { marketPrices } from "@/lib/market-prices";
 import { evaluateUserSegments } from "@/lib/segments";
-import { rateLimit, userKey } from "@/lib/rate-limit";
+import { clientKey, rateLimit, userKey } from "@/lib/rate-limit";
+import { checkDeliveryAvailability, type DeliveryAvailability } from "@/lib/delivery-availability";
 import {
   splitCouponCodes,
   parseApplyCoupon,
@@ -31,7 +32,7 @@ import {
   cartTotalQuerySchema,
   productPriceQuerySchema,
 } from "@/lib/validation/checkout";
-import { parseOrThrow } from "@/lib/validation";
+import { idSchema, parseOrError, parseOrThrow, pincodeSchema } from "@/lib/validation";
 
 /**
  * Generous enough that a customer trying a few codes from an email never
@@ -155,10 +156,14 @@ async function buildCommerceContext(
 
   if (!cart || cart.items.length === 0) return null;
 
-  const cartItems = await toCartItemContexts(cart.items, location?.marketId);
+  const allItems = await toCartItemContexts(cart.items, location?.marketId);
   // With a pincode the router splits the cart into the deliveries the order
   // will really have, each with its own fee; without one there is one fee.
-  const plan = coverage ? await route(cartRouteLines(cart.items, cartItems), coverage) : null;
+  const plan = coverage ? await route(cartRouteLines(cart.items, allItems), coverage) : null;
+  // A line nobody can send here isn't part of what would be paid for: it is
+  // shown apart, out of the totals, and blocks checkout until it's removed.
+  const undeliverable = new Set(plan?.unavailable.map((u) => u.variantId));
+  const cartItems = allItems.filter((item) => !undeliverable.has(item.variantId));
 
   const subtotal = cartItems.reduce(
     (sum, item) => sum + item.basePrice * item.quantity,
@@ -361,4 +366,27 @@ export async function getProductPrice(
     effectivePrice: result.effectivePrice / 100,
     discount: result.discount / 100,
   };
+}
+
+/**
+ * The product page's delivery check for the size the customer picked: its
+ * stock, its price and so its delivery fee (checkDeliveryAvailabilityAction
+ * in lib/actions/location.ts answers for the product as a whole). Public, so
+ * throttled like that one, under the same key.
+ */
+export async function checkVariantDelivery(
+  productId: string,
+  variantId: string,
+  pincode: string
+): Promise<DeliveryAvailability> {
+  if (!rateLimit(`checkDelivery:${await clientKey()}`, 30, 60_000)) {
+    return { available: false, reason: "Too many requests — please try again shortly" };
+  }
+  const product = parseOrError(idSchema, productId);
+  const variant = parseOrError(idSchema, variantId);
+  const pin = parseOrError(pincodeSchema, pincode);
+  if (!product.success) return { available: false, reason: product.error };
+  if (!variant.success) return { available: false, reason: variant.error };
+  if (!pin.success) return { available: false, reason: pin.error };
+  return checkDeliveryAvailability(product.data, pin.data, variant.data);
 }

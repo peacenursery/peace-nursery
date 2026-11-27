@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getProducts } from "@/lib/products";
 import { getRatingsForProducts } from "@/lib/actions/reviews";
-import { catalogueWhere } from "@/lib/delivery-availability";
+import { catalogueVariants } from "@/lib/delivery-availability";
 import { withMarketPrices } from "@/lib/market-prices";
 import { servedMarket } from "@/lib/served-markets";
 import { ProductCard } from "@/components/customer/product-card";
@@ -35,7 +35,7 @@ export default async function CityPage(props: PageProps<"/delivery/[city]">) {
 
   const { data: listed } = await getProducts({
     status: "PUBLISHED",
-    available: catalogueWhere(coverage),
+    available: await catalogueVariants(coverage),
     sort: "createdAt",
     limit: 24,
     withTotal: false,

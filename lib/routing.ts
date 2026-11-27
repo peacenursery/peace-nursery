@@ -2,15 +2,12 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { bundleAvailability } from "@/lib/bundles";
 import type { Coverage, OutletRef } from "@/lib/coverage";
-import { candidateSources } from "@/lib/delivery-availability";
+import { candidateSources, supplyPriceViable } from "@/lib/delivery-availability";
 import { sellableStock } from "@/lib/outlet-products";
 import { qualityScores } from "@/lib/quality";
 import {
   COD_MAX_ORDER_RUPEES,
   DELIVERY_RESTRICTIONS,
-  GATEWAY_FEE_RATE,
-  MIN_CONTRIBUTION_MARGIN_RUPEES,
-  OUTLET_TYPES,
   QUALITY_ALERT_SCORE,
   PRODUCT_KINDS,
 } from "@/lib/constants";
@@ -93,13 +90,6 @@ export function noCodVariants(plan: RoutePlan): string[] {
   return plan.groups.flatMap((g) => g.noCod ?? []);
 }
 
-/** Is a partner's supply price still worth routing a platform line to? (plan §5) */
-function viable(unitPricePaise: number, supplyPrice: number | null): boolean {
-  if (supplyPrice === null) return true;
-  const price = unitPricePaise / 100;
-  return price - supplyPrice - price * GATEWAY_FEE_RATE >= MIN_CONTRIBUTION_MARGIN_RUPEES;
-}
-
 function unavailableReason(line: RouteLine, coverage: Coverage, hasSources: boolean): string {
   if (hasSources) return "Out of stock near you";
   if (line.product.kind === PRODUCT_KINDS.OUTLET) return `Its nursery doesn't deliver to ${coverage.pincode}`;
@@ -165,15 +155,8 @@ export async function route(
       }
       const row = stock.find((s) => s.variantId === line.variantId && s.outletId === outlet.id);
       if (!row || row.available < line.quantity) continue;
-      // On commission the margin is the commission itself, set by Peace
-      // Nursery; only a supply-price line can be priced below its cost.
-      const partnerPlatformLine =
-        line.product.kind === PRODUCT_KINDS.PLATFORM &&
-        row.outlet.type === OUTLET_TYPES.PARTNER &&
-        line.product.commissionPercent == null;
-      if (partnerPlatformLine && !viable(line.unitPrice, row.supplyPrice === null ? null : Number(row.supplyPrice))) {
-        continue;
-      }
+      // The same margin rule the catalogue applies, so a listed line routes.
+      if (!supplyPriceViable(line.product, { outletType: row.outlet.type, supplyPrice: row.supplyPrice }, line.unitPrice)) continue;
       can.push(outlet);
     }
     fillers.set(line.variantId, can);

@@ -18,7 +18,8 @@ import { prisma } from "@/lib/prisma";
 import { getProducts } from "@/lib/products";
 import { AdminPagination } from "@/components/admin/admin-pagination";
 import { getRatingsForProducts } from "@/lib/actions/reviews";
-import { outletCatalogueWhere, visitorCatalogue } from "@/lib/delivery-availability";
+import { catalogueVariants, outletCatalogueVariants, visitorCatalogue } from "@/lib/delivery-availability";
+import { withMarketPrices } from "@/lib/market-prices";
 import { qualityScore } from "@/lib/quality";
 import { hourLabel } from "@/lib/datetime";
 import { QUALITY_MIN_DELIVERIES, QUALITY_WINDOW_DAYS } from "@/lib/constants";
@@ -150,22 +151,39 @@ export default async function StorePage(props: {
   const store = await loadStore(slug);
   if (!store) notFound();
 
-  const [listing, visitor, record] = await Promise.all([
-    getProducts({
-      status: "PUBLISHED",
-      available: outletCatalogueWhere(store.id),
-      page: Number(search.page) || 1,
-      limit: 48,
-      sort: "name",
-      order: "asc",
-      withCategories: true,
-    }),
-    visitorCatalogue(),
+  const visitor = await visitorCatalogue();
+  // With a pincode, only what this store itself can send there — the
+  // visitor's coverage narrowed to this one outlet — at the visitor's prices.
+  // Without one, everything it sells, at national prices.
+  const reach = visitor.pincode
+    ? {
+        ...visitor.coverage,
+        local: visitor.coverage.local.filter((o) => o.id === store.id),
+        courier: visitor.coverage.courier.filter((o) => o.id === store.id),
+      }
+    : null;
+  const reachesVisitor = !reach || reach.local.length + reach.courier.length > 0;
+
+  const sellable = !reachesVisitor ? null : reach ? catalogueVariants(reach) : outletCatalogueVariants(store.id);
+
+  const [listing, record] = await Promise.all([
+    sellable?.then((available) =>
+      getProducts({
+        status: "PUBLISHED",
+        available,
+        page: Number(search.page) || 1,
+        limit: 48,
+        sort: "name",
+        order: "asc",
+        withCategories: true,
+      })
+    ) ?? null,
     trackRecord(store.id),
   ]);
-  const products = listing.data;
-  const ratings = await getRatingsForProducts(products.map((p) => p.id));
-  const reachesVisitor = visitor.coverage.local.some((o) => o.id === store.id);
+  const [products, ratings] = await Promise.all([
+    withMarketPrices(listing?.data ?? [], visitor.coverage.market?.id),
+    getRatingsForProducts(listing?.data.map((p) => p.id) ?? []),
+  ]);
   const own = store.type === "OWN";
 
   const ownProducts = products.filter((p) => p.kind === "OUTLET");
@@ -255,15 +273,16 @@ export default async function StorePage(props: {
           </dl>
         </section>
 
-        {visitor.pincode && !reachesVisitor && (
-          <p className="pn-card p-4 text-sm">
-            {store.name} doesn&apos;t deliver to {visitor.pincode}. You can look, but these can&apos;t be ordered to that pincode.
-          </p>
-        )}
-
         <div className="grid gap-10 lg:grid-cols-[1fr_320px]">
           <div className="min-w-0 space-y-10">
-            {groups.length === 0 ? (
+            {!reachesVisitor ? (
+              <EmptyState
+                variant="outline"
+                title={`${store.name} doesn't deliver to ${visitor.pincode}`}
+                body="Its plants can't be ordered to that pincode. Change your pincode, or see what delivers there."
+                action={{ href: "/shop", label: "Shop what delivers to you" }}
+              />
+            ) : groups.length === 0 ? (
               <EmptyState
                 variant="outline"
                 title="Nothing in stock right now"
@@ -284,7 +303,7 @@ export default async function StorePage(props: {
                 </section>
               ))
             )}
-            {listing.total > 0 && (
+            {listing && listing.total > 0 && (
               <AdminPagination page={listing.page} totalPages={listing.totalPages} total={listing.total} pathname={`/store/${slug}`} searchParams={search} noun={["product", "products"]} />
             )}
 

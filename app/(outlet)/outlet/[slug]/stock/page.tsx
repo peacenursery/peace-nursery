@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { committedStock } from "@/lib/stock-ledger";
 import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
 import { staleStockCutoff } from "@/lib/outlet-products";
 import { EmptyRow, Notice, PageHeader, Panel } from "@/components/admin/page-header";
@@ -38,10 +39,10 @@ export default async function OutletStockPage(props: {
         ).map((r) => r.id)
       : [];
   const q = safeQueryString(typeof search.search === "string" ? search.search : undefined);
-  const sort = readSort(search, ["name", "shelf", "held"] as const, ["name", "asc"]);
+  const sort = readSort(search, ["name", "free", "held"] as const, ["name", "asc"]);
   const pathname = `/outlet/${slug}/stock`;
   const orderBy: Prisma.InventoryOrderByWithRelationInput[] =
-    sort.key === "shelf"
+    sort.key === "free"
       ? [{ available: sort.dir }]
       : sort.key === "held"
         ? [{ reserved: sort.dir }]
@@ -71,6 +72,8 @@ export default async function OutletStockPage(props: {
     }),
     prisma.inventory.count({ where }),
   ]);
+  // Paid for, still here: captured but not out the door yet.
+  const committed = await committedStock(access.outlet.id, rows.map((r) => r.variantId));
   const staleBefore = staleCut.getTime();
   const outlet = await prisma.outlet.findUniqueOrThrow({ where: { id: access.outlet.id }, select: { codEnabled: true } });
   const canSetCod = outletCan(access, "outlet_delivery", "update");
@@ -79,7 +82,7 @@ export default async function OutletStockPage(props: {
     <>
       <PageHeader
         title="Stock"
-        description="Count what's on the shelf. Lines nobody has counted for three days are flagged. Choose which products you take cash on delivery for: one switched off means an order with it must be paid online."
+        description="Count everything on the shelf, including plants packed or waiting for paid orders: we keep those aside and sell the rest. Lines nobody has counted for three days are flagged. Choose which products you take cash on delivery for: one switched off means an order with it must be paid online."
         actions={
           <>
             <Button variant="outline" size="sm" asChild>
@@ -136,7 +139,7 @@ export default async function OutletStockPage(props: {
             heads={{
               item: <SortableHead label="Item" sortKey="name" current={sort} pathname={pathname} searchParams={search} className="pl-5" />,
               held: <SortableHead label="Held for orders" sortKey="held" current={sort} pathname={pathname} searchParams={search} align="right" className="hidden md:table-cell" />,
-              shelf: <SortableHead label="On the shelf" sortKey="shelf" current={sort} pathname={pathname} searchParams={search} className="hidden md:table-cell" />,
+              free: <SortableHead label="Free to sell" sortKey="free" current={sort} pathname={pathname} searchParams={search} align="right" className="hidden md:table-cell" />,
             }}
             canSetCod={canSetCod}
             outletCod={outlet.codEnabled}
@@ -145,6 +148,7 @@ export default async function OutletStockPage(props: {
               label: `${r.variant.product.name} — ${r.variant.name}`,
               available: r.available,
               reserved: r.reserved,
+              committed: committed.get(r.variantId) ?? 0,
               stale: !r.confirmedAt || r.confirmedAt.getTime() < staleBefore,
               low: r.available <= r.lowStockThreshold,
               listingStatus: r.listingStatus,

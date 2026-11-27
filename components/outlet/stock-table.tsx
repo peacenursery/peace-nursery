@@ -23,18 +23,27 @@ import { SearchInput } from "@/components/admin/search-input";
 type Line = {
   variantId: string;
   label: string;
+  /** Free to sell. */
   available: number;
   reserved: number;
+  /** Paid for, not out the door yet: in neither column above, still on the shelf. */
+  committed?: number;
   stale: boolean;
   low: boolean;
   listingStatus: string;
   codEnabled: boolean;
 };
 
+/** Held for orders: reserved at checkout, or paid and not out the door yet. */
+const heldOf = (l: Line) => l.reserved + (l.committed ?? 0);
+/** Everything physically here: held plus free to sell. */
+const shelfOf = (l: Line) => heldOf(l) + l.available;
+
 /**
- * Count the shelf (PRD §5.1 rules 9–10): type the new counts, then one
- * "Save changes" saves every edited line. Each save sends the count the
- * screen showed, so an order that came in meanwhile isn't wiped out. Owners
+ * Count the shelf (PRD §5.1 rules 9–10): type what's physically there, then
+ * one "Save changes" saves every edited line. What's held for orders stays
+ * held; the rest becomes free to sell. Each save sends the free count the
+ * screen showed, so a line that changed meanwhile asks for a recount. Owners
  * and managers also choose which products take cash on delivery.
  */
 export function StockTable({
@@ -47,8 +56,8 @@ export function StockTable({
 }: {
   slug: string;
   lines: Line[];
-  /** Sortable <th>s for Item, Held and On the shelf, built by the page. */
-  heads?: { item: ReactNode; held: ReactNode; shelf: ReactNode };
+  /** Sortable <th>s for Item, Held and Free to sell, built by the page. */
+  heads?: { item: ReactNode; held: ReactNode; free: ReactNode };
   /** Search box (writes ?search=); off where the page doesn't read it. */
   searchable?: boolean;
   /** Owners and managers decide COD; staff see it read-only. */
@@ -56,9 +65,9 @@ export function StockTable({
   /** The outlet-wide COD switch: off, nothing here takes cash anyway. */
   outletCod: boolean;
 }) {
-  const [counts, setCounts] = useState(() => Object.fromEntries(lines.map((l) => [l.variantId, String(l.available)])));
+  const [counts, setCounts] = useState(() => Object.fromEntries(lines.map((l) => [l.variantId, String(shelfOf(l))])));
   const [busy, setBusy] = useState<string | null>(null);
-  const dirty = lines.filter((l) => counts[l.variantId] !== String(l.available) && counts[l.variantId] !== "");
+  const dirty = lines.filter((l) => counts[l.variantId] !== String(shelfOf(l)) && counts[l.variantId] !== "");
   const shown = lines;
 
   function saveAll() {
@@ -66,10 +75,12 @@ export function StockTable({
     startTransition(async () => {
       let saved = 0;
       const failed: string[] = [];
+      const short: string[] = [];
       for (const l of dirty) {
         try {
-          await setOutletStock(slug, l.variantId, Number(counts[l.variantId]), l.available);
+          const r = await setOutletStock(slug, l.variantId, Number(counts[l.variantId]), l.available);
           saved++;
+          if (r.short) short.push(`${l.label}: ${r.short} short of what's held for orders`);
         } catch (error) {
           failed.push(`${l.label}: ${error instanceof Error ? error.message : "not saved"}`);
         }
@@ -77,6 +88,7 @@ export function StockTable({
       setBusy(null);
       if (saved) toast.success(`${saved} line${saved === 1 ? "" : "s"} saved`);
       if (failed.length) toast.error(failed[0]);
+      if (short.length) toast.warning(`${short[0]}. Those orders can't all be filled from here.`);
       router.refresh();
     });
   }
@@ -110,7 +122,7 @@ export function StockTable({
             variant="ghost"
             className="h-11 md:h-8"
             disabled={busy !== null}
-            onClick={() => setCounts(Object.fromEntries(lines.map((l) => [l.variantId, String(l.available)])))}
+            onClick={() => setCounts(Object.fromEntries(lines.map((l) => [l.variantId, String(shelfOf(l))])))}
           >
             Undo
           </Button>
@@ -126,7 +138,8 @@ export function StockTable({
           <TableRow>
             {heads?.item ?? <TableHead>Item</TableHead>}
             {heads?.held ?? <TableHead className="hidden text-right md:table-cell">Held for orders</TableHead>}
-            {heads?.shelf ?? <TableHead className="hidden md:table-cell">On the shelf</TableHead>}
+            {heads?.free ?? <TableHead className="hidden text-right md:table-cell">Free to sell</TableHead>}
+            <TableHead className="hidden md:table-cell">On the shelf</TableHead>
             <TableHead className="hidden md:table-cell">Cash on delivery</TableHead>
             <TableHead className="hidden w-px md:table-cell" />
           </TableRow>
@@ -134,21 +147,27 @@ export function StockTable({
         <TableBody>
           {shown.length === 0 && (
             <TableRow>
-              <TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">
+              <TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">
                 No line matches that search
               </TableCell>
             </TableRow>
           )}
           {shown.map((l) => {
-            const changed = counts[l.variantId] !== String(l.available);
+            const held = heldOf(l);
+            const changed = counts[l.variantId] !== String(shelfOf(l));
             const shelf = (
-              <Input
-                aria-label={`${l.label} on the shelf`}
-                inputMode="numeric"
-                className={changed ? "w-24 border-pn-green-700 ring-1 ring-pn-green-700/30" : "w-24"}
-                value={counts[l.variantId]}
-                onChange={(e) => setCounts((c) => ({ ...c, [l.variantId]: e.target.value.replace(/\D/g, "") }))}
-              />
+              <span className="inline-flex items-center gap-2">
+                <Input
+                  aria-label={`${l.label} on the shelf`}
+                  inputMode="numeric"
+                  className={changed ? "w-24 border-pn-green-700 ring-1 ring-pn-green-700/30" : "w-24"}
+                  value={counts[l.variantId]}
+                  onChange={(e) => setCounts((c) => ({ ...c, [l.variantId]: e.target.value.replace(/\D/g, "") }))}
+                />
+                {changed && counts[l.variantId] !== "" && (
+                  <span className="text-xs text-muted-foreground">{Math.max(0, Number(counts[l.variantId]) - held)} free to sell</span>
+                )}
+              </span>
             );
             const cod = (
               <label className="inline-flex items-center gap-2 text-sm">
@@ -179,7 +198,10 @@ export function StockTable({
                       </span>
                     )}
                     {l.low && <span>Running low</span>}
-                    {l.reserved > 0 && <span className="md:hidden">{l.reserved} held for orders</span>}
+                    <span className="md:hidden">
+                      {held > 0 ? `${held} held for orders · ` : ""}
+                      {l.available} free to sell
+                    </span>
                     <Link href={`/outlet/${slug}/stock/history?item=${l.variantId}`} className="underline-offset-2 hover:underline md:hidden">
                       History
                     </Link>
@@ -190,7 +212,8 @@ export function StockTable({
                     {cod}
                   </div>
                 </TableCell>
-                <TableCell className="hidden text-right tabular-nums md:table-cell">{l.reserved}</TableCell>
+                <TableCell className="hidden text-right tabular-nums md:table-cell">{held}</TableCell>
+                <TableCell className="hidden text-right tabular-nums md:table-cell">{l.available}</TableCell>
                 <TableCell className="hidden md:table-cell">{shelf}</TableCell>
                 <TableCell className="hidden md:table-cell">{cod}</TableCell>
                 <TableCell className="hidden pr-5 md:table-cell">

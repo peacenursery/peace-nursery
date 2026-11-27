@@ -9,7 +9,7 @@ import { getCategories } from "@/lib/actions/categories";
 import { getTrendingSearches } from "@/lib/actions/analytics";
 import { ProductCard } from "@/components/customer/product-card";
 import { SearchCommand } from "@/components/customer/search-command";
-import { catalogueWhere, visitorCatalogue } from "@/lib/delivery-availability";
+import { catalogueVariants, visitorCatalogue } from "@/lib/delivery-availability";
 import { withMarketPrices } from "@/lib/market-prices";
 import { getRatingsForProducts } from "@/lib/actions/reviews";
 
@@ -37,7 +37,7 @@ export default async function SearchPage(props: {
           page: Number(searchParams.page) || 1,
           status: "PUBLISHED",
           // Search only finds what this pincode can receive.
-          available: catalogueWhere(visitor.coverage),
+          available: await catalogueVariants(visitor.coverage),
         })
       : null,
     getCategories(),

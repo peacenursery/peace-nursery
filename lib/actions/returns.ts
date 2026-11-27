@@ -200,7 +200,7 @@ export async function resolveComplaint(input: {
   const c = await prisma.returnRequest.findUnique({
     where: { id: data.id },
     include: {
-      order: { select: { id: true, userId: true, total: true, deliveryFee: true, items: { select: { id: true, total: true, outletDiscount: true } } } },
+      order: { select: { id: true, userId: true, total: true, deliveryFee: true, items: { select: { id: true, total: true, outletDiscount: true, shopCouponDiscount: true } } } },
       delivery: { select: { id: true, outletId: true, outlet: { select: { type: true } } } },
     },
   });

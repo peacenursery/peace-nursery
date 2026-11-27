@@ -54,3 +54,30 @@ export async function logStock(db: Prisma.TransactionClient | typeof prisma, mov
   const data = moves.filter((m) => m.change !== 0);
   if (data.length) await db.stockMovement.createMany({ data });
 }
+
+/**
+ * Delivery statuses whose stock is paid for but still physically at the
+ * outlet: captured (so out of `reserved`) and not yet out the door, or back
+ * after a failed attempt. AWAITING_PAYMENT is the gap between capture and the
+ * offer.
+ */
+const COMMITTED_STATUSES = ["AWAITING_PAYMENT", "OFFERED", "ACCEPTED", "PREPARING", "READY", "DELIVERY_FAILED"];
+
+/**
+ * Per variant, units on this outlet's paid deliveries that haven't left yet.
+ * They're in neither `available` nor `reserved`, so the shelf holds
+ * available + reserved + committed. One grouped query.
+ */
+export async function committedStock(outletId: string, variantIds?: string[], db: Prisma.TransactionClient = prisma) {
+  const rows = await db.orderStockMovement.groupBy({
+    by: ["variantId"],
+    where: {
+      outletId,
+      ...(variantIds ? { variantId: { in: variantIds } } : {}),
+      order: { inventoryStatus: "CAPTURED" },
+      delivery: { status: { in: COMMITTED_STATUSES } },
+    },
+    _sum: { quantity: true },
+  });
+  return new Map(rows.map((r) => [r.variantId, r._sum.quantity ?? 0]));
+}

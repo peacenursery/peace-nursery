@@ -351,7 +351,7 @@ describe("shop price filter uses the visitor's market price", () => {
   // public action, so it is called in-process rather than over HTTP.
   const find = async (filter: { minPrice?: number; maxPrice?: number; marketId?: string | null }) => {
     const { getProducts } = await import("@/lib/products");
-    const r = await getProducts({ ...filter, available: { id: { in: [cheapInMarket, plain] } }, limit: 10 });
+    const r = await getProducts({ ...filter, available: { productId: { in: [cheapInMarket, plain] } }, limit: 10 });
     return r.data.map((p) => p.id).sort();
   };
 

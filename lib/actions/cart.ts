@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { idSchema, parseOrThrow, quantitySchema } from "@/lib/validation";
+import { PRODUCT_STATUSES } from "@/lib/constants";
 
 export async function getCart() {
   const session = await auth();
@@ -59,12 +60,16 @@ export async function addToCart(variantId: string, quantity = 1) {
   const qty = parseOrThrow(quantitySchema, quantity);
 
   // Confirmed before the write so a bad id produces "That item is no longer
-  // available" instead of a foreign-key violation from the database.
+  // available" instead of a foreign-key violation from the database. A size
+  // of a draft, archived or unreviewed product is as unsellable as a switched
+  // off one: checkout would refuse it as "No longer sold".
   const variant = await prisma.productVariant.findUnique({
     where: { id },
-    select: { id: true, isActive: true },
+    select: { id: true, isActive: true, product: { select: { status: true } } },
   });
-  if (!variant?.isActive) throw new Error("That item is no longer available");
+  if (!variant?.isActive || variant.product.status !== PRODUCT_STATUSES.PUBLISHED) {
+    throw new Error("That item is no longer available");
+  }
 
   const cart = await prisma.cart.upsert({
     where: { userId: session.user.id },

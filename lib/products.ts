@@ -39,11 +39,12 @@ export async function getProducts(params: PaginationParams & {
   type?: string;
   status?: string;
   /**
-   * What the visitor's pincode can buy — catalogueWhere() from
-   * lib/delivery-availability.ts. Storefront grids always pass it; the admin
-   * table never does.
+   * The sizes the visitor's pincode can buy — catalogueVariants() from
+   * lib/delivery-availability.ts. Lists products with at least one, and loads
+   * only those sizes, so prices and size counts are what can be bought.
+   * Storefront grids always pass it; the admin table never does.
    */
-  available?: Prisma.ProductWhereInput;
+  available?: Prisma.ProductVariantWhereInput;
   minPrice?: number;
   maxPrice?: number;
   /** Price filters match this market's price where it sets one. */
@@ -96,7 +97,7 @@ export async function getProducts(params: PaginationParams & {
     withTotal = true,
   } = params;
 
-  const where: Record<string, unknown> = available ? { AND: [available] } : {};
+  const where: Record<string, unknown> = {};
 
   // Postgres rejects U+0000 in text, and Prisma reports that as an internal
   // error — so `/search?q=%00` took down the page for anonymous visitors.
@@ -146,14 +147,22 @@ export async function getProducts(params: PaginationParams & {
     // The price the visitor sees: the market's where it sets one, else the
     // national price. ponytail: an older market row still live alongside a
     // newer one can match too; close rows on write if that ever shows.
+    // The same size has to be both in range and buyable here.
     where.variants = {
       some: {
-        OR: [
-          { marketPrices: { some: { ...live, price: range } } },
-          { marketPrices: { none: live }, price: range },
+        AND: [
+          ...(available ? [available] : []),
+          {
+            OR: [
+              { marketPrices: { some: { ...live, price: range } } },
+              { marketPrices: { none: live }, price: range },
+            ],
+          },
         ],
       },
     };
+  } else if (available) {
+    where.variants = { some: available };
   }
 
   // `page`, `sort` and `order` come from the query string on /shop, so they are
@@ -170,7 +179,7 @@ export async function getProducts(params: PaginationParams & {
     prisma.product.findMany({
       where,
       include: {
-        variants: { orderBy: { sortOrder: "asc" } },
+        variants: { ...(available ? { where: available } : {}), orderBy: { sortOrder: "asc" } },
         media: { orderBy: { sortOrder: "asc" } },
         productType: true,
         ownerOutlet: { select: { name: true, slug: true } },

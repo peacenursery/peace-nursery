@@ -6,6 +6,7 @@ import { notifyOutletTeam, notifyStaff } from "@/lib/notify";
 import { daysAgo } from "@/lib/outlet-products";
 import { categoryRatesOf, commissionPaise, resolveTerms, termsFromJson, type CommissionTerms } from "@/lib/commission";
 import {
+  CASH_HANDOVER_ALERT_DAYS,
   COD_DEBT_DAYS,
   DELIVERY_STATUSES,
   GATEWAY_FEE_RATE,
@@ -611,8 +612,45 @@ export async function sweepCodDebt(): Promise<string[]> {
   return off;
 }
 
-/** The daily money run: switch off COD for old cash debt. Payouts are on request now. */
+/**
+ * Cash a rider of one of Peace Nursery's own outlets collected more than
+ * CASH_HANDOVER_ALERT_DAYS ago and still hasn't handed in (partners' cash is
+ * their wallet's business, sweepCodDebt). Finance hears once per collection:
+ * each is stamped alertedAt as it's reported. Returns how many were new.
+ */
+export async function sweepHeldCash(): Promise<number> {
+  const held = await prisma.cashCollection.findMany({
+    where: {
+      mode: "CASH",
+      depositedAt: null,
+      alertedAt: null,
+      createdAt: { lt: daysAgo(CASH_HANDOVER_ALERT_DAYS) },
+      outlet: { type: { not: OUTLET_TYPES.PARTNER } },
+    },
+    select: { id: true, amount: true, outlet: { select: { name: true } }, rider: { select: { name: true } } },
+  });
+  if (held.length === 0) return 0;
+  // Stamp first: a second run racing this one finds nothing to report.
+  const won = await prisma.cashCollection.updateMany({
+    where: { id: { in: held.map((c) => c.id) }, alertedAt: null },
+    data: { alertedAt: new Date() },
+  });
+  if (won.count === 0) return 0;
+  const total = held.reduce((sum, c) => sum + toPaise(Number(c.amount)), 0);
+  const who = [...new Set(held.map((c) => `${c.rider.name ?? "A rider"} (${c.outlet.name})`))].slice(0, 3).join(", ");
+  await notifyStaff("finance:update", {
+    type: "DELIVERY",
+    title: `${rupees(total)} in cash not handed in for ${CASH_HANDOVER_ALERT_DAYS}+ days`,
+    message: `${held.length} collection${held.length === 1 ? "" : "s"} still with ${who}${held.length > 3 ? " and others" : ""}.`,
+    link: "/admin/riders",
+    actions: [{ label: "See riders' cash", href: "/admin/riders" }],
+  });
+  return held.length;
+}
+
+/** The daily money run: switch off COD for old cash debt, flag cash held too long. Payouts are on request now. */
 export async function runSettlements() {
   const codOff = await sweepCodDebt();
-  return { codSwitchedOff: codOff.length };
+  const cashHeld = await sweepHeldCash();
+  return { codSwitchedOff: codOff.length, cashHeldAlerts: cashHeld };
 }

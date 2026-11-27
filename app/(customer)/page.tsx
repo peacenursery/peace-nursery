@@ -33,7 +33,7 @@ import { getHomeContent, getHomeDraftContent } from "@/lib/actions/home-content"
 import { can } from "@/lib/auth-guard";
 import type { HomeContent, HomeSection } from "@/lib/home-content";
 import {
-  catalogueWhere,
+  catalogueVariants,
   visitorCatalogue,
   type VisitorCatalogue,
 } from "@/lib/delivery-availability";
@@ -65,7 +65,10 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   // Every rail shows only what the visitor's pincode can receive, at their
   // city's price — so the coverage comes first, and everything else after.
   const visitor = await visitorCatalogue();
-  const available = catalogueWhere(visitor.coverage);
+  const [available, nearby] = await Promise.all([
+    catalogueVariants(visitor.coverage),
+    visitor.status === "LOCAL" ? catalogueVariants({ ...visitor.coverage, courier: [] }) : null,
+  ]);
   const marketId = visitor.coverage.market?.id;
   const priced = <T extends Awaited<ReturnType<typeof getProducts>>>(result: T) =>
     withMarketPrices(result.data, marketId);
@@ -85,10 +88,10 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     getCollections(),
     getCategories(),
     // Only what the outlets near the visitor hold — not the courier stock.
-    visitor.status === "LOCAL"
+    nearby
       ? getProducts({
           status: "PUBLISHED",
-          available: catalogueWhere({ ...visitor.coverage, courier: [] }),
+          available: nearby,
           limit: 4,
           sort: "createdAt",
           order: "desc",

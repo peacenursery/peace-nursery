@@ -65,6 +65,7 @@ export default async function CartPage(props: PageProps<"/cart">) {
   const unitPrice = (item: (typeof items)[number]) =>
     checkout?.items.find((line) => line.variantId === item.variantId)?.basePrice ??
     Number(item.variant.price);
+  // The quote already leaves out lines that can't be delivered here.
   const subtotal =
     checkout?.subtotal ??
     items.reduce(
@@ -188,7 +189,7 @@ export default async function CartPage(props: PageProps<"/cart">) {
                             </p>
                             {reasonFor.has(item.variantId) && (
                               <p className="mt-1 text-sm text-destructive">
-                                {reasonFor.get(item.variantId)}
+                                Can&apos;t be delivered here ({reasonFor.get(item.variantId)}) — remove it to check out
                               </p>
                             )}
                           </div>
@@ -197,9 +198,11 @@ export default async function CartPage(props: PageProps<"/cart">) {
                               itemId={item.id}
                               quantity={item.quantity}
                             />
-                            <PriceDisplay
-                              price={unitPrice(item) * item.quantity}
-                            />
+                            {reasonFor.has(item.variantId) ? (
+                              <span className="text-sm text-muted-foreground">Not in your total</span>
+                            ) : (
+                              <PriceDisplay price={unitPrice(item) * item.quantity} />
+                            )}
                           </div>
                         </div>
                       </div>

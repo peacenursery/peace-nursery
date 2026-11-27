@@ -15,7 +15,8 @@ import {
   terminateCashfreeOrder,
 } from "@/lib/cashfree";
 import type { Prisma } from "@/generated/prisma/client";
-import { resolveCoverage, type Coverage, type OutletRef } from "@/lib/coverage";
+import { resolveCoverage, takingOrders, type Coverage, type OutletRef } from "@/lib/coverage";
+import { termsFromJson } from "@/lib/commission";
 import { reserveOrderInventory } from "@/lib/inventory-reservation";
 import { route, type RouteLine } from "@/lib/routing";
 import { applyOrderStatus } from "@/lib/order-status";
@@ -34,7 +35,10 @@ import {
   DELIVERY_OFFER_HOURS,
   DELIVERY_OTP_MAX_TRIES,
   DELIVERY_STATUSES as S,
+  FAILED_DELIVERY_MAX_HOURS,
   ORDER_STATUSES,
+  OUTLET_STATUSES,
+  OUTLET_TYPES,
   PRODUCT_KINDS,
   formatArrival,
 } from "@/lib/constants";
@@ -107,7 +111,9 @@ function toRouteLines(items: LineRow[]): RouteLine[] {
     isBundle: i.variant.isBundle,
     unitPrice: toPaise(Number(i.price)),
     productName: i.variant.product.name,
-    product: i.variant.product,
+    // The commission frozen at order time: a commission line skips the
+    // supply-price margin check on a re-route exactly as it did then.
+    product: { ...i.variant.product, commissionPercent: termsFromJson(i.commissionTerms)?.percent ?? null },
   }));
 }
 
@@ -185,19 +191,32 @@ export async function reserveForDelivery(
  * Fix the supply price a partner is paid for a delivery's platform lines
  * when it is offered, from the APPROVED listing — so a price edited later
  * never changes what an order already on its way pays out (plan §8.2).
+ *
+ * A partner's supply-price line with no approved price (its edit is back in
+ * review) throws rather than freeze null, which would pay the partner ₹0:
+ * the caller re-routes it to another outlet.
+ * ponytail: no fallback to the last approved price — listings keep no
+ * history of it; add a column (Inventory.approvedSupplyPrice) if partners
+ * re-pricing mid-order turns out to be common.
  */
 async function freezeSupply(tx: Tx | typeof prisma, deliveryId: string, outletId: string) {
   const lines = await tx.orderItem.findMany({
     where: { deliveryId, cancelledAt: null, kind: PRODUCT_KINDS.PLATFORM },
-    select: { id: true, variantId: true },
+    select: { id: true, variantId: true, name: true, commissionTerms: true },
   });
   if (lines.length === 0) return;
-  const listings = await tx.inventory.findMany({
-    where: { outletId, variantId: { in: lines.map((l) => l.variantId) }, listingStatus: "APPROVED" },
-    select: { variantId: true, supplyPrice: true },
-  });
+  const [listings, outlet] = await Promise.all([
+    tx.inventory.findMany({
+      where: { outletId, variantId: { in: lines.map((l) => l.variantId) }, listingStatus: "APPROVED" },
+      select: { variantId: true, supplyPrice: true },
+    }),
+    tx.outlet.findUnique({ where: { id: outletId }, select: { type: true, name: true } }),
+  ]);
   for (const l of lines) {
     const supplyPrice = listings.find((i) => i.variantId === l.variantId)?.supplyPrice ?? null;
+    if (supplyPrice === null && outlet?.type === OUTLET_TYPES.PARTNER && !termsFromJson(l.commissionTerms)) {
+      throw new Error(`${outlet.name} has no approved supply price for ${l.name}`);
+    }
     await tx.orderItem.update({ where: { id: l.id }, data: { supplyPrice } });
   }
 }
@@ -285,7 +304,20 @@ export async function offerDeliveries(orderId: string) {
     // courier box has no rider at the door to read it to.
     if (d.mode === "LOCAL") sendCode = true;
     if (!d.outletId) continue;
-    await freezeSupply(prisma, d.id, d.outletId);
+    // Routed at checkout; the outlet may since have paused or been
+    // suspended, or its supply price gone back to review. Then it goes
+    // straight on to the next outlet instead.
+    const open = (await prisma.outlet.count({ where: { id: d.outletId, ...takingOrders() } })) > 0;
+    const problem = !open
+      ? "Not taking orders"
+      : await freezeSupply(prisma, d.id, d.outletId).then(
+          () => null,
+          (e) => (e instanceof Error ? e.message : "Couldn't price it")
+        );
+    if (problem) {
+      await rejectDelivery(d.id, problem, null);
+      continue;
+    }
     await announceOffer(d.outletId, d.order.orderNumber, d.id);
   }
   if (sendCode) await sendDeliveryCode(orderId);
@@ -340,10 +372,19 @@ async function announceOffer(outletId: string, orderNumber: string, deliveryId: 
   });
 }
 
-/** The outlet says yes. Only while the offer stands. */
+/**
+ * The outlet says yes. Only while the offer stands, and not while suspended.
+ * A paused outlet gets no new offers but may still take what it was offered.
+ */
 export async function acceptDelivery(deliveryId: string, outletId: string) {
   const won = await prisma.delivery.updateMany({
-    where: { id: deliveryId, outletId, status: S.OFFERED, offerExpiresAt: { gt: new Date() } },
+    where: {
+      id: deliveryId,
+      outletId,
+      status: S.OFFERED,
+      offerExpiresAt: { gt: new Date() },
+      outlet: { status: OUTLET_STATUSES.ACTIVE },
+    },
     data: { status: S.ACCEPTED, acceptedAt: new Date() },
   });
   if (won.count === 0) throw new Error("This order is no longer waiting for you");
@@ -572,7 +613,7 @@ export async function rejectDelivery(
   if (dropped.length > 0) {
     const order = await prisma.order.findUniqueOrThrow({
       where: { id: delivery.orderId },
-      select: { total: true, deliveryFee: true, items: { select: { id: true, total: true, outletDiscount: true } } },
+      select: { total: true, deliveryFee: true, items: { select: { id: true, total: true, outletDiscount: true, shopCouponDiscount: true } } },
     });
     const amountPaise =
       linesValuePaise(order, order.items, dropped.map((i) => i.id)) +
@@ -603,6 +644,23 @@ export async function rejectDelivery(
 
   await afterChange(deliveryId);
   return true;
+}
+
+/**
+ * An outlet stopped taking orders (suspended, or paused by its owner): every
+ * offer it hasn't answered goes on to the next outlet, as if it had said no.
+ * Returns how many moved.
+ */
+export async function rerouteOutletOffers(outletId: string, reason: string): Promise<number> {
+  const offered = await prisma.delivery.findMany({
+    where: { outletId, status: S.OFFERED },
+    select: { id: true },
+  });
+  let moved = 0;
+  for (const d of offered) {
+    if (await rejectDelivery(d.id, reason, null)) moved++;
+  }
+  return moved;
 }
 
 /**
@@ -705,76 +763,97 @@ export async function replaceLines(orderId: string, itemIds: string[]) {
   return hold.id;
 }
 
+type HeldLine = { id: string; variantId: string; quantity: number; name: string };
+
 /**
  * Hand some (or all) of an ON_HOLD delivery's lines to one outlet: take its
  * stock, and offer it. All lines → the hold delivery itself becomes the
  * offer (keeping its fee); some → they move to a new delivery.
+ *
+ * Race-safe: the hold is claimed with a conditional update first (a second
+ * offer of the same hold waits on that row, then finds it moved on), and only
+ * lines still on the hold move — otherwise it throws and nothing changes.
  */
-async function offerHeldLines(holdId: string, outlet: OutletRef, mode: "LOCAL" | "COURIER", lines: LineRow[]) {
-  const order = await prisma.$transaction(async (tx) => {
-    const hold = await tx.delivery.findUniqueOrThrow({
-      where: { id: holdId },
-      include: {
-        items: { where: { cancelledAt: null }, select: { id: true } },
-        order: { select: { id: true, orderNumber: true, inventoryStatus: true } },
-      },
-    });
-    if (hold.status !== S.ON_HOLD) throw new Error("No longer on hold");
-    // Cash still due at the door: only an outlet whose riders take COD.
-    const codPending = await tx.payment.count({ where: { orderId: hold.orderId, method: "COD", status: "PENDING" } });
-    if (codPending > 0 && (mode !== "LOCAL" || !outlet.codEnabled)) {
-      throw new Error(`${outlet.name} can't collect cash on delivery`);
-    }
-    // …and it takes cash for each of these products (its own per-product choice).
-    if (codPending > 0) {
-      const refused = await tx.inventory.findFirst({
-        where: { outletId: outlet.id, variantId: { in: lines.map((l) => l.variantId) }, codEnabled: false },
-        select: { variant: { select: { product: { select: { name: true } } } } },
-      });
-      if (refused) throw new Error(`${outlet.name} doesn't take cash on delivery for ${refused.variant.product.name}`);
-    }
-
-    const all = lines.length === hold.items.length;
-    const offer = {
-      outletId: outlet.id,
-      mode,
-      status: S.OFFERED,
-      etaDaysMin: outlet.etaDaysMin,
-      etaDaysMax: outlet.etaDaysMax,
-      offerExpiresAt: await offerDeadline(tx, outlet.id),
-      holdExpiresAt: null,
-    };
-    const target = all
-      ? await tx.delivery.update({ where: { id: holdId }, data: offer })
-      : await tx.delivery.create({ data: { ...offer, orderId: hold.orderId, fee: 0 } });
-
-    await tx.orderItem.updateMany({
-      where: { id: { in: lines.map((l) => l.id) } },
-      data: { deliveryId: target.id, outletId: outlet.id },
-    });
-    await reserveForDelivery(tx, {
-      orderId: hold.orderId,
-      deliveryId: target.id,
-      outletId: outlet.id,
-      captured: hold.order.inventoryStatus === "CAPTURED",
-      lines: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity, productName: l.name })),
-    });
-    await freezeSupply(tx, target.id, outlet.id);
-    return { ...hold.order, targetId: target.id };
+async function offerHeldLinesTx(tx: Tx, holdId: string, outlet: OutletRef, mode: "LOCAL" | "COURIER", lines: HeldLine[]) {
+  const claimed = await tx.delivery.updateMany({
+    where: { id: holdId, status: S.ON_HOLD },
+    data: { updatedAt: new Date() },
   });
-  await announceOffer(outlet.id, order.orderNumber, order.targetId);
+  if (claimed.count !== 1) throw new Error("No longer on hold");
+  const hold = await tx.delivery.findUniqueOrThrow({
+    where: { id: holdId },
+    include: {
+      items: { where: { cancelledAt: null }, select: { id: true } },
+      order: { select: { id: true, orderNumber: true, inventoryStatus: true } },
+    },
+  });
+  // Cash still due at the door: only an outlet whose riders take COD.
+  const codPending = await tx.payment.count({ where: { orderId: hold.orderId, method: "COD", status: "PENDING" } });
+  if (codPending > 0 && (mode !== "LOCAL" || !outlet.codEnabled)) {
+    throw new Error(`${outlet.name} can't collect cash on delivery`);
+  }
+  // …and it takes cash for each of these products (its own per-product choice).
+  if (codPending > 0) {
+    const refused = await tx.inventory.findFirst({
+      where: { outletId: outlet.id, variantId: { in: lines.map((l) => l.variantId) }, codEnabled: false },
+      select: { variant: { select: { product: { select: { name: true } } } } },
+    });
+    if (refused) throw new Error(`${outlet.name} doesn't take cash on delivery for ${refused.variant.product.name}`);
+  }
+
+  const ids = lines.map((l) => l.id);
+  const all = hold.items.every((i) => ids.includes(i.id));
+  const offer = {
+    outletId: outlet.id,
+    mode,
+    status: S.OFFERED,
+    etaDaysMin: outlet.etaDaysMin,
+    etaDaysMax: outlet.etaDaysMax,
+    offerExpiresAt: await offerDeadline(tx, outlet.id),
+    holdExpiresAt: null,
+  };
+  const target = all
+    ? await tx.delivery.update({ where: { id: holdId }, data: offer })
+    : await tx.delivery.create({ data: { ...offer, orderId: hold.orderId, fee: 0 } });
+
+  const moved = await tx.orderItem.updateMany({
+    where: { id: { in: ids }, deliveryId: holdId, cancelledAt: null },
+    data: { deliveryId: target.id, outletId: outlet.id },
+  });
+  if (moved.count !== lines.length) throw new Error("Some of these items were just moved by someone else");
+  await reserveForDelivery(tx, {
+    orderId: hold.orderId,
+    deliveryId: target.id,
+    outletId: outlet.id,
+    captured: hold.order.inventoryStatus === "CAPTURED",
+    lines: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity, productName: l.name })),
+  });
+  await freezeSupply(tx, target.id, outlet.id);
+  return { orderNumber: hold.order.orderNumber, targetId: target.id };
+}
+
+async function offerHeldLines(holdId: string, outlet: OutletRef, mode: "LOCAL" | "COURIER", lines: HeldLine[]) {
+  const offered = await prisma.$transaction((tx) => offerHeldLinesTx(tx, holdId, outlet, mode, lines));
+  await announceOffer(outlet.id, offered.orderNumber, offered.targetId);
 }
 
 /**
  * An operator gives an ON_HOLD delivery to an outlet they chose, or moves a
- * live one (not yet on the road) to another outlet. The outlet must reach
- * the customer's address. Outlet-product lines can't move: only their own
- * outlet sells them.
+ * live one (not yet on the road, or back after a failed attempt) to another
+ * outlet. The outlet must reach the customer's address. Outlet-product lines
+ * can't move: only their own outlet sells them.
+ *
+ * One transaction: when the chosen outlet can't take it (stock, cash on
+ * delivery, supply price) it throws and the delivery stays exactly as it was.
  */
 export async function assignDelivery(deliveryId: string, outletId: string, actorId: string) {
   const delivery = await prisma.delivery.findUnique({
     where: { id: deliveryId },
-    include: { items: { where: { cancelledAt: null }, include: LINE_INCLUDE } },
+    include: {
+      items: { where: { cancelledAt: null }, include: LINE_INCLUDE },
+      order: { select: { orderNumber: true } },
+      outlet: { select: { slug: true } },
+    },
   });
   if (!delivery) throw new Error("Delivery not found");
   if (delivery.outletId === outletId) throw new Error("It is already with that outlet");
@@ -789,55 +868,91 @@ export async function assignDelivery(deliveryId: string, outletId: string, actor
   if (!outlet) throw new Error(`That outlet doesn't deliver to ${coverage?.pincode ?? "this address"}`);
   const mode = coverage!.local.some((o) => o.id === outletId) ? "LOCAL" : "COURIER";
 
-  let holdId = deliveryId;
-  if (delivery.status !== S.ON_HOLD) {
-    // Close it the way a rejection would, so the stock goes back and the
-    // lines land on hold; then give them to the chosen outlet.
-    const moved = await rejectDeliveryForOverride(deliveryId, actorId);
-    if (!moved) throw new Error("This delivery can't be moved any more");
-    holdId = moved;
+  const live = delivery.status !== S.ON_HOLD;
+  const offered = await prisma.$transaction(
+    async (tx) => {
+      // Close it the way a rejection would, so the stock goes back and the
+      // lines land on hold; then give them to the chosen outlet.
+      const holdId = live ? await closeForOverride(tx, deliveryId, actorId) : deliveryId;
+      if (!holdId) throw new Error("This delivery can't be moved any more");
+      const lines = await tx.orderItem.findMany({
+        where: { deliveryId: holdId, cancelledAt: null },
+        select: { id: true, variantId: true, quantity: true, name: true },
+      });
+      return offerHeldLinesTx(tx, holdId, outlet, mode, lines);
+    },
+    { timeout: 20_000 }
+  );
+
+  if (live) {
+    // A doorstep QR or link from a failed attempt must not stay payable.
+    if (delivery.codQrId) await closeQr(delivery.codQrId);
+    if (delivery.codLinkId) await closeLink(delivery.codLinkId);
+    if (delivery.outletId) {
+      const link = delivery.outlet ? `/outlet/${delivery.outlet.slug}/orders` : "/outlet";
+      await notifyOutletTeam(delivery.outletId, "outlet_order:read", {
+        type: "DELIVERY",
+        title: `Order ${delivery.order.orderNumber} moved to another nursery`,
+        message: "Peace Nursery moved it. Don't send it; the stock it held is back in your count.",
+        link,
+        actions: [{ label: "Open orders", href: link }],
+      });
+    }
+    if (delivery.riderId) {
+      await createNotification({
+        userId: delivery.riderId,
+        type: "DELIVERY",
+        title: `Order ${delivery.order.orderNumber} is no longer yours`,
+        message: "It moved to another nursery. Don't take it out.",
+        link: "/rider/deliveries",
+      });
+    }
   }
-  const hold = await prisma.delivery.findUniqueOrThrow({
-    where: { id: holdId },
-    include: { items: { where: { cancelledAt: null }, include: LINE_INCLUDE } },
-  });
-  await offerHeldLines(holdId, outlet, mode, hold.items);
-  await afterChange(holdId);
+  const names = delivery.items.map((i) => i.variant.product.name).join(", ");
+  await notifyCustomer(
+    delivery.orderId,
+    `${outlet.name} is sending ${names}`,
+    `It now ${formatArrival(outlet.etaDaysMin, outlet.etaDaysMax).replace(/^Arrives/, "arrives")}. The price you paid stays the same.`
+  );
+  await announceOffer(outlet.id, offered.orderNumber, offered.targetId);
+  await afterChange(offered.targetId);
 }
 
-/** Close a live delivery for an operator override, moving its lines to hold. */
-async function rejectDeliveryForOverride(deliveryId: string, actorId: string): Promise<string | null> {
-  return prisma.$transaction(async (tx) => {
-    const won = await tx.delivery.updateMany({
-      where: { id: deliveryId, status: { in: [S.OFFERED, S.ACCEPTED, S.PREPARING, S.READY] } },
-      data: { status: S.REJECTED, closeReason: "Moved by Peace Nursery", closedBy: actorId },
-    });
-    if (won.count === 0) return null;
-    const d = await tx.delivery.findUniqueOrThrow({
-      where: { id: deliveryId },
-      include: { order: { select: { inventoryStatus: true } }, items: { where: { cancelledAt: null }, select: { id: true } } },
-    });
-    await releaseDeliveryStock(tx, deliveryId, d.order.inventoryStatus);
-    const hold = await tx.delivery.create({
-      data: {
-        orderId: d.orderId,
-        mode: d.mode,
-        status: S.ON_HOLD,
-        fee: d.fee,
-        etaDaysMin: d.etaDaysMin,
-        etaDaysMax: d.etaDaysMax,
-        holdExpiresAt: hoursFromNow(DELIVERY_HOLD_HOURS),
-      },
-    });
-    await tx.orderItem.updateMany({
-      where: { id: { in: d.items.map((i) => i.id) } },
-      // Off to another outlet: the first shop's coupon on these lines is no
-        // longer its to fund, so Peace Nursery takes it over (settlement counts
-        // couponDiscount less the lines' outletDiscount as Peace Nursery's).
-        data: { deliveryId: hold.id, outletId: null, outletDiscount: 0 },
-    });
-    return hold.id;
+/**
+ * Close a live delivery for an operator override, moving its lines to a new
+ * hold, inside the caller's transaction. A failed one is back at its outlet
+ * (or with its rider) and gives its stock back the same way.
+ */
+async function closeForOverride(tx: Tx, deliveryId: string, actorId: string): Promise<string | null> {
+  const won = await tx.delivery.updateMany({
+    where: { id: deliveryId, status: { in: [S.OFFERED, S.ACCEPTED, S.PREPARING, S.READY, S.DELIVERY_FAILED] } },
+    data: { status: S.REJECTED, closeReason: "Moved by Peace Nursery", closedBy: actorId, otp: null },
   });
+  if (won.count === 0) return null;
+  const d = await tx.delivery.findUniqueOrThrow({
+    where: { id: deliveryId },
+    include: { order: { select: { inventoryStatus: true } }, items: { where: { cancelledAt: null }, select: { id: true } } },
+  });
+  await releaseDeliveryStock(tx, deliveryId, d.order.inventoryStatus);
+  const hold = await tx.delivery.create({
+    data: {
+      orderId: d.orderId,
+      mode: d.mode,
+      status: S.ON_HOLD,
+      fee: d.fee,
+      etaDaysMin: d.etaDaysMin,
+      etaDaysMax: d.etaDaysMax,
+      holdExpiresAt: hoursFromNow(DELIVERY_HOLD_HOURS),
+    },
+  });
+  await tx.orderItem.updateMany({
+    where: { id: { in: d.items.map((i) => i.id) } },
+    // Off to another outlet: the first shop's coupon on these lines is no
+    // longer its to fund, so Peace Nursery takes it over (settlement counts
+    // couponDiscount less the lines' outletDiscount as Peace Nursery's).
+    data: { deliveryId: hold.id, outletId: null, outletDiscount: 0 },
+  });
+  return hold.id;
 }
 
 /**
@@ -877,7 +992,7 @@ export async function cancelDelivery(
   if (refund) {
     const order = await prisma.order.findUniqueOrThrow({
       where: { id: closed.orderId },
-      select: { total: true, deliveryFee: true, items: { select: { id: true, total: true, outletDiscount: true } } },
+      select: { total: true, deliveryFee: true, items: { select: { id: true, total: true, outletDiscount: true, shopCouponDiscount: true } } },
     });
     const amountPaise =
       linesValuePaise(order, order.items, closed.items.map((i) => i.id)) + toPaise(Number(closed.fee));
@@ -914,12 +1029,18 @@ export async function cancelOrderDeliveries(
 
 /**
  * The clock: offers nobody answered are rejected (and re-routed); holds
- * nobody resolved are cancelled and refunded. Run by cron and, best-effort,
- * whenever an outlet or an operator opens their orders.
+ * nobody resolved are cancelled and refunded; failed deliveries nobody sent
+ * again or took back within FAILED_DELIVERY_MAX_HOURS are taken back
+ * (stock back, refund). Run by cron and, best-effort, whenever an outlet or
+ * an operator opens their orders.
  */
 export async function expireDeliveryDeadlines(limit = 25) {
   const now = new Date();
-  const [lapsed, stale] = await Promise.all([
+  // ponytail: no failedAt column, so the clock is updatedAt — any later edit
+  // (a rider chosen for the retry) restarts it. Add Delivery.failedAt if that
+  // lets failed deliveries linger.
+  const failedBefore = new Date(now.getTime() - FAILED_DELIVERY_MAX_HOURS * 60 * 60 * 1000);
+  const [lapsed, stale, failed] = await Promise.all([
     prisma.delivery.findMany({
       where: { status: S.OFFERED, offerExpiresAt: { lt: now } },
       select: { id: true },
@@ -930,10 +1051,31 @@ export async function expireDeliveryDeadlines(limit = 25) {
       select: { id: true },
       take: limit,
     }),
+    prisma.delivery.findMany({
+      where: { status: S.DELIVERY_FAILED, outletId: { not: null }, updatedAt: { lt: failedBefore } },
+      select: { id: true, outletId: true, orderId: true, order: { select: { orderNumber: true } } },
+      take: limit,
+    }),
   ]);
   for (const d of lapsed) await rejectDelivery(d.id, "No answer in time", null);
   for (const d of stale) await cancelDelivery(d.id, "No nursery could send it in time", null);
-  return { lapsed: lapsed.length, cancelled: stale.length };
+  let returned = 0;
+  for (const d of failed) {
+    const done = await returnFailedDelivery(d.id, d.outletId!, null).then(
+      () => true,
+      (error) => (console.warn("[deliveries] failed-delivery return failed", d.id, error), false)
+    );
+    if (!done) continue;
+    returned++;
+    await notifyStaff("order:reassign", {
+      type: "DELIVERY",
+      title: `Failed delivery taken back: ${d.order.orderNumber}`,
+      message: `Not sent again within ${FAILED_DELIVERY_MAX_HOURS} hours, so it was cancelled and refunded.`,
+      link: `/admin/orders/${d.orderId}`,
+      actions: [{ label: "View order", href: `/admin/orders/${d.orderId}` }],
+    });
+  }
+  return { lapsed: lapsed.length, cancelled: stale.length, returned };
 }
 
 // ── Riders (plan §9.4) ─────────────────────────────────────────────────
@@ -975,7 +1117,7 @@ export async function codDuePaise(deliveryId: string): Promise<number> {
         select: {
           total: true,
           deliveryFee: true,
-          items: { select: { id: true, total: true, outletDiscount: true } },
+          items: { select: { id: true, total: true, outletDiscount: true, shopCouponDiscount: true } },
           payments: { where: { method: "COD", status: "PENDING" }, select: { amount: true } },
           deliveries: {
             select: { id: true, status: true, cashCollection: { select: { amount: true } } },
@@ -1316,7 +1458,7 @@ export async function failDelivery(
 }
 
 /** It came back to the outlet for good: stock back, customer refunded. */
-export async function returnFailedDelivery(deliveryId: string, outletId: string, actorId: string) {
+export async function returnFailedDelivery(deliveryId: string, outletId: string, actorId: string | null) {
   const d = await prisma.delivery.findFirst({
     where: { id: deliveryId, outletId, status: S.DELIVERY_FAILED },
     select: { failReason: true },
@@ -1325,7 +1467,9 @@ export async function returnFailedDelivery(deliveryId: string, outletId: string,
   const done = await cancelDelivery(
     deliveryId,
     `Returned to the nursery (${d.failReason ?? "delivery failed"})`,
-    actorId
+    actorId,
+    true,
+    [S.DELIVERY_FAILED]
   );
   if (!done) throw new Error("Someone else just updated this order");
 }

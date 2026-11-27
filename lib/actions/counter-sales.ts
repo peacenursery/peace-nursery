@@ -3,11 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { requireOutlet } from "@/lib/outlet-guard";
 import { recordAudit } from "@/lib/audit";
 import { idSchema } from "@/lib/validation";
 import { guardInput } from "@/lib/validation/request-guard";
-import { logStock, STOCK_MOVE_KINDS } from "@/lib/stock-ledger";
+import { committedStock, logStock, STOCK_MOVE_KINDS } from "@/lib/stock-ledger";
 
 const PAYMENT_MODES = ["CASH", "UPI", "CARD", "OTHER"] as const;
 
@@ -34,6 +35,20 @@ const saleSchema = z.object({
 });
 
 /**
+ * "Only 2 of X free to sell here; 3 more are held for orders." A counter sale
+ * only ever takes free stock, and what's held covers orders already placed:
+ * reserved, plus paid ones not yet out the door (committedStock).
+ */
+async function notEnough(tx: Prisma.TransactionClient, outletId: string, variantId: string, name: string) {
+  const [row, committed] = await Promise.all([
+    tx.inventory.findUnique({ where: { variantId_outletId: { variantId, outletId } }, select: { available: true, reserved: true } }),
+    committedStock(outletId, [variantId], tx),
+  ]);
+  const held = (row?.reserved ?? 0) + (committed.get(variantId) ?? 0);
+  return `Only ${row?.available ?? 0} of ${name} free to sell here${held ? `; ${held} more ${held === 1 ? "is" : "are"} held for orders` : ""}`;
+}
+
+/**
  * A sale made in the shop: takes the items off this outlet's sellable count,
  * so the platform never sells what already left the shelf, and keeps who
  * bought what in the stock history. Every line must be in stock; nothing is
@@ -53,7 +68,7 @@ export async function recordCounterSale(slug: string, input: z.input<typeof sale
 
   const stock = await prisma.inventory.findMany({
     where: { outletId, variantId: { in: [...lines.keys()] } },
-    select: { variantId: true, available: true, variant: { select: { name: true, product: { select: { name: true } } } } },
+    select: { variantId: true, variant: { select: { name: true, product: { select: { name: true } } } } },
   });
   const nameOf = new Map(stock.map((s) => [s.variantId, `${s.variant.product.name} — ${s.variant.name}`]));
   for (const id of lines.keys()) if (!nameOf.has(id)) throw new Error("One of those items isn't stocked here");
@@ -66,10 +81,7 @@ export async function recordCounterSale(slug: string, input: z.input<typeof sale
         where: { outletId, variantId: l.variantId, available: { gte: l.quantity } },
         data: { available: { decrement: l.quantity } },
       });
-      if (won.count === 0) {
-        const left = stock.find((s) => s.variantId === l.variantId)?.available ?? 0;
-        throw new Error(`Only ${left} of ${nameOf.get(l.variantId)} on the shelf here`);
-      }
+      if (won.count === 0) throw new Error(await notEnough(tx, outletId, l.variantId, nameOf.get(l.variantId)!));
     }
     const row = await tx.counterSale.create({
       data: {

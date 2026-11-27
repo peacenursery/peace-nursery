@@ -107,13 +107,16 @@ export const paramResolvers: Record<string, () => Promise<string | null>> = {
   // outlet; these entries keep the drift guard honest. Two-segment routes
   // can't be filled by concreteUrl, so they resolve to null and are skipped.
   ...Object.fromEntries(
-    ["", "/orders", "/products", "/products/new", "/listings", "/stock", "/delivery", "/profile", "/team", "/coupons", "/earnings", "/support"].map(
+    ["", "/orders", "/products", "/products/new", "/listings", "/stock", "/delivery", "/profile", "/team", "/coupons", "/earnings", "/support", "/sales", "/stock/history"].map(
       (path) => [`/outlet/[slug]${path}`, outletSlug] as const,
     ),
   ),
   "/outlet/[slug]/products/[id]": async () => null,
   "/outlet/[slug]/support/[id]": async () => null,
   "/outlet/[slug]/coupons/[code]": async () => null,
+  "/outlet/[slug]/orders/[id]": async () => null,
+  // A rider sees only their own drops; 58-recent-features covers the rider app.
+  "/rider/deliveries/[id]": async () => null,
 
   // A city page exists only where an outlet delivers with its own riders.
   "/delivery/[city]": async () => {

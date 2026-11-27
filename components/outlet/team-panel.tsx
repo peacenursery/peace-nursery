@@ -106,7 +106,13 @@ export function TeamPanel({ slug, members, invites }: { slug: string; members: M
                       variant="ghost"
                       className="h-11 md:h-8"
                       disabled={busy !== null}
-                      onClick={() => run(m.id, () => removeTeamMember(slug, m.id), `${m.name} removed`)}
+                      onClick={() =>
+                        run(m.id, () => removeTeamMember(slug, m.id), (r) =>
+                          r.unassigned
+                            ? `${m.name} removed. ${r.unassigned} ${r.unassigned === 1 ? "delivery needs" : "deliveries need"} a new rider.`
+                            : `${m.name} removed`
+                        )
+                      }
                     >
                       <ButtonSpinner pending={busy === m.id} />
                       Remove

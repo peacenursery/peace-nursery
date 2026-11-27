@@ -8,7 +8,6 @@ import { StatusBadges } from "@/components/customer/status-badges";
 import { getPlanterOffers } from "@/lib/planters";
 import { getProductBySlug } from "@/lib/products";
 import { ProductActions } from "@/components/customer/product-actions";
-import { sellableStock } from "@/lib/outlet-products";
 import { ProductGallery } from "@/components/customer/product-gallery";
 import { CareChips } from "@/components/customer/care-chips";
 import {
@@ -19,17 +18,15 @@ import { ProductSpecs } from "@/components/customer/product-specs";
 import { ProductFaqs, parseFaqs, type Faq } from "@/components/customer/product-faqs";
 import { ProductReviews } from "@/components/customer/product-reviews";
 import { BuyingReasons } from "@/components/customer/buying-reasons";
-import { PincodeChecker } from "@/components/customer/pincode-checker";
 import { StarRating } from "@/components/customer/star-rating";
 import { RecentlyViewed } from "@/components/customer/recently-viewed";
 import { TrackRecentlyViewed } from "@/components/customer/track-recently-viewed";
 import { Reveal } from "@/components/customer/reveal";
 import { auth } from "@/lib/auth";
-import { candidateSources, visitorCatalogue } from "@/lib/delivery-availability";
+import { candidateSources, variantStockHere, visitorCatalogue } from "@/lib/delivery-availability";
 import { withMarketPrices } from "@/lib/market-prices";
 import { getProductRating } from "@/lib/actions/reviews";
 import { isInWishlist } from "@/lib/actions/wishlist";
-import { prisma } from "@/lib/prisma";
 import { SITE_URL } from "@/lib/constants";
 
 export async function generateMetadata(props: { params: Promise<{ slug: string }> }) {
@@ -167,7 +164,13 @@ export default async function ProductPage(
   // all quote the same number.
   const visitor = await visitorCatalogue();
   const [product] = await withMarketPrices([loaded], visitor.coverage.market?.id);
-  const sources = candidateSources(product, visitor.coverage).map((o) => o.id);
+  // Nobody here may send it at all: every size says so instead of a stock count.
+  const notDelivered =
+    candidateSources(product, visitor.coverage).length > 0
+      ? null
+      : visitor.pincode
+        ? `Not delivered to ${visitor.pincode}`
+        : "Enter your pincode to check delivery";
 
   // Structured-data inputs. The cheapest ACTIVE variant is what a shopper can
   // actually buy, so that is the price advertised to search engines.
@@ -180,34 +183,16 @@ export default async function ProductPage(
   // Location joins the batch rather than preceding it: for a signed-in visitor
   // with no location cookie it falls back to a default-address query, which
   // used to sit in front of everything else as a round trip of its own.
-  const [session, rating, stockRows, inWishlist, planters] = await Promise.all([
+  const [session, rating, stock, inWishlist, planters] = await Promise.all([
     auth(),
     getProductRating(product.id),
-    // Only stock that can actually reach this visitor counts.
-    prisma.inventory.groupBy({
-      by: ["variantId"],
-      where: {
-        variantId: { in: activeVariants.map((v) => v.id) },
-        outletId: { in: sources },
-        ...sellableStock(),
-      },
-      _sum: { available: true },
-      _min: { lowStockThreshold: true },
-    }),
+    // Only stock that can reach this visitor, as the cart's router counts it:
+    // the most ONE outlet can send, since a line never splits across outlets.
+    variantStockHere(product, activeVariants, visitor.coverage),
     isInWishlist(product.id),
     isPlant ? getPlanterOffers() : Promise.resolve([]),
   ]);
-
-  const stock = Object.fromEntries(
-    stockRows.map((row) => [
-      row.variantId,
-      {
-        available: row._sum.available ?? 0,
-        threshold: row._min.lowStockThreshold ?? 0,
-      },
-    ])
-  );
-  const stockTotal = stockRows.reduce((sum, row) => sum + (row._sum.available ?? 0), 0);
+  const inStock = Object.values(stock).some((s) => s.available > 0);
 
   const primaryCategory = product.categories.find((c) => c.isPrimary)
     ?? product.categories[0];
@@ -224,7 +209,7 @@ export default async function ProductPage(
         <ProductJsonLd
           product={product}
           price={cheapest ? Number(cheapest.price) : null}
-          inStock={stockTotal > 0}
+          inStock={inStock}
           rating={rating}
         />
         <FaqJsonLd faqs={faqs} />
@@ -320,6 +305,8 @@ export default async function ProductPage(
                 isPlant={isPlant}
                 planters={planters}
                 stock={stock}
+                notDelivered={notDelivered}
+                initialPincode={visitor.pincode ?? undefined}
                 variants={activeVariants.map((v) => ({
                   id: v.id,
                   name: v.name,
@@ -327,20 +314,16 @@ export default async function ProductPage(
                   comparePrice: v.comparePrice ? Number(v.comparePrice) : null,
                   sku: v.sku,
                 }))}
-              />
-
-              {/* Light / Water / Soil / Pets, straight under the buy panel:
-                  these are the doubts a plant buyer has before paying (will
-                  it live here, will it hurt the cat). Renders nothing for a
-                  pot or a bag of soil. */}
-              <div className="-mt-4">
-                <CareChips product={product} />
-              </div>
-
-              <PincodeChecker
-                productId={product.id}
-                initialPincode={visitor.pincode ?? undefined}
-              />
+              >
+                {/* Light / Water / Soil / Pets, straight under the buy panel:
+                    these are the doubts a plant buyer has before paying (will
+                    it live here, will it hurt the cat). Renders nothing for a
+                    pot or a bag of soil. The delivery check for the chosen
+                    size follows. */}
+                <div className="-mt-2">
+                  <CareChips product={product} />
+                </div>
+              </ProductActions>
 
               {product.ownerOutlet && <SellerDetails seller={product.ownerOutlet} />}
             </div>

@@ -16,6 +16,7 @@ import {
   serviceAreaInputSchema,
 } from "@/lib/validation/inventory";
 import { guardInput } from "@/lib/validation/request-guard";
+import { rerouteOutletOffers } from "@/lib/deliveries";
 
 // ─── Stock ──────────────────────────────────────
 
@@ -285,6 +286,10 @@ export async function updateOutlet(id: string, data: OutletInput) {
   });
 
   invalidateLocations();
+  // Suspended (or otherwise closed): offers it hasn't accepted go to the next outlet.
+  if (existing.status === "ACTIVE" && outlet.status !== "ACTIVE") {
+    await rerouteOutletOffers(outlet.id, outlet.status === "SUSPENDED" ? "Store suspended" : "Store closed");
+  }
   return outlet;
 }
 

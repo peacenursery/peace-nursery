@@ -9,6 +9,7 @@ import { WishlistButton } from "@/components/customer/wishlist-button";
 import { PlanterPicker, shapeFor } from "@/components/customer/planter-picker";
 import { ASSURANCES, AssuranceList } from "@/components/customer/assurance-list";
 import { IconPottedPlant } from "@/components/shared/icons";
+import { PincodeChecker } from "@/components/customer/pincode-checker";
 import {
   fitHint,
   inchesOf,
@@ -26,10 +27,10 @@ interface Variant {
   sku: string;
 }
 
-/** Summed `available` across locations, against the lowest-stock warning line. */
+/** The most one outlet here can send of each size, against its low-stock warning line. */
 export type VariantStock = Record<string, { available: number; threshold: number }>;
 
-/** Nobody buys 40 of one plant by accident, and the cart still enforces stock. */
+/** Nobody buys 40 of one plant by accident; stock caps it lower still. */
 const MAX_QUANTITY = 10;
 
 const formatter = new Intl.NumberFormat("en-IN", {
@@ -67,6 +68,9 @@ export function ProductActions({
   isPlant = false,
   planters = [],
   stock = {},
+  notDelivered = null,
+  initialPincode,
+  children,
 }: {
   variants: Variant[];
   productId: string;
@@ -76,8 +80,16 @@ export function ProductActions({
   isPlant?: boolean;
   planters?: PlanterOffer[];
   stock?: VariantStock;
+  /** Why nothing here can be sent to the visitor at all, e.g. "Not delivered to 834001". */
+  notDelivered?: string | null;
+  initialPincode?: string;
+  /** Shown between the buy panel and the delivery check. */
+  children?: React.ReactNode;
 }) {
-  const [selectedIdx, setSelectedIdx] = useState(0);
+  // Open on a size that can actually be bought, when there is one.
+  const [selectedIdx, setSelectedIdx] = useState(() =>
+    Math.max(0, variants.findIndex((v) => (stock[v.id]?.available ?? 0) > 0))
+  );
   const [quantity, setQuantity] = useState(1);
   const [withPlanter, setWithPlanter] = useState(false);
   const [planterId, setPlanterId] = useState<string | null>(null);
@@ -119,6 +131,10 @@ export function ProductActions({
   const total = price + (addingPlanter ? offer.variant.price : 0);
 
   const selectedStock = stock[selected.id];
+  // One outlet sends a whole line, so its stock is the ceiling.
+  const maxQuantity = notDelivered ? 0 : Math.min(MAX_QUANTITY, selectedStock?.available ?? 0);
+  const unavailable = notDelivered ?? (maxQuantity <= 0 ? "Out of stock near you" : null);
+  const qty = Math.max(1, Math.min(quantity, maxQuantity));
   const lowStock =
     selectedStock &&
     selectedStock.available > 0 &&
@@ -126,7 +142,9 @@ export function ProductActions({
       ? selectedStock.available
       : null;
 
-  const ctaLabel = addingPlanter ? (
+  const ctaLabel = unavailable ? (
+    unavailable
+  ) : addingPlanter ? (
     "Add both to cart"
   ) : isPlant ? (
     <>
@@ -269,11 +287,12 @@ export function ProductActions({
         />
 
         <div ref={buyRowRef} className="mt-4 flex items-center gap-2.5">
-          <QuantityStepper value={quantity} onChange={setQuantity} />
+          <QuantityStepper value={qty} max={maxQuantity} onChange={setQuantity} />
           <AddToCartButton
             variantId={selected.id}
-            quantity={quantity}
+            quantity={qty}
             addOnVariantId={addingPlanter ? offer.variant.id : undefined}
+            disabled={unavailable !== null}
             className="min-w-0 flex-1"
           >
             {ctaLabel}
@@ -281,6 +300,16 @@ export function ProductActions({
           <WishlistButton productId={productId} initialInWishlist={inWishlist} />
         </div>
       </div>
+
+      {children}
+
+      {/* Keyed by size: a check answers for the size it was asked about. */}
+      <PincodeChecker
+        key={selected.id}
+        productId={productId}
+        variantId={selected.id}
+        initialPincode={initialPincode}
+      />
 
       {/* Pinned buy row, phones only. `--pn-mobile-nav-height` keeps it clear
           of the one-thumb navigation underneath. `mb-0`: the parent's
@@ -298,10 +327,11 @@ export function ProductActions({
         </div>
         <AddToCartButton
           variantId={selected.id}
-          quantity={quantity}
+          quantity={qty}
           addOnVariantId={addingPlanter ? offer.variant.id : undefined}
+          disabled={unavailable !== null}
         >
-          {addingPlanter ? "Add both" : "Add to cart"}
+          {unavailable ?? (addingPlanter ? "Add both" : "Add to cart")}
         </AddToCartButton>
       </div>
 
@@ -322,17 +352,18 @@ export function ProductActions({
 
           <PriceDisplay price={total} comparePrice={addingPlanter ? undefined : comparePrice} />
 
-          <QuantityStepper value={quantity} onChange={setQuantity} />
+          <QuantityStepper value={qty} max={maxQuantity} onChange={setQuantity} />
 
           <AddToCartButton
             variantId={selected.id}
-            quantity={quantity}
+            quantity={qty}
             addOnVariantId={addingPlanter ? offer.variant.id : undefined}
+            disabled={unavailable !== null}
             // Not reachable by Tab while the bar is off screen — otherwise
             // focus disappears into a control nobody can see.
             {...(showStickyBar ? {} : { className: "pointer-events-none" })}
           >
-            {addingPlanter ? "Add both to cart" : "Add to cart"}
+            {unavailable ?? (addingPlanter ? "Add both to cart" : "Add to cart")}
           </AddToCartButton>
         </div>
       </div>
@@ -542,9 +573,11 @@ function PlanterRow({
 
 function QuantityStepper({
   value,
+  max,
   onChange,
 }: {
   value: number;
+  max: number;
   onChange: (next: number) => void;
 }) {
   return (
@@ -566,8 +599,8 @@ function QuantityStepper({
       </span>
       <button
         type="button"
-        onClick={() => onChange(Math.min(MAX_QUANTITY, value + 1))}
-        disabled={value >= MAX_QUANTITY}
+        onClick={() => onChange(Math.min(max, value + 1))}
+        disabled={value >= max}
         aria-label="Increase quantity"
         className="flex size-10 items-center justify-center rounded-r-lg transition-colors hover:bg-pn-sage-100 disabled:opacity-40"
       >

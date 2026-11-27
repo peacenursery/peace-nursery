@@ -9,20 +9,19 @@ import { LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProfileForm } from "@/components/customer/profile-form";
 import { Reveal } from "@/components/customer/reveal";
+import { istDayStart } from "@/lib/datetime";
 
 export const metadata = { title: "My Account" };
 
 const dayFormatter = new Intl.DateTimeFormat("en-IN", {
   day: "numeric",
   month: "short",
+  timeZone: "Asia/Kolkata",
 });
 
-/** "today", "tomorrow", "in 4 days", "3 days ago" — relative to whole days. */
+/** "today", "tomorrow", "in 4 days", "3 days ago" — whole days in India, whatever the server's zone. */
 function whenDue(date: Date, now: Date) {
-  const days = Math.round(
-    (new Date(date).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) /
-      86_400_000
-  );
+  const days = Math.round((istDayStart(date).getTime() - istDayStart(now).getTime()) / 86_400_000);
   if (days < -1) return `${Math.abs(days)} days ago`;
   if (days === -1) return "yesterday";
   if (days === 0) return "today";

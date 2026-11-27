@@ -131,7 +131,7 @@ export function ListingForm({
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor={`${idPrefix}-stock`}>In stock</Label>
+          <Label htmlFor={`${idPrefix}-stock`}>On the shelf</Label>
           <Input
             id={`${idPrefix}-stock`}
             inputMode="numeric"

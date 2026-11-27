@@ -1135,6 +1135,8 @@ model CashCollection {
   gatewayOrderId String?
   depositedAt DateTime?
   confirmedBy String?
+  /// Staff were told it's been held too long (CASH_HANDOVER_ALERT_DAYS): once.
+  alertedAt   DateTime?
   createdAt   DateTime  @default(now())
 
   delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
@@ -1228,6 +1230,10 @@ model Refund {
   /// Cashfree's cf_refund_id. Unique: a replayed webhook can't record a refund twice.
   gatewayRefundId String?  @unique
   error           String?
+  /// Coupon discount taken back from this refund (+) because what's left of
+  /// the order fell below a coupon's minimum, or given back (−) when those
+  /// lines went too. Their sum over an order is what's been taken back.
+  couponClawback  Decimal  @default(0) @db.Decimal(10, 2)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -1348,6 +1354,11 @@ model OrderItem {
   /// so settlement debits it from the outlet's wallet (SHOP_COUPON). Part of
   /// Order.couponDiscount; per line so a cancelled line stops being charged.
   outletDiscount Decimal @default(0) @db.Decimal(10, 2)
+  /// The shop coupon the customer got on this line, in rupees, frozen at
+  /// checkout: what they paid for it. Unlike outletDiscount (who funds it),
+  /// it stays put when the line moves to another outlet. A Postgres trigger
+  /// copies outletDiscount in on insert (migration 20261201030000).
+  shopCouponDiscount Decimal @default(0) @db.Decimal(10, 2)
   /// Set on a free replacement line: the line it replaces (plan §10).
   replacesItemId String?
 

@@ -4,20 +4,23 @@ import { useState, useTransition } from "react";
 import { MapPin, Check, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { setLocation, checkDeliveryAvailabilityAction } from "@/lib/actions/location";
+import { setLocation } from "@/lib/actions/location";
+import { checkVariantDelivery } from "@/lib/actions/commerce";
 import type { DeliveryAvailability } from "@/lib/delivery-availability";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { WaitlistForm } from "@/components/customer/waitlist-form";
 
 /**
- * The product page's delivery check. Saving the pincode here also moves the
+ * The product page's delivery check, for the size picked above it. Saving the pincode here also moves the
  * header pill and every grid, so the visitor only ever has one location.
  */
 export function PincodeChecker({
   productId,
+  variantId,
   initialPincode,
 }: {
   productId: string;
+  variantId: string;
   initialPincode?: string;
 }) {
   const [pincode, setPincode] = useState(initialPincode ?? "");
@@ -38,7 +41,7 @@ export function PincodeChecker({
       }
       setChecked(pincode);
       setNotServed(saved.status === "NONE");
-      setResult(await checkDeliveryAvailabilityAction(productId, pincode));
+      setResult(await checkVariantDelivery(productId, variantId, pincode));
     });
   }
 
