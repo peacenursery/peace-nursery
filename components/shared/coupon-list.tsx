@@ -68,7 +68,8 @@ export function CouponList({
             <div className="flex items-center gap-2">
               <StatusPill
                 status={expired ? "EXPIRED" : c.status}
-                {...(draft ? { tone: "warning" as const, label: "Needs approval" } : {})}
+                {...(draft || c.status === "PENDING_APPROVAL" ? { tone: "warning" as const, label: "Awaiting approval" } : {})}
+                {...(c.status === "REJECTED" ? { tone: "danger" as const, label: "Not approved" } : {})}
               />
               {extra?.(c)}
               {!expired && (c.status === "ACTIVE" || c.status === "PAUSED") && <CouponStatusButton toggle={toggleFor(c)} active={c.status === "ACTIVE"} />}

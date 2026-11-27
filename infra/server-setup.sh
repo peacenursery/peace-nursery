@@ -36,15 +36,19 @@ cd "$DIR"
 [ -f infra/.env ] || {
   cp infra/.env.example infra/.env
   sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" infra/.env
-  sed -i "s|^PG_SHARED_BUFFERS=.*|PG_SHARED_BUFFERS=3GB|; s|^PG_EFFECTIVE_CACHE_SIZE=.*|PG_EFFECTIVE_CACHE_SIZE=8GB|" infra/.env
+  sed -i "s|^PG_SHARED_BUFFERS=.*|PG_SHARED_BUFFERS=1GB|; s|^PG_EFFECTIVE_CACHE_SIZE=.*|PG_EFFECTIVE_CACHE_SIZE=3GB|" infra/.env
+  sed -i "s|^PGBACKREST_REPO1_CIPHER_PASS=.*|PGBACKREST_REPO1_CIPHER_PASS=$(openssl rand -base64 48 | tr -d '\n')|" infra/.env
 }
 mkdir -p infra/backups
 sudo chown 999:999 infra/backups    # postgres-backup-local's user
 chmod +x infra/*.sh
 
-echo "== offsite copy, daily at 04:00 UTC (needs an rclone remote, see infra/offsite.sh)"
-( crontab -l 2>/dev/null | grep -v infra/offsite.sh
-  echo "0 4 * * * $DIR/infra/offsite.sh >> /srv/peacenursery/offsite.log 2>&1" ) | crontab -
+echo "== cron: offsite dump copy 04:00 UTC; pgBackRest full Sunday / differential other days 21:30 UTC (03:00 IST)"
+PGB="docker exec -u postgres peacenursery-postgres-1 pgbackrest"
+( crontab -l 2>/dev/null | grep -v -e infra/offsite.sh -e peacenursery-postgres-1
+  echo "0 4 * * * $DIR/infra/offsite.sh >> /srv/peacenursery/offsite.log 2>&1"
+  echo "30 21 * * 0   $PGB --type=full backup >> /srv/peacenursery/pgbackrest.log 2>&1"
+  echo "30 21 * * 1-6 $PGB --type=diff backup >> /srv/peacenursery/pgbackrest.log 2>&1" ) | crontab -
 
 cat <<EOF
 
@@ -52,8 +56,10 @@ Done. Next:
   1. Log out and back in (docker group).
   2. Edit $DIR/.env       (AUTH_SECRET, CRON_SECRET, R2, Cashfree, WhatsApp, Resend...)
      DATABASE_URL/DIRECT_URL = postgresql://peacenursery:<POSTGRES_PASSWORD from infra/.env>@127.0.0.1:5432/peacenursery
-  3. Edit $DIR/infra/.env (DOMAIN, CRON_SECRET = the same as in .env)
-  4. Point the domain's DNS A record at this server's public IP.
+  3. Edit $DIR/infra/.env (CRON_SECRET = the same as in .env; PGBACKREST_REPO1_S3_* from R2 Step 4).
+     Copy PGBACKREST_REPO1_CIPHER_PASS (generated) into your password manager now.
+  4. Point the domain's DNS A record at this server's public IP. HTTPS is the shared edge Caddy (~/edge):
+     its Caddyfile already has the peacenursery.in block.
   5. Run $DIR/infra/deploy.sh
   6. For CI: add the deploy key to ~/.ssh/authorized_keys, locked to the script:
        command="$DIR/infra/deploy.sh",no-port-forwarding,no-agent-forwarding,no-pty ssh-ed25519 AAAA... github-deploy

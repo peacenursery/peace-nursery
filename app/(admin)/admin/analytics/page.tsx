@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { MoneyMixPanels, OutletPerformancePanel, StockHealthPanels } from "@/components/shared/management-insights";
 import {
   getOrderAnalytics,
   getProductAnalytics,
@@ -285,6 +286,11 @@ export default async function AnalyticsPage() {
         </Panel>
       </div>
 
+
+      <h2 className="pt-2 text-lg font-semibold tracking-tight">Outlets, stock and money</h2>
+      <OutletPerformancePanel days={30} />
+      <StockHealthPanels stockHref={(id) => `/admin/stock?outlet=${id}&level=low`} />
+      <MoneyMixPanels days={30} />
     </>
   );
 }

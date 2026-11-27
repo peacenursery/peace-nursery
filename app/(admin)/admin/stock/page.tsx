@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { Download } from "lucide-react";
 import { EntityPeek } from "@/components/shared/entity-peek";
 import { Thumb } from "@/components/admin/detail-blocks";
 import { getInventory, getOutlets } from "@/lib/actions/inventory";
@@ -16,6 +17,7 @@ import { EmptyRow, PageHeader, Panel, StatTile } from "@/components/admin/page-h
 import { SearchInput } from "@/components/admin/search-input";
 import { StatusPill } from "@/components/shared/status-pill";
 import { AdminPagination, FilterTabs } from "@/components/admin/admin-pagination";
+import { Button } from "@/components/ui/button";
 
 export default async function StockPage(props: PageProps<"/admin/stock">) {
   const searchParams = (await props.searchParams) ?? {};
@@ -39,13 +41,21 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
             ? `${lowCount} ${lowCount === 1 ? "line is" : "lines are"} at or under the low-stock threshold.`
             : "Nothing is under its low-stock threshold."
         }
+        actions={
+          <Button variant="outline" size="sm" asChild>
+            <a href={`/api/admin/stock${outletId ? `?outlet=${encodeURIComponent(outletId)}` : ""}`} download>
+              <Download data-icon="inline-start" />
+              Download CSV
+            </a>
+          </Button>
+        }
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Stock lines" value={inventory.lines} hint={outletId ? "At this outlet" : "Across all outlets"} />
         <StatTile label="Units available" value={units.toLocaleString("en-IN")} />
-        <StatTile label="Running low" value={lowCount} tone={lowCount ? "warning" : "default"} hint="At or under the threshold" />
-        <StatTile label="Out of stock" value={outCount} tone={outCount ? "warning" : "default"} hint="Can't be sold here" />
+        <StatTile label="Running low" value={lowCount} tone={lowCount ? "warning" : "default"} hint="At or under the threshold" href={`/admin/stock?level=low${outletId ? `&outlet=${outletId}` : ""}`} />
+        <StatTile label="Out of stock" value={outCount} tone={outCount ? "warning" : "default"} hint="Can't be sold here" href={`/admin/stock?level=out${outletId ? `&outlet=${outletId}` : ""}`} />
       </div>
 
       <Panel bodyClassName="p-0">

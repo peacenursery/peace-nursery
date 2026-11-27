@@ -178,7 +178,7 @@ describe("outlet actions are scoped to the caller's own outlet", () => {
   }, 30_000);
 
   test("staff is refused what their role does not grant", async () => {
-    const r = await callAction(FILE, "inviteTeamMember", [A.slug, customer.email, "OUTLET_MANAGER"], {
+    const r = await callAction(FILE, "inviteTeamMember", [A.slug, CUSTOMER_PHONE, "OUTLET_MANAGER"], {
       cookie: staffA.cookie,
       ip: IP,
     });
@@ -206,25 +206,32 @@ describe("outlet actions are scoped to the caller's own outlet", () => {
     const r = await callAction(
       FILE,
       "createOutletProduct",
-      [A.slug, { ...content(testId("evil"), ["https://evil.example/pixel.png"]), variants: [{ name: "One", price: 10, stock: 1 }] }],
+      [A.slug, { ...content(testId("evil"), ["https://evil.example/pixel.png"]), variants: [{ name: "One", price: 10, stock: 1 }], commissionPercent: 15 }],
       { cookie: ownerA.cookie, ip: IP }
     );
     expect(r.error?.message ?? "").toContain("Upload photos");
   }, 30_000);
 });
 
+// Test-only numbers. WHATSAPP_TPL_INVITE is unset in test setups, so nothing is
+// sent; keep WHATSAPP_ONLY_TO set if it ever is.
+const testMobile = () => `+9160${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+const CUSTOMER_PHONE = testMobile();
+
 describe("team invites need the invitee's consent", () => {
-  test("inviting answers the same whether or not the email has an account", async () => {
-    const known = await callAction(FILE, "inviteTeamMember", [A.slug, customer.email, "OUTLET_STAFF"], {
+  test("inviting answers the same whether or not the number has an account", async () => {
+    // The customer signs in with this number.
+    await prisma.user.update({ where: { id: customer.userId }, data: { loginPhone: CUSTOMER_PHONE } });
+    // Typed the way people type it: no +91, a space in the middle.
+    const typed = `${CUSTOMER_PHONE.slice(3, 8)} ${CUSTOMER_PHONE.slice(8)}`;
+    const known = await callAction(FILE, "inviteTeamMember", [A.slug, typed, "OUTLET_STAFF"], {
       cookie: ownerA.cookie,
       ip: IP,
     });
-    const unknown = await callAction(
-      FILE,
-      "inviteTeamMember",
-      [A.slug, `${testId("nobody")}@pntest.invalid`, "OUTLET_STAFF"],
-      { cookie: ownerA.cookie, ip: IP }
-    );
+    const unknown = await callAction(FILE, "inviteTeamMember", [A.slug, testMobile(), "OUTLET_STAFF"], {
+      cookie: ownerA.cookie,
+      ip: IP,
+    });
     expect(known.error, known.error?.message).toBeNull();
     expect(unknown.error, unknown.error?.message).toBeNull();
     expect(known.value).toEqual(unknown.value);
@@ -232,9 +239,16 @@ describe("team invites need the invitee's consent", () => {
     expect(await prisma.membership.count({ where: { userId: customer.userId, outletId: A.id } })).toBe(0);
   }, 30_000);
 
-  test("only the invited email can accept, and accepting grants the role", async () => {
+  test("an email or a landline is not a number to invite", async () => {
+    for (const bad of ["someone@pntest.invalid", "0651 223344"]) {
+      const r = await callAction(FILE, "inviteTeamMember", [A.slug, bad, "OUTLET_STAFF"], { cookie: ownerA.cookie, ip: IP });
+      expect(r.error, bad).not.toBeNull();
+    }
+  }, 30_000);
+
+  test("only the invited number can accept, and accepting grants the role", async () => {
     const invite = await prisma.outletInvite.findFirstOrThrow({
-      where: { outletId: A.id, email: customer.email.toLowerCase() },
+      where: { outletId: A.id, phone: CUSTOMER_PHONE },
     });
     const stolen = await callAction(FILE, "acceptOutletInvite", [invite.id], { cookie: ownerB.cookie, ip: IP });
     expect(stolen.error?.message ?? "").toContain("not found");
@@ -250,7 +264,7 @@ describe("review loop", () => {
     const created = await callAction(
       FILE,
       "createOutletProduct",
-      [A.slug, { ...content(testId("bonsai")), variants: [{ name: "One", price: 499, stock: 3 }] }],
+      [A.slug, { ...content(testId("bonsai")), variants: [{ name: "One", price: 499, stock: 3 }], commissionPercent: 15 }],
       { cookie: ownerA.cookie, ip: IP }
     );
     expect(created.error, created.error?.message).toBeNull();
@@ -266,7 +280,13 @@ describe("review loop", () => {
       ip: IP,
     });
     expect(decided.error, decided.error?.message).toBeNull();
-    expect((await prisma.product.findUniqueOrThrow({ where: { id } })).status).toBe("PUBLISHED");
+    const live = await prisma.product.findUniqueOrThrow({ where: { id } });
+    expect(live.status).toBe("PUBLISHED");
+    // Approving as-is agrees the commission the outlet offered.
+    expect(before.proposedCommissionPercent).toBe(15);
+    expect(live.commissionPercent).toBe(15);
+    expect(live.proposedCommissionPercent).toBeNull();
+    expect(await prisma.productChange.count({ where: { productId: id, field: "COMMISSION" } })).toBe(1);
   }, 60_000);
 
   test("a rejection without a reason is refused", async () => {

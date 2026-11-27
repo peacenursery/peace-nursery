@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -17,37 +18,80 @@ import {
 } from "@/components/ui/table";
 import { Switch } from "@/components/ui/switch";
 import { confirmAllStock, setOutletStock, setProductCod } from "@/lib/actions/outlet";
+import { SearchInput } from "@/components/admin/search-input";
 
 type Line = {
   variantId: string;
   label: string;
+  /** Free to sell. */
   available: number;
   reserved: number;
+  /** Paid for, not out the door yet: in neither column above, still on the shelf. */
+  committed?: number;
   stale: boolean;
   low: boolean;
   listingStatus: string;
   codEnabled: boolean;
 };
 
+/** Held for orders: reserved at checkout, or paid and not out the door yet. */
+const heldOf = (l: Line) => l.reserved + (l.committed ?? 0);
+/** Everything physically here: held plus free to sell. */
+const shelfOf = (l: Line) => heldOf(l) + l.available;
+
 /**
- * Count the shelf, line by line or all at once (PRD §5.1 rules 9–10), and —
- * for owners and managers — choose which products take cash on delivery.
+ * Count the shelf (PRD §5.1 rules 9–10): type what's physically there, then
+ * one "Save changes" saves every edited line. What's held for orders stays
+ * held; the rest becomes free to sell. Each save sends the free count the
+ * screen showed, so a line that changed meanwhile asks for a recount. Owners
+ * and managers also choose which products take cash on delivery.
  */
 export function StockTable({
   slug,
   lines,
   canSetCod,
   outletCod,
+  heads,
+  searchable = true,
 }: {
   slug: string;
   lines: Line[];
+  /** Sortable <th>s for Item, Held and Free to sell, built by the page. */
+  heads?: { item: ReactNode; held: ReactNode; free: ReactNode };
+  /** Search box (writes ?search=); off where the page doesn't read it. */
+  searchable?: boolean;
   /** Owners and managers decide COD; staff see it read-only. */
   canSetCod: boolean;
   /** The outlet-wide COD switch: off, nothing here takes cash anyway. */
   outletCod: boolean;
 }) {
-  const [counts, setCounts] = useState(() => Object.fromEntries(lines.map((l) => [l.variantId, String(l.available)])));
+  const [counts, setCounts] = useState(() => Object.fromEntries(lines.map((l) => [l.variantId, String(shelfOf(l))])));
   const [busy, setBusy] = useState<string | null>(null);
+  const dirty = lines.filter((l) => counts[l.variantId] !== String(shelfOf(l)) && counts[l.variantId] !== "");
+  const shown = lines;
+
+  function saveAll() {
+    setBusy("all");
+    startTransition(async () => {
+      let saved = 0;
+      const failed: string[] = [];
+      const short: string[] = [];
+      for (const l of dirty) {
+        try {
+          const r = await setOutletStock(slug, l.variantId, Number(counts[l.variantId]), l.available);
+          saved++;
+          if (r.short) short.push(`${l.label}: ${r.short} short of what's held for orders`);
+        } catch (error) {
+          failed.push(`${l.label}: ${error instanceof Error ? error.message : "not saved"}`);
+        }
+      }
+      setBusy(null);
+      if (saved) toast.success(`${saved} line${saved === 1 ? "" : "s"} saved`);
+      if (failed.length) toast.error(failed[0]);
+      if (short.length) toast.warning(`${short[0]}. Those orders can't all be filled from here.`);
+      router.refresh();
+    });
+  }
   const [, startTransition] = useTransition();
   const router = useRouter();
 
@@ -67,27 +111,63 @@ export function StockTable({
   }
 
   return (
-    <div className="overflow-x-auto">
+    <div>
+      <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3">
+        {searchable && <SearchInput placeholder="Find a plant, size or SKU" label="Find a stock line" className="w-full sm:w-72" />}
+        <span className="ml-auto text-sm text-muted-foreground" aria-live="polite">
+          {dirty.length ? `${dirty.length} change${dirty.length === 1 ? "" : "s"} not saved` : "Type a count to change it"}
+        </span>
+        {dirty.length > 0 && (
+          <Button
+            variant="ghost"
+            className="h-11 md:h-8"
+            disabled={busy !== null}
+            onClick={() => setCounts(Object.fromEntries(lines.map((l) => [l.variantId, String(shelfOf(l))])))}
+          >
+            Undo
+          </Button>
+        )}
+        <Button className="h-11 md:h-8" disabled={busy !== null || dirty.length === 0} onClick={saveAll}>
+          <ButtonSpinner pending={busy === "all"} />
+          Save changes
+        </Button>
+      </div>
+      <div className="overflow-x-auto">
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Item</TableHead>
-            <TableHead className="hidden text-right md:table-cell">Held for orders</TableHead>
+            {heads?.item ?? <TableHead>Item</TableHead>}
+            {heads?.held ?? <TableHead className="hidden text-right md:table-cell">Held for orders</TableHead>}
+            {heads?.free ?? <TableHead className="hidden text-right md:table-cell">Free to sell</TableHead>}
             <TableHead className="hidden md:table-cell">On the shelf</TableHead>
             <TableHead className="hidden md:table-cell">Cash on delivery</TableHead>
-            <TableHead className="hidden w-[1%] md:table-cell" />
+            <TableHead className="hidden w-px md:table-cell" />
           </TableRow>
         </TableHeader>
         <TableBody>
-          {lines.map((l) => {
+          {shown.length === 0 && (
+            <TableRow>
+              <TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">
+                No line matches that search
+              </TableCell>
+            </TableRow>
+          )}
+          {shown.map((l) => {
+            const held = heldOf(l);
+            const changed = counts[l.variantId] !== String(shelfOf(l));
             const shelf = (
-              <Input
-                aria-label={`${l.label} on the shelf`}
-                inputMode="numeric"
-                className="w-24"
-                value={counts[l.variantId]}
-                onChange={(e) => setCounts((c) => ({ ...c, [l.variantId]: e.target.value.replace(/\D/g, "") }))}
-              />
+              <span className="inline-flex items-center gap-2">
+                <Input
+                  aria-label={`${l.label} on the shelf`}
+                  inputMode="numeric"
+                  className={changed ? "w-24 border-pn-green-700 ring-1 ring-pn-green-700/30" : "w-24"}
+                  value={counts[l.variantId]}
+                  onChange={(e) => setCounts((c) => ({ ...c, [l.variantId]: e.target.value.replace(/\D/g, "") }))}
+                />
+                {changed && counts[l.variantId] !== "" && (
+                  <span className="text-xs text-muted-foreground">{Math.max(0, Number(counts[l.variantId]) - held)} free to sell</span>
+                )}
+              </span>
             );
             const cod = (
               <label className="inline-flex items-center gap-2 text-sm">
@@ -106,23 +186,6 @@ export function StockTable({
                 <span className={outletCod ? "" : "text-muted-foreground line-through"}>{l.codEnabled ? "COD" : "Online only"}</span>
               </label>
             );
-            const save = (
-              <Button
-                variant="outline"
-                className="h-11 md:h-8"
-                disabled={busy !== null}
-                onClick={() =>
-                  run(
-                    l.variantId,
-                    () => setOutletStock(slug, l.variantId, Number(counts[l.variantId] || 0)),
-                    `${l.label}: saved`
-                  )
-                }
-              >
-                <ButtonSpinner pending={busy === l.variantId} />
-                Save
-              </Button>
-            );
             return (
               <TableRow key={l.variantId}>
                 <TableCell className="whitespace-normal">
@@ -135,24 +198,38 @@ export function StockTable({
                       </span>
                     )}
                     {l.low && <span>Running low</span>}
-                    {l.reserved > 0 && <span className="md:hidden">{l.reserved} held for orders</span>}
+                    <span className="md:hidden">
+                      {held > 0 ? `${held} held for orders · ` : ""}
+                      {l.available} free to sell
+                    </span>
+                    <Link href={`/outlet/${slug}/stock/history?item=${l.variantId}`} className="underline-offset-2 hover:underline md:hidden">
+                      History
+                    </Link>
                   </span>
                   {/* Phones: the count, COD and Save sit under the name instead of off the right edge. */}
                   <div className="mt-3 flex flex-wrap items-center gap-3 md:hidden">
                     {shelf}
-                    {save}
                     {cod}
                   </div>
                 </TableCell>
-                <TableCell className="hidden text-right tabular-nums md:table-cell">{l.reserved}</TableCell>
+                <TableCell className="hidden text-right tabular-nums md:table-cell">{held}</TableCell>
+                <TableCell className="hidden text-right tabular-nums md:table-cell">{l.available}</TableCell>
                 <TableCell className="hidden md:table-cell">{shelf}</TableCell>
                 <TableCell className="hidden md:table-cell">{cod}</TableCell>
-                <TableCell className="hidden md:table-cell">{save}</TableCell>
+                <TableCell className="hidden pr-5 md:table-cell">
+                  <Link
+                    href={`/outlet/${slug}/stock/history?item=${l.variantId}`}
+                    className="text-sm text-pn-neutral-650 underline-offset-2 hover:text-foreground hover:underline"
+                  >
+                    History
+                  </Link>
+                </TableCell>
               </TableRow>
             );
           })}
         </TableBody>
       </Table>
+      </div>
     </div>
   );
 }

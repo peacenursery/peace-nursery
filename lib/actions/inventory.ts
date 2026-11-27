@@ -1,10 +1,11 @@
 "use server";
 
+import { logStock, STOCK_MOVE_KINDS } from "@/lib/stock-ledger";
 import { prisma } from "@/lib/prisma";
 import { cellsCoveringDisk, DEFAULT_H3_RESOLUTION } from "@/lib/h3";
 import { notifyBackInStock } from "@/lib/actions/wishlist-alerts";
 import { requirePermission } from "@/lib/auth-guard";
-import { createAuditLog } from "@/lib/actions/audit";
+import { recordAudit as createAuditLog } from "@/lib/audit";
 import { invalidateLocations, invalidateStock } from "@/lib/cache/invalidate";
 import { idSchema, pageSlice } from "@/lib/validation";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
@@ -15,6 +16,7 @@ import {
   serviceAreaInputSchema,
 } from "@/lib/validation/inventory";
 import { guardInput } from "@/lib/validation/request-guard";
+import { rerouteOutletOffers } from "@/lib/deliveries";
 
 // ─── Stock ──────────────────────────────────────
 
@@ -106,7 +108,7 @@ export async function adjustInventory(
   adjustment: number,
   reason?: string
 ) {
-  await requirePermission("inventory", "adjust");
+  const session = await requirePermission("inventory", "adjust");
   const parsed = guardInput(adjustInventorySchema, {
     variantId,
     outletId,
@@ -125,14 +127,27 @@ export async function adjustInventory(
 
   if (!inventory) throw new Error("Inventory record not found");
 
-  const newAvailable = inventory.available + parsed.adjustment;
-  if (newAvailable < 0) throw new Error("Cannot reduce below zero");
-
-  // Counting the stock is confirming it (PRD §5.1 rule 10).
-  const updated = await prisma.inventory.update({
-    where: { id: inventory.id },
-    data: { available: newAvailable, confirmedAt: new Date() },
+  // An increment, not a write of read-value + adjustment: an order reserving
+  // stock between the read and the write would otherwise be overwritten and
+  // the item oversold. The guard keeps it from going below zero.
+  const won = await prisma.inventory.updateMany({
+    where: { id: inventory.id, available: { gte: -parsed.adjustment } },
+    // Counting the stock is confirming it (PRD §5.1 rule 10).
+    data: { available: { increment: parsed.adjustment }, confirmedAt: new Date() },
   });
+  if (won.count === 0) throw new Error("Cannot reduce below zero");
+  await logStock(prisma, [
+    {
+      outletId: parsed.outletId,
+      variantId: parsed.variantId,
+      change: parsed.adjustment,
+      kind: STOCK_MOVE_KINDS.ADJUST,
+      userId: session.user.id,
+      note: parsed.reason ?? null,
+    },
+  ]);
+  const updated = await prisma.inventory.findUniqueOrThrow({ where: { id: inventory.id } });
+  const newAvailable = updated.available;
 
   // Stock adjustments are the classic thing to want to trace afterwards —
   // "who wrote off twenty units and why".
@@ -271,6 +286,10 @@ export async function updateOutlet(id: string, data: OutletInput) {
   });
 
   invalidateLocations();
+  // Suspended (or otherwise closed): offers it hasn't accepted go to the next outlet.
+  if (existing.status === "ACTIVE" && outlet.status !== "ACTIVE") {
+    await rerouteOutletOffers(outlet.id, outlet.status === "SUSPENDED" ? "Store suspended" : "Store closed");
+  }
   return outlet;
 }
 

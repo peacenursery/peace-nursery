@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useCloseDialog } from "@/components/shared/action-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,7 @@ export function ListingForm({
   const [available, setAvailable] = useState(initial ? String(initial.available) : "0");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+  const close = useCloseDialog();
   const chosen = choices.find((c) => c.id === variantId);
 
   function submit(e: React.FormEvent) {
@@ -62,6 +64,7 @@ export function ListingForm({
         toast.success(
           listingStatus === "PENDING" ? "Sent to the catalogue team for review" : "Listing saved"
         );
+        close?.();
         if (!initial) {
           setVariantId("");
           setSupplyPrice("");
@@ -128,7 +131,7 @@ export function ListingForm({
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor={`${idPrefix}-stock`}>In stock</Label>
+          <Label htmlFor={`${idPrefix}-stock`}>On the shelf</Label>
           <Input
             id={`${idPrefix}-stock`}
             inputMode="numeric"

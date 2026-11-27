@@ -18,6 +18,8 @@ import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { ActivityTimeline, DetailTabs, Facts, TextLink, Thumb, dateTime, inr } from "@/components/admin/detail-blocks";
 import { Button } from "@/components/ui/button";
 import { OrderStatusDropdown } from "@/components/admin/order-status-dropdown";
+import { DeliveryOverride } from "@/components/admin/delivery-override";
+import { reassignOptions } from "@/lib/coverage";
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatDate } from "@/lib/utils";
 
@@ -67,6 +69,7 @@ export default async function AdminOrderPage(props: {
           outlet: { select: { id: true, name: true, type: true } },
           rider: { select: { id: true, name: true, phone: true } },
           cashCollection: true,
+          items: { where: { cancelledAt: null }, select: { kind: true } },
         },
       },
       returnRequests: { orderBy: { createdAt: "desc" } },
@@ -77,6 +80,15 @@ export default async function AdminOrderPage(props: {
     },
   });
   if (!order) notFound();
+
+  // Deliveries an operator can still move or cancel from this page.
+  const MOVABLE = ["ON_HOLD", "OFFERED", "ACCEPTED", "PREPARING", "READY", "DELIVERY_FAILED"];
+  const [canReassign, canCancel] = await Promise.all([can("order", "reassign"), can("order", "cancel")]);
+  const movable = order.deliveries.filter((d) => MOVABLE.includes(d.status));
+  const moveOptions =
+    tab === "deliveries" && canReassign && movable.length
+      ? await reassignOptions(movable.map((d) => ({ id: d.id, outletId: d.outletId, order: { address: order.address } })))
+      : new Map<string, Array<{ id: string; label: string }>>();
 
   const deliveryIds = order.deliveries.map((d) => d.id);
   const [canUpdate, canSeeUsers, canSeeOutlets, canSeeSupport, audits, sellers] = await Promise.all([
@@ -161,7 +173,7 @@ export default async function AdminOrderPage(props: {
               id: `c-${d.cashCollection.id}`,
               at: d.cashCollection.createdAt,
               kind: "cash" as const,
-              who: d.rider?.name ?? "The rider",
+              who: d.rider?.name ?? "The delivery person",
               what: `collected ${inr(d.cashCollection.amount)} ${d.cashCollection.mode === "CASH" ? "in cash" : "by UPI"}`,
             },
             ...(d.cashCollection.depositedAt
@@ -171,7 +183,7 @@ export default async function AdminOrderPage(props: {
                     at: d.cashCollection.depositedAt,
                     kind: "cash" as const,
                     who: name(d.cashCollection.confirmedBy),
-                    what: `confirmed the rider handed in ${inr(d.cashCollection.amount)}`,
+                    what: `confirmed the delivery person handed in ${inr(d.cashCollection.amount)}`,
                   },
                 ]
               : []),
@@ -347,7 +359,7 @@ export default async function AdminOrderPage(props: {
                 <Panel
                   key={d.id}
                   title={`${order.deliveries.length > 1 ? `Parcel ${parcelNo.get(d.id)} · ` : "Delivery · "}${d.outlet?.name ?? "No outlet yet"}`}
-                  description={`${d.mode === "COURIER" ? "Courier" : "Local rider"} · created ${dateTime(d.createdAt)}`}
+                  description={`${d.mode === "COURIER" ? "Courier" : "Local delivery person"} · created ${dateTime(d.createdAt)}`}
                   actions={<StatusPill status={d.status} label={DELIVERY_STATUS_LABELS[d.status]} />}
                 >
                   <Facts
@@ -365,13 +377,13 @@ export default async function AdminOrderPage(props: {
                         ) : null,
                       ],
                       [
-                        "Rider",
+                        "Delivery person",
                         d.rider ? (
                           <>
                             {canSeeOutlets ? (
-                              <TextLink href={`/admin/riders/${d.rider.id}`}>{d.rider.name ?? "Rider"}</TextLink>
+                              <TextLink href={`/admin/riders/${d.rider.id}`}>{d.rider.name ?? "Delivery person"}</TextLink>
                             ) : (
-                              (d.rider.name ?? "Rider")
+                              (d.rider.name ?? "Delivery person")
                             )}
                             {d.rider.phone && <span className="text-muted-foreground"> · {d.rider.phone}</span>}
                           </>
@@ -397,7 +409,7 @@ export default async function AdminOrderPage(props: {
                                 ? "paid to the gateway"
                                 : d.cashCollection.depositedAt
                                   ? `handed in ${dateTime(d.cashCollection.depositedAt)}`
-                                  : "still with the rider"
+                                  : "still with the delivery person"
                             }`
                           : null,
                       ],
@@ -406,6 +418,16 @@ export default async function AdminOrderPage(props: {
                       [d.status === "REJECTED" ? "Passed on" : "Closed", d.closeReason],
                     ]}
                   />
+                  {MOVABLE.includes(d.status) && (canReassign || canCancel) && (
+                    <div className="mt-4 border-t pt-4">
+                      <DeliveryOverride
+                        deliveryId={d.id}
+                        outlets={d.items.some((i) => i.kind === "OUTLET") ? [] : (moveOptions.get(d.id) ?? [])}
+                        canReassign={canReassign}
+                        canCancel={canCancel}
+                      />
+                    </div>
+                  )}
                 </Panel>
               ))
             ))}

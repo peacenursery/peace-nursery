@@ -147,6 +147,11 @@ export interface CommerceContext {
   dateTime: Date;
   couponCode?: string;
   /**
+   * More codes to apply with `couponCode`: at most one of Peace Nursery's and
+   * one per shop. calculateCheckout drops the rest with a reason.
+   */
+  couponCodes?: string[];
+  /**
    * Peace Points the customer wants to spend on this cart. A request, not a
    * grant: calculateCheckout resolves it against the live ledger balance and
    * the cap, so a tampered client value can only ever redeem what the
@@ -284,4 +289,8 @@ export interface CheckoutResult {
   couponOutletId?: string;
   /** That shop's coupon per line, in paise, by variantId (OrderItem.outletDiscount). */
   couponLineDiscounts?: Record<string, number>;
+  /** Shops' coupons applied (Order.shopCouponCodes); `couponCode` is Peace Nursery's when there is one. */
+  shopCouponCodes?: string[];
+  /** Every applied code with what it took off, in paise — one redemption each. */
+  couponsApplied?: Array<{ code: string; discount: number; outletId?: string }>;
 }

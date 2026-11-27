@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import type { DashboardStats } from "@/lib/types";
 import { requirePermission } from "@/lib/auth-guard";
+import { istDay, istDayStart } from "@/lib/datetime";
 
 export async function getDashboardStats(): Promise<DashboardStats> {
   await requirePermission("analytics", "read");
@@ -29,8 +30,8 @@ export async function getDashboardStats(): Promise<DashboardStats> {
 
 export async function getRevenueByDay(days = 30) {
   await requirePermission("analytics", "read");
-  const startDate = new Date();
-  startDate.setDate(startDate.getDate() - days);
+  // Days are India's: an order at 1 am IST belongs to that day, not UTC's day before.
+  const startDate = istDayStart(Date.now(), days);
 
   const orders = await prisma.order.findMany({
     where: {
@@ -43,7 +44,7 @@ export async function getRevenueByDay(days = 30) {
 
   const dailyRevenue: Record<string, number> = {};
   for (const order of orders) {
-    const day = order.createdAt.toISOString().split("T")[0];
+    const day = istDay(order.createdAt);
     dailyRevenue[day] = (dailyRevenue[day] ?? 0) + Number(order.total);
   }
 

@@ -2,11 +2,14 @@ export const dynamic = "force-dynamic"
 
 import { notFound } from "next/navigation"
 import { prisma } from "@/lib/prisma"
-import { getProductById } from "@/lib/actions/products"
+import { getProductById } from "@/lib/products"
 import { getAllCategories } from "@/lib/actions/categories"
 import { getProductMarketPrices } from "@/lib/actions/markets"
 import { ProductForm } from "@/components/admin/product-form"
-import { PageHeader } from "@/components/admin/page-header";
+import { PageHeader, Panel } from "@/components/admin/page-header";
+import { ProductHistory } from "@/components/shared/product-history";
+import { ProductChargesForm, ProductCommissionForm } from "@/components/admin/commission-fields";
+import { describeProductTerms, draftOf } from "@/lib/commission";
 import { CityPricesPanel } from "@/components/admin/city-prices-panel";
 import { StatusPill } from "@/components/shared/status-pill";
 import { FilterTabs } from "@/components/admin/admin-pagination";
@@ -43,14 +46,25 @@ export default async function EditProductPage(
           param="tab"
           label="Product views"
           allLabel="Details"
-          options={[{ value: "sales", label: "Sales" }]}
-          active={sales ? "sales" : ""}
+          options={[
+            { value: "sales", label: "Sales" },
+            { value: "history", label: "History" },
+          ]}
+          active={sales ? "sales" : searchParams.tab === "history" ? "history" : ""}
           pathname={pathname}
           searchParams={{}}
         />
       )}
     </>
   )
+  if (searchParams.tab === "history") {
+    return (
+      <>
+        {header}
+        <ProductHistory productId={product.id} />
+      </>
+    )
+  }
   if (sales) {
     return (
       <>
@@ -87,6 +101,36 @@ export default async function EditProductPage(
         productTypes={productTypes}
         categories={categories.map((c) => ({ id: c.id, name: c.name }))}
       />
+      <Panel
+        bodyClassName="p-0"
+        title="Commission"
+        description={describeProductTerms(product) ? `Now: ${describeProductTerms(product)}` : product.kind === "PLATFORM" ? "Now: supply price for partners" : undefined}
+      >
+        <ProductCommissionForm
+          productId={product.id}
+          kind={product.kind}
+          initial={draftOf({
+            percent: product.commissionPercent == null ? (product.proposedCommissionPercent == null ? null : Number(product.proposedCommissionPercent)) : Number(product.commissionPercent),
+            flat: product.commissionFlat == null ? null : Number(product.commissionFlat),
+            min: product.commissionMin == null ? null : Number(product.commissionMin),
+            max: product.commissionMax == null ? null : Number(product.commissionMax),
+          })}
+        />
+      </Panel>
+      <Panel
+        bodyClassName="p-0"
+        title="Charges to partners"
+        description={
+          product.kind === "PLATFORM" && product.commissionPercent == null
+            ? "Apply once this product sells on commission; on supply price partners aren't charged these."
+            : "On top of the commission, per order line. Switch one off and new orders aren't charged it."
+        }
+      >
+        <ProductChargesForm
+          productId={product.id}
+          initial={{ gst: product.chargeCommissionGst, tcs: product.chargeTcs, gateway: product.chargeGatewayFee }}
+        />
+      </Panel>
       {cityPrices && (
         <CityPricesPanel markets={cityPrices.markets} variants={cityPrices.variants} />
       )}

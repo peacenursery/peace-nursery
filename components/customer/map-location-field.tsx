@@ -59,7 +59,7 @@ export function MapLocationField({
           <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
             {pinned
               ? `Pinned at ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
-              : "Drag the map or tap “Use my location” to set the spot the rider navigates to"}
+              : "Drag the map or tap “Use my location” to set the spot the delivery person navigates to"}
           </p>
         </div>
 

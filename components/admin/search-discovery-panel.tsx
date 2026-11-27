@@ -8,6 +8,7 @@ import { ButtonSpinner } from "@/components/ui/loaders";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Panel } from "@/components/admin/page-header";
+import { ScaledPreview } from "@/components/admin/scaled-preview";
 import { saveSearchDiscovery } from "@/lib/actions/search-discovery";
 import { SearchDiscoveryView } from "@/components/customer/search-discovery-view";
 import { Search } from "lucide-react";
@@ -81,9 +82,12 @@ export function SearchDiscoveryPanel({
     products: (autoProducts ? allProducts.filter((p) => p.isFeatured).slice(0, 3) : pickedProducts).slice(0, SHOWN_PICKS),
   };
 
-  const filtered = allProducts.filter((p) =>
-    p.name.toLowerCase().includes(filter.trim().toLowerCase())
-  );
+  // Picked products pinned on top, in pick order, then the rest A–Z.
+  const q = filter.trim().toLowerCase();
+  const matches = (p: Product) => p.name.toLowerCase().includes(q);
+  const picked = bySlug(allProducts, productSlugs).filter(matches);
+  const filtered = [...picked, ...allProducts.filter((p) => !productSlugs.includes(p.slug) && matches(p))];
+  const pickedCount = picked.length;
 
   function save() {
     startTransition(async () => {
@@ -112,91 +116,85 @@ export function SearchDiscoveryPanel({
         Use this curated set (off = always automatic)
       </label>
 
-      <div className="mt-5 grid gap-6 xl:grid-cols-[minmax(0,1fr)_26rem]">
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">
-            Popular choices — categories ({categorySlugs.length}/8)
-          </p>
-          <div className="max-h-[28rem] space-y-1.5 overflow-y-auto rounded-lg border p-3">
-            {allCategories.map((c) => (
-              <label
-                key={c.id}
-                className="flex items-center gap-2.5 text-sm"
-              >
-                <Checkbox
+      <div className="mt-5 grid gap-6 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_22rem]">
+        <section className="flex min-w-0 flex-col gap-2">
+          <ColumnHeading label="Popular choices · categories" count={`${categorySlugs.length}/8`} />
+          <div className="overflow-hidden rounded-lg border border-pn-neutral-200">
+            <p className="flex h-11 items-center border-b border-pn-neutral-200 bg-pn-ivory px-3 text-xs text-pn-neutral-650">
+              Shown as chips, in the order picked
+            </p>
+            <List>
+              {allCategories.map((c) => (
+                <Row
+                  key={c.id}
                   checked={categorySlugs.includes(c.slug)}
-                  onCheckedChange={() =>
-                    toggle(categorySlugs, setCategorySlugs, c.slug, 8)
-                  }
+                  onToggle={() => toggle(categorySlugs, setCategorySlugs, c.slug, 8)}
+                  label={c.name}
+                  aside={<span className="tabular-nums">{c._count.products}</span>}
                 />
-                <span className="flex-1">{c.name}</span>
-                <span className="text-xs tabular-nums text-muted-foreground">
-                  {c._count.products}
-                </span>
-              </label>
-            ))}
+              ))}
+            </List>
           </div>
-        </div>
+        </section>
 
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">
-            Our picks — products ({productSlugs.length}/12
-            {productSlugs.length > SHOWN_PICKS ? `, only the first ${SHOWN_PICKS} show` : ""})
-          </p>
-          <Input
-            placeholder="Filter products…"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+        <section className="flex min-w-0 flex-col gap-2">
+          <ColumnHeading
+            label="Our picks · products"
+            count={`${productSlugs.length}/12`}
+            note={productSlugs.length > SHOWN_PICKS ? `only the first ${SHOWN_PICKS} show` : undefined}
           />
-          <div className="max-h-[25.5rem] space-y-1.5 overflow-y-auto rounded-lg border p-3">
-            {filtered.map((p) => (
-              <label
-                key={p.id}
-                className="flex items-center gap-2.5 text-sm"
-              >
-                <Checkbox
+          <div className="overflow-hidden rounded-lg border border-pn-neutral-200">
+            <div className="flex h-11 items-center border-b border-pn-neutral-200 bg-pn-ivory px-2">
+              <Input
+                aria-label="Filter products"
+                placeholder="Filter products…"
+                className="h-8 bg-background"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              />
+            </div>
+            <List>
+              {filtered.map((p, i) => (
+                <Row
+                  key={p.id}
                   checked={productSlugs.includes(p.slug)}
-                  onCheckedChange={() =>
-                    toggle(productSlugs, setProductSlugs, p.slug, 12)
-                  }
+                  onToggle={() => toggle(productSlugs, setProductSlugs, p.slug, 12)}
+                  label={p.name}
+                  aside={p.isFeatured ? "featured" : undefined}
+                  divider={i === pickedCount - 1 && i < filtered.length - 1}
                 />
-                <span className="flex-1">{p.name}</span>
-                {p.isFeatured && (
-                  <span className="text-xs text-muted-foreground">featured</span>
-                )}
-              </label>
-            ))}
-            {filtered.length === 0 && (
-              <p className="text-xs text-muted-foreground">No products match.</p>
-            )}
+              ))}
+              {filtered.length === 0 && <p className="flex h-8 items-center text-xs text-muted-foreground">No products match.</p>}
+            </List>
           </div>
-        </div>
-      </div>
+        </section>
 
         {/* What a shopper sees on tapping the search box. */}
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">Preview</p>
-          <div inert className="pn-storefront overflow-hidden rounded-xl bg-background ring-1 ring-border">
-            <div className="flex items-center gap-2 border-b border-border px-4 py-3 text-sm text-muted-foreground">
-              <Search className="size-4" aria-hidden />
-              Search plants, pots, care…
-            </div>
-            <SearchDiscoveryView discover={preview} onCategory={() => {}} onProduct={() => {}} />
+        <section className="flex min-w-0 flex-col gap-2 lg:col-span-2 xl:col-span-1">
+          <ColumnHeading label="Preview" />
+          <div className="w-full max-w-md space-y-2 xl:max-w-none">
+            {/* Drawn at the real dropdown's width and scaled to the column, so it keeps its shape. */}
+            <ScaledPreview width={480} className="rounded-xl">
+              <div className="flex items-center gap-2 border-b border-border px-4 py-3 text-sm text-muted-foreground">
+                <Search className="size-4" aria-hidden />
+                Search plants, pots, care…
+              </div>
+              <SearchDiscoveryView discover={preview} onCategory={() => {}} onProduct={() => {}} />
+            </ScaledPreview>
+            {(autoCategories || autoProducts) && (
+              <p className="text-xs text-muted-foreground">
+                {autoCategories && autoProducts
+                  ? "Both lists are automatic"
+                  : autoCategories
+                    ? "Popular choices are automatic"
+                    : "Our picks are automatic"}
+                : {autoCategories ? "the first 4 categories with products" : ""}
+                {autoCategories && autoProducts ? " and " : ""}
+                {autoProducts ? "3 featured products" : ""}.
+              </p>
+            )}
           </div>
-          {(autoCategories || autoProducts) && (
-            <p className="text-xs text-muted-foreground">
-              {autoCategories && autoProducts
-                ? "Both lists are automatic"
-                : autoCategories
-                  ? "Popular choices are automatic"
-                  : "Our picks are automatic"}
-              : {autoCategories ? "the first 4 categories with products" : ""}
-              {autoCategories && autoProducts ? " and " : ""}
-              {autoProducts ? "3 featured products" : ""}.
-            </p>
-          )}
-        </div>
+        </section>
       </div>
 
       <div className="mt-5 flex justify-end">
@@ -206,5 +204,55 @@ export function SearchDiscoveryPanel({
         </Button>
       </div>
     </Panel>
+  );
+}
+
+function ColumnHeading({ label, count, note }: { label: string; count?: string; note?: string }) {
+  return (
+    <div className="flex h-5 items-baseline justify-between gap-3 text-xs">
+      <p className="font-medium text-pn-neutral-700">{label}</p>
+      {count && (
+        <p className="text-pn-neutral-650 tabular-nums">
+          {note && <span className="mr-1.5 text-pn-warning-ink">{note}</span>}
+          {count}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Exactly 12 rows tall (rows are a fixed 2rem) and snapping to rows, so the
+ * box never rests on half an item.
+ */
+function List({ children }: { children: React.ReactNode }) {
+  return <div className="h-[24rem] snap-y snap-mandatory overflow-y-auto px-1">{children}</div>;
+}
+
+function Row({
+  checked,
+  onToggle,
+  label,
+  aside,
+  divider,
+}: {
+  checked: boolean;
+  onToggle: () => void;
+  label: string;
+  aside?: React.ReactNode;
+  divider?: boolean;
+}) {
+  return (
+    <label
+      className={`flex h-8 cursor-pointer snap-start items-center gap-2.5 rounded-md px-2 text-sm hover:bg-pn-sage-50 ${
+        divider ? "rounded-b-none border-b border-pn-neutral-200" : ""
+      }`}
+    >
+      <Checkbox checked={checked} onCheckedChange={onToggle} />
+      <span className="min-w-0 flex-1 truncate" title={label}>
+        {label}
+      </span>
+      {aside && <span className="shrink-0 text-xs text-muted-foreground">{aside}</span>}
+    </label>
   );
 }

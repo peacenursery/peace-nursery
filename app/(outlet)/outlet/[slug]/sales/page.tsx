@@ -1,0 +1,204 @@
+export const dynamic = "force-dynamic";
+
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { History } from "lucide-react";
+import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
+import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
+import { istMidnight } from "@/lib/ops-metrics";
+import { daysAgo } from "@/lib/outlet-products";
+import { pageSlice, safeQueryString } from "@/lib/validation";
+import { EmptyRow, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
+import { AdminPagination, FilterTabs } from "@/components/admin/admin-pagination";
+import { SearchInput } from "@/components/admin/search-input";
+import { readSort, SortableHead } from "@/components/admin/sortable-head";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { CounterSaleForm, VoidSaleButton } from "@/components/outlet/counter-sale-form";
+
+const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const when = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const MODE_LABEL: Record<string, string> = { CASH: "Cash", UPI: "UPI", CARD: "Card", OTHER: "Other" };
+
+/**
+ * Sales made in the shop, off the platform. Recording one takes the items off
+ * the shelf count, so online customers are never sold what already left.
+ */
+export default async function CounterSalesPage(props: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { slug } = await props.params;
+  const search = (await props.searchParams) ?? {};
+  const access = await requireOutletPage(slug);
+  if (!outletCan(access, "outlet_stock", "update")) notFound();
+  const outletId = access.outlet.id;
+  const pathname = `/outlet/${slug}/sales`;
+
+  const view = search.view === "voided" ? "voided" : "";
+  const q = safeQueryString(typeof search.search === "string" ? search.search : undefined);
+  const sort = readSort(search, ["when", "total"] as const, ["when", "desc"]);
+  const at = pageSlice(search.page, 50);
+  const csNumber = q?.match(/^cs-?(\d{1,9})$/i)?.[1];
+  const where: Prisma.CounterSaleWhereInput = {
+    outletId,
+    voidedAt: view === "voided" ? { not: null } : null,
+    ...(csNumber
+      ? { number: Number(csNumber) }
+      : q
+        ? {
+            OR: [
+              { customerName: { contains: q, mode: "insensitive" } },
+              { customerPhone: { contains: q } },
+              { items: { some: { name: { contains: q, mode: "insensitive" } } } },
+            ],
+          }
+        : {}),
+  };
+  const live = { outletId, voidedAt: null };
+  const sum = (from: Date) =>
+    prisma.counterSale.aggregate({ where: { ...live, createdAt: { gte: from } }, _sum: { total: true }, _count: true });
+
+  const [stock, sales, total, today, week, month, nVoided] = await Promise.all([
+    prisma.inventory.findMany({
+      where: { outletId },
+      select: { variantId: true, available: true, variant: { select: { name: true, sku: true, price: true, product: { select: { name: true } } } } },
+      orderBy: [{ variant: { product: { name: "asc" } } }, { variant: { sortOrder: "asc" } }],
+    }),
+    prisma.counterSale.findMany({
+      where,
+      include: { items: { select: { name: true, quantity: true } } },
+      orderBy: [sort.key === "total" ? { total: sort.dir } : { createdAt: sort.dir }, { id: "desc" }],
+      skip: at.skip,
+      take: at.take,
+    }),
+    prisma.counterSale.count({ where }),
+    sum(istMidnight()),
+    sum(daysAgo(7)),
+    sum(daysAgo(30)),
+    prisma.counterSale.count({ where: { outletId, voidedAt: { not: null } } }),
+  ]);
+  const people = await prisma.user.findMany({
+    where: { id: { in: [...new Set(sales.map((s) => s.recordedBy))] } },
+    select: { id: true, name: true, email: true },
+  });
+  const who = (id: string) => people.find((p) => p.id === id)?.name ?? people.find((p) => p.id === id)?.email ?? "—";
+  const items = stock.map((s) => ({
+    variantId: s.variantId,
+    label: `${s.variant.product.name} — ${s.variant.name}`,
+    sku: s.variant.sku,
+    available: s.available,
+    price: Number(s.variant.price),
+  }));
+  const canRecord = !access.viewer;
+  const tile = (a: typeof today) => `${rupees(Number(a._sum.total ?? 0))}`;
+  const hint = (a: typeof today) => `${a._count} sale${a._count === 1 ? "" : "s"}`;
+
+  return (
+    <>
+      <PageHeader
+        title="Counter sales"
+        description="Sold something in the shop? Record it here. The items come off your shelf count at once, so nobody online buys what's already gone, and every unit shows in the stock history."
+        actions={
+          <Button variant="outline" size="sm" asChild>
+            <Link href={`/outlet/${slug}/stock/history`}>
+              <History data-icon="inline-start" />
+              Stock history
+            </Link>
+          </Button>
+        }
+      />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <StatTile label="Today" value={tile(today)} hint={hint(today)} />
+        <StatTile label="Last 7 days" value={tile(week)} hint={hint(week)} />
+        <StatTile label="Last 30 days" value={tile(month)} hint={hint(month)} />
+      </div>
+
+      {canRecord && (
+        <Panel title="Record a sale" description="Find each item, set how many, choose how they paid." bodyClassName="p-0">
+          {items.length === 0 ? (
+            <EmptyRow message="Nothing in stock here yet" hint="Add products or platform listings first; their stock is what you sell from." />
+          ) : (
+            <CounterSaleForm slug={slug} items={items} />
+          )}
+        </Panel>
+      )}
+
+      <Panel bodyClassName="p-0">
+        <div className="space-y-3 border-b px-5 py-4">
+          <SearchInput placeholder="CS number, customer or item" label="Search counter sales" />
+          <FilterTabs
+            param="view"
+            label="Sales views"
+            allLabel="Sales"
+            options={[{ value: "voided", label: "Voided", count: nVoided }]}
+            active={view}
+            pathname={pathname}
+            searchParams={search}
+          />
+        </div>
+        {sales.length === 0 ? (
+          <EmptyRow
+            message={q ? "No sale matches that" : view ? "Nothing voided" : "No counter sales yet"}
+            hint={q || view ? undefined : "Sales you record above show up here, newest first."}
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <Table className="min-w-[52rem]">
+              <TableHeader>
+                <TableRow className="bg-pn-neutral-50/70 hover:bg-pn-neutral-50/70">
+                  <TableHead className="pl-5">Sale</TableHead>
+                  <SortableHead label="When" sortKey="when" current={sort} pathname={pathname} searchParams={search} />
+                  <TableHead>Items</TableHead>
+                  <TableHead>Customer</TableHead>
+                  <TableHead>Paid by</TableHead>
+                  <SortableHead label="Total" sortKey="total" current={sort} pathname={pathname} searchParams={search} align="right" />
+                  <TableHead>Recorded by</TableHead>
+                  <TableHead className="pr-5" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {sales.map((s) => {
+                  const units = s.items.reduce((n, i) => n + i.quantity, 0);
+                  return (
+                    <TableRow key={s.id} className={s.voidedAt ? "text-muted-foreground" : undefined}>
+                      <TableCell className="pl-5 font-mono text-xs">CS-{s.number}</TableCell>
+                      <TableCell className="tabular-nums">{when.format(s.createdAt)}</TableCell>
+                      <TableCell className="max-w-72">
+                        <p className={s.voidedAt ? "truncate line-through" : "truncate"} title={s.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}>
+                          {s.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {units} unit{units === 1 ? "" : "s"}
+                          {s.voidedAt ? ` · voided: ${s.voidReason}` : s.note ? ` · ${s.note}` : ""}
+                        </p>
+                      </TableCell>
+                      <TableCell>
+                        {s.customerName || s.customerPhone ? (
+                          <>
+                            <p>{s.customerName ?? "—"}</p>
+                            {s.customerPhone && <p className="text-xs text-muted-foreground">{s.customerPhone}</p>}
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">Walk-in</span>
+                        )}
+                      </TableCell>
+                      <TableCell>{MODE_LABEL[s.paymentMode] ?? s.paymentMode}</TableCell>
+                      <TableCell className="text-right font-medium tabular-nums">{rupees(Number(s.total))}</TableCell>
+                      <TableCell className="text-muted-foreground">{who(s.recordedBy)}</TableCell>
+                      <TableCell className="pr-5 text-right">
+                        {canRecord && !s.voidedAt && <VoidSaleButton slug={slug} saleId={s.id} number={s.number} />}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+        <AdminPagination page={at.page} totalPages={at.pages(total)} total={total} pathname={pathname} searchParams={search} noun={["sale", "sales"]} />
+      </Panel>
+    </>
+  );
+}

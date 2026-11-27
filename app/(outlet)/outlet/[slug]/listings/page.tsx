@@ -1,14 +1,21 @@
 export const dynamic = "force-dynamic";
 
+import { Plus } from "lucide-react";
+import { ActionDialog } from "@/components/shared/action-dialog";
 import { notFound } from "next/navigation";
-import { ChevronDown } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { ListingForm } from "@/components/outlet/listing-form";
-import { AdminPagination } from "@/components/admin/admin-pagination";
-import { pageSlice } from "@/lib/validation";
+import { AdminPagination, FilterTabs } from "@/components/admin/admin-pagination";
+import { SearchInput } from "@/components/admin/search-input";
+import { SortableHead, readSort } from "@/components/admin/sortable-head";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { pageSlice, safeEnum, safeQueryString } from "@/lib/validation";
+import { formatDate } from "@/lib/utils";
+import { committedStock } from "@/lib/stock-ledger";
 
 const LISTING_LABELS: Record<string, string> = {
   PENDING: "In review",
@@ -16,6 +23,8 @@ const LISTING_LABELS: Record<string, string> = {
   REJECTED: "Not approved",
   PAUSED: "Paused",
 };
+const STATUSES = ["PENDING", "APPROVED", "REJECTED", "PAUSED"] as const;
+const SORTS = ["name", "paid", "stock", "status", "updated"] as const;
 
 export default async function OutletListingsPage(props: {
   params: Promise<{ slug: string }>;
@@ -26,27 +35,61 @@ export default async function OutletListingsPage(props: {
   const access = await requireOutletPage(slug);
   if (!outletCan(access, "outlet_listing", "update")) notFound();
   const outletId = access.outlet.id;
-  const listed = { outletId, variant: { product: { kind: "PLATFORM" } } };
-  const at = pageSlice(search.page, 20);
+  const pathname = `/outlet/${slug}/listings`;
 
-  const [listings, total, catalogue] = await Promise.all([
+  const status = safeEnum(search.status, [...STATUSES, ""], "");
+  const q = safeQueryString(search.search, 100);
+  const sort = readSort(search, SORTS, ["updated", "desc"]);
+  const at = pageSlice(search.page, 50);
+
+  const listed: Prisma.InventoryWhereInput = { outletId, variant: { product: { kind: "PLATFORM" } } };
+  const where: Prisma.InventoryWhereInput = {
+    ...listed,
+    ...(status && { listingStatus: status }),
+    ...(q && {
+      variant: {
+        product: { kind: "PLATFORM" },
+        OR: [
+          { name: { contains: q, mode: "insensitive" } },
+          { sku: { contains: q, mode: "insensitive" } },
+          { product: { name: { contains: q, mode: "insensitive" } } },
+        ],
+      },
+    }),
+  };
+  const orderBy: Prisma.InventoryOrderByWithRelationInput[] = [
+    sort.key === "name"
+      ? { variant: { product: { name: sort.dir } } }
+      : sort.key === "paid"
+        ? { supplyPrice: { sort: sort.dir, nulls: "last" } }
+        : sort.key === "stock"
+          ? { available: sort.dir }
+          : sort.key === "status"
+            ? { listingStatus: sort.dir }
+            : { updatedAt: sort.dir },
+    { id: "desc" },
+  ];
+
+  const [listings, total, groups, catalogue] = await Promise.all([
     prisma.inventory.findMany({
-      where: listed,
+      where,
       skip: at.skip,
       take: at.take,
       include: {
         variant: {
           select: {
             name: true,
+            sku: true,
             heightMinCm: true,
             heightMaxCm: true,
             product: { select: { name: true } },
           },
         },
       },
-      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      orderBy,
     }),
-    prisma.inventory.count({ where: listed }),
+    prisma.inventory.count({ where }),
+    prisma.inventory.groupBy({ by: ["listingStatus"], where: listed, _count: { _all: true } }),
     // ponytail: one select of every platform variant. A search box takes its
     // place once the catalogue runs to hundreds.
     prisma.productVariant.findMany({
@@ -66,86 +109,148 @@ export default async function OutletListingsPage(props: {
       orderBy: [{ product: { name: "asc" } }, { sortOrder: "asc" }],
     }),
   ]);
+  // The form edits the shelf count: free + held for orders.
+  const committed = await committedStock(access.outlet.id, listings.map((l) => l.variantId));
+  const counts = new Map(groups.map((g) => [g.listingStatus, g._count._all]));
+  const listedCount = [...counts.values()].reduce((s, n) => s + n, 0);
 
   const band = (v: { heightMinCm: number | null; heightMaxCm: number | null }) =>
     v.heightMinCm !== null && v.heightMaxCm !== null ? `${v.heightMinCm}–${v.heightMaxCm} cm` : null;
+  const head = { current: sort, pathname, searchParams: search };
 
   return (
     <>
       <PageHeader
         title="Platform listings"
         description="Peace Nursery products you stock and deliver. Customers pay Peace Nursery's price; you're paid the supply price you set here. A new listing, or a change to its price or size, goes to the catalogue team first."
+        actions={
+          catalogue.length > 0 && (
+            <ActionDialog
+              label="List a product"
+              icon={<Plus data-icon="inline-start" />}
+              variant="default"
+              title="List a catalogue product"
+              description={`${catalogue.length} catalogue ${catalogue.length === 1 ? "size" : "sizes"} you don't stock yet. Set what you're paid; the catalogue team checks it first.`}
+            >
+              <ListingForm
+                slug={slug}
+                choices={catalogue.map((v) => ({
+                  id: v.id,
+                  label: `${v.product.name} — ${v.name}`,
+                  band: band(v),
+                }))}
+              />
+            </ActionDialog>
+          )
+        }
       />
 
-      {/* Nothing left to list: no panel whose only content says so. */}
-      {catalogue.length > 0 && (
-        <Panel title="List another product">
-          <ListingForm
-            slug={slug}
-            choices={catalogue.map((v) => ({
-              id: v.id,
-              label: `${v.product.name} — ${v.name}`,
-              band: band(v),
-            }))}
-          />
-        </Panel>
-      )}
 
-      <Panel title={`Your listings (${total})`} bodyClassName="p-0">
-        {listings.length === 0 ? (
-          <EmptyRow message="Nothing listed yet" hint="Choose a catalogue product above and set what you're paid for it." />
-        ) : (
-          <ul className="divide-y">
-            {listings.map((row) => (
-              <li key={row.id}>
-                {/* The whole row opens the form; the current terms show without opening it. */}
-                <details className="group">
-                  <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 hover:bg-muted/40">
-                    <span className="min-w-0 space-y-1">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium">
-                          {row.variant.product.name} — {row.variant.name}
-                        </span>
-                        <StatusPill status={row.listingStatus} label={LISTING_LABELS[row.listingStatus]} />
-                      </span>
-                      <span className="block text-sm text-muted-foreground">
-                        You&apos;re paid ₹{Number(row.supplyPrice ?? 0).toLocaleString("en-IN")} · {row.available} in stock
-                      </span>
-                      {row.listingStatus === "REJECTED" && row.reviewNote && (
-                        <span className="block text-sm text-muted-foreground">Catalogue team: {row.reviewNote}</span>
-                      )}
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-primary">
-                      Change
-                      <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
-                    </span>
-                  </summary>
-                  <div className="px-5 pb-5">
-                    <ListingForm
-                      slug={slug}
-                      choices={[{ id: row.variantId, label: row.variant.name, band: band(row.variant) }]}
-                      initial={{
-                        variantId: row.variantId,
-                        supplyPrice: Number(row.supplyPrice ?? 0),
-                        actualHeightCm: row.actualHeightCm,
-                        photos: row.listingPhotos,
-                        available: row.available,
-                      }}
-                    />
-                  </div>
-                </details>
-              </li>
-            ))}
-          </ul>
+      <Panel title="Your listings" bodyClassName="p-0">
+        {listedCount > 0 && (
+          <div className="space-y-3 border-y border-border px-5 py-4">
+            <SearchInput placeholder="Product, size or SKU…" label="Search listings" />
+            <FilterTabs
+              param="status"
+              label="Filter by status"
+              options={STATUSES.map((s) => ({ value: s, label: LISTING_LABELS[s], count: counts.get(s) ?? 0 }))}
+              active={status}
+              pathname={pathname}
+              searchParams={search}
+            />
+          </div>
         )}
-        <AdminPagination
-          page={at.page}
-          totalPages={at.pages(total)}
-          total={total}
-          pathname={`/outlet/${slug}/listings`}
-          searchParams={search}
-          noun={["listing", "listings"]}
-        />
+        {listings.length === 0 ? (
+          listedCount > 0 ? (
+            <EmptyRow message="No listings match that" hint="Clear the search or the status filter to see everything." />
+          ) : (
+            <EmptyRow message="Nothing listed yet" hint="Use “List a product” to choose a catalogue product and set what you're paid for it." />
+          )
+        ) : (
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <SortableHead label="Product" sortKey="name" {...head} />
+                  <TableHead className="hidden md:table-cell">Size</TableHead>
+                  <SortableHead label="You're paid" sortKey="paid" align="right" {...head} />
+                  <SortableHead label="Free to sell" sortKey="stock" align="right" {...head} />
+                  <SortableHead label="Status" sortKey="status" {...head} />
+                  <SortableHead label="Updated" sortKey="updated" align="right" className="hidden md:table-cell" {...head} />
+                  <TableHead>
+                    <span className="sr-only">Change</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {listings.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell>
+                      <p className="max-w-72 min-w-40 font-medium whitespace-normal">{row.variant.product.name}</p>
+                      <p className="text-xs text-pn-neutral-650"><span className="md:hidden">{row.variant.name} · </span><span className="font-mono">{row.variant.sku}</span></p>
+                      {row.listingStatus === "REJECTED" && row.reviewNote && (
+                        <p className="max-w-72 truncate text-xs text-pn-neutral-650" title={row.reviewNote}>
+                          Catalogue team: {row.reviewNote}
+                        </p>
+                      )}
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      {row.variant.name}
+                      {(band(row.variant) || row.actualHeightCm) && (
+                        <p className="text-xs text-pn-neutral-650">
+                          {[band(row.variant), row.actualHeightCm && `yours ${row.actualHeightCm} cm`].filter(Boolean).join(" · ")}
+                        </p>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      ₹{Number(row.supplyPrice ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                    </TableCell>
+                    <TableCell
+                      className={`text-right tabular-nums ${row.available === 0 ? "font-medium text-pn-warning-ink" : ""}`}
+                    >
+                      {row.available}
+                    </TableCell>
+                    <TableCell>
+                      <StatusPill
+                        status={row.listingStatus === "PENDING" ? "PENDING_REVIEW" : row.listingStatus}
+                        label={LISTING_LABELS[row.listingStatus]}
+                      />
+                    </TableCell>
+                    <TableCell className="hidden text-right text-pn-neutral-650 tabular-nums md:table-cell">{formatDate(row.updatedAt)}</TableCell>
+                    <TableCell className="w-[1%] text-right">
+                      <ActionDialog
+                        label="Change"
+                        variant="ghost"
+                        title={`${row.variant.product.name} — ${row.variant.name}`}
+                        description="A new price or size goes to the catalogue team first; stock changes apply at once."
+                      >
+                      <ListingForm
+                        slug={slug}
+                        choices={[{ id: row.variantId, label: row.variant.name, band: band(row.variant) }]}
+                        initial={{
+                          variantId: row.variantId,
+                          supplyPrice: Number(row.supplyPrice ?? 0),
+                          actualHeightCm: row.actualHeightCm,
+                          photos: row.listingPhotos,
+                          available: row.available + row.reserved + (committed.get(row.variantId) ?? 0),
+                        }}
+                      />
+                      </ActionDialog>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            <AdminPagination
+              page={at.page}
+              totalPages={at.pages(total)}
+              total={total}
+              pathname={pathname}
+              searchParams={search}
+              noun={["listing", "listings"]}
+            />
+          </>
+        )}
       </Panel>
     </>
   );

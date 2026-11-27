@@ -76,7 +76,7 @@ async function main() {
     { name: "Outlet Owner", slug: "OUTLET_OWNER", scope: "OUTLET", description: "Runs one outlet" },
     { name: "Outlet Manager", slug: "OUTLET_MANAGER", scope: "OUTLET", description: "Day-to-day outlet operations" },
     { name: "Outlet Staff", slug: "OUTLET_STAFF", scope: "OUTLET", description: "Packing and stock" },
-    { name: "Rider", slug: "RIDER", scope: "OUTLET", description: "Delivers for one outlet" },
+    { name: "Delivery person", slug: "RIDER", scope: "OUTLET", description: "Delivers for one outlet" },
   ];
   const roles = await Promise.all(
     roleDefs.map((role) =>

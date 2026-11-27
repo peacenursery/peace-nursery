@@ -6,7 +6,12 @@ import { Thumb } from "@/components/admin/detail-blocks";
 import { prisma } from "@/lib/prisma";
 import { can, requireAdminOrRedirect } from "@/lib/auth-guard";
 import { listingMargins } from "@/lib/viability";
-import { ADMIN_ITEMS_PER_PAGE, MIN_CONTRIBUTION_MARGIN_RUPEES } from "@/lib/constants";
+import {
+  ADMIN_ITEMS_PER_PAGE,
+  MIN_CONTRIBUTION_MARGIN_RUPEES,
+  OUTLET_COUPON_AUTO_APPROVE_MAX_FLAT,
+  OUTLET_COUPON_AUTO_APPROVE_MAX_PERCENT,
+} from "@/lib/constants";
 import { pageSlice } from "@/lib/validation";
 import { AdminPagination } from "@/components/admin/admin-pagination";
 import { Notice, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
@@ -14,6 +19,7 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { Button } from "@/components/ui/button";
 import { ReviewDecision } from "@/components/admin/review-decision";
 import { formatDate } from "@/lib/utils";
+import { describeProductTerms } from "@/lib/commission";
 
 type AreaPayload = {
   name: string;
@@ -32,7 +38,11 @@ type ProductPayload = { name: string; shortDescription?: string | null; images?:
 export default async function ApprovalsPage(props: PageProps<"/admin/approvals">) {
   await requireAdminOrRedirect();
   const searchParams = (await props.searchParams) ?? {};
-  const [canPublish, canOutlet] = await Promise.all([can("product", "publish"), can("outlet", "update")]);
+  const [canPublish, canOutlet, canSuspend] = await Promise.all([
+    can("product", "publish"),
+    can("outlet", "update"),
+    can("outlet", "suspend"),
+  ]);
 
   // Each queue pages on its own: ?appsPage=, ?productsPage=, ?listingsPage=, ?requestsPage=.
   const at = {
@@ -47,7 +57,7 @@ export default async function ApprovalsPage(props: PageProps<"/admin/approvals">
   const requestsWhere = {
     status: "PENDING",
     kind: {
-      in: [...(canOutlet ? ["SERVICE_AREA"] : []), ...(canPublish ? ["OUTLET_PRODUCT_EDIT"] : [])],
+      in: [...(canOutlet ? ["SERVICE_AREA"] : []), ...(canPublish ? ["OUTLET_PRODUCT_EDIT", "COMMISSION"] : [])],
     },
   };
 
@@ -109,14 +119,32 @@ export default async function ApprovalsPage(props: PageProps<"/admin/approvals">
     prisma.changeRequest.count({ where: requestsWhere }),
   ]);
 
+  // Shops' big coupons, waiting to go live (lib/actions/outlet-coupons.ts).
+  const shopCoupons = canOutlet
+    ? await prisma.commerceRule.findMany({
+        where: { type: "COUPON_RULE", status: "PENDING_APPROVAL", ownerOutletId: { not: null } },
+        select: {
+          id: true,
+          actions: true,
+          maximumDiscount: true,
+          conditions: true,
+          couponCode: { select: { code: true } },
+          ownerOutlet: { select: { id: true, name: true } },
+        },
+        orderBy: { createdAt: "asc" },
+        take: 50,
+      })
+    : [];
+
   const margins = await Promise.all(
     listings.map((l) => listingMargins(l.variant.id, Number(l.supplyPrice ?? 0)))
   );
   const editedProducts = await prisma.product.findMany({
     where: { id: { in: requests.filter((r) => r.targetId).map((r) => r.targetId!) } },
-    select: { id: true, name: true },
+    select: { id: true, name: true, commissionPercent: true, commissionFlat: true, commissionMin: true, commissionMax: true },
   });
   const productName = new Map(editedProducts.map((p) => [p.id, p.name]));
+  const productTerms = new Map(editedProducts.map((p) => [p.id, describeProductTerms(p)]));
 
   return (
     <>
@@ -131,8 +159,11 @@ export default async function ApprovalsPage(props: PageProps<"/admin/approvals">
         {canPublish && <StatTile label="New outlet products" value={productsTotal} href="#products" tone={productsTotal ? "warning" : "default"} />}
         {canPublish && <StatTile label="Partner listings" value={listingsTotal} href="#listings" tone={listingsTotal ? "warning" : "default"} />}
         <StatTile label="Outlet requests" value={requestsTotal} href="#requests" tone={requestsTotal ? "warning" : "default"} />
+        {canOutlet && shopCoupons.length > 0 && (
+          <StatTile label="Shop coupons" value={shopCoupons.length} href="#coupons" tone="warning" />
+        )}
       </div>
-      {appsTotal + productsTotal + listingsTotal + requestsTotal === 0 && (
+      {appsTotal + productsTotal + listingsTotal + requestsTotal + shopCoupons.length === 0 && (
         <Notice tone="success">All caught up: nothing is waiting on a decision.</Notice>
       )}
 
@@ -140,7 +171,7 @@ export default async function ApprovalsPage(props: PageProps<"/admin/approvals">
         <section id="applications" className="scroll-mt-20">
         <Panel
           title={`Nursery applications (${appsTotal})`}
-          description="Visit, check the plants and paperwork, then set the outlet Active and give it a delivery area."
+          description="Visit, check the plants and paperwork, then approve. Its delivery-area requests show under Outlet requests below."
           bodyClassName="p-0"
         >
           {applications.length === 0 ? (
@@ -158,11 +189,14 @@ export default async function ApprovalsPage(props: PageProps<"/admin/approvals">
                       {o.phone ? ` · ${o.phone}` : ""} · applied {formatDate(o.createdAt)}
                     </p>
                   </div>
-                  <Button size="sm" variant="outline" asChild>
-                    <Link href={`/admin/outlets/${o.id}`}>
-                      Review<span className="sr-only"> {o.name}</span>
-                    </Link>
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button size="sm" variant="ghost" asChild>
+                      <Link href={`/admin/outlets/${o.id}`}>
+                        Details<span className="sr-only"> of {o.name}</span>
+                      </Link>
+                    </Button>
+                    {canSuspend && <ReviewDecision kind="application" id={o.id} />}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -204,7 +238,11 @@ export default async function ApprovalsPage(props: PageProps<"/admin/approvals">
                       </p>
                     </div>
                   </div>
-                  <ReviewDecision kind="product" id={p.id} />
+                  <ReviewDecision
+                    kind="product"
+                    id={p.id}
+                    offeredCommission={p.proposedCommissionPercent ?? p.commissionPercent ?? null}
+                  />
                 </li>
               ))}
             </ul>
@@ -308,6 +346,36 @@ export default async function ApprovalsPage(props: PageProps<"/admin/approvals">
         </section>
       )}
 
+      {shopCoupons.length > 0 && (
+        <section id="coupons" className="scroll-mt-20">
+          <Panel
+            title={`Shop coupons (${shopCoupons.length})`}
+            description={`Big discounts (over ${OUTLET_COUPON_AUTO_APPROVE_MAX_PERCENT}% or ₹${OUTLET_COUPON_AUTO_APPROVE_MAX_FLAT} off) wait here. The shop pays for the discount; it also lowers our commission.`}
+            bodyClassName="p-0"
+          >
+            <ul className="divide-y">
+              {shopCoupons.map((c) => {
+                const a = c.actions as { type: string; value: number };
+                const min = (c.conditions as { rules?: Array<{ value: number }> }).rules?.[0]?.value;
+                return (
+                  <li key={c.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+                    <div>
+                      <p className="font-mono font-semibold">{c.couponCode?.code}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {c.ownerOutlet?.name} · {a.type === "PERCENT_DISCOUNT" ? `${a.value}% off` : `₹${a.value} off`}
+                        {c.maximumDiscount !== null ? `, up to ₹${Number(c.maximumDiscount)}` : ""}
+                        {min ? ` · on ₹${min / 100}+` : ""}
+                      </p>
+                    </div>
+                    <ReviewDecision kind="coupon" id={c.id} />
+                  </li>
+                );
+              })}
+            </ul>
+          </Panel>
+        </section>
+      )}
+
       <section id="requests" className="scroll-mt-20">
       <Panel title={`Outlet requests (${requestsTotal})`} bodyClassName="p-0">
         {requests.length === 0 ? (
@@ -323,6 +391,10 @@ export default async function ApprovalsPage(props: PageProps<"/admin/approvals">
                         a.pincodes.length ? a.pincodes.join(", ") : "no pincodes"
                       }${a.radiusKm ? `, within ${a.radiusKm} km` : ""}, ${a.etaDaysMin}–${a.etaDaysMax} days`;
                     })()
+                  : r.kind === "COMMISSION"
+                    ? `Commission on “${productName.get(r.targetId ?? "") ?? "product"}”: now ${
+                        productTerms.get(r.targetId ?? "") ?? "not set"
+                      }, offers ${(r.payload as { percent: number }).percent}%`
                   : (() => {
                       const p = r.payload as ProductPayload;
                       return `Edit “${productName.get(r.targetId ?? "") ?? "product"}” → “${p.name}”${
@@ -337,7 +409,11 @@ export default async function ApprovalsPage(props: PageProps<"/admin/approvals">
                     </EntityPeek>
                     <p className="text-sm text-muted-foreground">{summary}</p>
                   </div>
-                  <ReviewDecision kind="request" id={r.id} />
+                  <ReviewDecision
+                    kind="request"
+                    id={r.id}
+                    {...(r.kind === "COMMISSION" ? { offeredCommission: (r.payload as { percent: number }).percent } : {})}
+                  />
                 </li>
               );
             })}

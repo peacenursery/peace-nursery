@@ -1,8 +1,11 @@
 import "server-only";
+import { logStock, STOCK_MOVE_KINDS } from "@/lib/stock-ledger";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { RESERVATION_TIMEOUT_MINUTES } from "@/lib/constants";
 import { notifyOutletTeam, notifyStaff } from "@/lib/notify";
+import { releaseOrderBenefits } from "@/lib/order-status";
+import { closeUnpaidCheckout } from "@/lib/confirm-payment";
 
 type TxClient = Prisma.TransactionClient;
 
@@ -293,11 +296,24 @@ export async function releaseOrderInventory(orderId: string): Promise<void> {
       select: {
         inventoryStatus: true,
         stockMovements: {
-          select: { variantId: true, outletId: true, quantity: true },
+          select: { variantId: true, outletId: true, quantity: true, deliveryId: true },
         },
       },
     });
     if (!order || order.inventoryStatus === "RELEASED") return;
+    if (order.inventoryStatus === "RESERVED" || order.inventoryStatus === "CAPTURED") {
+      await logStock(
+        tx,
+        order.stockMovements.map((m) => ({
+          outletId: m.outletId,
+          variantId: m.variantId,
+          change: m.quantity,
+          kind: STOCK_MOVE_KINDS.ORDER_RELEASED,
+          orderId,
+          deliveryId: m.deliveryId,
+        }))
+      );
+    }
 
     for (const move of order.stockMovements) {
       if (order.inventoryStatus === "RESERVED") {
@@ -350,21 +366,26 @@ export async function sweepStaleReservations(limit = 25): Promise<number> {
     take: limit,
   });
 
+  let released = 0;
   for (const order of stale) {
+    // Cancel first, conditionally: a payment confirming at this moment moves
+    // the order out of PENDING and this loses (lib/confirm-payment.ts), so a
+    // paid order's stock is never put back on sale.
+    const won = await prisma.order.updateMany({
+      where: { id: order.id, status: "PENDING", inventoryStatus: "RESERVED" },
+      data: { status: "CANCELLED", cancelledAt: new Date(), cancellationReason: "Reservation expired" },
+    });
+    if (won.count === 0) continue;
+    released++;
+    await prisma.orderStatusEvent.create({ data: { orderId: order.id, status: "CANCELLED" } });
     await releaseOrderInventory(order.id);
     await prisma.delivery.updateMany({
       where: { orderId: order.id, status: "AWAITING_PAYMENT" },
       data: { status: "CANCELLED", closeReason: "Reservation expired" },
     });
-    await prisma.order.update({
-      where: { id: order.id },
-      data: {
-        status: "CANCELLED",
-        cancelledAt: new Date(),
-        cancellationReason: "Reservation expired",
-      },
-    });
+    await releaseOrderBenefits(order.id);
+    await closeUnpaidCheckout(order.id);
   }
 
-  return stale.length;
+  return released;
 }

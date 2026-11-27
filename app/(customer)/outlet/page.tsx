@@ -20,12 +20,13 @@ export default async function OutletIndexPage() {
   const session = await auth();
   if (!session?.user?.id) redirect("/auth/login?next=%2Foutlet");
 
-  const email = session.user.email?.toLowerCase();
+  // Invites go to the number someone signs in with.
+  const phone = (await prisma.user.findUnique({ where: { id: session.user.id }, select: { loginPhone: true } }))?.loginPhone;
   const [memberships, invites] = await Promise.all([
     outletMembershipsFor(session.user.id),
-    email
+    phone
       ? prisma.outletInvite.findMany({
-          where: { email, acceptedAt: null, expiresAt: { gt: new Date() } },
+          where: { phone, acceptedAt: null, expiresAt: { gt: new Date() } },
           select: { id: true, outlet: { select: { name: true } }, role: { select: { name: true } } },
         })
       : [],

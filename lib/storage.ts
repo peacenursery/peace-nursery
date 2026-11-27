@@ -1,4 +1,5 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { AwsClient } from "aws4fetch";
 import { STAFF_MEDIA_FOLDERS } from "@/lib/constants";
 
@@ -83,5 +84,7 @@ export function generateStorageKey(folder: string, filename: string): string {
     throw new Error("Invalid folder");
   }
   const sanitized = filename.replace(/[^a-zA-Z0-9.-]/g, "_").replace(/\.{2,}/g, ".");
-  return `${sanitizedFolder}/${Date.now()}-${sanitized}`;
+  // A random part: private photos are signed by key, so a key built only from
+  // the time and the file name could be guessed.
+  return `${sanitizedFolder}/${Date.now()}-${randomUUID()}-${sanitized}`;
 }

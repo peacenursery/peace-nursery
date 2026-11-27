@@ -28,7 +28,9 @@ export function TicketAssign({
   ticketId,
   assignedTo,
   staff,
+  stacked = false,
 }: {
+  stacked?: boolean
   ticketId: string
   assignedTo: string | null
   staff: { id: string; name: string; roles: string[] }[]
@@ -60,7 +62,7 @@ export function TicketAssign({
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className={stacked ? "space-y-1.5" : "flex items-center gap-2"}>
       <Label id="ticket-assignee" className="text-muted-foreground">
         Handled by
       </Label>
@@ -75,7 +77,7 @@ export function TicketAssign({
         >
           <SelectTrigger
             size="sm"
-            className="w-56"
+            className={stacked ? "w-full" : "w-56"}
             aria-labelledby="ticket-assignee"
             aria-busy={pending}
           >

@@ -21,7 +21,7 @@ export default async function AddressesPage() {
         Saved addresses
       </h1>
       <p className="mt-3 text-muted-foreground">
-        Where we deliver, and the map pin the rider follows.
+        Where we deliver, and the map pin the delivery person follows.
       </p>
 
       <div className="mt-8">

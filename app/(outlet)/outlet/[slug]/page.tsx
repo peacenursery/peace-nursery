@@ -1,16 +1,31 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
-import { ChevronRight, Clock } from "lucide-react";
+import { ArrowRight, ChevronRight, Clock, ShoppingBag } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { qualityScore } from "@/lib/quality";
 import { QUALITY_MIN_DELIVERIES, QUALITY_WINDOW_DAYS } from "@/lib/constants";
-import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
+import { outletCan, outletRiders, requireOutletPage } from "@/lib/outlet-guard";
 import { daysAgo, staleStockCutoff } from "@/lib/outlet-products";
+import { expireDeliveryDeadlines } from "@/lib/deliveries";
 import { Notice, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { DailyBars, perDay } from "@/components/shared/charts";
+import { OUTLET_DELIVERY_INCLUDE } from "@/components/outlet/delivery-card";
+import { OutletOrdersTable } from "@/components/outlet/orders-table";
+import { ConfirmCashButton } from "@/components/outlet/confirm-cash-button";
+import { StockTable } from "@/components/outlet/stock-table";
+import { TakingOrdersSwitch } from "@/components/outlet/taking-orders-switch";
+import { committedStock } from "@/lib/stock-ledger";
 
+/** How many of each queue Today shows before "See all". */
+const SHOW = 5;
+
+/**
+ * Today: everything that needs the nursery now, each with its button right
+ * there — accept the new orders, pack and hand over, confirm the cash, fix
+ * the low counts. Nothing on this page needs another page to finish.
+ */
 export default async function OutletDashboard(props: { params: Promise<{ slug: string }> }) {
   const { slug } = await props.params;
   const access = await requireOutletPage(slug);
@@ -19,62 +34,112 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
   const base = `/outlet/${slug}`;
 
   const canSeeOrders = outletCan(access, "outlet_order", "read");
-  const [offers, products, listings, stockLines, stale, low, requests, areas, rejected, quality, delivered] = await Promise.all([
-    prisma.delivery.count({ where: { outletId, status: "OFFERED" } }),
-    prisma.product.groupBy({
-      by: ["status"],
-      where: { ownerOutletId: outletId, kind: "OUTLET" },
-      _count: { _all: true },
-    }),
-    prisma.inventory.groupBy({
-      by: ["listingStatus"],
-      where: { outletId, variant: { product: { kind: "PLATFORM" } } },
-      _count: { _all: true },
-    }),
-    prisma.inventory.count({ where: { outletId } }),
-    prisma.inventory.count({
-      where: { outletId, OR: [{ confirmedAt: null }, { confirmedAt: { lt: staleBefore } }] },
-    }),
-    prisma.$queryRaw<[{ count: bigint }]>`
-      SELECT COUNT(*) AS count FROM "Inventory"
-      WHERE "outletId" = ${outletId} AND available <= "lowStockThreshold"
-    `.then((r) => Number(r[0]?.count ?? 0)),
-    prisma.changeRequest.count({ where: { outletId, status: "PENDING" } }),
-    prisma.serviceArea.count({ where: { outletId, isActive: true } }),
-    prisma.product.findMany({
-      where: { ownerOutletId: outletId, status: "REJECTED" },
-      select: { id: true, name: true, reviewNote: true },
-      take: 5,
-    }),
-    qualityScore(outletId),
-    canSeeOrders
-      ? prisma.delivery.findMany({
-          where: { outletId, status: "DELIVERED", deliveredAt: { gte: daysAgo(30) } },
-          select: { deliveredAt: true },
-        })
-      : null,
-  ]);
+  const canAccept = outletCan(access, "outlet_order", "accept");
+  const canUpdate = outletCan(access, "outlet_order", "update");
+  const canStock = outletCan(access, "outlet_stock", "update");
+  const canDelivery = outletCan(access, "outlet_delivery", "update");
 
-  const count = (rows: { _count: { _all: number } }[], key: string, field: "status" | "listingStatus") =>
-    (rows as Array<Record<string, unknown> & { _count: { _all: number } }>).find((r) => r[field] === key)?._count._all ?? 0;
+  if (canSeeOrders) await expireDeliveryDeadlines().catch((error) => console.error("[today] deadline sweep failed", error));
 
-  const needs = [
-    { label: "Orders to accept", value: offers, href: `${base}/orders` },
-    { label: "Low stock", value: low, href: `${base}/stock` },
-    { label: "Not counted in 3 days", value: stale, href: `${base}/stock` },
-    { label: "Delivery requests", value: requests, href: `${base}/delivery` },
-  ];
-  const catalogue = [
-    { label: "Products live", value: count(products, "PUBLISHED", "status"), href: `${base}/products` },
-    { label: "Products in review", value: count(products, "PENDING_REVIEW", "status"), href: `${base}/products` },
-    { label: "Platform listings approved", value: count(listings, "APPROVED", "listingStatus"), href: `${base}/listings` },
-    { label: "Platform listings in review", value: count(listings, "PENDING", "listingStatus"), href: `${base}/listings` },
-    { label: "Stock lines", value: stockLines, href: `${base}/stock` },
-  ];
+  const lowIds = (
+    await prisma.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM "Inventory" WHERE "outletId" = ${outletId} AND available <= "lowStockThreshold"
+      ORDER BY available ASC LIMIT 50`
+  ).map((r) => r.id);
+
+  const [outlet, offers, toPack, nOffers, nToPack, cash, riders, lowLines, stale, requests, areas, rejected, quality, delivered, products] =
+    await Promise.all([
+      prisma.outlet.findUniqueOrThrow({ where: { id: outletId }, select: { pausedUntil: true, pauseReason: true, autoAccept: true, codEnabled: true } }),
+      canSeeOrders
+        ? prisma.delivery.findMany({
+            where: { outletId, status: "OFFERED" },
+            include: OUTLET_DELIVERY_INCLUDE,
+            orderBy: { offerExpiresAt: "asc" },
+            take: SHOW,
+          })
+        : [],
+      canSeeOrders
+        ? prisma.delivery.findMany({
+            where: { outletId, status: { in: ["ACCEPTED", "PREPARING", "READY", "DELIVERY_FAILED"] } },
+            include: OUTLET_DELIVERY_INCLUDE,
+            orderBy: [{ offerExpiresAt: "asc" }, { createdAt: "asc" }],
+            take: SHOW,
+          })
+        : [],
+      prisma.delivery.count({ where: { outletId, status: "OFFERED" } }),
+      prisma.delivery.count({ where: { outletId, status: { in: ["ACCEPTED", "PREPARING", "READY", "DELIVERY_FAILED"] } } }),
+      canSeeOrders
+        ? prisma.cashCollection.groupBy({
+            by: ["riderId"],
+            where: { outletId, mode: "CASH", depositedAt: null },
+            _sum: { amount: true },
+            _count: true,
+          })
+        : [],
+      canSeeOrders ? outletRiders(outletId) : [],
+      canStock
+        ? prisma.inventory.findMany({
+            where: { id: { in: lowIds.slice(0, 8) } },
+            include: { variant: { select: { name: true, product: { select: { name: true } } } } },
+            orderBy: { available: "asc" },
+          })
+        : [],
+      prisma.inventory.count({
+        where: { outletId, OR: [{ confirmedAt: null }, { confirmedAt: { lt: staleBefore } }] },
+      }),
+      prisma.changeRequest.findMany({
+        where: { outletId, status: "PENDING" },
+        select: { id: true, kind: true },
+      }),
+      prisma.serviceArea.count({ where: { outletId, isActive: true } }),
+      prisma.product.findMany({
+        where: { ownerOutletId: outletId, status: "REJECTED" },
+        select: { id: true, name: true, reviewNote: true },
+        take: 5,
+      }),
+      qualityScore(outletId),
+      canSeeOrders
+        ? prisma.delivery.findMany({
+            where: { outletId, status: "DELIVERED", deliveredAt: { gte: daysAgo(30) } },
+            select: { deliveredAt: true },
+          })
+        : null,
+      prisma.product.groupBy({
+        by: ["status"],
+        where: { ownerOutletId: outletId, kind: "OUTLET" },
+        _count: { _all: true },
+      }),
+    ]);
+
+  const committed = lowLines.length ? await committedStock(outletId, lowLines.map((r) => r.variantId)) : new Map<string, number>();
+  const riderOptions = riders.map((r) => ({ id: r.id, label: r.name ?? r.email ?? r.phone ?? "Delivery person" }));
+  const riderName = (id: string | null) => riderOptions.find((r) => r.id === id)?.label ?? null;
+  const cashTotal = cash.reduce((n, c) => n + Number(c._sum.amount ?? 0), 0);
+  const productCount = (status: string) => products.find((p) => p.status === status)?._count._all ?? 0;
+  const paused = outlet.pausedUntil && outlet.pausedUntil > new Date();
+  const allClear = nOffers + nToPack + cash.length + lowIds.length + stale + rejected.length === 0;
 
   return (
     <>
-      <PageHeader title="Today" description="What needs you at the nursery." />
+      <PageHeader
+        title="Today"
+        description={allClear ? "All caught up. New orders show up here the moment they come in." : "What needs you at the nursery, in order."}
+        actions={
+          <>
+            {outletCan(access, "outlet_stock", "update") && !access.viewer && (
+              <Button variant="outline" size="sm" asChild>
+                <Link href={`${base}/sales`}>
+                  <ShoppingBag data-icon="inline-start" />
+                  Record a counter sale
+                </Link>
+              </Button>
+            )}
+            {access.outlet.status === "ACTIVE" && canDelivery && (
+              <TakingOrdersSwitch slug={slug} pausedUntil={paused ? outlet.pausedUntil : null} reason={outlet.pauseReason} />
+            )}
+          </>
+        }
+      />
 
       {access.outlet.status === "APPLIED" && (
         <Notice tone="info" icon={Clock} title="Your application is with us.">
@@ -83,7 +148,7 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
         </Notice>
       )}
       {access.outlet.status === "SUSPENDED" && (
-        <Notice tone="danger" title="Your store is paused.">
+        <Notice tone="danger" title="Your store is paused by Peace Nursery.">
           Customers can&apos;t see it and no new orders come in. Orders you already accepted carry on. Talk to
           Peace Nursery to reopen.
         </Notice>
@@ -103,14 +168,74 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
       )}
 
       <section aria-label="Needs you" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {needs.map((n) => (
-          <StatTile key={n.label} {...n} tone={n.value > 0 ? "warning" : "default"} />
-        ))}
+        <StatTile label="New orders to accept" value={nOffers} href={`${base}/orders?view=new`} tone={nOffers ? "warning" : "default"} />
+        <StatTile label="To pack and send" value={nToPack} href={`${base}/orders?view=pack`} />
+        <StatTile label="Running low" value={lowIds.length} href={`${base}/stock?level=low`} tone={lowIds.length ? "warning" : "default"} />
+        <StatTile label="Not counted in 3 days" value={stale} href={`${base}/stock?level=stale`} tone={stale ? "warning" : "default"} />
       </section>
 
-      {delivered && (
-        <Panel title="Orders delivered, last 30 days">
-          <DailyBars label="Orders delivered" points={perDay(delivered.map((d) => ({ at: d.deliveredAt })), 30)} />
+      {canSeeOrders && nOffers > 0 && (
+        <Panel
+          title={`New orders (${nOffers})`}
+          description={outlet.autoAccept ? "Auto-accept is on, but these were missing stock when they came in." : "Answer each before its deadline, or it goes to another nursery."}
+          actions={nOffers > SHOW ? <SeeAll href={`${base}/orders?view=new`} n={nOffers} /> : undefined}
+          bodyClassName="p-0"
+        >
+          <OutletOrdersTable deliveries={offers} slug={slug} riders={riderOptions} canAccept={canAccept} canUpdate={canUpdate} />
+        </Panel>
+      )}
+
+      {canSeeOrders && nToPack > 0 && (
+        <Panel
+          title={`To pack and send (${nToPack})`}
+          description="Pick who takes each one, then move it to the next step."
+          actions={nToPack > SHOW ? <SeeAll href={`${base}/orders?view=pack`} n={nToPack} /> : undefined}
+          bodyClassName="p-0"
+        >
+          <OutletOrdersTable deliveries={toPack} slug={slug} riders={riderOptions} canAccept={canAccept} canUpdate={canUpdate} />
+        </Panel>
+      )}
+
+      {cash.length > 0 && (
+        <Panel title={`Cash to confirm · ₹${cashTotal.toLocaleString("en-IN")}`} description="Collected at the door, not handed in yet. Confirm once you've counted it." bodyClassName="p-0">
+          <ul className="divide-y">
+            {cash.map((c) => (
+              <li key={c.riderId} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm">
+                <span>
+                  <span className="font-medium">{riderName(c.riderId) ?? "Former delivery person"}</span> · ₹
+                  {Number(c._sum.amount ?? 0).toLocaleString("en-IN")} from {c._count} drop{c._count === 1 ? "" : "s"}
+                </span>
+                {canAccept && <ConfirmCashButton slug={slug} riderId={c.riderId} />}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
+      {lowLines.length > 0 && (
+        <Panel
+          title={`Running low (${lowIds.length})`}
+          description="Restocked? Type the new count and save."
+          actions={lowIds.length > lowLines.length ? <SeeAll href={`${base}/stock?level=low`} n={lowIds.length} /> : undefined}
+          bodyClassName="p-0"
+        >
+          <StockTable
+            searchable={false}
+            slug={slug}
+            canSetCod={canDelivery}
+            outletCod={outlet.codEnabled}
+            lines={lowLines.map((r) => ({
+              variantId: r.variantId,
+              label: `${r.variant.product.name} — ${r.variant.name}`,
+              available: r.available,
+              reserved: r.reserved,
+              committed: committed.get(r.variantId) ?? 0,
+              stale: !r.confirmedAt || r.confirmedAt < staleBefore,
+              low: true,
+              listingStatus: r.listingStatus,
+              codEnabled: r.codEnabled,
+            }))}
+          />
         </Panel>
       )}
 
@@ -119,10 +244,7 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
           <ul className="divide-y text-sm">
             {rejected.map((p) => (
               <li key={p.id}>
-                <Link
-                  href={`${base}/products/${p.id}`}
-                  className="flex min-h-11 items-center justify-between gap-3 px-5 py-3 hover:bg-pn-cream"
-                >
+                <Link href={`${base}/products/${p.id}`} className="flex min-h-11 items-center justify-between gap-3 px-5 py-3 hover:bg-pn-cream">
                   <span className="min-w-0">
                     <span className="font-medium">{p.name}</span>
                     {p.reviewNote && <span className="block text-muted-foreground">{p.reviewNote}</span>}
@@ -135,38 +257,60 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
         </Panel>
       )}
 
-      <Panel title="Your catalogue" bodyClassName="p-0">
-        <ul className="divide-y text-sm">
-          {catalogue.map((c) => (
-            <li key={c.label}>
-              <Link href={c.href} className="flex min-h-11 items-center justify-between gap-3 px-5 py-2.5 hover:bg-pn-cream">
-                <span className="text-muted-foreground">{c.label}</span>
-                <span className="flex items-center gap-2 font-semibold tabular-nums">
-                  {c.value}
-                  <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
-                </span>
-              </Link>
-            </li>
-          ))}
-          <li className="flex min-h-11 items-center justify-between gap-3 px-5 py-2.5">
-            <span className="text-muted-foreground">Quality, last {QUALITY_WINDOW_DAYS} days</span>
-            <span className="mr-6 text-right font-semibold">
-              {quality.score === null ? (
-                <span className="font-normal text-muted-foreground">
-                  After {QUALITY_MIN_DELIVERIES} deliveries ({quality.delivered} so far)
-                </span>
-              ) : (
-                <>
-                  {Math.round(quality.score * 100)}%
-                  <span className="block text-xs font-normal text-muted-foreground">
-                    {quality.upheld} upheld complaint{quality.upheld === 1 ? "" : "s"} in {quality.delivered} deliveries
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        {delivered && (
+          <Panel title="Orders delivered, last 30 days">
+            <DailyBars label="Orders delivered" points={perDay(delivered.map((d) => ({ at: d.deliveredAt })), 30)} />
+          </Panel>
+        )}
+        <Panel title="At a glance" bodyClassName="p-0">
+          <ul className="divide-y text-sm">
+            {[
+              { label: "Products live", value: productCount("PUBLISHED"), href: `${base}/products` },
+              { label: "Products in review", value: productCount("PENDING_REVIEW"), href: `${base}/products` },
+              { label: "Requests with Peace Nursery", value: requests.length, href: `${base}/delivery` },
+            ].map((c) => (
+              <li key={c.label}>
+                <Link href={c.href} className="flex min-h-11 items-center justify-between gap-3 px-5 py-2.5 hover:bg-pn-cream">
+                  <span className="text-muted-foreground">{c.label}</span>
+                  <span className="flex items-center gap-2 font-semibold tabular-nums">
+                    {c.value}
+                    <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
                   </span>
-                </>
-              )}
-            </span>
-          </li>
-        </ul>
-      </Panel>
+                </Link>
+              </li>
+            ))}
+            <li className="flex min-h-11 items-center justify-between gap-3 px-5 py-2.5">
+              <span className="text-muted-foreground">Quality, last {QUALITY_WINDOW_DAYS} days</span>
+              <span className="text-right font-semibold">
+                {quality.score === null ? (
+                  <span className="font-normal text-muted-foreground">
+                    After {QUALITY_MIN_DELIVERIES} deliveries ({quality.delivered} so far)
+                  </span>
+                ) : (
+                  <>
+                    {Math.round(quality.score * 100)}%
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {quality.upheld} upheld complaint{quality.upheld === 1 ? "" : "s"} in {quality.delivered} deliveries
+                    </span>
+                  </>
+                )}
+              </span>
+            </li>
+          </ul>
+        </Panel>
+      </div>
     </>
+  );
+}
+
+function SeeAll({ href, n }: { href: string; n: number }) {
+  return (
+    <Button variant="ghost" size="sm" asChild>
+      <Link href={href}>
+        See all {n}
+        <ArrowRight data-icon="inline-end" />
+      </Link>
+    </Button>
   );
 }

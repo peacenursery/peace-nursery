@@ -3,6 +3,7 @@
 import { CircleMarker, MapContainer, Marker, TileLayer, Tooltip } from "react-leaflet";
 import { divIcon, latLngBounds } from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { useRouter } from "next/navigation";
 import type { RunStop } from "@/components/rider/run-map-loader";
 
 /** A numbered pin; the number matches the card below the map. */
@@ -16,12 +17,22 @@ const pin = (n: number, onTheWay: boolean) =>
 
 /**
  * Today's drops on one map, numbered like the cards, with the nursery to
- * pick up from. Tapping a pin jumps to that drop's card.
+ * pick up from. Tapping a pin opens that delivery (or jumps to its card).
  */
-export function RunMap({ stops, nurseries }: { stops: RunStop[]; nurseries: { name: string; lat: number; lng: number }[] }) {
+export function RunMap({
+  stops,
+  nurseries,
+  className = "h-64 w-full lg:h-80",
+}: {
+  stops: RunStop[];
+  nurseries: { name: string; lat: number; lng: number }[];
+  className?: string;
+}) {
+  const router = useRouter();
   const bounds = latLngBounds([...stops, ...nurseries].map((p) => [p.lat, p.lng] as [number, number]));
+  // isolate: keeps Leaflet's z-index 400–1000 panes under the sticky header and tab bar.
   return (
-    <MapContainer bounds={bounds.pad(0.2)} maxZoom={16} className="h-64 w-full rounded-xl ring-1 ring-foreground/8" scrollWheelZoom={false}>
+    <MapContainer bounds={bounds.pad(0.2)} maxZoom={16} className={`isolate z-0 ${className}`} scrollWheelZoom={false}>
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -36,7 +47,9 @@ export function RunMap({ stops, nurseries }: { stops: RunStop[]; nurseries: { na
           key={s.id}
           position={[s.lat, s.lng]}
           icon={pin(s.n, s.onTheWay)}
-          eventHandlers={{ click: () => document.getElementById(`drop-${s.id}`)?.scrollIntoView({ behavior: "smooth" }) }}
+          eventHandlers={{
+            click: () => (s.href ? router.push(s.href) : document.getElementById(`drop-${s.id}`)?.scrollIntoView({ behavior: "smooth" })),
+          }}
         >
           <Tooltip direction="top" offset={[0, -14]}>
             {s.n}. {s.label}

@@ -16,6 +16,7 @@ export function AddToCartButton({
   size = "lg",
   variant,
   className,
+  disabled = false,
   children,
 }: {
   size?: "lg" | "default" | "sm";
@@ -26,6 +27,8 @@ export function AddToCartButton({
   /** A second line added at the same quantity, e.g. the planter paired on the PDP. */
   addOnVariantId?: string;
   className?: string;
+  /** Can't be bought here (out of stock, not delivered); the label says why. */
+  disabled?: boolean;
   /** Visible label. Must start with the action ("Add…") so the name matches what is read. */
   children?: React.ReactNode;
 }) {
@@ -43,7 +46,7 @@ export function AddToCartButton({
       size={size}
       variant={variant}
       className={className}
-      disabled={isPending}
+      disabled={disabled || isPending}
       aria-busy={isPending}
       onClick={() => {
         startTransition(async () => {

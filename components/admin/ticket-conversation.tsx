@@ -56,7 +56,9 @@ export function TicketConversation({
   messages,
   side = "staff",
   otherLabel = "Customer",
+  statusControl = true,
   className,
+  messagesClassName,
 }: {
   ticketId: string;
   status: string;
@@ -64,7 +66,10 @@ export function TicketConversation({
   side?: "staff" | "outlet";
   /** What the staff view calls the other party. */
   otherLabel?: string;
+  /** Staff only: the status picker above the thread; off when the page shows it elsewhere. */
+  statusControl?: boolean;
   className?: string;
+  messagesClassName?: string;
 }) {
   const staff = side === "staff";
   const [pending, startTransition] = useTransition();
@@ -94,41 +99,15 @@ export function TicketConversation({
 
   return (
     <div className={cn("overflow-hidden rounded-lg border border-border", className)}>
-      {staff && (
+      {staff && statusControl && (
         <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/40 px-5 py-2.5">
           <span className="text-sm text-muted-foreground">Status</span>
-          <Select
-            items={Object.fromEntries(TICKET_STATUSES.map((s) => [s, statusLabel(s)]))}
-            value={status}
-            onValueChange={(v) =>
-              v &&
-              startTransition(async () => {
-                try {
-                  await updateTicketStatus(ticketId, v);
-                  toast.success("Status updated");
-                  router.refresh();
-                } catch (error) {
-                  toast.error(error instanceof Error ? error.message : "Could not update");
-                }
-              })
-            }
-          >
-            <SelectTrigger size="sm" className="w-56 bg-background">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {TICKET_STATUSES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {statusLabel(s)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <TicketStatusSelect ticketId={ticketId} status={status} className="w-56 bg-background" />
         </div>
       )}
 
       <ChatMessages
-        className="h-[28rem] bg-background"
+        className={cn("h-[28rem] bg-background", messagesClassName)}
         messages={messages.map((m) => {
           const mine = m.isStaff === staff;
           return {
@@ -157,5 +136,41 @@ export function TicketConversation({
         }
       />
     </div>
+  );
+}
+
+/** The ticket's status, for staff; saving refreshes the page. */
+export function TicketStatusSelect({ ticketId, status, className }: { ticketId: string; status: string; className?: string }) {
+  const [pending, startTransition] = useTransition();
+  const router = useRouter();
+  return (
+    <Select
+      items={Object.fromEntries(TICKET_STATUSES.map((s) => [s, statusLabel(s)]))}
+      value={status}
+      disabled={pending}
+      onValueChange={(v) =>
+        v &&
+        startTransition(async () => {
+          try {
+            await updateTicketStatus(ticketId, v);
+            toast.success("Status updated");
+            router.refresh();
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Could not update");
+          }
+        })
+      }
+    >
+      <SelectTrigger size="sm" aria-label="Status" aria-busy={pending} className={className}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {TICKET_STATUSES.map((s) => (
+          <SelectItem key={s} value={s}>
+            {statusLabel(s)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowUpRight, Ban, Boxes, History, LayoutList, MapPinned, ScrollText, TriangleAlert, Truck, Users, Wallet } from "lucide-react";
+import { ArrowUpRight, Ban, Boxes, Eye, History, LayoutList, MapPinned, ScrollText, TriangleAlert, Truck, Users, Wallet } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { can, requirePermissionOrRedirect } from "@/lib/auth-guard";
 import { idSchema, safeEnum } from "@/lib/validation";
@@ -264,6 +264,15 @@ export default async function OutletPage(props: {
                 label={`Courier · ${outlet.courierEtaDaysMin}–${outlet.courierEtaDaysMax} days`}
               />
             )}
+            {outlet.pausedUntil && outlet.pausedUntil > new Date() && (
+              <StatusPill status="PAUSED" tone="warning" label={`Paused by the shop until ${dateTime(outlet.pausedUntil)}`} />
+            )}
+            <Button variant="outline" size="sm" asChild>
+              <Link href={`/outlet/${outlet.slug}`}>
+                <Eye aria-hidden />
+                View as outlet
+              </Link>
+            </Button>
             <Button variant="outline" size="sm" asChild>
               <Link href={`/admin/stock?outlet=${outlet.id}`}>
                 <Boxes aria-hidden />
@@ -344,7 +353,7 @@ export default async function OutletPage(props: {
           {tab === "areas" && (
             <Panel
               title="Delivery areas"
-              description="Where this outlet delivers with its own riders. A pincode in any active area sees this outlet's products."
+              description="Where this outlet delivers with its own delivery people. A pincode in any active area sees this outlet's products."
               actions={<ServiceAreaDialog outletId={outlet.id} outletCentre={centre} />}
               bodyClassName="p-0"
             >
@@ -427,7 +436,7 @@ export default async function OutletPage(props: {
                       <TableRow>
                         <TableHead>Order</TableHead>
                         <TableHead>Delivery</TableHead>
-                        <TableHead>Rider</TableHead>
+                        <TableHead>Delivery person</TableHead>
                         <TableHead className="text-right">Fee</TableHead>
                         <TableHead>Given</TableHead>
                       </TableRow>
@@ -450,7 +459,7 @@ export default async function OutletPage(props: {
                             <span className="mt-1 block text-xs text-muted-foreground">{d.mode === "COURIER" ? "Courier" : "Local"}</span>
                           </TableCell>
                           <TableCell className="text-sm whitespace-nowrap">
-                            {d.rider ? <TextLink href={`/admin/riders/${d.rider.id}`}>{d.rider.name ?? "Rider"}</TextLink> : "—"}
+                            {d.rider ? <TextLink href={`/admin/riders/${d.rider.id}`}>{d.rider.name ?? "Delivery person"}</TextLink> : "—"}
                           </TableCell>
                           <TableCell className="text-right whitespace-nowrap tabular-nums">{inr(d.fee)}</TableCell>
                           <TableCell className="text-sm whitespace-nowrap text-muted-foreground">{dateTime(d.createdAt)}</TableCell>

@@ -2,7 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/auth-guard";
-import { createAuditLog } from "@/lib/actions/audit";
+import { recordAudit as createAuditLog } from "@/lib/audit";
 import { invalidateSearchDiscovery } from "@/lib/cache/invalidate";
 import { parseOrThrow } from "@/lib/validation";
 import { saveSearchDiscoverySchema } from "@/lib/validation/catalog";

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useCloseDialog } from "@/components/shared/action-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -10,13 +11,14 @@ import { ButtonSpinner } from "@/components/ui/loaders";
 import { ChoiceGroup } from "@/components/customer/choice-group";
 import { createOutletTicket } from "@/lib/actions/support";
 
-const TOPICS = ["Payout question", "Listing or product review", "An order needs help", "Rider or delivery issue", "Something else"];
+const TOPICS = ["Payout question", "Listing or product review", "An order needs help", "A delivery or delivery person issue", "Something else"];
 
 export function NewOutletTicket({ slug }: { slug: string }) {
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+  const close = useCloseDialog();
 
   return (
     <form
@@ -27,6 +29,7 @@ export function NewOutletTicket({ slug }: { slug: string }) {
           try {
             const id = await createOutletTicket(slug, { subject, message });
             toast.success("Sent. The team usually replies within a few hours.");
+            close?.();
             router.push(`/outlet/${slug}/support/${id}`);
           } catch (error) {
             toast.error(error instanceof Error ? error.message : "Could not send");

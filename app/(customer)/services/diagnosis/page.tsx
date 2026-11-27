@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import type { Metadata } from "next";
 import { DiagnosisForm } from "@/components/customer/diagnosis-form";
-import { getProducts } from "@/lib/actions/products";
+import { getProducts } from "@/lib/products";
 import { auth } from "@/lib/auth";
 
 export const metadata: Metadata = {

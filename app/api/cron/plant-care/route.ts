@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { cronAuthorized } from "@/lib/cron-auth";
 import { sweepPlantCareReminders } from "@/lib/plant-care";
 
 /**
@@ -9,12 +10,7 @@ import { sweepPlantCareReminders } from "@/lib/plant-care";
  * Protected by the same shared secret as the reservation sweep — a scheduler
  * has no browser session to present.
  */
-function isAuthorized(request: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return false; // never allow an unconfigured route to run open
-  const header = request.headers.get("authorization");
-  return header === `Bearer ${secret}`;
-}
+const isAuthorized = cronAuthorized;
 
 export async function POST(request: NextRequest) {
   if (!isAuthorized(request)) {

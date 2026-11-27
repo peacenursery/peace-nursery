@@ -1,42 +1,11 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { requireAdmin, requirePermission } from "@/lib/auth-guard";
+import { requirePermission } from "@/lib/auth-guard";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
 
-export async function createAuditLog(data: {
-  action: string;
-  resource: string;
-  resourceId: string;
-  oldData?: Record<string, unknown>;
-  newData?: Record<string, unknown>;
-}) {
-  try {
-    // Stays on the coarse staff gate on purpose. Every caller has already
-    // checked its own permission, and requiring `settings:update` here would
-    // mean an ORDER_MANAGER could change an order but not record that they
-    // had — which is the wrong way round for an audit trail.
-    await requireAdmin();
-    const session = await auth();
-    const actor = session?.user?.email ?? session?.user?.id ?? "system";
-
-    const log = await prisma.auditLog.create({
-      data: {
-        actor,
-        action: data.action,
-        resource: data.resource,
-        resourceId: data.resourceId,
-        oldData: data.oldData ? JSON.parse(JSON.stringify(data.oldData)) : undefined,
-        newData: data.newData ? JSON.parse(JSON.stringify(data.newData)) : undefined,
-      },
-    });
-
-    return { success: true, log };
-  } catch (error) {
-    return { success: false, error: (error as Error).message };
-  }
-}
+// Audit rows are written with recordAudit (lib/audit.ts), which is not a
+// server action: as an action, any staff member could forge entries.
 
 export async function getAuditLogs(
   params: { page?: number; resource?: string; actor?: string; limit?: number } = {}

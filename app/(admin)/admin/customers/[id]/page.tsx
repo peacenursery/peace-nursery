@@ -252,7 +252,7 @@ export default async function AdminCustomerPage(props: {
               <Button variant="outline" size="sm" asChild>
                 <Link href={`/admin/riders/${user.id}`}>
                   <Bike aria-hidden />
-                  Rider profile
+                  Delivery person profile
                 </Link>
               </Button>
             )}

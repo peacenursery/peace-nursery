@@ -213,15 +213,15 @@ export default async function OrderDetailPage(props: {
                 {box.failed && <p className="text-pn-warning">{box.failed}. The nursery will try again.</p>}
                 {box.otp && (
                   <div className="mt-2 rounded-lg bg-pn-sage-100 p-3">
-                    <p className="text-muted-foreground">Delivery OTP. Tell it to the rider at your door, not on a call.</p>
+                    <p className="text-muted-foreground">Delivery OTP. Tell it to the delivery person at your door, not on a call.</p>
                     <p className="font-display text-3xl font-semibold tracking-[0.3em]">{box.otp}</p>
                   </div>
                 )}
                 {box.rider && (
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border p-3">
                     <span>
-                      <span className="text-muted-foreground">Your rider: </span>
-                      <span className="font-medium">{box.rider.name ?? "Peace Nursery rider"}</span>
+                      <span className="text-muted-foreground">Your delivery person: </span>
+                      <span className="font-medium">{box.rider.name ?? "Peace Nursery delivery person"}</span>
                     </span>
                     {box.rider.phone && (
                       <a
@@ -239,7 +239,7 @@ export default async function OrderDetailPage(props: {
                     deliveryId={box.chatId}
                     userId={session.user.id!}
                     as="customer"
-                    label={`Chat with ${box.rider?.name?.split(" ")[0] ?? "your rider"}`}
+                    label={`Chat with ${box.rider?.name?.split(" ")[0] ?? "your delivery person"}`}
                     unread={chatUnread[box.chatId] ?? 0}
                     className="mt-2"
                   />

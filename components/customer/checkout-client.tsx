@@ -257,7 +257,11 @@ export function CheckoutClient({
                         <p className="text-sm text-destructive">{unavailable.get(item.variantId)}</p>
                       )}
                     </div>
-                    <PriceDisplay price={unitPrice(item) * item.quantity} />
+                    {unavailable.has(item.variantId) ? (
+                      <span className="text-sm text-muted-foreground">Not in your total</span>
+                    ) : (
+                      <PriceDisplay price={unitPrice(item) * item.quantity} />
+                    )}
                   </div>
                 </li>
               );

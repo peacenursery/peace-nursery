@@ -21,11 +21,11 @@ import {
   LIGHT_VALUES,
   WATER_VALUES,
 } from "@/lib/plant-attributes";
-import { getProducts } from "@/lib/actions/products";
+import { getProducts } from "@/lib/products";
 import { getCategories } from "@/lib/actions/categories";
 import { getCollections } from "@/lib/actions/collections";
 import {
-  catalogueWhere,
+  catalogueVariants,
   visitorCatalogue,
   type VisitorCatalogue,
 } from "@/lib/delivery-availability";
@@ -75,6 +75,7 @@ async function ProductGrid({
   visitor: VisitorCatalogue;
 }) {
   const page = Number(searchParams.page) || 1;
+  const available = await catalogueVariants(visitor.coverage);
 
   const { data: listed, totalPages, total } = await getProducts({
     // Without this the public shop lists DRAFT and ARCHIVED products: nothing
@@ -87,11 +88,11 @@ async function ProductGrid({
     available: str(searchParams.seller)
       ? {
           AND: [
-            catalogueWhere(visitor.coverage),
-            { ownerOutletId: visitor.coverage.local.find((o) => o.slug === searchParams.seller)?.id ?? "none" },
+            available,
+            { product: { ownerOutletId: visitor.coverage.local.find((o) => o.slug === searchParams.seller)?.id ?? "none" } },
           ],
         }
-      : catalogueWhere(visitor.coverage),
+      : available,
     category: str(searchParams.category),
     collection: str(searchParams.collection),
     search: str(searchParams.search),

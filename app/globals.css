@@ -1229,3 +1229,20 @@
     @apply font-sans;
   }
 }
+
+/*
+ * The delivery app on a phone: one step down the type scale so a drop fits
+ * in a glance. Unlayered so it beats the utilities; heights are untouched
+ * (touch targets stay 40–44px), and form fields keep 16px so iOS doesn't
+ * zoom on focus.
+ */
+@media (max-width: 639px) {
+  .pn-rider .text-3xl { font-size: 1.375rem; }
+  .pn-rider .text-2xl { font-size: 1.25rem; }
+  .pn-rider .text-xl { font-size: 1.125rem; }
+  .pn-rider .text-lg { font-size: 1rem; }
+  .pn-rider .text-base:not(input, select, textarea) { font-size: 0.9375rem; }
+  .pn-rider .text-sm { font-size: 0.8125rem; }
+  .pn-rider .text-xs { font-size: 0.6875rem; }
+  .pn-rider main { font-size: 0.9375rem; }
+}

@@ -263,7 +263,7 @@ export function LocationPickerMap({
 
   return (
     <div className="space-y-2">
-      <div className="relative h-72 overflow-hidden rounded-inset border sm:h-80">
+      <div className="relative isolate z-0 h-72 overflow-hidden rounded-inset border sm:h-80">
         <MapContainer
           center={[
             initial?.lat ?? INDIA_CENTRE.lat,
@@ -313,7 +313,7 @@ export function LocationPickerMap({
         {resolving
           ? "Finding this place…"
           : (label ??
-            "Drag the map so the pin sits on your gate — this is the point the delivery rider navigates to.")}
+            "Drag the map so the pin sits on your gate — this is the point the delivery person navigates to.")}
       </p>
       <p className="text-xs text-muted-foreground tabular-nums">
         {centre.lat.toFixed(5)}, {centre.lng.toFixed(5)}

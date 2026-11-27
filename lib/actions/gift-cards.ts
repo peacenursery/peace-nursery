@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { requirePermission } from "@/lib/auth-guard";
 import { rateLimit, userKey } from "@/lib/rate-limit";
-import { createAuditLog } from "@/lib/actions/audit";
+import { recordAudit as createAuditLog } from "@/lib/audit";
 import { invalidateGiftCards } from "@/lib/cache/invalidate";
 import {
   generateGiftCardCode,

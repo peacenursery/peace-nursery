@@ -58,11 +58,14 @@ export default async function CartPage(props: PageProps<"/cart">) {
     !hasPlanter && items.some(isPlantLine) ? getPlanterOffers(1) : Promise.resolve([]),
     getEligibleCouponsForCart(),
   ]);
+  // Every code that applied: Peace Nursery's and shops' own (stacked).
+  const appliedCodes = [...new Set([...(checkout?.shopCouponCodes ?? []), ...(checkout?.couponCode ? [checkout.couponCode] : [])])].join(",");
   // The engine's unit price is the visitor's city price; the variant's own
   // price is only the national one.
   const unitPrice = (item: (typeof items)[number]) =>
     checkout?.items.find((line) => line.variantId === item.variantId)?.basePrice ??
     Number(item.variant.price);
+  // The quote already leaves out lines that can't be delivered here.
   const subtotal =
     checkout?.subtotal ??
     items.reduce(
@@ -186,7 +189,7 @@ export default async function CartPage(props: PageProps<"/cart">) {
                             </p>
                             {reasonFor.has(item.variantId) && (
                               <p className="mt-1 text-sm text-destructive">
-                                {reasonFor.get(item.variantId)}
+                                Can&apos;t be delivered here ({reasonFor.get(item.variantId)}) — remove it to check out
                               </p>
                             )}
                           </div>
@@ -195,9 +198,11 @@ export default async function CartPage(props: PageProps<"/cart">) {
                               itemId={item.id}
                               quantity={item.quantity}
                             />
-                            <PriceDisplay
-                              price={unitPrice(item) * item.quantity}
-                            />
+                            {reasonFor.has(item.variantId) ? (
+                              <span className="text-sm text-muted-foreground">Not in your total</span>
+                            ) : (
+                              <PriceDisplay price={unitPrice(item) * item.quantity} />
+                            )}
                           </div>
                         </div>
                       </div>
@@ -328,8 +333,8 @@ export default async function CartPage(props: PageProps<"/cart">) {
           <div className="mt-6 border-t border-border pt-5">
             <CouponInput
               key={coupon ?? ""}
-              appliedCoupon={checkout?.couponCode}
-              rejected={coupon && !checkout?.couponCode ? checkout?.rejectedRules.find((r) => r.ruleType === "COUPON_RULE")?.reason : undefined}
+              appliedCoupon={appliedCodes || undefined}
+              rejected={coupon ? checkout?.rejectedRules.find((r) => r.ruleType === "COUPON_RULE")?.reason : undefined}
               offers={coupons?.eligible}
             />
           </div>
@@ -354,11 +359,7 @@ export default async function CartPage(props: PageProps<"/cart">) {
           ) : (
           <Button className="mt-5 w-full" size="lg" asChild>
             <Link
-              href={
-                checkout?.couponCode
-                  ? `/checkout?coupon=${checkout.couponCode}`
-                  : "/checkout"
-              }
+              href={appliedCodes ? `/checkout?coupon=${encodeURIComponent(appliedCodes)}` : "/checkout"}
             >
               Checkout
               <span className="font-normal opacity-85">

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { useCloseDialog } from "@/components/shared/action-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,6 +28,7 @@ export function WithdrawForm({
   const [note, setNote] = useState("");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+  const close = useCloseDialog();
   const value = Number(amount);
   const amountOk = value >= minRupees && value <= withdrawableRupees;
   const valid = amountOk && details.trim().length > 0;
@@ -40,6 +42,7 @@ export function WithdrawForm({
           try {
             await requestOutletWithdrawal(slug, { amount: value, payoutDetails: details, note });
             toast.success("Request sent. Peace Nursery will pay you and record it here.");
+            close?.();
             router.refresh();
           } catch (error) {
             toast.error(error instanceof Error ? error.message : "Could not send the request");

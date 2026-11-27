@@ -18,8 +18,11 @@ import { pageSlice, safeEnum } from "@/lib/validation";
  *   replacement line (replacesItemId set) are not sales.
  * - A line's revenue is its share of what the customer paid for goods —
  *   order total less delivery, split over the lines by their totals — the
- *   same split as linesValuePaise in lib/refunds.ts, so promotions, the
- *   coupon and points come off every line proportionally.
+ *   same split as linesValuePaise in lib/refunds.ts: a shop's own coupon
+ *   comes off its lines, then promotions, Peace Nursery's coupon and points
+ *   come off every line proportionally. The shop coupon there is what the
+ *   customer got (shopCouponDiscount), which a reassign doesn't reset; the
+ *   "shop" total is what shops fund (outletDiscount).
  * - The outlet is the one fulfilling the line (OrderItem.outletId, kept in
  *   step with its delivery); null while the order is on hold.
  * - With `outletId` set, only that outlet's lines exist, and an order's
@@ -75,7 +78,7 @@ function linesCte(scope: SalesScope, start: Date, outletId: string | null) {
   const gone = Prisma.sql`o.status IN ('CANCELLED', 'REFUNDED')`;
   return Prisma.sql`
     WITH l AS (
-      SELECT oi.id, oi."orderId", oi."outletId", oi."variantId", oi.quantity, oi.total, oi."outletDiscount",
+      SELECT oi.id, oi."orderId", oi."outletId", oi."variantId", oi.quantity, oi.total, oi."outletDiscount", oi."shopCouponDiscount",
              o."orderNumber", o."userId", o.status, o."createdAt", o.total AS "orderTotal", o."deliveryFee", o."couponDiscount",
              NOT (${gone}) AS live
       FROM "OrderItem" oi JOIN "Order" o ON o.id = oi."orderId"
@@ -87,8 +90,8 @@ function linesCte(scope: SalesScope, start: Date, outletId: string | null) {
         AND (${outletId}::text IS NULL OR oi."outletId" = ${outletId}::text)
     ),
     s AS (
-      SELECT oi."orderId", SUM(oi.total) AS lines,
-             SUM(oi.total) FILTER (WHERE oi."outletId" = ${outletId}::text AND (oi."cancelledAt" IS NULL OR ${gone})) AS own
+      SELECT oi."orderId", SUM(oi.total - oi."shopCouponDiscount") AS lines,
+             SUM(oi.total - oi."shopCouponDiscount") FILTER (WHERE oi."outletId" = ${outletId}::text AND (oi."cancelledAt" IS NULL OR ${gone})) AS own
       FROM "OrderItem" oi JOIN "Order" o ON o.id = oi."orderId"
       WHERE oi."orderId" IN (SELECT "orderId" FROM l)
       GROUP BY oi."orderId"
@@ -96,7 +99,7 @@ function linesCte(scope: SalesScope, start: Date, outletId: string | null) {
     v AS (
       SELECT l.*,
         (CASE WHEN s.lines > 0 AND l."orderTotal" > l."deliveryFee"
-              THEN ROUND(l.total / s.lines * (l."orderTotal" - l."deliveryFee") * 100) ELSE 0 END)::bigint AS paid,
+              THEN ROUND((l.total - l."shopCouponDiscount") / s.lines * (l."orderTotal" - l."deliveryFee") * 100) ELSE 0 END)::bigint AS paid,
         (CASE WHEN ${outletId}::text IS NULL THEN ROUND(l."orderTotal" * 100)
               WHEN s.lines > 0 AND l."orderTotal" > l."deliveryFee"
               THEN ROUND(COALESCE(s.own, 0) / s.lines * (l."orderTotal" - l."deliveryFee") * 100) ELSE 0 END)::bigint AS ticket

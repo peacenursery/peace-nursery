@@ -1,11 +1,12 @@
 "use server";
 
+import { publicError } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { requirePermission } from "@/lib/auth-guard";
 import { ACCOUNT_ITEMS_PER_PAGE, ADMIN_ITEMS_PER_PAGE, RETURN_WINDOW_HOURS } from "@/lib/constants";
 import { createNotification } from "@/lib/notify";
-import { createAuditLog } from "@/lib/actions/audit";
+import { recordAudit as createAuditLog } from "@/lib/audit";
 import { invalidateOrders, invalidateReturns } from "@/lib/cache/invalidate";
 import { idSchema, pageSlice, parseOrThrow, safePageNumber, safeQueryString } from "@/lib/validation";
 import { parseCreateReturn, resolveComplaintSchema } from "@/lib/validation/checkout";
@@ -121,7 +122,7 @@ export async function createReturnRequest(raw: {
     invalidateReturns();
     return { success: true as const, returnRequest };
   } catch (error) {
-    return { success: false as const, error: (error as Error).message };
+    return { success: false as const, error: publicError(error) };
   }
 }
 
@@ -199,7 +200,7 @@ export async function resolveComplaint(input: {
   const c = await prisma.returnRequest.findUnique({
     where: { id: data.id },
     include: {
-      order: { select: { id: true, userId: true, total: true, deliveryFee: true, items: { select: { id: true, total: true } } } },
+      order: { select: { id: true, userId: true, total: true, deliveryFee: true, items: { select: { id: true, total: true, outletDiscount: true, shopCouponDiscount: true } } } },
       delivery: { select: { id: true, outletId: true, outlet: { select: { type: true } } } },
     },
   });
@@ -253,7 +254,8 @@ export async function resolveComplaint(input: {
 
   let recovered = 0;
   if (atFault && c.delivery?.outletId && c.delivery.outlet?.type === "PARTNER") {
-    const recoverPaise = data.recover !== undefined ? toPaise(data.recover) : data.resolution === "REPLACE" ? value : refunded;
+    // Never more than the lines complained about were worth.
+    const recoverPaise = Math.min(value, data.recover !== undefined ? toPaise(data.recover) : data.resolution === "REPLACE" ? value : refunded);
     if (recoverPaise > 0) {
       await recoverFromOutlet({ deliveryId: c.delivery.id, amountPaise: recoverPaise, reason, actorId: session.user!.id! });
       recovered = recoverPaise;

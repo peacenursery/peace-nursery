@@ -23,14 +23,16 @@ import { codAllowed, noCodVariants, route, type RoutePlan } from "@/lib/routing"
 import { PRODUCT_KINDS, formatArrival } from "@/lib/constants";
 import { marketPrices } from "@/lib/market-prices";
 import { evaluateUserSegments } from "@/lib/segments";
-import { rateLimit, userKey } from "@/lib/rate-limit";
+import { clientKey, rateLimit, userKey } from "@/lib/rate-limit";
+import { checkDeliveryAvailability, type DeliveryAvailability } from "@/lib/delivery-availability";
 import {
+  splitCouponCodes,
   parseApplyCoupon,
   cartTotalForAddressSchema,
   cartTotalQuerySchema,
   productPriceQuerySchema,
 } from "@/lib/validation/checkout";
-import { parseOrThrow } from "@/lib/validation";
+import { idSchema, parseOrError, parseOrThrow, pincodeSchema } from "@/lib/validation";
 
 /**
  * Generous enough that a customer trying a few codes from an email never
@@ -38,6 +40,23 @@ import { parseOrThrow } from "@/lib/validation";
  */
 const COUPON_ATTEMPT_LIMIT = 15;
 const COUPON_ATTEMPT_WINDOW_MS = 60_000;
+
+/**
+ * Every quote that carries a code is a coupon guess, whichever action asked
+ * for it — applyCoupon was throttled but calculateCartTotal and
+ * /api/commerce/calculate took any code freely. Re-quoting the SAME code
+ * (the cart re-prices on every quantity change) doesn't count; a new code
+ * does. ponytail: per-process memory like lib/rate-limit.ts; move both to
+ * Redis when running more than one instance.
+ */
+const lastCodeTried = new Map<string, string>();
+function allowCouponTry(userId: string, code: string): boolean {
+  if (lastCodeTried.get(userId) === code) return true;
+  if (!rateLimit(`applyCoupon:${userKey(userId)}`, COUPON_ATTEMPT_LIMIT, COUPON_ATTEMPT_WINDOW_MS)) return false;
+  if (lastCodeTried.size > 10_000) lastCodeTried.clear();
+  lastCodeTried.set(userId, code);
+  return true;
+}
 
 /** How the cart will arrive, for the cart and checkout to show (plan §6.3). */
 export type CartPlan = {
@@ -80,6 +99,9 @@ async function buildCommerceContext(
   if (!session?.user?.id) return null;
 
   const userId = session.user.id;
+  if (couponCode && !allowCouponTry(userId, couponCode.trim().toUpperCase())) {
+    throw new Error("Too many coupon attempts — please try again in a minute");
+  }
 
   // When an addressId is given (checkout, once a shipping address is
   // selected) resolve location from THAT ADDRESS — mirroring createOrder
@@ -134,10 +156,14 @@ async function buildCommerceContext(
 
   if (!cart || cart.items.length === 0) return null;
 
-  const cartItems = await toCartItemContexts(cart.items, location?.marketId);
+  const allItems = await toCartItemContexts(cart.items, location?.marketId);
   // With a pincode the router splits the cart into the deliveries the order
   // will really have, each with its own fee; without one there is one fee.
-  const plan = coverage ? await route(cartRouteLines(cart.items, cartItems), coverage) : null;
+  const plan = coverage ? await route(cartRouteLines(cart.items, allItems), coverage) : null;
+  // A line nobody can send here isn't part of what would be paid for: it is
+  // shown apart, out of the totals, and blocks checkout until it's removed.
+  const undeliverable = new Set(plan?.unavailable.map((u) => u.variantId));
+  const cartItems = allItems.filter((item) => !undeliverable.has(item.variantId));
 
   const subtotal = cartItems.reduce(
     (sum, item) => sum + item.basePrice * item.quantity,
@@ -161,7 +187,7 @@ async function buildCommerceContext(
     },
     location,
     dateTime: new Date(),
-    couponCode,
+    ...splitCouponCodes(couponCode),
     redeemPoints,
     ...(plan && plan.groups.length > 0 ? { deliveryGroups: deliveryGroupsFor(plan) } : {}),
   };
@@ -257,17 +283,7 @@ export async function applyCoupon(code: string): Promise<CartQuote | null> {
   const session = await auth();
   if (!session?.user?.id) return null;
   const couponCode = parseApplyCoupon(code);
-
-  if (
-    !rateLimit(
-      `applyCoupon:${userKey(session.user.id)}`,
-      COUPON_ATTEMPT_LIMIT,
-      COUPON_ATTEMPT_WINDOW_MS
-    )
-  ) {
-    throw new Error("Too many coupon attempts — please try again in a minute");
-  }
-
+  // Throttled in buildCommerceContext, with every other quote that has a code.
   return calculateCartTotal(couponCode);
 }
 
@@ -350,4 +366,27 @@ export async function getProductPrice(
     effectivePrice: result.effectivePrice / 100,
     discount: result.discount / 100,
   };
+}
+
+/**
+ * The product page's delivery check for the size the customer picked: its
+ * stock, its price and so its delivery fee (checkDeliveryAvailabilityAction
+ * in lib/actions/location.ts answers for the product as a whole). Public, so
+ * throttled like that one, under the same key.
+ */
+export async function checkVariantDelivery(
+  productId: string,
+  variantId: string,
+  pincode: string
+): Promise<DeliveryAvailability> {
+  if (!rateLimit(`checkDelivery:${await clientKey()}`, 30, 60_000)) {
+    return { available: false, reason: "Too many requests — please try again shortly" };
+  }
+  const product = parseOrError(idSchema, productId);
+  const variant = parseOrError(idSchema, variantId);
+  const pin = parseOrError(pincodeSchema, pincode);
+  if (!product.success) return { available: false, reason: product.error };
+  if (!variant.success) return { available: false, reason: variant.error };
+  if (!pin.success) return { available: false, reason: pin.error };
+  return checkDeliveryAvailability(product.data, pin.data, variant.data);
 }

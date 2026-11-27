@@ -58,7 +58,7 @@ export async function getDeliveryChat(deliveryId: string) {
   return {
     messages: messages.map((m) => ({ ...m, mine: m.fromRider === asRider })),
     canWrite: !!d.riderId && OPEN.includes(d.status),
-    otherName: asRider ? d.order.user.name?.split(" ")[0] ?? "Customer" : d.rider?.name?.split(" ")[0] ?? "Your rider",
+    otherName: asRider ? d.order.user.name?.split(" ")[0] ?? "Customer" : d.rider?.name?.split(" ")[0] ?? "Your delivery person",
   };
 }
 
@@ -74,9 +74,11 @@ export async function sendDeliveryMessage(deliveryId: string, body: string) {
 }
 
 /** Unread messages from the other side, for a badge on the chat button. */
-export async function getDeliveryChatUnread(deliveryIds: string[]) {
+export async function getDeliveryChatUnread(rawIds: string[]) {
   const session = await auth();
-  if (!session?.user?.id || deliveryIds.length === 0) return {};
+  const parsed = z.array(idSchema).max(100).safeParse(rawIds);
+  if (!session?.user?.id || !parsed.success || parsed.data.length === 0) return {};
+  const deliveryIds = parsed.data;
   const rows = await prisma.deliveryMessage.groupBy({
     by: ["deliveryId"],
     where: {

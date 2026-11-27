@@ -6,7 +6,7 @@ import { auth } from "@/lib/auth";
 import { requirePermission } from "@/lib/auth-guard";
 import { createNotification, notifyOutletTeam, notifyStaff } from "@/lib/notify";
 import { rateLimit, userKey } from "@/lib/rate-limit";
-import { ADMIN_ITEMS_PER_PAGE, TICKET_STATUSES } from "@/lib/constants";
+import { ADMIN_ITEMS_PER_PAGE, MEDIA_FOLDERS, TICKET_STATUSES } from "@/lib/constants";
 import { invalidateSupport } from "@/lib/cache/invalidate";
 import { nudgeSupport } from "@/lib/realtime";
 import { requireOutletMember } from "@/lib/outlet-guard";
@@ -17,7 +17,12 @@ const ticketStatusSchema = z.enum(TICKET_STATUSES, {
 });
 
 const ticketImagesSchema = z
-  .array(textSchema(512, "Image"))
+  .array(
+    textSchema(512, "Image").refine(
+      (k) => k.startsWith(`${MEDIA_FOLDERS.SUPPORT}/`) && !k.includes(".."),
+      "Upload the photos here"
+    )
+  )
   .max(10, "Too many images");
 
 const createTicketSchema = z
@@ -229,6 +234,7 @@ export async function sendTicketMessage(input: {
   // Same reasoning as createTicket: `input.body` is whatever JSON arrived.
   const body = parseOrThrow(textSchema(MAX_BODY_LENGTH, "Message"), input.body);
   const ticketId = parseOrThrow(idSchema, input.ticketId);
+  const images = input.images === undefined ? [] : parseOrThrow(ticketImagesSchema, input.images);
 
   if (!rateLimit(`support:${userKey(senderId)}`, MESSAGE_LIMIT, MESSAGE_WINDOW_MS)) {
     throw new Error("Too many messages — please slow down");
@@ -269,7 +275,7 @@ export async function sendTicketMessage(input: {
       senderId,
       isStaff,
       body,
-      images: input.images ?? [],
+      images,
       readByUser: !isStaff,
       readByStaff: isStaff,
     },
@@ -343,13 +349,33 @@ export async function getUnreadSupportCount(): Promise<number> {
  * ticket that isn't closed. `search` matches the subject, customer, order
  * number or outlet.
  */
-export async function getSupportQueue(status?: string, opts: { search?: unknown; page?: unknown } = {}) {
-  await requirePermission("support", "read");
+/** The queue's sort, from a fixed list: anything else is newest activity first. */
+function queueOrder(sort?: { key: string; dir: string }) {
+  const dir = sort?.dir === "asc" ? "asc" : "desc";
+  switch (sort?.key) {
+    case "subject":
+      return { subject: dir } as const;
+    case "status":
+      return { status: dir } as const;
+    case "created":
+      return { createdAt: dir } as const;
+    default:
+      return { updatedAt: dir } as const;
+  }
+}
+
+export async function getSupportQueue(
+  status?: string,
+  opts: { search?: unknown; page?: unknown; mine?: unknown; unassigned?: unknown; sort?: { key: string; dir: string } } = {}
+) {
+  const session = await requirePermission("support", "read");
   const at = pageSlice(opts.page, ADMIN_ITEMS_PER_PAGE);
   const q = typeof opts.search === "string" ? opts.search.trim().slice(0, 100) : "";
   const has = { contains: q, mode: "insensitive" as const };
   const where = {
     ...(typeof status === "string" && status ? { status } : { status: { not: "CLOSED" } }),
+    // "Mine": what's assigned to whoever is looking; "Unassigned": nobody's yet.
+    ...(opts.mine === true ? { assignedTo: session.user!.id! } : opts.unassigned === true ? { assignedTo: null } : {}),
     ...(q && {
       OR: [
         { subject: has },
@@ -373,7 +399,7 @@ export async function getSupportQueue(status?: string, opts: { search?: unknown;
         select: { id: true },
       },
     },
-    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+    orderBy: [queueOrder(opts.sort), { id: "desc" }],
     skip: at.skip,
     take: at.take,
   }), prisma.supportTicket.count({ where })]);

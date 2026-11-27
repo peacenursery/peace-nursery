@@ -1,16 +1,25 @@
 import "server-only";
+import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { bundleAvailability } from "@/lib/bundles";
 import { sellableStock } from "@/lib/outlet-products";
 import { isValidPincode, resolveCustomerLocation } from "@/lib/location";
-import { coverageStatus, resolveCoverage, type Coverage, type OutletRef } from "@/lib/coverage";
+import {
+  coverageStatus,
+  resolveCoverage,
+  sourceOutletIds,
+  takingOrders,
+  type Coverage,
+  type OutletRef,
+} from "@/lib/coverage";
 import { marketPrices } from "@/lib/market-prices";
 import { calculateDelivery, decimalToPaise, toRupees } from "@/lib/commerce";
 import type { CommerceContext } from "@/lib/commerce";
 import {
   DELIVERY_RESTRICTIONS,
-  OUTLET_STATUSES,
+  GATEWAY_FEE_RATE,
+  MIN_CONTRIBUTION_MARGIN_RUPEES,
   OUTLET_TYPES,
   PRODUCT_KINDS,
   PRODUCT_STATUSES,
@@ -27,39 +36,149 @@ import {
  *   nobody reaches it       → nothing
  *
  * Every rule here keys off sellable stock: an APPROVED inventory row with
- * something available at an outlet that can actually reach the customer.
+ * something available at an outlet that can actually reach the customer, and
+ * that route() would actually send from (the margin check below).
  */
 
-function sellableAt(outletIds: string[]): Prisma.ProductVariantWhereInput {
+/**
+ * Is a partner's supply price still worth routing a platform line to? (plan
+ * §5) Only a platform product a PARTNER sells on supply price can be priced
+ * below its cost: on commission the margin is the commission itself, and our
+ * own outlets have no supply price. The grids, the product page and route()
+ * all ask this, so a size never shows in stock and then fails in the cart.
+ */
+export function supplyPriceViable(
+  product: { kind: string; commissionPercent?: unknown },
+  row: { outletType: string; supplyPrice: unknown },
+  unitPricePaise: number
+): boolean {
+  if (
+    product.kind !== PRODUCT_KINDS.PLATFORM ||
+    row.outletType !== OUTLET_TYPES.PARTNER ||
+    product.commissionPercent != null ||
+    row.supplyPrice == null ||
+    // A free replacement (replaceLines) has no sale to protect: it goes
+    // wherever the stock is.
+    unitPricePaise === 0
+  ) {
+    return true;
+  }
+  const price = unitPricePaise / 100;
+  return price - Number(row.supplyPrice) - price * GATEWAY_FEE_RATE >= MIN_CONTRIBUTION_MARGIN_RUPEES;
+}
+
+/**
+ * What a Prisma filter can't say about stock at these outlets: partner rows
+ * priced below margin at this market's price, and the outlets that can build
+ * each bundle (enough of every component at one outlet, as route() needs).
+ * Memoised per request: a page asks once per coverage.
+ */
+const stockFacts = cache(async function stockFacts(
+  outletKey: string,
+  marketId: string
+): Promise<{ belowMargin: string[]; bundleOutlets: Map<string, Set<string>> }> {
+  const outletIds = outletKey ? outletKey.split(",") : [];
+  if (outletIds.length === 0) return { belowMargin: [], bundleOutlets: new Map() };
+
+  const [partnerRows, bundles] = await Promise.all([
+    prisma.inventory.findMany({
+      where: {
+        outletId: { in: outletIds },
+        available: { gt: 0 },
+        supplyPrice: { not: null },
+        outlet: { type: OUTLET_TYPES.PARTNER },
+        variant: { product: { kind: PRODUCT_KINDS.PLATFORM, commissionPercent: null } },
+        ...sellableStock(),
+      },
+      select: { id: true, variantId: true, supplyPrice: true, variant: { select: { price: true } } },
+    }),
+    // ponytail: every active bundle, platform-wide; fine while bundles are a
+    // handful. Scope by outlet if they multiply.
+    prisma.productVariant.findMany({
+      where: { isBundle: true, isActive: true },
+      select: { id: true, bundleComponents: { select: { componentVariantId: true, quantity: true } } },
+    }),
+  ]);
+
+  const [prices, componentStock] = await Promise.all([
+    marketPrices([...new Set(partnerRows.map((r) => r.variantId))], marketId || null),
+    bundles.length
+      ? prisma.inventory.findMany({
+          where: {
+            variantId: { in: bundles.flatMap((b) => b.bundleComponents.map((c) => c.componentVariantId)) },
+            outletId: { in: outletIds },
+            ...sellableStock(),
+          },
+          select: { variantId: true, outletId: true, available: true },
+        })
+      : [],
+  ]);
+
+  const belowMargin = partnerRows
+    .filter(
+      (r) =>
+        !supplyPriceViable(
+          { kind: PRODUCT_KINDS.PLATFORM },
+          { outletType: OUTLET_TYPES.PARTNER, supplyPrice: r.supplyPrice },
+          decimalToPaise(prices.get(r.variantId)?.price ?? r.variant.price)
+        )
+    )
+    .map((r) => r.id);
+
+  // Same rule as bundleAvailability(): at least one real component, and
+  // enough of every one at the same outlet.
+  const bundleOutlets = new Map<string, Set<string>>();
+  for (const b of bundles) {
+    const parts = b.bundleComponents.filter((c) => c.quantity > 0);
+    if (parts.length === 0) continue;
+    const at = outletIds.filter((outletId) =>
+      parts.every((c) =>
+        componentStock.some(
+          (s) => s.variantId === c.componentVariantId && s.outletId === outletId && s.available >= c.quantity
+        )
+      )
+    );
+    if (at.length > 0) bundleOutlets.set(b.id, new Set(at));
+  }
+  return { belowMargin, bundleOutlets };
+});
+
+type StockFacts = Awaited<ReturnType<typeof stockFacts>>;
+
+function sellableAt(outletIds: string[], facts: StockFacts): Prisma.ProductVariantWhereInput {
   return {
     isActive: true,
     OR: [
       {
+        isBundle: false,
         inventory: {
           some: {
             outletId: { in: outletIds },
             available: { gt: 0 },
             ...sellableStock(),
+            ...(facts.belowMargin.length > 0 ? { id: { notIn: facts.belowMargin } } : {}),
           },
         },
       },
-      // ponytail: a bundle holds no stock of its own, and "every component
-      // sellable at one of these outlets" is not expressible as a Prisma
-      // filter. Grids show active bundles wherever a source exists; the
-      // product page and checkout check the real components. Precise
-      // filtering needs a bundle-availability view if bundles multiply.
-      { isBundle: true },
+      {
+        id: {
+          in: [...facts.bundleOutlets]
+            .filter(([, at]) => outletIds.some((id) => at.has(id)))
+            .map(([id]) => id),
+        },
+      },
     ],
   };
 }
 
 /**
- * Coverage for a visitor who has not given a pincode: every courier outlet,
- * nothing local. Shows what could ship anywhere, at national prices.
+ * Coverage for a visitor who has not given a pincode: every courier outlet
+ * taking orders, nothing local. Shows what could ship anywhere, at national
+ * prices.
  */
 export async function nationalCoverage(): Promise<Coverage> {
   const couriers = await prisma.outlet.findMany({
-    where: { type: OUTLET_TYPES.OWN, status: OUTLET_STATUSES.ACTIVE, courierEnabled: true },
+    where: { type: OUTLET_TYPES.OWN, ...takingOrders(), courierEnabled: true },
     orderBy: [{ courierEtaDaysMin: "asc" }, { id: "asc" }],
   });
   return {
@@ -79,45 +198,58 @@ export async function nationalCoverage(): Promise<Coverage> {
   };
 }
 
-/** Prisma filter for every product grid: published and buyable here. */
-/** Everything one outlet sells right now: its own products plus platform stock it holds. */
-export function outletCatalogueWhere(outletId: string): Prisma.ProductWhereInput {
-  const at = sellableAt([outletId]);
-  return {
-    status: PRODUCT_STATUSES.PUBLISHED,
-    OR: [
-      { kind: PRODUCT_KINDS.OUTLET, ownerOutletId: outletId, variants: { some: at } },
-      { kind: PRODUCT_KINDS.PLATFORM, variants: { some: at } },
-    ],
-  };
-}
-
-export function catalogueWhere(coverage: Coverage): Prisma.ProductWhereInput {
+/**
+ * The sizes a visitor with this coverage can buy: on sale, published, and
+ * sellable at an outlet that may send that product here. getProducts() lists
+ * the products with one and shows only those sizes, so a card's "from" price
+ * is a size that's actually in stock.
+ */
+export async function catalogueVariants(coverage: Coverage): Promise<Prisma.ProductVariantWhereInput> {
   const localIds = coverage.local.map((o) => o.id);
   const courierIds = coverage.courier.map((o) => o.id);
+  const facts = await stockFacts(sourceOutletIds(coverage).sort().join(","), coverage.market?.id ?? "");
+  const status = PRODUCT_STATUSES.PUBLISHED;
 
-  const reachable: Prisma.ProductWhereInput[] = [];
+  const reachable: Prisma.ProductVariantWhereInput[] = [];
   if (localIds.length > 0) {
     reachable.push(
       {
-        kind: PRODUCT_KINDS.OUTLET,
-        ownerOutletId: { in: localIds },
-        variants: { some: sellableAt(localIds) },
+        AND: [
+          { product: { status, kind: PRODUCT_KINDS.OUTLET, ownerOutletId: { in: localIds } } },
+          sellableAt(localIds, facts),
+        ],
       },
-      { kind: PRODUCT_KINDS.PLATFORM, variants: { some: sellableAt(localIds) } }
+      { AND: [{ product: { status, kind: PRODUCT_KINDS.PLATFORM } }, sellableAt(localIds, facts)] }
     );
   }
   if (courierIds.length > 0) {
     reachable.push({
-      kind: PRODUCT_KINDS.PLATFORM,
-      deliveryRestriction: DELIVERY_RESTRICTIONS.NONE,
-      variants: { some: sellableAt(courierIds) },
+      AND: [
+        { product: { status, kind: PRODUCT_KINDS.PLATFORM, deliveryRestriction: DELIVERY_RESTRICTIONS.NONE } },
+        sellableAt(courierIds, facts),
+      ],
     });
   }
 
   // An empty OR matches nothing, which is the right answer for a pincode
   // nobody reaches.
-  return { status: PRODUCT_STATUSES.PUBLISHED, OR: reachable };
+  return { OR: reachable };
+}
+
+/** Everything one outlet sells right now, at national prices: its own products plus platform stock it holds. */
+export async function outletCatalogueVariants(outletId: string): Promise<Prisma.ProductVariantWhereInput> {
+  const facts = await stockFacts(outletId, "");
+  return {
+    AND: [
+      {
+        product: {
+          status: PRODUCT_STATUSES.PUBLISHED,
+          OR: [{ kind: PRODUCT_KINDS.OUTLET, ownerOutletId: outletId }, { kind: PRODUCT_KINDS.PLATFORM }],
+        },
+      },
+      sellableAt([outletId], facts),
+    ],
+  };
 }
 
 export type DeliveryAvailability =
@@ -151,27 +283,79 @@ export function candidateSources(
   return [...coverage.local, ...courier];
 }
 
-async function stockAt(
-  variants: Array<{ id: string; isBundle: boolean }>,
-  outletId: string
-): Promise<number> {
-  const plainIds = variants.filter((v) => !v.isBundle).map((v) => v.id);
-  const plain = plainIds.length
-    ? await prisma.inventory.aggregate({
-        where: {
-          variantId: { in: plainIds },
-          outletId,
-          ...sellableStock(),
-        },
-        _sum: { available: true },
-      })
-    : null;
+type StockProduct = { kind: string; commissionPercent?: unknown };
+type StockVariant = { id: string; isBundle: boolean; /** What the customer pays, rupees. */ price: unknown };
+export type StockLevel = { available: number; threshold: number };
 
-  let total = plain?._sum.available ?? 0;
-  for (const v of variants.filter((v) => v.isBundle)) {
-    total += await bundleAvailability(v.id, outletId);
+/**
+ * How many of each variant each source could send on its own, counting only
+ * rows route() would use (sellable, and above margin at this price). Bundles
+ * are built from one outlet's components.
+ */
+async function stockBySource(
+  product: StockProduct,
+  variants: StockVariant[],
+  sourceIds: string[]
+): Promise<Map<string, Map<string, StockLevel>>> {
+  const out = new Map(variants.map((v) => [v.id, new Map<string, StockLevel>()]));
+  const plain = variants.filter((v) => !v.isBundle);
+  const rows =
+    plain.length > 0 && sourceIds.length > 0
+      ? await prisma.inventory.findMany({
+          where: {
+            variantId: { in: plain.map((v) => v.id) },
+            outletId: { in: sourceIds },
+            available: { gt: 0 },
+            ...sellableStock(),
+          },
+          select: {
+            variantId: true,
+            outletId: true,
+            available: true,
+            lowStockThreshold: true,
+            supplyPrice: true,
+            outlet: { select: { type: true } },
+          },
+        })
+      : [];
+
+  const priceOf = new Map(variants.map((v) => [v.id, decimalToPaise(v.price)]));
+  for (const r of rows) {
+    if (!supplyPriceViable(product, { outletType: r.outlet.type, supplyPrice: r.supplyPrice }, priceOf.get(r.variantId)!)) {
+      continue;
+    }
+    out.get(r.variantId)!.set(r.outletId, { available: r.available, threshold: r.lowStockThreshold });
   }
-  return total;
+  for (const v of variants.filter((v) => v.isBundle)) {
+    for (const outletId of sourceIds) {
+      const n = await bundleAvailability(v.id, outletId);
+      if (n > 0) out.get(v.id)!.set(outletId, { available: n, threshold: 0 });
+    }
+  }
+  return out;
+}
+
+/**
+ * Per variant, the most one outlet here can send — route() fills each line
+ * from a single outlet, so stock spread over several can't be summed.
+ * `variants` carry the visitor's (market) price.
+ */
+export async function variantStockHere(
+  product: StockProduct & { ownerOutletId: string | null; deliveryRestriction: string },
+  variants: StockVariant[],
+  coverage: Coverage
+): Promise<Record<string, StockLevel>> {
+  const sources = candidateSources(product, coverage).map((o) => o.id);
+  const bySource = await stockBySource(product, variants, sources);
+  return Object.fromEntries(
+    variants.map((v) => [
+      v.id,
+      [...bySource.get(v.id)!.values()].reduce<StockLevel>(
+        (best, s) => (s.available > best.available ? s : best),
+        { available: 0, threshold: 0 }
+      ),
+    ])
+  );
 }
 
 /**
@@ -207,10 +391,14 @@ async function feeFor(
   };
 }
 
-/** Can this product reach this pincode, when, and for what delivery fee? */
+/**
+ * Can this product reach this pincode, when, and for what delivery fee? With
+ * a variant, answers for that size alone, at its price.
+ */
 export async function checkDeliveryAvailability(
   productId: string,
-  pincode: string
+  pincode: string,
+  variantId?: string
 ): Promise<DeliveryAvailability> {
   if (!isValidPincode(pincode)) {
     return { available: false, reason: "Enter a valid 6-digit pincode" };
@@ -223,6 +411,7 @@ export async function checkDeliveryAvailability(
         kind: true,
         ownerOutletId: true,
         deliveryRestriction: true,
+        commissionPercent: true,
         status: true,
         ownerOutlet: { select: { name: true } },
         variants: {
@@ -235,7 +424,8 @@ export async function checkDeliveryAvailability(
     resolveCoverage(pincode),
   ]);
 
-  if (!product || product.status !== PRODUCT_STATUSES.PUBLISHED || product.variants.length === 0) {
+  const variants = product?.variants.filter((v) => !variantId || v.id === variantId) ?? [];
+  if (!product || product.status !== PRODUCT_STATUSES.PUBLISHED || variants.length === 0) {
     return { available: false, reason: "This product is not currently available" };
   }
 
@@ -254,14 +444,16 @@ export async function checkDeliveryAvailability(
     return { available: false, reason: `Delivered locally only — not available at ${pincode}` };
   }
 
+  const prices = await marketPrices(variants.map((v) => v.id), coverage.market?.id);
+  const priced = variants.map((v) => ({ ...v, price: prices.get(v.id)?.price ?? v.price }));
+  const stock = await stockBySource(product, priced, sources.map((o) => o.id));
+
   for (const source of sources) {
-    if ((await stockAt(product.variants, source.id)) <= 0) continue;
+    const variant = priced.find((v) => stock.get(v.id)!.has(source.id));
+    if (!variant) continue;
 
     const byCourier = !coverage.local.some((l) => l.id === source.id);
-    const first = product.variants[0];
-    const price =
-      (await marketPrices([first.id], coverage.market?.id)).get(first.id)?.price ?? first.price;
-    const { fee, freeAbove } = await feeFor(coverage, source, byCourier, decimalToPaise(price));
+    const { fee, freeAbove } = await feeFor(coverage, source, byCourier, decimalToPaise(variant.price));
 
     return {
       available: true,

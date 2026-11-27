@@ -1,9 +1,11 @@
 "use client";
 
+import { useCloseDialog } from "@/components/shared/action-dialog";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { TicketPercent } from "lucide-react";
+import { Pencil, TicketPercent, Trash2 } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,29 +22,57 @@ const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
  * store. `create` is the server action that saves it; an admin's comes back
  * with `live: false` when the discount is big enough to need a second admin.
  */
+export type CouponFormValues = {
+  code: string;
+  type: "PERCENT" | "FLAT";
+  value: number;
+  minOrder: number | null;
+  maxDiscount: number | null;
+  usageLimit: number | null;
+  perUserLimit: number | null;
+  endAt: Date | null;
+};
+
+const str = (n: number | null | undefined) => (n == null ? "" : String(n));
+const isoDay = (d: Date | null) =>
+  d ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d) : "";
+
 export function NewCouponForm({
   create,
   note,
   spendLabel = "Minimum spend (₹)",
   canShowInCart,
+  initial,
+  limited,
+  pendingMessage = "A discount this big needs a second admin to approve it: open it under Pricing rules.",
+  onDone,
 }: {
   create: (input: SimpleCouponInput) => Promise<unknown>;
   note: string;
   spendLabel?: string;
   /** Offer "list it in the cart" (Peace Nursery's coupons only). */
   canShowInCart?: boolean;
+  /** Editing an existing coupon: its values, and the code can't change. */
+  initial?: CouponFormValues;
+  /** Already used: only the limits and the end date can change. */
+  limited?: boolean;
+  /** Said when the save comes back `live: false`. */
+  pendingMessage?: string;
+  onDone?: () => void;
 }) {
-  const [code, setCode] = useState("");
-  const [type, setType] = useState<"PERCENT" | "FLAT">("PERCENT");
-  const [value, setValue] = useState("");
-  const [minOrder, setMinOrder] = useState("");
-  const [maxDiscount, setMaxDiscount] = useState("");
-  const [usageLimit, setUsageLimit] = useState("");
-  const [perUser, setPerUser] = useState("1");
-  const [endDate, setEndDate] = useState("");
+  const editing = !!initial;
+  const [code, setCode] = useState(initial?.code ?? "");
+  const [type, setType] = useState<"PERCENT" | "FLAT">(initial?.type ?? "PERCENT");
+  const [value, setValue] = useState(str(initial?.value));
+  const [minOrder, setMinOrder] = useState(str(initial?.minOrder));
+  const [maxDiscount, setMaxDiscount] = useState(str(initial?.maxDiscount));
+  const [usageLimit, setUsageLimit] = useState(str(initial?.usageLimit));
+  const [perUser, setPerUser] = useState(initial ? str(initial.perUserLimit) : "1");
+  const [endDate, setEndDate] = useState(isoDay(initial?.endAt ?? null));
   const [showInCart, setShowInCart] = useState(true);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+  const close = useCloseDialog();
 
   function reset() {
     setCode("");
@@ -89,11 +119,13 @@ export function NewCouponForm({
               ...(canShowInCart ? { showInCart } : {}),
             });
             if (result && typeof result === "object" && "live" in result && !result.live) {
-              toast.info(`${code.toUpperCase()} is saved. A discount this big needs a second admin to approve it: open it under Pricing rules.`);
+              toast.info(`${code.toUpperCase()} is saved. ${pendingMessage}`);
             } else {
-              toast.success(`Coupon ${code.toUpperCase()} is live`);
+              toast.success(editing ? `${code.toUpperCase()} updated` : `Coupon ${code.toUpperCase()} is live`);
             }
-            reset();
+            if (!editing) reset();
+            onDone?.();
+            close?.();
             router.refresh();
           } catch (error) {
             toast.error(error instanceof Error ? error.message : "Could not create the coupon");
@@ -102,6 +134,12 @@ export function NewCouponForm({
       }}
     >
       {/* On its own line: its 44px pills next to 32px inputs threw the row's labels out of line. */}
+      {limited && (
+        <p className="rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+          Customers have used this code, so only its limits and end date can change. For a different discount, make a new code.
+        </p>
+      )}
+      <fieldset disabled={limited} className="contents">
       <ChoiceGroup
         label="Discount"
         value={type}
@@ -121,6 +159,7 @@ export function NewCouponForm({
             onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ""))}
             placeholder="DIWALI10"
             maxLength={20}
+            readOnly={editing}
             required
           />
         </div>
@@ -138,6 +177,9 @@ export function NewCouponForm({
           <Label htmlFor="pn-coupon-min">{spendLabel}</Label>
           <Input id="pn-coupon-min" inputMode="decimal" value={minOrder} onChange={(e) => setMinOrder(e.target.value)} placeholder="None" />
         </div>
+      </div>
+      </fieldset>
+      <div className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="space-y-1.5">
           <Label htmlFor="pn-coupon-limit">Total uses (optional)</Label>
           <Input id="pn-coupon-limit" inputMode="numeric" value={usageLimit} onChange={(e) => setUsageLimit(e.target.value)} placeholder="No limit" />
@@ -168,7 +210,7 @@ export function NewCouponForm({
       <p className="text-xs text-muted-foreground">{note}</p>
       <Button type="submit" className="h-11 md:h-8" disabled={pending || !code || !Number(value)} aria-busy={pending}>
         <ButtonSpinner pending={pending} />
-        Create coupon
+        {editing ? "Save changes" : "Create coupon"}
       </Button>
     </form>
   );
@@ -197,6 +239,74 @@ export function CouponStatusButton({ toggle, active }: { toggle: () => Promise<u
     >
       <ButtonSpinner pending={pending} />
       {active ? "Pause" : "Switch on"}
+    </Button>
+  );
+}
+
+/** Edit a coupon in a dialog; `save` is the bound update action. */
+export function EditCouponDialog({
+  save,
+  initial,
+  limited,
+  note,
+  spendLabel,
+}: {
+  save: (input: SimpleCouponInput) => Promise<unknown>;
+  initial: CouponFormValues;
+  limited: boolean;
+  note: string;
+  spendLabel?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button variant="ghost" className="h-11 md:h-8" />}>
+        <Pencil data-icon="inline-start" />
+        Edit
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>Edit {initial.code}</DialogTitle>
+        </DialogHeader>
+        <NewCouponForm
+          create={save}
+          initial={initial}
+          limited={limited}
+          note={note}
+          spendLabel={spendLabel}
+          pendingMessage="A discount this big waits for Peace Nursery to approve it. We'll tell you when it's live."
+          onDone={() => setOpen(false)}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Delete an unused coupon, or retire a used one (its sales stay on record). */
+export function DeleteCouponButton({ remove, used }: { remove: () => Promise<unknown>; used: boolean }) {
+  const [pending, startTransition] = useTransition();
+  const router = useRouter();
+  return (
+    <Button
+      variant="ghost"
+      className="h-11 text-destructive md:h-8"
+      disabled={pending}
+      onClick={() => {
+        if (!confirm(used ? "Retire this coupon? It stops working; its sales stay on record." : "Delete this coupon?")) return;
+        startTransition(async () => {
+          try {
+            await remove();
+            toast.success(used ? "Coupon retired" : "Coupon deleted");
+            router.refresh();
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Could not remove it");
+          }
+        });
+      }}
+    >
+      <ButtonSpinner pending={pending} />
+      <Trash2 data-icon="inline-start" />
+      {used ? "Retire" : "Delete"}
     </Button>
   );
 }

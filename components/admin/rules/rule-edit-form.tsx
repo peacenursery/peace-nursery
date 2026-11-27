@@ -22,6 +22,7 @@ import { ConditionBuilder } from "@/components/admin/rules/condition-builder"
 import { EntitySelect } from "@/components/admin/rules/entity-select"
 import { createRule, updateRule, publishRule } from "@/lib/actions/rules"
 import type { ConditionGroup, RuleAction } from "@/lib/commerce/types"
+import { fromDatetimeLocal } from "@/lib/datetime"
 import {
   EMPTY_RULE_FORM_OPTIONS,
   optionsForScopeType,
@@ -197,8 +198,8 @@ export function RuleEditForm({
           maximumDiscount: form.maximumDiscount || undefined,
           usageLimit: form.usageLimit || undefined,
           perUserLimit: form.perUserLimit || undefined,
-          startAt: form.startAt ? new Date(form.startAt) : undefined,
-          endAt: form.endAt ? new Date(form.endAt) : undefined,
+          startAt: fromDatetimeLocal(form.startAt) ?? undefined,
+          endAt: fromDatetimeLocal(form.endAt) ?? undefined,
           daysOfWeek: form.daysOfWeek.length > 0 ? form.daysOfWeek : undefined,
           startTime: form.startTime || undefined,
           endTime: form.endTime || undefined,
@@ -458,7 +459,7 @@ export function RuleEditForm({
           <Panel bodyClassName="p-5 space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="startAt">Start Date & Time</Label>
+                  <Label htmlFor="startAt">Start Date & Time (IST)</Label>
                   <Input
                     id="startAt"
                     type="datetime-local"
@@ -467,7 +468,7 @@ export function RuleEditForm({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="endAt">End Date & Time</Label>
+                  <Label htmlFor="endAt">End Date & Time (IST)</Label>
                   <Input
                     id="endAt"
                     type="datetime-local"

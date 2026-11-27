@@ -52,6 +52,7 @@ import {
 } from "@/lib/ops-metrics"
 import { byOutlet, deliveredLines, reportRange } from "@/lib/finance-report"
 import { BarList, DailyArea, perDay } from "@/components/shared/charts"
+import { NeedsYou } from "@/components/admin/needs-you"
 
 const rupees = (paise: number) => formatCurrency(paise / 100)
 
@@ -147,6 +148,8 @@ export default async function AdminDashboardPage() {
           </span>
         }
       />
+
+      <NeedsYou />
 
       {ops && (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">

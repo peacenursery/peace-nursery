@@ -10,7 +10,7 @@
  * Everything is created under the pntest_ namespace and removed in afterAll.
  */
 
-import { test, expect, beforeAll, afterAll, describe } from "bun:test";
+import { test, expect, beforeAll, afterAll, describe, mock } from "bun:test";
 import { prisma } from "@/lib/prisma";
 import { addBusinessHours } from "@/lib/datetime";
 import { checkQuality, scoreFrom } from "@/lib/quality";
@@ -18,6 +18,15 @@ import { resolveCoverage } from "@/lib/coverage";
 import { codDuePaise } from "@/lib/deliveries";
 import { callAction } from "../harness/action";
 import { renderCheck, explain } from "../harness/render";
+
+// checkQuality runs in-process here; a suspension re-routes the outlet's
+// offers, which revalidates pages, and there is no Next request to do it in.
+mock.module("next/cache", () => ({
+  revalidatePath: () => {},
+  revalidateTag: () => {},
+  updateTag: () => {},
+  unstable_cache: <T,>(fn: T) => fn,
+}));
 import { fileIp } from "../harness/net";
 import { makeActor, destroyActor, makeDelivery, type Actor } from "../harness/session";
 import { testId } from "../harness/env";

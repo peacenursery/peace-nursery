@@ -163,7 +163,7 @@ afterAll(async () => {
 describe("what a delivery earns", () => {
   test("the plan's worked example: Bonsai ₹1,200 at 12%, paid online", () => {
     const r = deliveryEarning(
-      [{ kind: "OUTLET", unitPaise: 120_000, quantity: 1, supplyPaise: null, commissionPercent: 12 }],
+      [{ kind: "OUTLET", unitPaise: 120_000, quantity: 1, supplyPaise: null, terms: { percent: 12, source: "CATEGORY" as const } }],
       0,
       true
     );
@@ -173,14 +173,14 @@ describe("what a delivery earns", () => {
   });
 
   test("platform lines earn their supply price; the fee is the outlet's; cash skips the gateway", () => {
-    const lines = [{ kind: "PLATFORM", unitPaise: 30_000, quantity: 2, supplyPaise: 15_000, commissionPercent: 12 }];
+    const lines = [{ kind: "PLATFORM", unitPaise: 30_000, quantity: 2, supplyPaise: 15_000, terms: null }];
     expect(deliveryEarning(lines, 4_000, true).earning).toBe(30_000 + 4_000 - 80);
     expect(deliveryEarning(lines, 4_000, false).earning).toBe(34_000);
   });
 
   test("the outlet's own coupon is its cost, and commission and taxes follow what the customer paid", () => {
     const r = deliveryEarning(
-      [{ kind: "OUTLET", unitPaise: 100_000, quantity: 1, supplyPaise: null, commissionPercent: 10, shopDiscountPaise: 20_000 }],
+      [{ kind: "OUTLET", unitPaise: 100_000, quantity: 1, supplyPaise: null, terms: { percent: 10, source: "CATEGORY" as const }, shopDiscountPaise: 20_000 }],
       0,
       false
     );
@@ -191,7 +191,7 @@ describe("what a delivery earns", () => {
   });
 
   test("a Peace Nursery coupon or points never cost the outlet anything", () => {
-    const line = { kind: "OUTLET", unitPaise: 100_000, quantity: 1, supplyPaise: null, commissionPercent: 10 };
+    const line = { kind: "OUTLET", unitPaise: 100_000, quantity: 1, supplyPaise: null, terms: { percent: 10, source: "CATEGORY" as const } };
     const plain = deliveryEarning([line], 0, false);
     const discounted = deliveryEarning([{ ...line, platformDiscountPaise: 15_000 }], 0, false);
     expect(discounted.earning).toBe(plain.earning);
@@ -199,7 +199,7 @@ describe("what a delivery earns", () => {
   });
 
   test("paid online, the gateway fee is on what the customer paid, not on Peace Nursery's coupon", () => {
-    const line = { kind: "OUTLET", unitPaise: 100_000, quantity: 1, supplyPaise: null, commissionPercent: 10 };
+    const line = { kind: "OUTLET", unitPaise: 100_000, quantity: 1, supplyPaise: null, terms: { percent: 10, source: "CATEGORY" as const } };
     const plain = deliveryEarning([line], 0, true);
     const discounted = deliveryEarning([{ ...line, platformDiscountPaise: 15_000 }], 0, true);
     // Customer paid 850 of the 1000: 2% of 850 = 17, not 2% of 1000 = 20.
@@ -498,7 +498,8 @@ describe("the shop's own coupon", () => {
     expect((placed.value as { error?: string }).error).toBeUndefined();
 
     const order = await prisma.order.findFirstOrThrow({
-      where: { userId: customer.userId, couponCode },
+      where: { userId: customer.userId },
+      orderBy: { createdAt: "desc" },
       include: { items: true, deliveries: true },
     });
     const id = order.deliveries[0].id;
@@ -550,22 +551,60 @@ describe("the shop's own coupon", () => {
     }
   }, 180_000);
 
-  test("it discounts only the shop's own products, and the shop funds it", async () => {
+  test("it discounts what the shop sends, and the shop funds it", async () => {
     const { order, lines } = await deliverWithCoupon(code);
-    // 10% of the bonsai only (₹120), not of the whole ₹1800 cart (₹180).
-    expect(Number(order.couponDiscount)).toBe(120);
+    // P sends the whole cart (its bonsai and the Peace Nursery money plants),
+    // so 10% of ₹1800: ₹120 on the bonsai, ₹60 on the money plants.
+    expect(Number(order.couponDiscount)).toBe(180);
+    expect(order.shopCouponCodes).toEqual([code]);
     expect(Number(order.items.find((i) => i.variantId === ownVariant)!.outletDiscount)).toBe(120);
-    expect(Number(order.items.find((i) => i.variantId === platformVariant)!.outletDiscount)).toBe(0);
+    expect(Number(order.items.find((i) => i.variantId === platformVariant)!.outletDiscount)).toBe(60);
 
-    // Sold 1200, coupon −120; commission and taxes on the 1080 paid: 108, 19.44, 10.80, 1.08.
+    // Sold 1200, coupon −120 on it and −60 on the supplied plants; commission
+    // and taxes on the 1080 paid for the bonsai: 108, 19.44, 10.80, 1.08.
     expect(lines.SALE.amount).toBe(120_000);
-    expect(lines.SHOP_COUPON.amount).toBe(-12_000);
+    expect(lines.SHOP_COUPON.amount).toBe(-18_000);
     expect(lines.SHOP_COUPON.note).toContain(code);
     expect(lines.COMMISSION.amount).toBe(-10_800);
     expect(lines.COMMISSION_GST.amount).toBe(-1_944);
     expect(lines.TCS.amount).toBe(-1_080);
     expect(lines.TDS.amount).toBe(-108);
     expect(lines.PLATFORM_DISCOUNT).toBeUndefined();
+  }, 180_000);
+
+  test("a shop's coupon and Peace Nursery's stack: the shop's first, ours on what's left", async () => {
+    const make = async (label: string, owner: string | null) => {
+      const c = testId(label).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20);
+      const rule = await prisma.commerceRule.create({
+        data: {
+          name: c,
+          slug: c.toLowerCase(),
+          type: "COUPON_RULE",
+          status: "ACTIVE",
+          visibility: "COUPON_REQUIRED",
+          conditions: {},
+          actions: { type: "PERCENT_DISCOUNT", value: 10 },
+          ownerOutletId: owner,
+          couponCode: { create: { code: c } },
+        },
+      });
+      return { code: c, id: rule.id };
+    };
+    const shop = await make("STK", P.id);
+    const ours = await make("PNS", null);
+    try {
+      const { order, lines } = await deliverWithCoupon(`${shop.code},${ours.code}`);
+      // Shop: 10% of ₹1800 = ₹180. Ours: 10% of the ₹1620 left = ₹162.
+      expect(Number(order.couponDiscount)).toBe(342);
+      expect(order.couponCode).toBe(ours.code);
+      expect(order.shopCouponCodes).toEqual([shop.code]);
+      expect(await prisma.couponRedemption.count({ where: { orderId: order.id } })).toBe(2);
+      expect(lines.SHOP_COUPON.amount).toBe(-18_000);
+      expect(lines.SHOP_COUPON.note).toContain(shop.code);
+      expect(lines.PLATFORM_DISCOUNT.note).toContain(ours.code);
+    } finally {
+      await prisma.commerceRule.deleteMany({ where: { id: { in: [shop.id, ours.id] } } });
+    }
   }, 180_000);
 
   test("paused, it stops working; outsiders can't switch it back", async () => {
@@ -590,7 +629,8 @@ describe("pages", () => {
   test("the owner sees the statement on their earnings page", async () => {
     const r = await renderCheck(`/outlet/${P.slug}/earnings`, as(owner));
     expect(r.kind, explain(r)).toBe("ok");
-    expect(r.html).toContain("Cash your rider collected");
+    // LEDGER_KIND_LABELS.COD_CASH: the outlet panel says "delivery person", not "rider".
+    expect(r.html).toContain("Cash your delivery person collected");
   }, 30_000);
 
   test("the CSV has the delivered lines, for finance only", async () => {
