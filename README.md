@@ -12,7 +12,7 @@ and rider dashboards and partner payouts. The plan is
 
 ## Stack
 
-Next.js 16 (App Router) · React 19 · TypeScript · Tailwind v4 + shadcn/ui ·
+Next.js 16 · React 19 · TypeScript · Tailwind v4 + shadcn/ui ·
 Postgres 17 (Docker) · Cloudflare R2 · Prisma 7 · Cashfree · Resend · WhatsApp Cloud API ·
 Web Push · H3 · Bun.
 
