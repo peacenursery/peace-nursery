@@ -11,5 +11,8 @@
 		header_up X-Forwarded-For {remote_host}
 		# Server-Sent Events (/api/realtime): pass every byte through at once.
 		flush_interval -1
+		# A deploy swaps the app container: hold requests until the new one
+		# answers instead of returning 502.
+		lb_try_duration 30s
 	}
 }

@@ -1,9 +1,7 @@
-# Production on the Oracle VM shared with other projects. infra/deploy.sh adds this file on top of docker-compose.yml.
+# Production on the Oracle VM. infra/deploy.sh adds this file on top of docker-compose.yml.
 #
-# - The shared edge Caddy (separate stack, ~/edge) owns 80/443 and reaches the app over the external `edge` network as
-#   `peacenursery-app`, so this stack's own `caddy` is off (profile `standalone`, never started).
-# - Postgres runs infra/postgres (pgBackRest): every WAL segment goes to R2 within a minute (archive_timeout=60), plus
-#   the nightly base backups from the host crontab (infra/server-setup.sh). Restore: docs/DEPLOYMENT.md "Backups".
+# Postgres runs infra/postgres (pgBackRest): every WAL segment goes to R2 within a minute (archive_timeout=60), plus
+# the nightly base backups from the host crontab (infra/server-setup.sh). Restore: docs/DEPLOYMENT.md "Backups".
 services:
   postgres:
     build: ./postgres
@@ -35,16 +33,3 @@ services:
       - archive_command=pgbackrest archive-push %p
       - -c
       - archive_timeout=60
-
-  app:
-    networks:
-      default: {}
-      edge:
-        aliases: [peacenursery-app]
-
-  caddy:
-    profiles: [standalone]
-
-networks:
-  edge:
-    external: true

@@ -26,16 +26,18 @@ CI never touches the real R2 buckets, the real database or any real key: `smoke`
 3. Tags the running image `peacenursery-app:previous`, for rollback.
 4. Builds the app and migrate images on the server (native arm64, no emulation).
 5. `prisma migrate deploy` in the migrate container.
-6. Recreates `app` (and anything whose config changed), waiting for its health check.
+6. Recreates `app`, waiting for its health check. If it never gets healthy: prints its log, **puts the previous image back** and fails the deploy. Then the rest (backups, cron, Caddy), if their config changed.
 7. `curl` checks `/robots.txt` on `127.0.0.1:3000`, then prunes old images.
 
-Postgres, backups and Caddy keep running throughout. The app is down for the few seconds it takes the new container to start (Caddy shows 502 meanwhile).
+Postgres, backups and Caddy keep running throughout. While the new app container starts, Caddy holds requests (up to 30 s) instead of failing them.
 
 If the build or a migration fails, the script stops before step 6 and the old container keeps serving.
 
 ## One-time setup
 
 Do this after the server exists (`docs/DEPLOYMENT.md` "First deploy") and one manual `infra/deploy.sh` has worked.
+
+The repo belongs to the personal account **`peacenursery`**, so every GitHub step below (deploy key, secrets, variables) is done signed in as that account: a collaborator can't change them.
 
 ### 1. A deploy key that can only deploy
 
@@ -55,15 +57,7 @@ With `command=`, the key runs `deploy.sh` and nothing else, whatever the client 
 
 ### 2. The server can pull the repo
 
-The server clones over SSH, so it needs its own read-only key on GitHub:
-
-```bash
-# on the server
-ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519 -N "" -C peacenursery-server
-cat ~/.ssh/id_ed25519.pub
-```
-
-GitHub → repo → **Settings → Deploy keys → Add deploy key**, paste it, leave **Allow write access** off.
+Already done in the first deploy (`docs/DEPLOYMENT.md` "First deploy", step 3).
 
 ### 3. GitHub secrets
 
@@ -84,11 +78,11 @@ Same page → **Variables** → **New repository variable**: `DEPLOY_ENABLED` = 
 
 Until it's set, pushes to `main` run `check`, `smoke` and `build` only, so the pipeline stays green before the server exists.
 
-### 5. Optional: approve each deploy
+### 5. Optional: approve each deploy (needs GitHub Pro: the repo is private)
 
 GitHub → **Settings → Environments → `production`** → **Required reviewers**: add yourself. Each deploy then waits for a click in the Actions tab.
 
-### 6. Optional: protect `main`
+### 6. Optional: protect `main` (needs GitHub Pro too)
 
 GitHub → **Settings → Branches → Add rule** for `main`: require a pull request, and require the `check`, `smoke` and `build` checks to pass. Then nothing reaches the server without green CI.
 
@@ -109,7 +103,7 @@ GitHub → **Settings → Branches → Add rule** for `main`: require a pull req
 |---|---|---|
 | `deploy` fails at "Permission denied (publickey)" | `DEPLOY_SSH_KEY` doesn't match the line in `authorized_keys` | Re-paste the private key; check the `.pub` line on the server |
 | `deploy` fails at "Host key verification failed" | `DEPLOY_KNOWN_HOSTS` is stale (server rebuilt) | Run `ssh-keyscan` again and update the secret |
-| `deploy` fails in `git fetch` | The server's GitHub deploy key is missing | Step 2 |
+| `deploy` fails in `git fetch` | The server's GitHub deploy key is missing | `docs/DEPLOYMENT.md` "First deploy", step 3 |
 | `deploy` fails in the build | Out of memory or disk on the server | `df -h`, `docker system prune -af`; the old container is still serving |
 | `smoke` fails, but it passes locally | A test depends on local data or env | Run `bun test scripts/smoke/<file>` with a fresh database (`docs/DEPLOYMENT.md` "Local development") |
-| Site down after a deploy | The new container fails its health check | `docker compose -f infra/docker-compose.yml --env-file infra/.env logs app --tail 100`, then `infra/deploy.sh rollback` |
+| Site down after a deploy | The new container fails its health check | `docker logs peacenursery-app-1 --tail 100`, then `infra/deploy.sh rollback` |

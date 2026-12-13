@@ -2,7 +2,7 @@
 # infra/.env.example); the app also reads the repo's .env.
 #
 #   Laptop:  docker compose -f infra/docker-compose.yml --env-file infra/.env --profile dev up -d --wait postgres backup s3
-#   Server:  infra/deploy.sh   (adds infra/docker-compose.server.yml: shared edge proxy + pgBackRest)
+#   Server:  infra/deploy.sh   (adds infra/docker-compose.server.yml: pgBackRest)
 #
 # Files live in Cloudflare R2, not here (lib/storage.ts). The `s3` service is
 # an S3-compatible stand-in for R2 on laptops and in CI only.

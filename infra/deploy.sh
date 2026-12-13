@@ -6,16 +6,20 @@
 #   infra/deploy.sh rollback   go back to the image before the last deploy
 #
 # Builds on this machine (native arm64), migrates, then swaps the app
-# container; Postgres and backups keep running. A few seconds of 502 while
-# the new app container starts. HTTPS is the shared edge Caddy (~/edge).
+# container; Postgres and backups keep running. Caddy holds requests while the
+# new container starts. If it never gets healthy, the previous image comes back.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 C="docker compose -f infra/docker-compose.yml -f infra/docker-compose.server.yml --env-file infra/.env"
 
-if [ "${1:-${SSH_ORIGINAL_COMMAND:-}}" = "rollback" ]; then
+rollback() {
   docker tag peacenursery-app:previous peacenursery-app
   $C up -d --wait --no-build app
   echo "rolled back to the previous image"
+}
+
+if [ "${1:-${SSH_ORIGINAL_COMMAND:-}}" = "rollback" ]; then
+  rollback
   exit 0
 fi
 
@@ -29,7 +33,11 @@ $C exec -T -u postgres postgres pgbackrest-ensure
 docker image inspect peacenursery-app >/dev/null 2>&1 && docker tag peacenursery-app peacenursery-app:previous
 $C build app migrate
 $C run --rm migrate
-$C up -d --wait --remove-orphans postgres backup app cron
+$C up -d --wait --wait-timeout 180 --no-build app || { $C logs --tail 50 app; rollback; exit 1; }
+$C up -d --wait --no-build --remove-orphans backup cron caddy
+# Both mount a single file, which a running container doesn't see change: recreate it when the file differs.
+$C exec -T caddy cat /etc/caddy/Caddyfile | cmp -s - infra/Caddyfile || $C up -d --force-recreate --no-deps caddy
+$C exec -T cron cat /crontab.tpl | cmp -s - infra/crontab || $C up -d --force-recreate --no-deps cron
 
 curl -fsS -o /dev/null http://127.0.0.1:3000/robots.txt
 docker image prune -f >/dev/null

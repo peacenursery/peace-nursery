@@ -1,16 +1,16 @@
 # Deployment
 
-Decided 17 Nov 2026: **₹0 hosting for the first 6 months.** Changed 25 Nov 2026: Supabase is gone. The app and Postgres run in Docker on one Oracle Cloud VM; files and offsite backups live in Cloudflare R2. Changed 28 Nov 2026: that VM is **shared** with the owner's other projects (one Caddy for all of them), and Postgres ships its WAL to R2 every minute (pgBackRest), so a restore can go back to any second of the last ~2 weeks.
+Decided 17 Nov 2026: **₹0 hosting for the first 6 months.** Changed 25 Nov 2026: Supabase is gone. The app and Postgres run in Docker on one Oracle Cloud VM; files and offsite backups live in Cloudflare R2. Changed 28 Nov 2026: Postgres ships its WAL to R2 every minute (pgBackRest), so a restore can go back to any second of the last ~2 weeks. Changed 11 Dec 2026: the app gets **its own VM** (a second Oracle account), not the one shared with the owner's other projects.
 
 | Environment | Runs on | Who uses it |
 |---|---|---|
-| **Production** | Oracle Cloud A1 VM (4 OCPU, 24 GB, Ubuntu, arm64, `132.226.89.57`), shared with other projects. VM-wide setup and the shared proxy: `D:\Coding\projects\AGENTS.md` | Real customers |
-| **Testing** | None yet: the free A1 allowance is all in the shared VM. A second stack on it (own compose project name, domain, buckets) when needed | Team, client demos |
+| **Production** | Its own Oracle Cloud A1 VM (2 OCPU, 12 GB, Ubuntu 24.04, arm64) | Real customers |
+| **Testing** | None yet | Team, client demos |
 | **Local dev** | `bun dev` + the Postgres and `s3` containers (`--profile dev`) | Developers |
 
 Vercel can't run this app any more: realtime holds a Postgres `LISTEN` connection and a long-lived stream per browser, which needs a long-running server.
 
-## Where things stand (26 Nov 2026)
+## Where things stand (11 Dec 2026)
 
 | | Status |
 |---|---|
@@ -34,7 +34,7 @@ All of it is `infra/docker-compose.yml`, plus `infra/docker-compose.server.yml` 
 | `backup` | `prodrigestivill/postgres-backup-local:17-alpine` | `pg_dump` every 12 h into `infra/backups/`, kept 30 days |
 | `app` | built from `Dockerfile` (Next.js standalone) | The site, on 127.0.0.1:3000 |
 | `migrate` | built from `Dockerfile` (`migrate` stage) | `prisma migrate deploy`, run by each deploy |
-| `caddy` | `caddy:2-alpine` | Standalone servers only (profile `standalone`). On the shared VM the edge Caddy (`~/edge`) serves `peacenursery.in` and reaches the app on the `edge` network as `peacenursery-app:3000` |
+| `caddy` | `caddy:2-alpine` | Server only. HTTPS on 80/443, gets and renews the certificate itself (`infra/Caddyfile`) |
 | `cron` | `alpine` | The 5 scheduled jobs in `infra/crontab` |
 | `s3` | `rustfs/rustfs` | Laptops and CI only (`--profile dev`): an S3 server standing in for R2 |
 
@@ -92,21 +92,47 @@ bun dev                              # http://localhost:3000
 
 ## First deploy (Oracle Cloud)
 
-1. **Server.** The shared VM already exists, with ports 80/443 open, Docker, and the edge Caddy running (`ssh oracle`; see `D:\Coding\projects\AGENTS.md`). Its Caddyfile (`D:\Coding\projects\infra\edge\Caddyfile`) already has the `peacenursery.in` block; if it isn't on the VM yet: `scp D:\Coding\projects\infra\edge\Caddyfile oracle:~/edge/Caddyfile`, then `cd ~/edge && docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`.
-2. **Setup.** SSH in and run (private repo: `scp infra/server-setup.sh` over first and run it with `bash`). Its Docker and firewall steps are no-ops on the shared VM:
+The order matters: the first deploy fails on purpose if R2 backups aren't set up. `<ip>` is the new server's public IP.
+
+1. **Create the VM.** Oracle console → **Compute → Instances → Create instance**:
+   - Image **Canonical Ubuntu 24.04** (the aarch64 one); shape **VM.Standard.A1.Flex**, **2 OCPU, 12 GB**.
+   - Public subnet with a public IPv4; paste your SSH public key.
+   - Boot volume **100 GB**, performance left at **Balanced**. Always Free covers 200 GB of boot + block storage per account, in the home region only; the price the form shows doesn't subtract that. The default 50 GB also works but fills up sooner with Docker images and dumps.
+   - "Out of capacity"? Try another availability domain, or upgrade the account to Pay-As-You-Go (Always Free resources stay ₹0, and idle instances stop being reclaimed).
+   - Afterwards: **Networking → Reserved public IPs**, and attach one, so the IP survives the VM being rebuilt.
+   - **Open the ports:** the instance's subnet → Security List → add ingress from `0.0.0.0/0`: TCP 80, TCP 443, UDP 443. Nothing else: Postgres is never exposed.
+2. **Cloudflare.** Do "R2" Steps 1–3, and Step 4 up to the token (parts 1–3). Keep the two key pairs at hand. (Step 5, the media domain, can wait until just before launch.)
+3. **Let the server read the repo.** `ssh ubuntu@<ip>`, then:
    ```bash
-   bash <(curl -fsSL https://raw.githubusercontent.com/sameerkrdev/peace-nursery/main/infra/server-setup.sh) git@github.com:sameerkrdev/peace-nursery.git
+   ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519 -N "" -C peacenursery-server && cat ~/.ssh/id_ed25519.pub
    ```
-   It installs rclone, clones to `/srv/peacenursery/app`, makes `infra/.env` with a random Postgres password and a random pgBackRest passphrase, and adds the cron jobs (offsite dump copy, nightly pgBackRest backups). The server needs read access to the repo: add its `~/.ssh/id_ed25519.pub` as a read-only deploy key on GitHub.
-3. **Config.** Fill in `/srv/peacenursery/app/.env` and `infra/.env` (the script prints what goes where). `infra/.env` needs the `PGBACKREST_REPO1_S3_*` values from "R2" Step 4, so do that step first. **Copy `PGBACKREST_REPO1_CIPHER_PASS` into a password manager**: without it the backups can't be read.
-4. **DNS.** An `A` record for `peacenursery.in` → `132.226.89.57` (at the domain's DNS provider; on Cloudflare, DNS only / grey cloud). The edge Caddy gets the certificate once that resolves.
-5. **Deploy.** `infra/deploy.sh`. The first build takes ~5 minutes. Before the app starts it runs `pgbackrest-ensure`: creates the backup repository in R2, checks WAL arrives there and takes the first full backup. If R2 is misconfigured the deploy stops there, with pgBackRest's error.
-6. **Data from Supabase** (once, if you want it): `OLD_URL='<supabase session pooler url>' infra/migrate-from-supabase.sh`. Users keep their ids and orders. Passwords can't move, so everyone signs in with a code once. Otherwise seed: `docker compose -f infra/docker-compose.yml --env-file infra/.env run --rm migrate bun prisma db seed`.
-7. **First admin.** `docker compose ... run --rm migrate bunx tsx scripts/grant-admin.ts <email> SUPER_ADMIN` after that person has signed in once.
+   Signed in to GitHub as **`peacenursery`** (the repo's owner; a collaborator can't): repo → **Settings → Deploy keys → Add**, paste it, leave write access off.
+4. **Setup script.** From your machine: `scp infra/server-setup.sh ubuntu@<ip>:`. On the server:
+   ```bash
+   bash server-setup.sh git@github.com:peacenursery/peace-nursery.git
+   ```
+   It installs Docker and rclone, opens the firewall, clones to `/srv/peacenursery/app`, makes `infra/.env` with a random Postgres password and pgBackRest passphrase, and adds the backup cron jobs. **Log out and back in** afterwards.
+5. **Config.** Fill in the two files; the script's last lines say what goes where. **Copy `PGBACKREST_REPO1_CIPHER_PASS` into a password manager**: without it the backups can't be read.
+   - `/srv/peacenursery/app/.env`: production values ("Environment variables" below has the differences). `NEXT_PUBLIC_SITE_URL=https://peacenursery.in`, no `DEV_OTP_CODE`, no `S3_ENDPOINT`.
+   - `/srv/peacenursery/app/infra/.env`: `CRON_SECRET` (the same), and `PGBACKREST_REPO1_S3_*` from R2 Step 4.
+6. **DNS.** An `A` record `peacenursery.in` → `<ip>`. On Cloudflare: **DNS only** (grey cloud).
+7. **Deploy.** `cd /srv/peacenursery/app && infra/deploy.sh`. The first one takes 5–10 minutes. It creates the backup repository in R2, checks WAL arrives there, takes the first full backup, builds, migrates and starts everything. If R2 is misconfigured it stops there with pgBackRest's error. Then open `https://peacenursery.in`.
+8. **Second backup layer.** R2 Step 4, parts 4–5 (rclone).
+9. **Data.** Either copy it from Supabase once: `OLD_URL='<supabase session pooler url>' infra/migrate-from-supabase.sh` (users keep their ids and orders; passwords can't move, so everyone signs in with a code once). Or seed: `$C run --rm migrate bun prisma db seed`.
+10. **First admin.** After that person has signed in once: `$C run --rm migrate bunx tsx scripts/grant-admin.ts <email> SUPER_ADMIN`.
+11. **Automatic deploys.** `docs/CICD.md` "One-time setup".
+
+`$C` on the server, here and below, always from `/srv/peacenursery/app`:
+
+```bash
+C="docker compose -f infra/docker-compose.yml -f infra/docker-compose.server.yml --env-file infra/.env"
+```
+
+Never run a compose command on the server without **both** files: the first one alone is the laptop setup, and can swap the database onto the laptop's Postgres image, which has no backups.
 
 ## R2 (files and offsite backups)
 
-One Cloudflare account, three buckets, two API tokens. The free tier covers 10 GB stored, a million writes and ten million reads a month, with no egress fees.
+One Cloudflare account, four buckets, two API tokens. The free tier covers 10 GB stored, a million writes and ten million reads a month, with no egress fees.
 
 | Bucket | Public access | Holds | Token |
 |---|---|---|---|
@@ -166,7 +192,7 @@ The token in the 25 Nov 2026 screenshots was shared in a chat. **Roll it first**
    ```bash
    bun --preload ./scripts/harness/preload.ts scripts/r2-check.ts
    # on the server:
-   docker compose -f infra/docker-compose.yml --env-file infra/.env run --rm migrate \
+   $C run --rm migrate \
      bun --preload ./scripts/harness/preload.ts scripts/r2-check.ts
    ```
    It uploads and deletes two 12-byte files and should end with `R2 is set up correctly.` Then check CORS in a browser by uploading a product photo in `/admin`.
@@ -237,7 +263,7 @@ Two independent layers. Use pgBackRest for any restore; the `pg_dump` files are 
 Shortcuts on the server (from `/srv/peacenursery/app`):
 
 ```bash
-C="docker compose -f infra/docker-compose.yml -f infra/docker-compose.server.yml --env-file infra/.env"
+C="docker compose -f infra/docker-compose.yml -f infra/docker-compose.server.yml --env-file infra/.env"   # as above
 PGB="$C exec -T -u postgres postgres pgbackrest"
 ```
 
@@ -264,7 +290,7 @@ $PGB --type=full backup     # new timeline: start a fresh full backup from here
 
 The database is now exactly as it was at 14:30:00. Leave off `--type=time` and `--target` to restore to the latest data instead.
 
-**Server lost:** on the new server (shared VM rebuilt per `AGENTS.md`, then `server-setup.sh`), put the **same** `PGBACKREST_*` values in `infra/.env`, including the passphrase from the password manager, then:
+**Server lost:** on the new server ("First deploy" steps 1–5), put the **same** `PGBACKREST_*` values in `infra/.env`, including the passphrase from the password manager, then:
 
 ```bash
 $C build postgres
@@ -281,12 +307,12 @@ infra/deploy.sh
 - Uploaded files are already in R2 and aren't in these backups. R2 keeps them durable; deleting a product's photo deletes it for good.
 - **Restore from the server's disk:**
   ```bash
-  gunzip -c infra/backups/last/<file>.sql.gz | docker compose -f infra/docker-compose.yml --env-file infra/.env exec -T postgres psql -U peacenursery -d peacenursery
+  gunzip -c infra/backups/last/<file>.sql.gz | $C exec -T postgres psql -U peacenursery -d peacenursery
   ```
 - **Restore from R2** (server lost): on a new server with the same rclone remotes (Step 4, same two passwords):
   ```bash
   rclone copy pn-offsite:backups/<file>.sql.gz /tmp/
-  gunzip -c /tmp/<file>.sql.gz | docker compose -f infra/docker-compose.yml --env-file infra/.env exec -T postgres psql -U peacenursery -d peacenursery
+  gunzip -c /tmp/<file>.sql.gz | $C exec -T postgres psql -U peacenursery -d peacenursery
   ```
 - **Test a restore once a month** into a scratch database. A backup you've never restored isn't a backup.
 - **Oracle boot-volume backups** (optional third layer): Oracle Console → the instance → Boot volume → Backups. 5 are free. They don't protect against losing the Oracle account itself, so they never replace the R2 copies.
@@ -332,8 +358,8 @@ It's read-only (see the header of `scripts/load-test.ts`). Run it before launch 
 
 | What | Limit | When it bites |
 |---|---|---|
-| Oracle Always Free | 4 OCPU / 24 GB / 200 GB in total, 10 TB out a month, **shared with the other projects on the VM** | Heavy builds of other projects compete for CPU. Idle free instances can be reclaimed; Pay-As-You-Go stops that and keeps Always Free at ₹0. Watch `docker stats --no-stream`. |
-| The VM's disk | Shared: every project's database, 30 days of dumps, Docker images | Check `df -h` monthly; `docker system prune` clears old build cache. |
+| The VM | 2 OCPU / 12 GB | Deploys build on it, so the site is slower for those few minutes. Watch `docker stats --no-stream`. |
+| The VM's disk | 100 GB: the database, 30 days of dumps, Docker images | Check `df -h` monthly; `docker system prune` clears old build cache. |
 | Cloudflare R2 free | 10 GB stored, 1M writes and 10M reads a month | Photos at scale. Then $0.015 per GB a month, with no egress fees. |
 | Resend free | 3,000 emails a month, 100 a day | Order emails once orders pass ~50 a day |
 | Meta WhatsApp | Paid per template message; new numbers start at 250 business-initiated chats a day | Order updates at volume |

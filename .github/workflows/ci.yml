@@ -123,6 +123,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
     needs: [check, smoke, build]
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     environment: production
     concurrency:
       group: deploy-production
@@ -138,4 +139,5 @@ jobs:
           printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           # The key can only run infra/deploy.sh; "deploy" is just a label.
-          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes "$TARGET" deploy
+          # Keep-alives: parts of the build print nothing for minutes.
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o ServerAliveInterval=30 "$TARGET" deploy

@@ -14,7 +14,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${OLD_URL:?set OLD_URL to the Supabase session-pooler URL (port 5432)}"
-C="docker compose -f infra/docker-compose.yml --env-file infra/.env"
+C="docker compose -f infra/docker-compose.yml -f infra/docker-compose.server.yml --env-file infra/.env"
 set -a; . infra/.env; set +a
 PSQL="$C exec -T postgres psql -v ON_ERROR_STOP=1 -U ${POSTGRES_USER:-peacenursery} -d ${POSTGRES_DB:-peacenursery}"
 

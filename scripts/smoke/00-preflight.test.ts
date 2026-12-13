@@ -12,7 +12,7 @@ import { test, expect, beforeAll, afterAll } from "bun:test";
 import { assertSafeTarget, BASE } from "../harness/env";
 import { makeActor, destroyActor, type Actor } from "../harness/session";
 import { actionCount, actionsByFile, loadActions } from "../harness/action";
-import { discoverRoutes } from "../harness/routes";
+import { BOGUS_ID, discoverRoutes } from "../harness/routes";
 import { pnFetch, fileIp } from "../harness/net";
 import { prisma } from "@/lib/prisma";
 
@@ -52,17 +52,19 @@ test("harness session authenticates against the real auth stack", async () => {
 });
 
 test(
-  "warm every static route so the action manifest is complete",
+  "warm every route so the action manifest is complete",
   async () => {
     const routes = await discoverRoutes();
     const before = actionCount();
 
     const failures: string[] = [];
     for (const route of routes) {
-      if (route.dynamic) continue;
+      // Dynamic routes too, with a made-up id: the 404 still compiles the page
+      // and registers its actions (a rider's only load on /rider/deliveries/[id]).
+      const url = route.url.replace(/\[[^\]]+\]/g, BOGUS_ID);
       // Warmed as admin: /admin/* would otherwise 307 to login and its actions
       // would never compile.
-      const res = await pnFetch(route.url, { cookie: admin.cookie, ip: IP });
+      const res = await pnFetch(url, { cookie: admin.cookie, ip: IP });
       if (res.status >= 500) failures.push(`${route.url} -> ${res.status}`);
       await res.text();
     }
@@ -76,7 +78,7 @@ test(
     expect(after).toBeGreaterThanOrEqual(before);
     expect(after).toBeGreaterThan(100);
   },
-  180_000,
+  300_000,
 );
 
 test("action manifest covers the action modules on disk", async () => {
