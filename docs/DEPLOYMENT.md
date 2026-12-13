@@ -12,6 +12,8 @@ Vercel can't run this app any more: realtime holds a Postgres `LISTEN` connectio
 
 ## Where things stand (11 Dec 2026)
 
+Production runs with test data until launch. The launch list (setup left to do, then a clean database): `docs/LAUNCH.md`.
+
 | | Status |
 |---|---|
 | Code: own auth, R2, realtime, WhatsApp, Docker, CI | ✅ on `main` |
