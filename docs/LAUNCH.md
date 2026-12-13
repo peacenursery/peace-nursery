@@ -20,7 +20,6 @@ C="docker compose -f infra/docker-compose.yml -f infra/docker-compose.server.yml
 - [ ] **`.env` has no** `DEV_OTP_CODE` or `S3_ENDPOINT` line.
 - [ ] **Resend:** the sending domain is verified (email sign-in codes and order mail).
 - [ ] **Old shared VM:** remove the `peacenursery.in` block from `D:\Coding\projects\infra\edge\Caddyfile`, copy it to that VM and reload its Caddy (it keeps trying to renew a certificate it can't get).
-- [ ] **Minimal seed:** `prisma/seed.ts` always adds the test world (the 4 scenario nurseries and their products). Launch needs a seed with only what the app can't run without: roles, permissions and role mappings, product types, categories, size standards, customer segments. Build it before section 2.
 - [ ] **Load test** against production while it still has test data:
   ```bash
   PN_BASE_URL=https://peacenursery.in USERS=2000 RAMP=60 DURATION=120 bun scripts/load-test.ts
@@ -57,10 +56,11 @@ The site is down for about 10 minutes. Everything made during testing goes: user
    ```bash
    $C exec -T -u postgres postgres pgbackrest info    # status: ok, one full backup from today
    ```
-5. **Minimal seed** (from section 1; replace with its real command once it exists):
+5. **Minimal seed:** only what the app needs to run. That's roles and permissions, product types, categories, size bands, customer segments and the ₹99 courier fee rule. No test nurseries, products or coupons.
    ```bash
    $C run --rm migrate bun prisma/seed.ts --minimal
    ```
+   The size bands and the courier fee are starting values: change them in `/admin`.
 6. **First admin:** sign in on `https://peacenursery.in` with your email, then:
    ```bash
    $C run --rm migrate bunx tsx scripts/grant-admin.ts <your email> SUPER_ADMIN

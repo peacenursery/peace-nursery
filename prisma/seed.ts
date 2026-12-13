@@ -55,8 +55,15 @@ async function upsertRule(
   return rule;
 }
 
+/**
+ * `--minimal` (production launch): only what the app needs to run — roles,
+ * permissions, product types, categories, size standards, customer segments
+ * and the courier fee. No test nurseries, products or coupons.
+ */
+const MINIMAL = process.argv.includes("--minimal");
+
 async function main() {
-  console.log("Seeding database...");
+  console.log(MINIMAL ? "Seeding database (minimal)..." : "Seeding database...");
 
   // ── Roles ──
   // PLATFORM roles open /admin. OUTLET roles are held per outlet; their
@@ -335,6 +342,59 @@ async function main() {
     "palm:Large": palmLarge,
   };
   console.log("  Seeded size standards");
+
+  // ── Customer Segments ──
+  // These describe the segments lib/segments.ts computes. The slug is the
+  // contract the rule engine matches on.
+  const customerSegments = [
+    { slug: SEGMENT_SLUGS.NEW_USER, name: "New Customer", description: "Has not completed an order yet" },
+    { slug: SEGMENT_SLUGS.FIRST_ORDER, name: "First Order", description: "Exactly one completed order" },
+    {
+      slug: SEGMENT_SLUGS.REPEAT_CUSTOMER,
+      name: "Repeat Customer",
+      description: `${SEGMENT_THRESHOLDS.REPEAT_CUSTOMER_ORDERS} or more completed orders`,
+    },
+    {
+      slug: SEGMENT_SLUGS.HIGH_VALUE,
+      name: "High Value",
+      description: `Lifetime spend of ₹${SEGMENT_THRESHOLDS.HIGH_VALUE_RUPEES.toLocaleString("en-IN")} or more`,
+    },
+    {
+      slug: SEGMENT_SLUGS.VIP,
+      name: "VIP",
+      description: `Lifetime spend of ₹${SEGMENT_THRESHOLDS.VIP_RUPEES.toLocaleString("en-IN")} or more`,
+    },
+  ];
+
+  for (const segment of customerSegments) {
+    const fields = { name: segment.name, description: segment.description, segmentType: segment.slug };
+    await prisma.customerSegment.upsert({
+      where: { slug: segment.slug },
+      update: fields,
+      create: { slug: segment.slug, ...fields },
+    });
+  }
+  console.log("  Seeded customer segments");
+
+  // ── Courier delivery fee ──
+  // The unscoped global rule: applies when no nursery delivers locally.
+  await upsertRule("courier-delivery-fee", {
+    name: "Courier delivery fee",
+    description: "₹99 when no nursery delivers locally and the order goes by courier",
+    type: "DELIVERY_RULE",
+    status: "ACTIVE",
+    conditions: {},
+    actions: { type: "SET_DELIVERY_FEE", value: 99 },
+    priority: 10,
+    stackingStrategy: "STACK",
+    visibility: "HIDDEN",
+    updatedBy: "seed",
+  });
+
+  if (MINIMAL) {
+    console.log("Minimal seed done: everything below is the scenario world (test nurseries, products, coupons).");
+    return;
+  }
 
   // ── Geocodes for the scenario pincodes ──
   // Seeded so coverage works without a Maps key: H3 matching needs a point
@@ -879,58 +939,12 @@ async function main() {
   }
   console.log("  Seeded collections and their products");
 
-  // ── Customer Segments ──
-  // These describe the segments lib/segments.ts computes. The slug is the
-  // contract the rule engine matches on.
-  const customerSegments = [
-    { slug: SEGMENT_SLUGS.NEW_USER, name: "New Customer", description: "Has not completed an order yet" },
-    { slug: SEGMENT_SLUGS.FIRST_ORDER, name: "First Order", description: "Exactly one completed order" },
-    {
-      slug: SEGMENT_SLUGS.REPEAT_CUSTOMER,
-      name: "Repeat Customer",
-      description: `${SEGMENT_THRESHOLDS.REPEAT_CUSTOMER_ORDERS} or more completed orders`,
-    },
-    {
-      slug: SEGMENT_SLUGS.HIGH_VALUE,
-      name: "High Value",
-      description: `Lifetime spend of ₹${SEGMENT_THRESHOLDS.HIGH_VALUE_RUPEES.toLocaleString("en-IN")} or more`,
-    },
-    {
-      slug: SEGMENT_SLUGS.VIP,
-      name: "VIP",
-      description: `Lifetime spend of ₹${SEGMENT_THRESHOLDS.VIP_RUPEES.toLocaleString("en-IN")} or more`,
-    },
-  ];
-
-  for (const segment of customerSegments) {
-    const fields = { name: segment.name, description: segment.description, segmentType: segment.slug };
-    await prisma.customerSegment.upsert({
-      where: { slug: segment.slug },
-      update: fields,
-      create: { slug: segment.slug, ...fields },
-    });
-  }
-  console.log("  Seeded customer segments");
-
   // ── Commerce Rules ──
   //
   // Delivery fees belong to whoever delivers (plan §5): each outlet's local
   // fee is a DELIVERY_RULE scoped to that OUTLET, which matches when it is
   // the nearest outlet delivering to the customer. With no local outlet the
   // courier fee — the unscoped global rule — applies.
-  await upsertRule("courier-delivery-fee", {
-    name: "Courier delivery fee",
-    description: "₹99 when no nursery delivers locally and the order goes by courier",
-    type: "DELIVERY_RULE",
-    status: "ACTIVE",
-    conditions: {},
-    actions: { type: "SET_DELIVERY_FEE", value: 99 },
-    priority: 10,
-    stackingStrategy: "STACK",
-    visibility: "HIDDEN",
-    updatedBy: "seed",
-  });
-
   const localFee = (slug: string, name: string, outletId: string, fee: number) =>
     upsertRule(
       slug,
