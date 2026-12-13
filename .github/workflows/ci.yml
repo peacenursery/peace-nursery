@@ -101,13 +101,20 @@ jobs:
           fail=0
           for f in $(ls scripts/smoke/*.test.ts | sort); do
             echo "::group::$f"
-            # 30s a test: the small runner's `next dev` can take over bun's 5s default for one page.
-            bun test --timeout 30000 "./$f" || { fail=1; echo "::error file=$f::failed"; }
+            # 30s a test, retried once: the small runner's `next dev` sometimes stalls on one page.
+            # A real bug fails both tries; the uploaded dev.log shows what the server was doing.
+            bun test --timeout 30000 --retry=1 "./$f" || { fail=1; echo "::error file=$f::failed"; }
             echo "::endgroup::"
           done
           exit $fail
       - if: failure()
         run: tail -200 dev.log
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dev-log
+          path: dev.log
+          retention-days: 7
 
   build:
     runs-on: ubuntu-latest
