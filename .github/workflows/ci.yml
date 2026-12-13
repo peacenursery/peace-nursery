@@ -101,7 +101,8 @@ jobs:
           fail=0
           for f in $(ls scripts/smoke/*.test.ts | sort); do
             echo "::group::$f"
-            bun test "./$f" || { fail=1; echo "::error file=$f::failed"; }
+            # 30s a test: the small runner's `next dev` can take over bun's 5s default for one page.
+            bun test --timeout 30000 "./$f" || { fail=1; echo "::error file=$f::failed"; }
             echo "::endgroup::"
           done
           exit $fail
