@@ -16,3 +16,8 @@
 		lb_try_duration 30s
 	}
 }
+
+# www → the bare domain, keeping the path. Needs its own DNS record (DNS only), like the bare domain.
+www.{$DOMAIN:localhost} {
+	redir https://{$DOMAIN:localhost}{uri} permanent
+}
