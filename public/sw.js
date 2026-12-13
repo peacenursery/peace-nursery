@@ -14,7 +14,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title || "Peace Nursery", {
       body: data.body || "",
-      icon: "/assets/02_app_icon.png",
+      icon: "/assets/app-icon.png",
       badge: "/favicon.png",
       data: { link: data.link || "/" },
     })

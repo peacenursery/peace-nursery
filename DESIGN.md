@@ -28,13 +28,13 @@ colors:
   info-tint: "#ebf0f3"
 typography:
   display:
-    fontFamily: "Bricolage Grotesque, system-ui, sans-serif"
+    fontFamily: "Fraunces, Georgia, serif"
     fontSize: "clamp(2.4rem, 5.4vw, 4.6rem)"
     fontWeight: 600
     lineHeight: 1.02
-    letterSpacing: "-0.035em"
+    letterSpacing: "-0.02em"
   headline:
-    fontFamily: "Bricolage Grotesque, system-ui, sans-serif"
+    fontFamily: "Fraunces, Georgia, serif"
     fontSize: "clamp(1.75rem, 3.5vw, 2.5rem)"
     fontWeight: 600
     lineHeight: 1.14
@@ -155,7 +155,7 @@ Headings carry their own weight. Nothing sits above a title: no eyebrow label, n
 
 **Key Characteristics:**
 - Cream/ivory dominant, Botanical Green for action and emphasis, Sage as ground, Marigold as a rare surface.
-- Bricolage Grotesque for storefront display; Plus Jakarta Sans for everything else, and for all of staff UI.
+- Fraunces for storefront display; Plus Jakarta Sans for everything else, and for all of staff UI.
 - Real plant cutouts on sage instead of photo placeholders.
 - Soft charcoal-tinted shadows; hairlines (inset rings) separate work surfaces.
 - One ambient moment per surface at most (seal turn, leaf sway); everything stops under reduced motion.
@@ -188,10 +188,10 @@ Palette is **locked**: botanical greens on cream, with a sliver of marigold sun.
 
 ## Typography
 
-**Display Font:** Bricolage Grotesque (`--font-display`)
+**Display Font:** Fraunces (`--font-display`)
 **Body / UI Font:** Plus Jakarta Sans (`--font-sans`)
 
-**Character:** a calm soft grotesque for brand and section titles over a friendly, legible UI sans for navigation, forms, prices and all staff screens.
+**Character:** a soft old-style serif (Fraunces, SOFT 100) that matches the logo wordmark, for brand and section titles over a friendly, legible UI sans for navigation, forms, prices and all staff screens.
 
 ### Hierarchy
 - **Display** (600, clamp(2.4rem, 5.4vw, 4.6rem), 1.02, -0.035em): the hero headline only, Forest Pine, max ~16ch, balanced.
@@ -200,7 +200,7 @@ Palette is **locked**: botanical greens on cream, with a sliver of marigold sun.
 - **Body / Lede** (Jakarta 400, 1.0625rem, 1.55): the standfirst under a heading (`.pn-lede`), ~42–68ch.
 - **Label** (Jakarta 500, 0.8125rem): table headers, stat labels, hints. Sentence case.
 - **Work title** (Jakarta 700, 1.5rem, tight): `PageHeader` h1 on every staff page.
-- **Stat value** (Jakarta 700, 1.5–1.75rem, tabular): StatTile numbers. Storefront counters use Bricolage 600 at 1.75–2.25rem.
+- **Stat value** (Jakarta 700, 1.5–1.75rem, tabular): StatTile numbers. Storefront counters use Fraunces 600 at 1.75–2.25rem.
 
 ### Named Rules
 **The Star Emphasis Rule.** CMS headings mark their green words with `*stars*`; `Emphasis` renders them in green weight. No italic, no gradient text. `plain()` strips stars for alt text and metadata.

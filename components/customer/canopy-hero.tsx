@@ -214,7 +214,7 @@ export function CanopyHero({ pincode, arrival, local, counts, spotlight, content
                 </text>
               </svg>
               <span className="absolute inset-0 m-auto grid size-12 place-items-center rounded-full bg-pn-sage-100">
-                <Image src="/assets/01_logo_mark.png" alt="" width={36} height={40} className="size-8 object-contain" />
+                <Image src="/assets/logo-mark.png" alt="" width={28} height={40} className="size-8 object-contain" />
               </span>
             </div>
 

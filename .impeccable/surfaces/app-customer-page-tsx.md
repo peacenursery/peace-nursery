@@ -15,7 +15,7 @@ User references (pinned composition): plant-shop landing pages — large plant h
 
 THESIS: The nursery bench, photographed from the front — a sage panel where real potted plants stand at their own scale beside the facts that matter (what's in stock, how many nurseries, when it arrives). Refuses the photo-carousel-plus-card-grid storefront.
 
-OWN-WORLD: Cream/ivory page; one large rounded Sage-100 "bench" panel carrying the hero; Botanical Green display headings with a single emphasis word in green weight; Marigold only for the promise chip and star glyphs; arch wells and image wells in Sage-50; Bricolage display, Jakarta UI; soft charcoal-tinted shadows; plant cutouts (CMS images from R2) with real alpha.
+OWN-WORLD: Cream/ivory page; one large rounded Sage-100 "bench" panel carrying the hero; Botanical Green display headings with a single emphasis word in green weight; Marigold only for the promise chip and star glyphs; arch wells and image wells in Sage-50; Fraunces display, Jakarta UI; soft charcoal-tinted shadows; plant cutouts (CMS images from R2) with real alpha.
 
 STORY: Visitor sees living plants and a calm headline, learns it is a local nursery with a real delivery date, sees real products with prices, then why to trust it (story, reviews, after-order promises), and acts: shop or plant match.
 

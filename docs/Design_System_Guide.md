@@ -6,7 +6,7 @@
 **Framework target:** Next.js + shadcn/ui + Tailwind CSS v4  
 **Primary mode:** Light  
 **Dark mode:** Supported, but secondary  
-**Display font:** Bricolage Grotesque  
+**Display font:** Fraunces  
 **UI/body font:** Plus Jakarta Sans
 
 This document is the source of truth for AI coding agents and developers implementing Peace Nursery.
@@ -86,9 +86,9 @@ It must NOT feel like:
 
 Peace Nursery has two typography jobs.
 
-## Bricolage Grotesque = personality
+## Fraunces = personality
 
-Use Bricolage Grotesque for:
+Use Fraunces for:
 
 - H1
 - H2
@@ -100,7 +100,7 @@ Use Bricolage Grotesque for:
 - Marketing posters
 - Emotional storytelling
 
-Do NOT use Bricolage Grotesque for:
+Do NOT use Fraunces for:
 
 - Body copy
 - Dense product descriptions
@@ -131,7 +131,7 @@ Use Plus Jakarta Sans for:
 
 ### Core principle
 
-> Bricolage Grotesque gives Peace Nursery personality. Plus Jakarta Sans makes Peace Nursery usable.
+> Fraunces gives Peace Nursery personality. Plus Jakarta Sans makes Peace Nursery usable.
 
 ---
 
@@ -517,7 +517,7 @@ Do not implement every section automatically. Validate actual business requireme
 Use:
 
 - Cream/Ivory background
-- Large Bricolage Grotesque headline
+- Large Fraunces headline
 - Plus Jakarta Sans supporting text
 - Botanical Green primary CTA
 - Small Marigold accent
@@ -525,7 +525,7 @@ Use:
 
 Example:
 
-### Bricolage Grotesque
+### Fraunces
 
 > Make your space feel alive.
 
@@ -666,11 +666,11 @@ Suggested consumer hierarchy:
 
 | Level      | Typeface |    Size |
 | ---------- | -------- | ------: |
-| Display    | Bricolage Grotesque | 60–72px |
-| H1         | Bricolage Grotesque | 40–56px |
-| H2         | Bricolage Grotesque | 32–40px |
-| H3         | Bricolage Grotesque | 24–36px |
-| H4         | Bricolage Grotesque | 20–24px |
+| Display    | Fraunces | 60–72px |
+| H1         | Fraunces | 40–56px |
+| H2         | Fraunces | 32–40px |
+| H3         | Fraunces | 24–36px |
+| H4         | Fraunces | 20–24px |
 | Body large | Jakarta  |    18px |
 | Body       | Jakarta  |    16px |
 | Body small | Jakarta  |    14px |
@@ -1001,7 +1001,7 @@ Better:
 
 # 28. Logo usage
 
-The existing Peace Nursery logo is the identity anchor.
+The dove wordmark (`public/assets/logo.png`, adopted 13 December 2026) is the identity anchor: a green dove carrying a leaf, its tail forming the stem of the "p" in "peace", over a wide-tracked "nursery". The dove alone (`logo-mark.png`) is the small mark and favicon.
 
 Do not:
 
@@ -1019,11 +1019,11 @@ Preferred backgrounds:
 - Ivory
 - Cream
 - White
-- Forest Pine when using the approved white logo asset
+- Forest Pine only for the dove mark in ivory (`app-icon.png`); the full wordmark has no white version yet, so on dark grounds it sits on a cream plaque
 
 Maintain clear space.
 
-The logo may have a more distinctive/custom serif treatment than the Bricolage Grotesque display face. That is acceptable.
+The display face, Fraunces with its SOFT axis at 100, is the closest free match to the wordmark's soft old-style serif, so headings and the logo read as one voice. The wordmark itself is artwork and still is not retyped.
 
 The rule is:
 
@@ -1037,7 +1037,7 @@ Marketing can be more expressive than the transactional UI.
 
 Use:
 
-- Bricolage Grotesque
+- Fraunces
 - Cream
 - Botanical Green
 - Marigold
@@ -1084,7 +1084,7 @@ More visual.
 
 ### Editorial
 
-Use Bricolage Grotesque strongly.
+Use Fraunces strongly.
 
 ### Admin
 
@@ -1162,7 +1162,7 @@ If it could belong to any generic ecommerce website, introduce the botanical/edi
 - Make everything green
 - Make everything rounded
 - Make every CTA yellow
-- Use Bricolage Grotesque for dense UI
+- Use Fraunces for dense UI
 - Use random gradients
 - Copy competitor visual identities
 - Create unnecessary custom UI when shadcn already provides it
@@ -1172,7 +1172,7 @@ If it could belong to any generic ecommerce website, introduce the botanical/edi
 - Use the theme tokens
 - Use shadcn components
 - Use Tailwind utilities
-- Use Bricolage Grotesque for display
+- Use Fraunces for display
 - Use Plus Jakarta Sans for UI/body
 - Use Cream/Ivory as the visual canvas
 - Use Botanical Green as the primary action
@@ -1276,7 +1276,7 @@ Use:
 <h1 className="font-display">
 ```
 
-for Bricolage Grotesque.
+for Fraunces.
 
 Use:
 
@@ -1374,7 +1374,7 @@ Before shipping a screen, ask:
 6. Does it feel like Peace Nursery?
 7. Is the green being overused?
 8. Is Marigold being overused?
-9. Is Bricolage Grotesque being used only where it adds personality?
+9. Is Fraunces being used only where it adds personality?
 10. Is Plus Jakarta Sans handling functional UI?
 11. Could this screen be mistaken for Blinkit/Zepto/Amazon/Flipkart?
 12. Does the design support the long-term Peace Nursery ecosystem?

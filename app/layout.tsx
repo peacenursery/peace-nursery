@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
-import { Bricolage_Grotesque, Plus_Jakarta_Sans } from "next/font/google";
+import { Fraunces, Plus_Jakarta_Sans } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { APP_NAME, SITE_URL } from "@/lib/constants";
 import "./globals.css";
 
-// Calm Canopy display: soft geometric grotesque — nature-calm, lightly Gen Z.
-// Plus Jakarta stays the functional UI face (nav, forms, prices, admin).
-const bricolage = Bricolage_Grotesque({
+// Display: the logo's soft old-style serif. Fraunces with SOFT turned up (set
+// in globals.css) is the closest free match. Plus Jakarta stays the
+// functional UI face (nav, forms, prices, admin).
+const fraunces = Fraunces({
   subsets: ["latin"],
+  axes: ["SOFT", "opsz"],
   variable: "--font-display",
   display: "swap",
 });
@@ -45,7 +47,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${bricolage.variable} ${plusJakartaSans.variable} h-full antialiased`}
+      className={`${fraunces.variable} ${plusJakartaSans.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <TooltipProvider>

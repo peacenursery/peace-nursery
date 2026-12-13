@@ -21,10 +21,10 @@ export function SidebarBrand({ href, subtitle }: { href: string; subtitle?: stri
         className="flex min-h-11 items-center gap-3 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-primary/20"
       >
         <Image
-          src="/assets/01_logo_mark.png"
+          src="/assets/logo-mark.png"
           alt=""
-          width={160}
-          height={180}
+          width={629}
+          height={900}
           aria-hidden
           className="size-10 shrink-0 rounded-xl bg-pn-ivory object-contain p-1 ring-1 ring-pn-neutral-300"
         />
