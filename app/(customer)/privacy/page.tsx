@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalDoc, LegalSection } from "@/components/customer/legal-doc";
-import { APP_NAME, SITE_URL } from "@/lib/constants";
+import { APP_NAME, SITE_URL, SUPPORT_EMAIL } from "@/lib/constants";
 
 export const metadata: Metadata = {
   title: "Privacy policy",
@@ -14,7 +14,7 @@ export default function PrivacyPage() {
     <LegalDoc
       title="Privacy policy"
       description={`This policy explains what ${APP_NAME} collects when you use ${SITE_URL.replace(/^https?:\/\//, "")}, why we collect it, and how you can ask us about it.`}
-      updated="2 October 2026"
+      updated="30 December 2026"
       related={{ href: "/terms", label: "Terms of service" }}
     >
       <LegalSection id="who" title="Who we are">
@@ -190,7 +190,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             ask us for a copy of the personal data we hold, or to correct or
-            delete it, via in-app chat.
+            delete it, via in-app chat or email (see{" "}
+            <a href="#data-deletion">How to delete your data</a>).
           </li>
         </ul>
         <p>
@@ -198,6 +199,37 @@ export default function PrivacyPage() {
           also have rights to withdraw consent and to seek redress through the
           mechanisms that Act provides. We will respond to verified requests as
           promptly as we reasonably can.
+        </p>
+      </LegalSection>
+
+      {/* This anchor is the "Data deletion instructions URL" in the Meta app settings. Don't rename it. */}
+      <LegalSection id="data-deletion" title="How to delete your data">
+        <p>To have your account and personal data deleted:</p>
+        <ol>
+          <li>
+            Email{" "}
+            <a href={`mailto:${SUPPORT_EMAIL}?subject=Delete%20my%20data`}>
+              {SUPPORT_EMAIL}
+            </a>{" "}
+            with the subject “Delete my data”, or send the same request in the
+            in-app chat while signed in.
+          </li>
+          <li>
+            Include the email address or mobile number you sign in with, so we
+            can find your account. If you only want some of your data deleted,
+            tell us which.
+          </li>
+          <li>
+            We will check that the account is yours, delete the data and reply
+            to confirm.
+          </li>
+        </ol>
+        <p>
+          This covers your profile, saved addresses, wishlist, My Plants,
+          reviews, uploads and chat messages, including the mobile number we use
+          for WhatsApp messages. We keep order and payment records where tax,
+          accounting or an open dispute requires it. Copies in our encrypted
+          backups go when those backups expire.
         </p>
       </LegalSection>
 
