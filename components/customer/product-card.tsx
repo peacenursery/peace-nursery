@@ -72,7 +72,7 @@ export function ProductCard({
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
             />
           ) : (
-            <ImagePlaceholder label="Product photo" hint="1:1, on a plain cream ground" />
+            <ImagePlaceholder label="Product photo" />
           )}
 
           <StatusBadges

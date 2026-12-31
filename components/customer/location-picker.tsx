@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { setLocation, clearLocation } from "@/lib/actions/location";
 import { ButtonSpinner } from "@/components/ui/loaders";
+import { cn } from "@/lib/utils";
 
 /**
  * The header's delivery chip, and the only place outside a product page
@@ -21,7 +22,16 @@ import { ButtonSpinner } from "@/components/ui/loaders";
  * never called from anywhere: a visitor who typed the wrong pincode had no
  * way to change it short of clearing cookies.
  */
-export function LocationPicker({ pincode }: { pincode?: string }) {
+export function LocationPicker({
+  pincode,
+  children,
+  className,
+}: {
+  pincode?: string;
+  /** Replaces the pin-and-pincode label on the button. */
+  children?: React.ReactNode;
+  className?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(pincode ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -54,21 +64,28 @@ export function LocationPicker({ pincode }: { pincode?: string }) {
         render={
           <button
             type="button"
-            className="-mx-1.5 flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 text-xs transition-colors hover:bg-foreground/10 sm:text-sm"
+            className={cn(
+              children ? "text-left" : "-mx-1.5 flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 text-xs transition-colors hover:bg-foreground/10 sm:text-sm",
+              className
+            )}
             aria-label={
               pincode ? `Delivering to ${pincode}. Change pincode` : "Set your pincode"
             }
           >
-            <MapPin className="size-4 shrink-0" aria-hidden />
-            {pincode ? (
+            {children ?? (
               <>
-                <span className="sr-only sm:not-sr-only">Delivering to</span>
-                <span className="font-semibold underline decoration-current/40 underline-offset-4">
-                  {pincode}
-                </span>
+                <MapPin className="size-4 shrink-0" aria-hidden />
+                {pincode ? (
+                  <>
+                    <span className="sr-only sm:not-sr-only">Delivering to</span>
+                    <span className="font-semibold underline decoration-current/40 underline-offset-4">
+                      {pincode}
+                    </span>
+                  </>
+                ) : (
+                  "Set your pincode"
+                )}
               </>
-            ) : (
-              "Set your pincode"
             )}
           </button>
         }

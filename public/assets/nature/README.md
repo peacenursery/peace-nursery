@@ -56,3 +56,7 @@ This directory is generated. Do not hand-edit the PNGs or `manifest.json`:
 The slicing recipe — which sheet, which regions to merge or split, and every
 name, description and tag — lives in `scripts/element-sheets.json`. Adding a new
 sheet is documented at the top of `scripts/slice-element-sheet.ts`.
+
+`peace-lily-potted-v2` and `pothos-potted-v2` were re-cut by hand: their leaves
+overlap on the sheet, so the slicer clips both. `peace-lily-potted.png` stays
+only for home page settings already saved with that path.

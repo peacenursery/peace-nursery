@@ -14,7 +14,7 @@ export function QuizBand({ content }: { content: HomeContent["quiz"] }) {
     <section className="bg-pn-sage-100 pn-section">
       <div className="pn-container grid items-center gap-8 md:grid-cols-2 md:gap-14">
         <div>
-          <h2 className="mt-5">{content.title}</h2>
+          <h2>{content.title}</h2>
           <p className="pn-lede mt-4">{content.body}</p>
 
           <Button size="lg" className="group mt-8" asChild>
@@ -42,16 +42,16 @@ export function QuizBand({ content }: { content: HomeContent["quiz"] }) {
             ) : (
               // Three answers, three plants: the shortlist the quiz ends on,
               // drawn with the real cutouts rather than an empty frame.
-              <span className="absolute inset-x-0 bottom-0 flex items-end justify-center gap-2 px-6 sm:gap-6">
-                <NatureAccent inline name="snake-plant-potted" width={120} className="pn-leaf-sway-slow h-auto w-[26%] translate-y-2" />
-                <NatureAccent inline name="peace-lily-potted" width={170} className="pn-leaf-sway h-auto w-[36%]" />
-                <NatureAccent inline name="pothos-potted" width={130} className="pn-leaf-sway-slow h-auto w-[28%] translate-y-1" />
+              <span className="absolute inset-x-0 bottom-[7%] flex items-end justify-center gap-2 px-6 sm:gap-6">
+                <NatureAccent inline name="snake-plant-potted" width={120} className="pn-leaf-sway-slow h-auto w-[24%]" />
+                <NatureAccent inline name="peace-lily-potted-v2" width={170} className="pn-leaf-sway h-auto w-[38%]" />
+                <NatureAccent inline name="pothos-potted-v2" width={130} className="pn-leaf-sway-slow h-auto w-[28%]" />
               </span>
             )}
           </div>
 
           {!image && (
-            <ul aria-hidden className="absolute top-6 left-6 hidden flex-col gap-2 sm:flex">
+            <ul aria-hidden className="absolute top-6 left-6 hidden flex-col gap-2 sm:flex md:hidden xl:flex">
               {["Bright, no direct sun", "Waters on weekends", "A cat lives here"].map((answer, i) => (
                 <li
                   key={answer}

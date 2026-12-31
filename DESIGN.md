@@ -74,8 +74,8 @@ rounded:
   bench: "2.5rem"
   pill: "9999px"
 spacing:
-  section-y: "clamp(3rem, 7.5vw, 7.5rem)"
-  section-y-tight: "clamp(2rem, 5vw, 4.5rem)"
+  section-y: "clamp(2.5rem, 5vw, 5rem)"
+  section-y-tight: "clamp(1.75rem, 3.5vw, 3.5rem)"
   heading-gap: "clamp(1.75rem, 3.8vw, 3rem)"
   container: "1200px"
   container-wide: "1440px"

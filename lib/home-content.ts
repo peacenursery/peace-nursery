@@ -138,7 +138,7 @@ export const HOME_DEFAULTS: HomeContent = {
     lede: "Plants, pots and the small things that make a room feel alive. Potted, packed and checked by the people who grew them.",
     image: "",
     plants: {
-      main: "/assets/nature/peace-lily-potted.png",
+      main: "/assets/nature/peace-lily-potted-v2.png",
       hanging: "/assets/nature/pothos-vine-trailing.png",
       side: "/assets/nature/snake-plant-potted.png",
     },

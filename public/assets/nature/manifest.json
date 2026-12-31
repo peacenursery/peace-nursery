@@ -700,17 +700,17 @@
     "source": "assets/elements-2.png"
   },
   {
-    "file": "/assets/nature/peace-lily-potted.png",
-    "name": "peace-lily-potted",
+    "file": "/assets/nature/peace-lily-potted-v2.png",
+    "name": "peace-lily-potted-v2",
     "description": "peace lily in white ceramic pot",
     "tags": [
       "potted-plant",
       "product",
       "shelf"
     ],
-    "width": 224,
+    "width": 250,
     "height": 339,
-    "bytes": 116852,
+    "bytes": 99929,
     "source": "assets/elements.png"
   },
   {
@@ -770,8 +770,8 @@
     "source": "assets/elements.png"
   },
   {
-    "file": "/assets/nature/pothos-potted.png",
-    "name": "pothos-potted",
+    "file": "/assets/nature/pothos-potted-v2.png",
+    "name": "pothos-potted-v2",
     "description": "trailing pothos in white pot",
     "tags": [
       "potted-plant",
@@ -780,7 +780,7 @@
     ],
     "width": 228,
     "height": 294,
-    "bytes": 119269,
+    "bytes": 97927,
     "source": "assets/elements.png"
   },
   {

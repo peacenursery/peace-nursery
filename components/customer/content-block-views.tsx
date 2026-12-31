@@ -115,7 +115,7 @@ export function Band({ block }: { block: Block }) {
               className="size-full object-cover"
             />
           ) : (
-            <ImagePlaceholder label="Banner photo" hint="Set an image for this block in the admin" />
+            <ImagePlaceholder label="Banner photo" />
           )}
         </div>
       </div>

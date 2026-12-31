@@ -213,7 +213,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     });
 
   const vibeTiles = (
-    <Stagger className="pn-heading-gap grid auto-rows-[minmax(9.5rem,auto)] grid-cols-2 gap-3 sm:grid-cols-4 sm:auto-rows-[minmax(10.5rem,auto)] md:gap-5">
+    <Stagger className="pn-heading-gap grid auto-rows-[minmax(12rem,auto)] grid-cols-2 gap-3 sm:grid-cols-4 md:gap-5">
       {tiles.map((tile, i) => (
         // Grid placement belongs on the grid item. On the inner link
         // the feature tile never spanned and the fifth tile wrapped
@@ -224,7 +224,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
         >
           <Link
             href={tile.href}
-            className={`group pn-panel pn-lift relative flex h-full min-h-[9.5rem] flex-col justify-end overflow-hidden p-4 sm:p-5 md:p-6 ${
+            className={`group pn-panel pn-lift relative flex h-full flex-col justify-end overflow-hidden p-4 sm:p-5 md:p-6 ${
               tile.image ? "text-pn-cream" : TILE_TONES[tile.tone]
             } ${tile.feature ? "min-h-[18rem] sm:min-h-0" : ""}`}
           >
@@ -243,9 +243,18 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                 />
               </>
             ) : (
-              <PlantFallback index={i} className={TILE_TONES[tile.tone].includes("pn-band-pine") ? "bg-pn-forest-pine/0" : "bg-transparent"} />
+              <PlantFallback
+                index={i}
+                className="bg-transparent"
+                // Clear of the words: above them on narrow tiles, beside them from xl.
+                place={
+                  tile.feature
+                    ? "top-5 right-5 h-[62%] w-[70%] xl:top-auto xl:bottom-[12%] xl:right-6 xl:h-[76%] xl:w-[48%]"
+                    : "top-3 right-3 h-[40%] w-[60%] xl:top-auto xl:right-5 xl:bottom-6 xl:h-[60%] xl:w-[38%]"
+                }
+              />
             )}
-            <p className="pn-editorial relative mt-1.5 text-lg leading-tight font-semibold sm:text-xl md:text-2xl">
+            <p className={`pn-editorial relative mt-1.5 text-lg leading-tight font-semibold text-balance xl:text-xl 2xl:text-2xl ${tile.image ? "" : "xl:max-w-[52%]"}`}>
               {tile.title}
             </p>
             <span className="relative mt-3 inline-flex items-center gap-1 text-xs font-medium opacity-80">
@@ -321,7 +330,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
                     : undefined
                 }
               />
-              <Stagger className="pn-heading-gap -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-4 md:gap-5 md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden">
+              <Stagger className="pn-heading-gap -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-4 md:gap-5 md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden">
                 {beginnerPicks.data.map((product) => (
                   <StaggerItem key={product.id} className="w-[68vw] max-w-[17rem] shrink-0 snap-start md:w-auto md:max-w-none">
                     <ProductCard product={product} rating={ratings[product.id]} />

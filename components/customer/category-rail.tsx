@@ -32,11 +32,11 @@ const TILES = [
   { slug: "indoor-plants", href: "/shop?category=indoor-plants", label: "Indoor plants", art: IllustrationLeafyPlant, tone: "sage" },
   { slug: "flowering-plants", href: "/shop?category=flowering-plants", label: "Flowering", art: IllustrationFloweringPlant, tone: "gold" },
   { slug: "succulents", href: "/shop?category=succulents", label: "Succulents", art: IllustrationSucculent, tone: "sage" },
-  { slug: "outdoor-plants", href: "/shop?category=outdoor-plants", label: "Outdoor", art: IllustrationOutdoorPlant, tone: "cream" },
-  { slug: "pots-planters", href: "/shop?category=pots-planters", label: "Pots", art: IllustrationPotStack, tone: "gold" },
-  { slug: "ceramic-pots", href: "/shop?category=ceramic-pots", label: "Ceramic", art: IllustrationPotStack, tone: "cream" },
+  { slug: "outdoor-plants", href: "/shop?category=outdoor-plants", label: "Outdoor", art: IllustrationOutdoorPlant, tone: "gold" },
+  { slug: "pots-planters", href: "/shop?category=pots-planters", label: "Pots", art: IllustrationPotStack, tone: "sage" },
+  { slug: "ceramic-pots", href: "/shop?category=ceramic-pots", label: "Ceramic", art: IllustrationPotStack, tone: "gold" },
   { slug: "plant-care", href: "/shop?category=plant-care", label: "Soil & feed", art: IllustrationSoilBag, tone: "sage" },
-  { slug: "gardening-supplies", href: "/shop?category=gardening-supplies", label: "Tools", art: IllustrationTools, tone: "cream" },
+  { slug: "gardening-supplies", href: "/shop?category=gardening-supplies", label: "Tools", art: IllustrationTools, tone: "gold" },
 ] as const;
 
 /** Kept so the unused-art lint stays honest about what the set contains. */
@@ -67,16 +67,15 @@ export function CategoryRail({
       {/* Scrolls on a phone rather than wrapping to three cramped rows. The
           negative margin lets the first tile sit flush with the container and
           the last one still clear the edge. */}
-      <ul className="-mx-4 mt-6 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-5 md:gap-4 md:overflow-visible md:px-0 lg:grid-cols-9">
+      <ul className="-mx-4 mt-6 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:justify-between md:overflow-visible md:px-0">
         {tiles.map(({ href, label, art: Art, tone }) => (
           <li key={href} className="snap-start">
             <Link
               href={href}
-              className="group flex w-20 flex-col items-center gap-2 md:w-auto"
+              className="group flex w-20 flex-col items-center gap-2"
             >
               <IllustrationDisc
                 tone={tone}
-                className=""
               >
                 <Art className="size-14 duration-300" />
               </IllustrationDisc>

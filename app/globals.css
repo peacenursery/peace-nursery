@@ -239,8 +239,8 @@
      of them, and it interpolates instead of stepping at `md`.
      --------------------------------------------------------- */
 
-  --pn-section-y: clamp(3rem, 7.5vw, 7.5rem);
-  --pn-section-y-tight: clamp(2rem, 5vw, 4.5rem);
+  --pn-section-y: clamp(2.5rem, 5vw, 5rem);
+  --pn-section-y-tight: clamp(1.75rem, 3.5vw, 3.5rem);
   /* Gap between a section's heading block and its content. */
   --pn-heading-gap: clamp(1.75rem, 3.8vw, 3rem);
 

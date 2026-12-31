@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { ImagePlaceholder } from "@/components/shared/image-placeholder";
+import { PlantFallback } from "@/components/customer/plant-fallback";
 import { Button } from "@/components/ui/button";
 import type { HomeContent } from "@/lib/home-content";
 
@@ -31,11 +31,7 @@ export function FounderNote({
                 className="absolute inset-0 size-full object-cover"
               />
             ) : (
-              <ImagePlaceholder
-                label="Founder portrait"
-                hint="4:5, at work among the nursery beds"
-                className="pb-16"
-              />
+              <PlantFallback index={2} place="inset-x-[12%] inset-y-[12%]" />
             )}
           </div>
 
@@ -72,7 +68,7 @@ export function FounderNote({
                     className="block h-0.5 w-8 rounded-full bg-pn-green-300 transition-all duration-300 group-hover:w-12"
                     aria-hidden
                   />
-                  <span className="pn-editorial pn-numeric mt-3 block text-2xl leading-tight md:text-3xl">
+                  <span className="pn-editorial pn-numeric mt-3 block text-2xl leading-tight md:text-xl lg:text-3xl">
                     {stat.value}
                   </span>
                   <span className="mt-1.5 block text-xs text-muted-foreground">

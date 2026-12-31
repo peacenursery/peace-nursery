@@ -101,7 +101,7 @@ export function NurseryGallery({
           action={content.actionLabel ? { href: "/shop", label: content.actionLabel } : undefined}
         />
       </div>
-      <ul className="pn-heading-gap flex snap-x snap-mandatory gap-3 overflow-x-auto px-[max(1rem,calc((100vw-var(--pn-container-wide))/2))] pb-2 [scrollbar-width:none] md:gap-4 [&::-webkit-scrollbar]:hidden">
+      <ul className="pn-heading-gap flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-[max(1rem,calc((100vw-var(--pn-container-wide))/2))] pb-2 [scrollbar-width:none] md:gap-4 [&::-webkit-scrollbar]:hidden">
         {photos.map((p, i) => (
           <li
             key={p.slug}

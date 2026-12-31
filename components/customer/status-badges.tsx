@@ -53,7 +53,7 @@ export function StatusBadges({
             className={cn(
               "inline-flex items-center gap-1.5 rounded-full font-semibold text-pn-charcoal",
               size === "sm" ? "py-0.5 pr-2.5 pl-1.5 text-[0.6875rem]" : "py-1 pr-3 pl-2 text-xs",
-              tone === "gold" ? "bg-pn-gold-50 ring-1 ring-pn-gold-200" : "bg-pn-sage-100"
+              tone === "gold" ? "bg-pn-gold-50 ring-1 ring-pn-gold-200" : "bg-pn-sage-100 ring-1 ring-pn-sage-200"
             )}
           >
             <Icon

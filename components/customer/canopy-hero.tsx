@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight, MapPin } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
+import { LocationPicker } from "@/components/customer/location-picker";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { StatusBadges } from "@/components/customer/status-badges";
 import { Emphasis, plain } from "@/components/customer/emphasis";
@@ -98,7 +99,7 @@ export function CanopyHero({ pincode, arrival, local, counts, spotlight, content
           className="absolute -top-40 -left-32 -z-10 size-[34rem] rounded-full bg-pn-ivory/55 blur-3xl"
         />
 
-        <div className="relative z-10 order-2 flex flex-col justify-center px-6 pt-2 pb-8 sm:px-10 md:order-none md:py-14 md:pr-4 lg:pl-16">
+        <div className="relative z-10 order-2 flex flex-col justify-center px-6 pt-3 pb-8 sm:px-10 md:order-none md:py-14 md:pr-4 lg:pl-16">
           <h1
             className="pn-rise max-w-[16ch] font-display text-[clamp(2.4rem,5.4vw,4.6rem)] leading-[1.02] font-semibold tracking-[-0.035em] text-balance text-pn-forest-pine"
             style={rise(0)}
@@ -106,11 +107,11 @@ export function CanopyHero({ pincode, arrival, local, counts, spotlight, content
             <Emphasis text={content.headline} className="text-pn-green-600" />
           </h1>
 
-          <p className="pn-rise mt-5 max-w-[42ch] text-base leading-relaxed text-pn-neutral-800 md:text-lg" style={rise(80)}>
+          <p className="pn-rise mt-4 max-w-[42ch] text-base leading-relaxed text-pretty text-pn-neutral-800 sm:mt-5 md:text-lg" style={rise(80)}>
             {content.lede}
           </p>
 
-          <div className="pn-rise mt-8 flex flex-wrap items-center gap-3" style={rise(160)}>
+          <div className="pn-rise mt-6 flex flex-wrap items-center gap-3 sm:mt-8" style={rise(160)}>
             <Button size="lg" className="h-12 rounded-full px-7 text-[0.95rem] shadow-pn-sm" asChild>
               <Link href={content.primaryHref || "/shop"}>
                 {content.primaryLabel}
@@ -129,18 +130,23 @@ export function CanopyHero({ pincode, arrival, local, counts, spotlight, content
             ) : null}
           </div>
 
-          <p className="pn-rise mt-6 inline-flex w-fit max-w-full items-center gap-2 rounded-2xl bg-pn-gold-100 py-1.5 pr-4 pl-1.5 text-sm leading-snug text-pn-charcoal sm:rounded-full" style={rise(200)}>
+          <LocationPicker
+            pincode={pincode}
+            className="pn-rise mt-6 inline-flex min-h-11 w-fit max-w-full items-center gap-2 rounded-2xl bg-pn-gold-100 py-1.5 pr-4 pl-1.5 text-[0.8125rem] leading-snug text-pn-charcoal transition-colors sm:text-sm hover:bg-pn-gold-200 sm:rounded-full"
+          >
             <span className="grid size-7 shrink-0 place-items-center rounded-full bg-pn-marigold text-pn-charcoal">
               <IconDeliveryTruck className="size-4" />
             </span>
-            {arrival ? (
-              <span className="min-w-0">
-                <span className="font-semibold">{arrival}</span> to {pincode}
-              </span>
-            ) : (
-              <span className="min-w-0">Set your pincode in the header to see your delivery date</span>
-            )}
-          </p>
+            <span className="min-w-0">
+              {arrival ? (
+                <>
+                  <span className="font-semibold">{arrival}</span> to {pincode}
+                </>
+              ) : (
+                "Set your pincode for a delivery date"
+              )}
+            </span>
+          </LocationPicker>
 
           <ul className="pn-rise mt-8 grid max-w-lg grid-cols-2 gap-5 border-t border-pn-forest-pine/12 pt-6" style={rise(240)}>
             {promises.map(({ icon: Icon, value, label }) => (
@@ -174,10 +180,10 @@ export function CanopyHero({ pincode, arrival, local, counts, spotlight, content
         <div className="relative order-1 grid md:order-none lg:grid-cols-[minmax(0,1fr)_9.5rem]">
           {/* Its own height on phones and tablets: shared with the counts row,
               the pots were squeezed up into the copy above. */}
-          <div className="relative min-h-[17.5rem] sm:min-h-[24rem] md:min-h-[30rem] lg:min-h-0">
+          <div className="relative min-h-[14rem] sm:min-h-[24rem] md:min-h-[30rem] lg:min-h-0">
             <span
               aria-hidden
-              className="absolute top-[54%] left-1/2 aspect-square w-[min(25rem,86%)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-pn-sage-200/80"
+              className="absolute top-[52%] left-1/2 aspect-square w-[min(25rem,86%)] max-sm:w-[13rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-pn-sage-200/80"
             />
             {content.badge && (
               <p className="pn-rise absolute top-4 right-4 z-20 inline-flex max-w-[min(17rem,calc(100%-2rem))] items-center gap-1.5 rounded-full bg-pn-ivory/90 py-1.5 pr-3.5 pl-2.5 text-xs font-semibold text-pn-charcoal shadow-pn-xs backdrop-blur-sm md:top-7 md:right-7" style={rise(120)}>
@@ -187,16 +193,16 @@ export function CanopyHero({ pincode, arrival, local, counts, spotlight, content
             )}
 
             {/* Hanging from the top edge, swaying a little. */}
-            <div className="pn-leaf-sway absolute top-0 left-[8%] aspect-[286/473] w-[6rem] sm:w-[9rem] lg:w-[10.5rem]">
+            <div className="pn-leaf-sway absolute top-0 left-[4%] aspect-[286/473] w-[5.25rem] sm:w-[9rem] lg:w-[10.5rem]">
               <Plant src={content.plants.hanging} sizes="170px" priority />
             </div>
 
             {/* A soft shadow so the pots stand on the bench, not float. */}
-            <span aria-hidden className="absolute right-[12%] bottom-[9%] left-[30%] h-5 rounded-[50%] bg-pn-green-900/15 blur-md" />
-            <div className="absolute bottom-[9%] left-[46%] aspect-[224/339] w-[8rem] -translate-x-1/2 sm:w-[12rem] lg:w-[14rem]">
-              <Plant src={content.plants.main} sizes="230px" priority />
+            <span aria-hidden className="absolute right-[12%] bottom-[7%] left-[30%] h-5 rounded-[50%] bg-pn-green-900/15 blur-md sm:bottom-[20%]" />
+            <div className="absolute bottom-[7%] left-[50%] aspect-[250/339] w-[7.25rem] -translate-x-1/2 sm:bottom-[21%] sm:w-[13rem] lg:w-[15.5rem]">
+              <Plant src={content.plants.main} sizes="250px" priority />
             </div>
-            <div className="absolute right-[8%] bottom-[9%] aspect-[169/317] w-[4.75rem] sm:w-[7rem] lg:w-[8rem]">
+            <div className="absolute right-[8%] bottom-[7%] aspect-[169/317] w-[4.25rem] sm:bottom-[21%] sm:w-[7rem] lg:w-[8rem]">
               <Plant src={content.plants.side} sizes="130px" />
             </div>
 

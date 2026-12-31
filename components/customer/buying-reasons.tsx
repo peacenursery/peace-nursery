@@ -38,7 +38,7 @@ export function BuyingReasons({
               sizes="(max-width: 768px) 100vw, 45vw"
             />
           ) : (
-            <ImagePlaceholder label="Product photo" hint="4:5, a second angle or the plant in use" />
+            <ImagePlaceholder label="Product photo" />
           )}
         </div>
 

@@ -100,7 +100,6 @@ export function ProductGallery({
           ) : (
             <ImagePlaceholder
               label={`${productName} photo`}
-              hint="4:5, the plant in a lived-in room, daylight"
               className="rounded-[inherit]"
             />
           )}
