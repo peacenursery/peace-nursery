@@ -131,7 +131,7 @@ export default async function CartPage(props: PageProps<"/cart">) {
       </h1>
 
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_22rem] lg:gap-12">
+      <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
         <div className="space-y-8">
           {sections.map((section) => (
             <section key={section.key} aria-label={section.title ?? undefined}>
