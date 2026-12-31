@@ -227,10 +227,23 @@ export const LEDGER_KIND_EXPLAINED: Record<string, string> = {
 /** WithdrawalRequest.status */
 export const WITHDRAWAL_STATUSES = {
   REQUESTED: "REQUESTED",
+  /** Finance agreed to it and is sending the money: the outlet can't cancel any more. */
+  APPROVED: "APPROVED",
   PAID: "PAID",
   REJECTED: "REJECTED",
   CANCELLED: "CANCELLED",
 } as const;
+
+/** Requests still holding their amount: asked for, not yet paid or closed. */
+export const OPEN_WITHDRAWALS: string[] = [WITHDRAWAL_STATUSES.REQUESTED, WITHDRAWAL_STATUSES.APPROVED];
+
+export const WITHDRAWAL_STATUS_LABELS: Record<string, string> = {
+  REQUESTED: "Waiting for approval",
+  APPROVED: "Approved, being paid",
+  PAID: "Paid",
+  REJECTED: "Declined",
+  CANCELLED: "Cancelled",
+};
 
 /** How Peace Nursery paid a withdrawal. Never a gateway. */
 export const WITHDRAWAL_METHODS = {

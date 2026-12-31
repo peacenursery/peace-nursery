@@ -10,6 +10,7 @@ import {
   Truck,
   Users,
   Wallet,
+  History,
   LifeBuoy,
   type LucideIcon,
 } from "lucide-react";
@@ -50,6 +51,7 @@ export const OUTLET_NAV: { label?: string; items: OutletNavItem[] }[] = [
       { title: "Store profile", path: "/profile", icon: Store, permission: "outlet_profile:update" },
       { title: "Team", path: "/team", icon: Users, permission: "outlet_team:manage" },
       { title: "Earnings", path: "/earnings", icon: Wallet, permission: "outlet_earnings:read" },
+      { title: "Activity", path: "/activity", icon: History, permission: "outlet_profile:update" },
       { title: "Support", path: "/support", icon: LifeBuoy },
     ],
   },

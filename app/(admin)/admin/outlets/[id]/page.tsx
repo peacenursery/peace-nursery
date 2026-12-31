@@ -8,9 +8,9 @@ import { can, requirePermissionOrRedirect } from "@/lib/auth-guard";
 import { idSchema, safeEnum } from "@/lib/validation";
 import { RIDER_ROLE } from "@/lib/outlet-guard";
 import { walletSummary } from "@/lib/settlement";
-import { DELIVERY_STATUS_LABELS, LEDGER_KIND_LABELS, orderStatusLabel } from "@/lib/constants";
-import { actorNames, auditFor, deliveryActivity, newestFirst, type Activity } from "@/lib/admin/activity";
-import { ActivityTimeline, DetailTabs, Facts, TextLink, dateTime, inr } from "@/components/admin/detail-blocks";
+import { DELIVERY_STATUS_LABELS, orderStatusLabel, WITHDRAWAL_STATUS_LABELS } from "@/lib/constants";
+import { shopActivity } from "@/lib/admin/activity";
+import { DetailTabs, RecordActivity, Facts, TextLink, dateTime, inr } from "@/components/admin/detail-blocks";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/utils";
 import {
@@ -59,7 +59,7 @@ export default async function OutletPage(props: {
   const isActivity = tab === "activity";
   const none = Promise.resolve([] as never[]);
   const at = { outletId: outlet.id };
-  const [team, riderRows, low, out, wallet, deliveryCount, deliveries, ledger, withdrawals, changes, ownProducts, listings] = await Promise.all([
+  const [team, riderRows, low, out, wallet, deliveryCount, deliveries, withdrawals] = await Promise.all([
     prisma.membership.findMany({
       where: at,
       orderBy: { createdAt: "asc" },
@@ -74,7 +74,7 @@ export default async function OutletPage(props: {
     prisma.inventory.count({ where: { ...at, available: { lte: 0 } } }),
     canSeeFinance && (tab === "overview" || tab === "money") ? walletSummary(outlet.id) : null,
     prisma.delivery.count({ where: at }),
-    tab === "team" || tab === "areas" || tab === "money"
+    tab !== "overview" && tab !== "deliveries"
       ? none
       : prisma.delivery.findMany({
           where: at,
@@ -86,42 +86,9 @@ export default async function OutletPage(props: {
             outlet: { select: { name: true } },
           },
         }),
-    canSeeFinance && isActivity
-      ? prisma.outletLedgerEntry.findMany({
-          where: at,
-          orderBy: { createdAt: "desc" },
-          take: 80,
-          select: {
-            id: true,
-            kind: true,
-            amount: true,
-            deliveryId: true,
-            note: true,
-            createdAt: true,
-            delivery: { select: { order: { select: { id: true, orderNumber: true } } } },
-          },
-        })
-      : [],
-    canSeeFinance && (isActivity || tab === "money")
+    canSeeFinance && tab === "money"
       ? prisma.withdrawalRequest.findMany({ where: at, orderBy: { createdAt: "desc" }, take: 20 })
       : [],
-    isActivity ? prisma.changeRequest.findMany({ where: at, orderBy: { createdAt: "desc" }, take: 20 }) : none,
-    !isActivity
-      ? none
-      : prisma.product.findMany({
-          where: { ownerOutletId: outlet.id },
-          orderBy: { updatedAt: "desc" },
-          take: 100,
-          select: { id: true, name: true },
-        }),
-    !isActivity
-      ? none
-      : prisma.inventory.findMany({
-          where: at,
-          orderBy: { updatedAt: "desc" },
-          take: 200,
-          select: { id: true, variant: { select: { name: true, product: { select: { name: true } } } } },
-        }),
   ]);
   const riders = new Set(riderRows.map((r) => r.userId));
   const people = [...new Map(team.map((m) => [m.user.id, m.user])).values()].map((user) => ({
@@ -130,115 +97,11 @@ export default async function OutletPage(props: {
     since: team.find((m) => m.user.id === user.id)!.createdAt,
   }));
 
-  // Withdrawals, ledger moves and change-request decisions come from their own
-  // tables, with amounts and reasons; their audit rows would only repeat them.
-  const audits = (
-    isActivity
-      ? await auditFor([outlet.id, ...deliveries.map((d) => d.id), ...ownProducts.map((p) => p.id), ...listings.map((l) => l.id)])
-      : []
-  ).filter((a) => !/^(WITHDRAWAL_|LEDGER_)/.test(a.action));
-  const context = new Map<string, string>([
-    ...ownProducts.map((p) => [p.id, `for ${p.name}`] as const),
-    ...listings.map((l) => [l.id, `for ${l.variant.product.name} (${l.variant.name})`] as const),
-  ]);
-  const name = await actorNames(
-    isActivity
-      ? [
-          ...audits.map((a) => a.actor),
-          ...withdrawals.flatMap((w) => [w.requestedBy, w.decidedBy]),
-          ...changes.flatMap((c) => [c.requestedBy, c.reviewedBy]),
-        ]
-      : []
-  );
   const orderHref = (oid: string) => (canSeeOrders ? `/admin/orders/${oid}` : undefined);
 
-  // One wallet row per delivered order (its lines summed); the rest as they are.
-  const ledgerGroups = new Map<string, typeof ledger>();
-  for (const e of ledger) {
-    const key = e.deliveryId && !["WITHDRAWAL", "ADJUSTMENT"].includes(e.kind) ? e.deliveryId : e.id;
-    ledgerGroups.set(key, [...(ledgerGroups.get(key) ?? []), e]);
-  }
-  const signed = (paise: number) => `${paise < 0 ? "−" : "+"}${inr(Math.abs(paise) / 100)}`;
-
-  const activity: Activity[] = newestFirst([
-    {
-      id: "created",
-      at: outlet.createdAt,
-      kind: "approval",
-      who: outlet.name,
-      what: outlet.type === "OWN" ? "was added" : "applied to sell on Peace Nursery",
-    },
-    ...deliveryActivity({
-      deliveries,
-      audits,
-      name,
-      label: (d) => d.order.orderNumber,
-      href: (d) => orderHref(d.order.id) ?? "",
-      context,
-    }).map((a) => (a.href ? a : { ...a, href: undefined })),
-    ...[...ledgerGroups.values()].map((entries) => {
-      const first = entries[entries.length - 1];
-      const net = entries.reduce((s, e) => s + e.amount, 0);
-      const order = first.delivery?.order;
-      return {
-        id: `l-${first.id}`,
-        at: first.createdAt,
-        kind: "money" as const,
-        who: "Wallet",
-        what: order
-          ? `${signed(net)} for ${order.orderNumber}`
-          : `${signed(net)} · ${(LEDGER_KIND_LABELS[first.kind] ?? first.kind).toLowerCase()}${first.note ? `: ${first.note}` : ""}`,
-        href: order ? orderHref(order.id) : undefined,
-      };
-    }),
-    ...withdrawals.flatMap((w) => [
-      {
-        id: `w-${w.id}`,
-        at: w.createdAt,
-        kind: "money" as const,
-        who: name(w.requestedBy),
-        what: `asked to withdraw ${inr(w.amount / 100)}`,
-        href: "/admin/finance?tab=payouts",
-      },
-      ...(w.decidedAt && w.status !== "REQUESTED"
-        ? [
-            {
-              id: `wd-${w.id}`,
-              at: w.decidedAt,
-              kind: "money" as const,
-              who: name(w.decidedBy),
-              what: `${w.status === "PAID" ? "paid" : w.status === "REJECTED" ? "rejected" : "cancelled"} the ${inr(w.amount / 100)} withdrawal${w.adminNote ? `: ${w.adminNote}` : ""}`,
-              href: "/admin/finance?tab=payouts",
-            },
-          ]
-        : []),
-    ]),
-    ...changes.flatMap((c) => {
-      const what = c.kind === "SERVICE_AREA" ? "a delivery area change" : "a product edit";
-      return [
-        {
-          id: `cr-${c.id}`,
-          at: c.createdAt,
-          kind: "approval" as const,
-          who: name(c.requestedBy),
-          what: `asked for ${what}`,
-          href: "/admin/approvals",
-        },
-        ...(c.reviewedAt
-          ? [
-              {
-                id: `cv-${c.id}`,
-                at: c.reviewedAt,
-                kind: "approval" as const,
-                who: name(c.reviewedBy),
-                what: `${c.status === "APPROVED" ? "approved" : "rejected"} ${what}${c.reviewNote ? `: ${c.reviewNote}` : ""}`,
-                href: "/admin/approvals",
-              },
-            ]
-          : []),
-      ];
-    }),
-  ]);
+  const activity = isActivity
+    ? await shopActivity(outlet, { money: canSeeFinance, orderHref })
+    : [];
 
   const centre = {
     lat: outlet.latitude ?? DEFAULT_CENTRE.lat,
@@ -253,7 +116,7 @@ export default async function OutletPage(props: {
       <PageHeader
         title={outlet.name}
         back={{ href: "/admin/outlets", label: "Outlets" }}
-        description={`${outlet.type === "OWN" ? "Own outlet" : "Partner nursery"} · ${outlet.addressLine1}, ${outlet.city} ${outlet.pincode} · ${_count.inventory} stock lines · ${_count.products} own products`}
+        description={`${outlet.type === "OWN" ? "Own outlet" : "Partner nursery"} · ${outlet.addressLine1}, ${outlet.city} ${outlet.pincode} · ${_count.inventory} stock lines · ${_count.products} own ${_count.products === 1 ? "product" : "products"}`}
         actions={
           <>
             <StatusPill status={outlet.status} />
@@ -328,7 +191,7 @@ export default async function OutletPage(props: {
         <StatTile
           label="Team"
           value={people.length}
-          hint={`${riders.size} ${riders.size === 1 ? "rider" : "riders"}`}
+          hint={`${riders.size} can deliver`}
           icon={<Users aria-hidden />}
           href={`/admin/outlets/${outlet.id}?tab=team`}
         />
@@ -506,11 +369,11 @@ export default async function OutletPage(props: {
                         <span className="font-medium tabular-nums">{inr(w.amount / 100)}</span>
                         <span className="block text-xs text-muted-foreground">
                           Asked {dateTime(w.createdAt)}
-                          {w.decidedAt && w.status !== "REQUESTED" && ` · ${w.status.toLowerCase()} ${dateTime(w.decidedAt)}`}
+                          {w.decidedAt && w.status !== "REQUESTED" && ` · ${(WITHDRAWAL_STATUS_LABELS[w.status] ?? w.status).toLowerCase()} ${dateTime(w.decidedAt)}`}
                           {w.adminNote && ` · ${w.adminNote}`}
                         </span>
                       </span>
-                      <StatusPill status={w.status} />
+                      <StatusPill status={w.status} label={WITHDRAWAL_STATUS_LABELS[w.status]} />
                     </li>
                   ))}
                 </ul>
@@ -552,7 +415,7 @@ export default async function OutletPage(props: {
             </Panel>
           )}
 
-          {tab === "activity" && <ActivityTimeline items={activity} />}
+          {isActivity && <RecordActivity items={activity} pathname={`/admin/outlets/${outlet.id}`} searchParams={searchParams} />}
         </div>
 
         <div className="min-w-0 space-y-4">

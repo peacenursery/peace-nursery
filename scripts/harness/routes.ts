@@ -107,7 +107,7 @@ export const paramResolvers: Record<string, () => Promise<string | null>> = {
   // outlet; these entries keep the drift guard honest. Two-segment routes
   // can't be filled by concreteUrl, so they resolve to null and are skipped.
   ...Object.fromEntries(
-    ["", "/orders", "/products", "/products/new", "/listings", "/stock", "/delivery", "/profile", "/team", "/coupons", "/earnings", "/support", "/sales", "/stock/history"].map(
+    ["", "/orders", "/products", "/products/new", "/listings", "/stock", "/delivery", "/profile", "/team", "/coupons", "/activity", "/earnings", "/support", "/sales", "/stock/history"].map(
       (path) => [`/outlet/[slug]${path}`, outletSlug] as const,
     ),
   ),

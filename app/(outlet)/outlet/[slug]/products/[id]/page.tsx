@@ -11,7 +11,8 @@ import { OutletProductForm } from "@/components/outlet/outlet-product-form";
 import { OutletVariantEditor } from "@/components/outlet/outlet-variant-editor";
 import { FilterTabs } from "@/components/admin/admin-pagination";
 import { OutletSales } from "@/components/shared/sales-insights";
-import { ProductHistory } from "@/components/shared/product-history";
+import { RecordActivity } from "@/components/admin/detail-blocks";
+import { productActivity } from "@/lib/admin/activity";
 import { CommissionOffer } from "@/components/outlet/commission-offer";
 import { describeCharges, describeProductTerms } from "@/lib/commission";
 
@@ -58,20 +59,20 @@ export default async function EditOutletProductPage(props: {
           allLabel="Details"
           options={[
             { value: "sales", label: "Sales" },
-            { value: "history", label: "History" },
+            { value: "activity", label: "Activity" },
           ]}
-          active={searchParams.tab === "sales" || searchParams.tab === "history" ? String(searchParams.tab) : ""}
+          active={searchParams.tab === "sales" || searchParams.tab === "activity" ? String(searchParams.tab) : ""}
           pathname={pathname}
           searchParams={{}}
         />
       )}
     </>
   );
-  if (searchParams.tab === "history") {
+  if (canSeeSales && searchParams.tab === "activity") {
     return (
       <>
         {header}
-        <ProductHistory productId={product.id} />
+        <RecordActivity items={await productActivity(product.id, { shop: access.outlet.id })} pathname={pathname} searchParams={searchParams} />
       </>
     );
   }

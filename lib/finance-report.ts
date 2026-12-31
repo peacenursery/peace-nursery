@@ -19,6 +19,18 @@ export function reportRange(fromParam?: string, toParam?: string) {
   };
 }
 
+/** The ledger's optional dates (India time): either end can be left open. */
+export function ledgerRange(fromParam: unknown, toParam: unknown): { from?: string; to?: string; start?: Date; end?: Date } {
+  const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : undefined);
+  const [from, to] = [day(fromParam), day(toParam)];
+  return {
+    from,
+    to,
+    start: from ? new Date(`${from}T00:00:00+05:30`) : undefined,
+    end: to ? new Date(Date.parse(`${to}T00:00:00+05:30`) + 86_400_000) : undefined,
+  };
+}
+
 /**
  * Every line delivered in a range, with the snapshots money is computed from
  * (plan §8.6): what the customer paid, the supply price or commission frozen

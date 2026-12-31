@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/auth-guard";
+import { recordAudit } from "@/lib/audit";
 import { invalidateCollections } from "@/lib/cache/invalidate";
 import { getCachedCollections } from "@/lib/data/catalogue";
 import { idSchema } from "@/lib/validation";
@@ -47,6 +48,7 @@ export async function createCollection(data: {
   await requirePermission("category", "create");
   const fields = guardInput(createCollectionSchema, data ?? {});
   const collection = await prisma.collection.create({ data: fields });
+  await recordAudit({ action: "CREATED", resource: "collection", resourceId: collection.id, newData: { name: collection.name } });
   invalidateCollections();
   return collection;
 }
@@ -67,6 +69,7 @@ export async function updateCollection(
     where: { id: collectionId },
     data: fields,
   });
+  await recordAudit({ action: "UPDATED", resource: "collection", resourceId: collection.id, newData: { name: collection.name } });
   invalidateCollections();
   return collection;
 }

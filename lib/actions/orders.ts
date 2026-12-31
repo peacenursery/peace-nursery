@@ -17,6 +17,7 @@ import {
   SELF_CANCELLABLE_DELIVERY_STATUSES,
 } from "@/lib/constants";
 import { rateLimit, userKey } from "@/lib/rate-limit";
+import { recordAudit } from "@/lib/audit";
 import { requirePermission } from "@/lib/auth-guard";
 import {
   idSchema,
@@ -508,7 +509,15 @@ export async function updateOrderStatus(id: string, status: string) {
   // is how PACKED/SHIPPED once leaked in and left the customer timeline
   // unable to locate the order's step.
   const nextStatus = parseOrThrow(orderStatusSchema, status);
+  const before = await prisma.order.findUnique({ where: { id: orderId }, select: { status: true } });
   const order = await applyOrderStatus(orderId, nextStatus);
+  await recordAudit({
+    action: "STATUS_CHANGED",
+    resource: "order",
+    resourceId: orderId,
+    oldData: { status: before?.status },
+    newData: { status: nextStatus },
+  });
   // An operator cancelling by hand stops its deliveries too, or an outlet
   // would go on preparing an order the customer was told is cancelled.
   if (nextStatus === ORDER_STATUSES.CANCELLED) await cancelOrderDeliveries(orderId, "Cancelled by Peace Nursery");

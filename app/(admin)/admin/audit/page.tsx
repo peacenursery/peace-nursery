@@ -1,134 +1,114 @@
 export const dynamic = "force-dynamic";
 
+import Link from "next/link";
 import { getAuditLogs } from "@/lib/actions/audit";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
+import { actorNames, auditChanges, auditKind, auditRecords, describeAudit } from "@/lib/admin/activity";
+import { ledgerRange } from "@/lib/finance-report";
+import { ActivityTimeline } from "@/components/admin/detail-blocks";
+import { AdminPagination, FilterTabs } from "@/components/admin/admin-pagination";
+import { PageHeader } from "@/components/admin/page-header";
 import { SearchInput } from "@/components/admin/search-input";
-import { prisma } from "@/lib/prisma";
-import { StatusPill } from "@/components/shared/status-pill";
-import {
-  AdminPagination,
-  FilterTabs,
-} from "@/components/admin/admin-pagination";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
-/** "commerce_rule" → "Commerce rule". */
-const resourceLabel = (r: string) => {
-  const words = r.replace(/_/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
+/** The chips, and the audit resources behind each. */
+const AREAS: Record<string, { label: string; resources: string[] }> = {
+  products: {
+    label: "Products",
+    resources: ["product", "variant", "variant_price", "product_commission", "product_charges", "category", "collection", "listing", "change_request"],
+  },
+  orders: { label: "Orders", resources: ["order", "delivery", "return", "counter_sale", "cash_collection"] },
+  stock: { label: "Stock", resources: ["inventory", "outlet_stock"] },
+  shops: {
+    label: "Shops and money",
+    resources: ["outlet", "service_area", "outlet_delivery_fee", "outlet_cod", "outlet_product_cod", "outlet_auto_accept", "market"],
+  },
+  team: { label: "Team", resources: ["membership", "outlet_invite"] },
+  offers: { label: "Prices and coupons", resources: ["commerce_rule", "giftcard", "market_price"] },
+  site: { label: "Website", resources: ["home_page_block", "content", "review"] },
 };
+const PER_PAGE = 50;
 
-const when = new Intl.DateTimeFormat("en-IN", {
-  timeZone: "Asia/Kolkata",
-  day: "numeric",
-  month: "short",
-  hour: "numeric",
-  minute: "2-digit",
-});
+/** Everything staff and shops did across Peace Nursery, day by day. */
+export default async function ActivityPage(props: PageProps<"/admin/audit">) {
+  const params = (await props.searchParams) ?? {};
+  const area = typeof params.area === "string" && Object.hasOwn(AREAS, params.area) ? params.area : undefined;
+  const who = typeof params.search === "string" ? params.search.trim().slice(0, 100) : "";
+  const range = ledgerRange(params.from, params.to);
 
-export default async function AuditPage(props: PageProps<"/admin/audit">) {
-  const searchParams = (await props.searchParams) ?? {};
-  const page = Number(searchParams?.page ?? 1);
-  const resource = (searchParams?.resource as string) ?? undefined;
-
-  const actor = typeof searchParams?.search === "string" ? searchParams.search : undefined;
-
-  // getAuditLogs checks the permission, so the counts run after it.
-  const result = await getAuditLogs({ page, resource, actor });
-  // The chips are the resources actually logged: the old fixed list had no
-  // Delivery, which is most of the log, and several that never appear.
-  const resources = await prisma.auditLog.groupBy({
-    by: ["resource"],
-    _count: true,
-    orderBy: { _count: { resource: "desc" } },
+  // getAuditLogs checks the permission; everything after it only names what it returned.
+  const log = await getAuditLogs({
+    page: Number(params.page ?? 1),
+    resource: area && AREAS[area].resources,
+    actor: who || undefined,
+    limit: PER_PAGE,
+    start: range.start,
+    end: range.end,
   });
+  const [name, records] = await Promise.all([actorNames(log.data.map((r) => r.actor)), auditRecords(log.data)]);
+  const items = log.data.map((row) => {
+    const record = records.get(row.resourceId);
+    return {
+      id: row.id,
+      at: row.createdAt,
+      kind: auditKind(row),
+      who: name(row.actor),
+      what: describeAudit(row, record && `· ${record.label}`),
+      href: record?.href,
+      changes: auditChanges(row),
+    };
+  });
+  const filtered = !!(area || who || range.from || range.to);
 
   return (
     <>
-      <PageHeader
-        title="Audit log"
-        description="Order status changes and delivery assignments are recorded. Catalogue, pricing, refund and user-suspension actions are not yet."
-      />
-
-      <Panel bodyClassName="p-0">
-        <div className="space-y-3 border-b border-border px-5 py-4">
-          <SearchInput placeholder="Who (email)…" label="Search by who did it" />
-          {/* This was a bare <select> and a hand-styled <button> with no
-              label, and submitting it dropped the page you were on. */}
-          <FilterTabs
-            param="resource"
-            label="Filter by resource"
-            options={resources.map((r) => ({
-              value: r.resource,
-              label: resourceLabel(r.resource),
-              count: r._count,
-            }))}
-            active={resource}
-            pathname="/admin/audit"
-            searchParams={searchParams}
-          />
-        </div>
-
-        {result.data.length === 0 ? (
-          <EmptyRow
-            message="Nothing logged"
-            hint={
-              resource || actor
-                ? "Nothing matches that. Clear the filters to see everything."
-                : "Entries appear when an order status changes or a delivery is assigned."
-            }
-          />
-        ) : (
-          <>
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>When</TableHead>
-                    <TableHead>Who</TableHead>
-                    <TableHead>Did what</TableHead>
-                    <TableHead>To</TableHead>
-                    <TableHead className="hidden md:table-cell">Record</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {result.data.map((log) => (
-                    <TableRow key={log.id}>
-                      <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
-                        {when.format(log.createdAt)}
-                      </TableCell>
-                      <TableCell className="max-w-56 truncate text-sm" title={log.actor}>{log.actor}</TableCell>
-                      <TableCell>
-                        <StatusPill status={log.action} />
-                      </TableCell>
-                      <TableCell className="text-sm">
-                        {resourceLabel(log.resource)}
-                      </TableCell>
-                      <TableCell className="hidden font-mono text-xs text-muted-foreground md:table-cell">
-                        {log.resourceId}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-
-            <AdminPagination
-              page={result.page}
-              totalPages={result.totalPages}
-              total={result.total}
+      <PageHeader title="Activity" description="What staff and shops did across Peace Nursery. Nobody can edit or delete it." />
+      <ActivityTimeline
+        title={filtered ? "Matching activity" : "All activity"}
+        description="Newest first. Open a row to see the record it changed."
+        items={items}
+        filter={
+          <div className="space-y-4">
+            <FilterTabs
+              param="area"
+              label="Part of the business"
+              options={Object.entries(AREAS).map(([value, a]) => ({ value, label: a.label }))}
+              active={area}
               pathname="/admin/audit"
-              searchParams={searchParams}
+              searchParams={params}
             />
-          </>
-        )}
-      </Panel>
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="w-full sm:w-64">
+                <SearchInput placeholder="Name, email or phone" label="Search by who did it" />
+              </div>
+              <form className="grid w-full grid-cols-2 items-end gap-3 sm:flex sm:w-auto">
+                {area && <input type="hidden" name="area" value={area} />}
+                {who && <input type="hidden" name="search" value={who} />}
+                <div className="space-y-1.5">
+                  <Label htmlFor="act-from">From</Label>
+                  <Input id="act-from" type="date" name="from" defaultValue={range.from} className="h-11 md:h-9" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="act-to">To</Label>
+                  <Input id="act-to" type="date" name="to" defaultValue={range.to} className="h-11 md:h-9" />
+                </div>
+                <Button type="submit" variant="outline" className="h-11 md:h-9">
+                  Show
+                </Button>
+                {filtered && (
+                  <Button variant="ghost" asChild className="h-11 md:h-9">
+                    <Link href="/admin/audit">Clear</Link>
+                  </Button>
+                )}
+              </form>
+            </div>
+          </div>
+        }
+        footer={
+          <AdminPagination page={log.page} totalPages={log.totalPages} total={log.total} pathname="/admin/audit" searchParams={params} noun={["entry", "entries"]} />
+        }
+      />
     </>
   );
 }

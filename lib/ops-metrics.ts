@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { daysAgo } from "@/lib/outlet-products";
-import { DELIVERY_STATUSES as D } from "@/lib/constants";
+import { DELIVERY_STATUSES as D, OPEN_WITHDRAWALS } from "@/lib/constants";
 import type { ReportLine } from "@/lib/finance-report";
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
@@ -210,7 +210,7 @@ export async function adminQueues() {
       prisma.delivery.count({ where: { status: D.ON_HOLD } }),
       prisma.returnRequest.count({ where: { status: "PENDING" } }),
       prisma.supportTicket.count({ where: { status: "OPEN", assignedTo: null } }),
-      prisma.withdrawalRequest.count({ where: { status: "REQUESTED" } }),
+      prisma.withdrawalRequest.count({ where: { status: { in: OPEN_WITHDRAWALS } } }),
       prisma.refund.count({ where: { status: "FAILED" } }),
     ]);
   return {

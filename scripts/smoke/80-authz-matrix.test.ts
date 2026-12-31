@@ -161,6 +161,7 @@ const ADMIN_GUARDED: Array<[string, string, unknown[]]> = [
   ["lib/actions/finance.ts", "setCategoryCommission", [{ categoryId: BOGUS_ID, percent: 5 }]],
   ["lib/actions/finance.ts", "adjustOutletBalance", [{ outletId: BOGUS_ID, amount: 100, note: "x" }]],
   ["lib/actions/finance.ts", "payWithdrawal", [{ requestId: BOGUS_ID, method: "CASH", reference: "x" }]],
+  ["lib/actions/finance.ts", "agreeWithdrawal", [BOGUS_ID]],
   ["lib/actions/finance.ts", "declineWithdrawal", [{ requestId: BOGUS_ID, reason: "x" }]],
 ];
 

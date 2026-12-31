@@ -2,6 +2,7 @@
 
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import {
   invalidateRules,
@@ -13,6 +14,7 @@ import {
   isHighRiskRule,
 } from "@/lib/constants";
 import { requirePermission } from "@/lib/auth-guard";
+import { recordAudit } from "@/lib/audit";
 import {
   calculateCheckout,
   checkoutResultToRupees,
@@ -37,6 +39,12 @@ import { refuseOwnShop } from "@/lib/outlet-guard";
 import { UserError } from "@/lib/user-error";
 
 // ─── CRUD ────────────────────────────────────
+
+/** A rule's own history, and a line in the platform's activity (which needs no copy of the rule). */
+async function logRule(data: Prisma.RuleAuditLogUncheckedCreateInput) {
+  await prisma.ruleAuditLog.create({ data });
+  await recordAudit({ action: data.action, resource: "commerce_rule", resourceId: data.ruleId });
+}
 
 export async function getRules(
   params: PaginationParams & {
@@ -155,14 +163,12 @@ export async function createRule(raw: unknown) {
     include: { scopes: true, couponCode: true },
   });
 
-  await prisma.ruleAuditLog.create({
-    data: {
+  await logRule({
       ruleId: rule.id,
       action: "CREATED",
       actor: actorId,
       newData: rule as unknown as object,
-    },
-  });
+    });
 
   invalidateRules(rule.id);
   return rule;
@@ -211,15 +217,13 @@ export async function updateRule(id: string, raw: unknown) {
     include: { scopes: true, couponCode: true },
   });
 
-  await prisma.ruleAuditLog.create({
-    data: {
+  await logRule({
       ruleId,
       action: "UPDATED",
       actor: actorId,
       oldData: oldRule as unknown as object,
       newData: rule as unknown as object,
-    },
-  });
+    });
 
   invalidateRules(ruleId);
   return rule;
@@ -277,9 +281,7 @@ export async function publishRule(id: string) {
     data: { status: "ACTIVE", updatedBy: actorId },
   });
 
-  await prisma.ruleAuditLog.create({
-    data: { ruleId, action: "PUBLISHED", actor: actorId },
-  });
+  await logRule({ ruleId, action: "PUBLISHED", actor: actorId });
 
   invalidateRules(ruleId);
   return rule;
@@ -295,9 +297,7 @@ export async function pauseRule(id: string) {
     data: { status: "PAUSED", updatedBy: actorId },
   });
 
-  await prisma.ruleAuditLog.create({
-    data: { ruleId, action: "PAUSED", actor: actorId },
-  });
+  await logRule({ ruleId, action: "PAUSED", actor: actorId });
 
   invalidateRules(ruleId);
   return rule;
@@ -313,9 +313,7 @@ export async function archiveRule(id: string) {
     data: { status: "ARCHIVED", updatedBy: actorId },
   });
 
-  await prisma.ruleAuditLog.create({
-    data: { ruleId, action: "ARCHIVED", actor: actorId },
-  });
+  await logRule({ ruleId, action: "ARCHIVED", actor: actorId });
 
   invalidateRules(ruleId);
 }
@@ -365,14 +363,12 @@ export async function duplicateRule(id: string) {
     include: { scopes: true },
   });
 
-  await prisma.ruleAuditLog.create({
-    data: {
+  await logRule({
       ruleId: copy.id,
       action: "CREATED",
       actor: actorId,
       newData: { duplicatedFrom: ruleId },
-    },
-  });
+    });
 
   invalidateRules(copy.id);
   return copy;
@@ -533,9 +529,7 @@ export async function requestRuleApproval(ruleId: string, note?: string) {
     },
   });
 
-  await prisma.ruleAuditLog.create({
-    data: { ruleId: parsed.ruleId, action: "APPROVAL_REQUESTED", actor: actorId },
-  });
+  await logRule({ ruleId: parsed.ruleId, action: "APPROVAL_REQUESTED", actor: actorId });
 
   invalidateRules(parsed.ruleId);
   return approval;
@@ -589,14 +583,12 @@ export async function decideRuleApproval(
     },
   });
 
-  await prisma.ruleAuditLog.create({
-    data: {
+  await logRule({
       ruleId: approval.ruleId,
       action:
         parsed.decision === "APPROVED" ? "APPROVAL_GRANTED" : "APPROVAL_REJECTED",
       actor: actorId,
-    },
-  });
+    });
 
   invalidateRules(approval.ruleId);
   return updated;

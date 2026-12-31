@@ -64,7 +64,7 @@ export function ProductTableActions({
         {productStatus === "PENDING_REVIEW" ? (
           // Reviewed on Approvals: the commission is agreed and the outlet
           // gets a reason there, which a one-click publish would skip.
-          <DropdownMenuItem render={<Link href="/admin/approvals#products" />}>
+          <DropdownMenuItem render={<Link href="/admin/approvals?kind=product" />}>
             <Eye />
             Review on Approvals
           </DropdownMenuItem>

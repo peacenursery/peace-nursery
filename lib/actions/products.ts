@@ -118,7 +118,7 @@ export async function updateProduct(
 
   const before = await prisma.product.findUnique({
     where: { id: productId },
-    select: { status: true, kind: true, commissionPercent: true, ownerOutletId: true },
+    select: { name: true, status: true, kind: true, commissionPercent: true, ownerOutletId: true },
   });
   if (!before) throw new UserError("Product not found");
   if (productData.status === "PUBLISHED" && before.status !== "PUBLISHED") {
@@ -151,9 +151,10 @@ export async function updateProduct(
   // Status is the field that decides whether customers can see this at all,
   // so a change to it is the one most worth being able to trace later.
   await createAuditLog({
-    action: productData.status ? "STATUS_CHANGED" : "UPDATED",
+    action: product.status !== before.status ? "STATUS_CHANGED" : "UPDATED",
     resource: "product",
     resourceId: product.id,
+    oldData: { name: before.name, status: before.status },
     newData: { name: product.name, slug: product.slug, status: product.status },
   });
   await recordProductChange({

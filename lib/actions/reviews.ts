@@ -3,6 +3,7 @@
 import { publicError } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { recordAudit } from "@/lib/audit";
 import { requirePermission } from "@/lib/auth-guard";
 import { revalidatePath } from "next/cache";
 import { MEDIA_FOLDERS, ORDER_STATUSES } from "@/lib/constants";
@@ -175,6 +176,7 @@ export async function moderateReview(reviewId: string, approved: boolean) {
       where: { id: idParsed.data },
       data: { isApproved: approvedParsed.data },
     });
+    await recordAudit({ action: approvedParsed.data ? "APPROVED" : "HIDDEN", resource: "review", resourceId: review.productId });
 
     revalidatePath("/admin/reviews");
     revalidatePath(`/products`);

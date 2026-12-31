@@ -15,7 +15,7 @@ import {
   Star,
   FileText,
   BarChart3,
-  ScrollText,
+  History,
   RotateCcw,
   LifeBuoy,
   Truck,
@@ -89,7 +89,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
       { title: "Content", href: "/admin/content", icon: FileText },
       { title: "Team and access", href: "/admin/team", icon: ShieldCheck },
       { title: "Settings", href: "/admin/settings", icon: Settings },
-      { title: "Audit log", href: "/admin/audit", icon: ScrollText },
+      { title: "Activity", href: "/admin/audit", icon: History },
     ],
   },
 ]

@@ -88,8 +88,8 @@ async function askToApprove(outletName: string, code: string, actorId: string) {
       type: "APPROVAL",
       title: `${outletName} wants to run a big coupon`,
       message: `${code} waits for approval before customers can use it.`,
-      link: "/admin/approvals#coupons",
-      actions: [{ label: "Review", href: "/admin/approvals#coupons" }],
+      link: "/admin/approvals?kind=coupon",
+      actions: [{ label: "Review", href: "/admin/approvals?kind=coupon" }],
     },
     actorId
   );

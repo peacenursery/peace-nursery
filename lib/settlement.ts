@@ -1,6 +1,5 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { Prisma } from "@/generated/prisma/client";
 import { toPaise } from "@/lib/commerce/money";
 import { notifyOutletTeam, notifyStaff } from "@/lib/notify";
 import { daysAgo } from "@/lib/outlet-products";
@@ -13,6 +12,7 @@ import {
   GST_ON_COMMISSION_RATE,
   LEDGER_KINDS as L,
   MIN_WITHDRAWAL_RUPEES,
+  OPEN_WITHDRAWALS,
   OUTLET_TYPES,
   PRODUCT_KINDS,
   RETURN_WINDOW_HOURS,
@@ -347,7 +347,7 @@ export async function adjustOutletLedger(input: { outletId: string; amountPaise:
   const outlet = await prisma.outlet.findUnique({ where: { id: input.outletId }, select: { type: true } });
   if (outlet?.type !== OUTLET_TYPES.PARTNER) throw new UserError("Only partner outlets have a wallet");
   if (!Number.isInteger(input.amountPaise) || input.amountPaise === 0) throw new UserError("Enter an amount");
-  return prisma.outletLedgerEntry.create({
+  const entry = await prisma.outletLedgerEntry.create({
     data: {
       outletId: input.outletId,
       kind: L.ADJUSTMENT,
@@ -356,6 +356,12 @@ export async function adjustOutletLedger(input: { outletId: string; amountPaise:
       createdBy: input.actorId,
     },
   });
+  await notifyOutletLeads(
+    input.outletId,
+    `${rupees(Math.abs(input.amountPaise))} ${input.amountPaise > 0 ? "added to" : "taken off"} your wallet`,
+    input.note
+  );
+  return entry;
 }
 
 // ─── Wallet ──────────────────────────────────
@@ -373,7 +379,7 @@ export async function walletSummary(outletId: string, db: Pick<typeof prisma, "o
   const [all, pending, open] = await Promise.all([
     db.outletLedgerEntry.aggregate({ where: { outletId }, _sum: { amount: true } }),
     db.outletLedgerEntry.aggregate({ where: { outletId, releaseAt: { gt: now } }, _sum: { amount: true } }),
-    db.withdrawalRequest.aggregate({ where: { outletId, status: W.REQUESTED }, _sum: { amount: true } }),
+    db.withdrawalRequest.aggregate({ where: { outletId, status: { in: OPEN_WITHDRAWALS } }, _sum: { amount: true } }),
   ]);
   const balance = all._sum.amount ?? 0;
   const pendingPaise = pending._sum.amount ?? 0;
@@ -388,61 +394,92 @@ export async function walletSummary(outletId: string, db: Pick<typeof prisma, "o
   };
 }
 
+/** What the statement can be narrowed to. The first is a delivered order with all its lines. */
+export const LEDGER_TYPES = {
+  orders: "Orders",
+  withdrawals: "Withdrawals",
+  adjustments: "Added or taken off",
+  recoveries: "Complaints",
+} as const;
+export type LedgerType = keyof typeof LEDGER_TYPES;
+
+/** Lines that are events of their own, never part of an order's lines. */
+const STANDALONE: string[] = [L.WITHDRAWAL, L.ADJUSTMENT, L.RECOVERY];
+const TYPE_KIND: Record<string, string> = { withdrawals: L.WITHDRAWAL, adjustments: L.ADJUSTMENT, recoveries: L.RECOVERY };
+
 /**
- * One page of the ledger, newest first, as statement groups: one per
- * delivered order (all its lines), withdrawals and adjustments on their own.
- * Paged by group in SQL, so an order's lines never split across pages.
- * No `outletId`: every partner (the admin ledger).
+ * One page of the ledger, newest first, as statement rows: one per delivered
+ * order (all its lines), everything else on its own. Each row carries the
+ * outlet's balance after it, worked out over the whole wallet before any
+ * filter, so filtering never changes a balance. Paged by row in SQL, so an
+ * order's lines never split across pages. No `outletId`: every partner.
  */
 export async function ledgerPage(opts: {
   outletId?: string;
   skip: number;
   take: number;
-  /** Newest first unless asked; "amount" orders by each row's net. */
-  order?: { key: "date" | "amount"; dir: "asc" | "desc" };
+  type?: LedgerType;
+  /** `end` is exclusive: the midnight after the last day. */
+  start?: Date;
+  end?: Date;
 }) {
   const outletId = opts.outletId ?? null;
-  // Whitelisted fragments only: never a caller's string in the ORDER BY.
-  const by = opts.order?.key === "amount" ? Prisma.sql`SUM(amount)` : Prisma.sql`MAX("createdAt")`;
-  const dir = opts.order?.dir === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
-  // The group key: the delivery for an order's lines, the line itself otherwise.
-  const [keys, counted] = await Promise.all([
-    prisma.$queryRaw<{ k: string }[]>`
-      SELECT CASE WHEN "deliveryId" IS NOT NULL AND kind NOT IN ('WITHDRAWAL', 'ADJUSTMENT') THEN "deliveryId" ELSE id END AS k
+  const kind = opts.type ? (TYPE_KIND[opts.type] ?? "ORDER") : null;
+  // Columns are UTC without a zone; an ISO string cast to timestamp reads as UTC whatever the session's zone.
+  const rows = await prisma.$queryRaw<{ k: string; at: Date; balance: bigint; total: bigint; money_in: bigint; money_out: bigint }[]>`
+    WITH lines AS (
+      SELECT *, CASE WHEN "deliveryId" IS NOT NULL AND NOT (kind = ANY(${STANDALONE})) THEN "deliveryId" ELSE id END AS k
       FROM "OutletLedgerEntry"
       WHERE (${outletId}::text IS NULL OR "outletId" = ${outletId})
-      GROUP BY 1
-      ORDER BY ${by} ${dir}, 1
-      LIMIT ${opts.take} OFFSET ${opts.skip}
-    `,
-    prisma.$queryRaw<[{ count: bigint }]>`
-      SELECT COUNT(DISTINCT CASE WHEN "deliveryId" IS NOT NULL AND kind NOT IN ('WITHDRAWAL', 'ADJUSTMENT') THEN "deliveryId" ELSE id END) AS count
-      FROM "OutletLedgerEntry"
-      WHERE (${outletId}::text IS NULL OR "outletId" = ${outletId})
-    `,
-  ]);
-  const ids = keys.map((r) => r.k);
+    ), grouped AS (
+      SELECT k, "outletId", SUM(amount) AS net, MAX("createdAt") AS at,
+        CASE WHEN MIN(kind) = ANY(${STANDALONE}) THEN MIN(kind) ELSE 'ORDER' END AS type
+      FROM lines GROUP BY k, "outletId"
+    ), running AS (
+      SELECT *, SUM(net) OVER (PARTITION BY "outletId" ORDER BY at, k) AS balance FROM grouped
+    )
+    SELECT k, at, balance::bigint, COUNT(*) OVER () AS total,
+      COALESCE(SUM(net) FILTER (WHERE net > 0) OVER (), 0)::bigint AS money_in,
+      COALESCE(SUM(net) FILTER (WHERE net < 0) OVER (), 0)::bigint AS money_out
+    FROM running
+    WHERE (${kind}::text IS NULL OR type = ${kind})
+      AND (${opts.start?.toISOString() ?? null}::timestamp IS NULL OR at >= ${opts.start?.toISOString() ?? null}::timestamp)
+      AND (${opts.end?.toISOString() ?? null}::timestamp IS NULL OR at < ${opts.end?.toISOString() ?? null}::timestamp)
+    ORDER BY at DESC, k DESC
+    LIMIT ${opts.take} OFFSET ${opts.skip}
+  `;
+  const ids = rows.map((r) => r.k);
   const entries = ids.length
     ? await prisma.outletLedgerEntry.findMany({
         where: {
           ...(opts.outletId ? { outletId: opts.outletId } : {}),
-          OR: [{ id: { in: ids } }, { deliveryId: { in: ids }, kind: { notIn: [L.WITHDRAWAL, L.ADJUSTMENT] } }],
+          OR: [{ id: { in: ids } }, { deliveryId: { in: ids }, kind: { notIn: STANDALONE } }],
         },
-        include: { outlet: { select: { name: true } }, delivery: { select: { order: { select: { id: true, orderNumber: true } } } } },
+        include: { outlet: { select: { id: true, name: true } }, delivery: { select: { order: { select: { id: true, orderNumber: true } } } } },
         orderBy: { createdAt: "desc" },
       })
     : [];
 
   type Entry = (typeof entries)[number];
-  const groups = new Map(ids.map((k) => [k, { key: k, orderNumber: null as string | null, entries: [] as Entry[] }]));
+  const groups = new Map(
+    rows.map((r) => [r.k, { key: r.k, at: r.at, balance: Number(r.balance), orderNumber: null as string | null, orderId: null as string | null, entries: [] as Entry[] }])
+  );
   for (const e of entries) {
-    const g = groups.get(e.deliveryId && e.kind !== L.WITHDRAWAL && e.kind !== L.ADJUSTMENT ? e.deliveryId : e.id);
+    const alone = STANDALONE.includes(e.kind);
+    const g = groups.get(e.deliveryId && !alone ? e.deliveryId : e.id);
     if (!g) continue;
-    if (g.key === e.deliveryId) g.orderNumber = e.delivery?.order.orderNumber ?? null;
+    if (!alone) g.orderNumber = e.delivery?.order.orderNumber ?? null;
+    g.orderId = e.delivery?.order.id ?? null;
     g.entries.push(e);
   }
-  return { groups: [...groups.values()], total: Number(counted[0]?.count ?? 0) };
+  return {
+    groups: [...groups.values()].filter((g) => g.entries.length > 0),
+    total: Number(rows[0]?.total ?? 0),
+    moneyIn: Number(rows[0]?.money_in ?? 0),
+    moneyOut: Number(rows[0]?.money_out ?? 0),
+  };
 }
+export type LedgerGroup = Awaited<ReturnType<typeof ledgerPage>>["groups"][number];
 
 /** The outlet's owner and managers: the roles that see its earnings. */
 async function notifyOutletLeads(outletId: string, title: string, message: string) {
@@ -477,8 +514,8 @@ export async function requestWithdrawal(input: {
     await tx.$queryRaw`SELECT id FROM "Outlet" WHERE id = ${input.outletId} FOR UPDATE`;
     const outlet = await tx.outlet.findUnique({ where: { id: input.outletId }, select: { type: true } });
     if (outlet?.type !== OUTLET_TYPES.PARTNER) throw new UserError("Only partner outlets have a wallet");
-    const open = await tx.withdrawalRequest.count({ where: { outletId: input.outletId, status: W.REQUESTED } });
-    if (open > 0) throw new UserError("You already have a request waiting. Cancel it first to ask for a different amount.");
+    const open = await tx.withdrawalRequest.count({ where: { outletId: input.outletId, status: { in: OPEN_WITHDRAWALS } } });
+    if (open > 0) throw new UserError("You already have a request open. It has to be paid, declined or cancelled before you can ask again.");
     const wallet = await walletSummary(input.outletId, tx);
     if (input.amountPaise > wallet.withdrawable) {
       throw new UserError(`You can withdraw up to ${rupees(wallet.withdrawable)} right now`);
@@ -516,7 +553,43 @@ export async function cancelWithdrawal(input: { outletId: string; requestId: str
     where: { id: input.requestId, outletId: input.outletId, status: W.REQUESTED },
     data: { status: W.CANCELLED, decidedBy: input.actorId, decidedAt: new Date() },
   });
-  if (won.count === 0) throw new UserError("That request isn't open any more");
+  if (won.count === 0) {
+    const now = await prisma.withdrawalRequest.findFirst({
+      where: { id: input.requestId, outletId: input.outletId },
+      select: { status: true },
+    });
+    throw new UserError(
+      now?.status === W.APPROVED
+        ? "Peace Nursery has approved this and is sending the money, so it can't be cancelled now."
+        : "That request isn't open any more"
+    );
+  }
+}
+
+/**
+ * Finance agrees to a request before sending the money. Refused when the
+ * wallet no longer covers it (a complaint or cash came off since it was
+ * asked). From here the outlet can't cancel, so it can't be paid and
+ * cancelled at the same time.
+ */
+export async function approveWithdrawal(input: { requestId: string; actorId: string }) {
+  const req = await prisma.$transaction(async (tx) => {
+    const found = await tx.withdrawalRequest.findUnique({ where: { id: input.requestId } });
+    if (!found) throw new UserError("Request not found");
+    await tx.$queryRaw`SELECT id FROM "Outlet" WHERE id = ${found.outletId} FOR UPDATE`;
+    const { available } = await walletSummary(found.outletId, tx);
+    if (available < found.amount) {
+      throw new UserError(`Their wallet only has ${rupees(Math.max(0, available))} available now. Decline it and ask them to request that much.`);
+    }
+    const won = await tx.withdrawalRequest.updateMany({
+      where: { id: found.id, status: W.REQUESTED },
+      data: { status: W.APPROVED, approvedBy: input.actorId, approvedAt: new Date() },
+    });
+    if (won.count === 0) throw new UserError("Someone already decided this one");
+    return found;
+  });
+  await notifyOutletLeads(req.outletId, `${rupees(req.amount)} approved`, "Peace Nursery is sending the money. You'll get the payment reference here once it's paid.");
+  return req;
 }
 
 /**
@@ -536,7 +609,7 @@ export async function markWithdrawalPaid(input: {
     const req = await tx.withdrawalRequest.findUnique({ where: { id: input.requestId } });
     if (!req) throw new UserError("Request not found");
     const won = await tx.withdrawalRequest.updateMany({
-      where: { id: req.id, status: W.REQUESTED },
+      where: { id: req.id, status: { in: OPEN_WITHDRAWALS } },
       data: {
         status: W.PAID,
         decidedBy: input.actorId,
@@ -572,11 +645,11 @@ export async function rejectWithdrawal(input: { requestId: string; reason: strin
   const req = await prisma.withdrawalRequest.findUnique({ where: { id: input.requestId } });
   if (!req) throw new UserError("Request not found");
   const won = await prisma.withdrawalRequest.updateMany({
-    where: { id: req.id, status: W.REQUESTED },
+    where: { id: req.id, status: { in: OPEN_WITHDRAWALS } },
     data: { status: W.REJECTED, decidedBy: input.actorId, decidedAt: new Date(), adminNote: input.reason },
   });
   if (won.count === 0) throw new UserError("That request isn't open any more");
-  await notifyOutletLeads(req.outletId, "Withdrawal not paid", `${rupees(req.amount)}: ${input.reason}`);
+  await notifyOutletLeads(req.outletId, "Withdrawal declined", `${rupees(req.amount)} stays in your wallet. ${input.reason}`);
   return req;
 }
 

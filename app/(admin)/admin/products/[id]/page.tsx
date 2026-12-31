@@ -7,7 +7,8 @@ import { getAllCategories } from "@/lib/actions/categories"
 import { getProductMarketPrices } from "@/lib/actions/markets"
 import { ProductForm } from "@/components/admin/product-form"
 import { PageHeader, Panel } from "@/components/admin/page-header";
-import { ProductHistory } from "@/components/shared/product-history";
+import { RecordActivity } from "@/components/admin/detail-blocks";
+import { productActivity } from "@/lib/admin/activity";
 import { ProductChargesForm, ProductCommissionForm } from "@/components/admin/commission-fields";
 import { describeProductTerms, draftOf } from "@/lib/commission";
 import { CityPricesPanel } from "@/components/admin/city-prices-panel";
@@ -48,20 +49,24 @@ export default async function EditProductPage(
           allLabel="Details"
           options={[
             { value: "sales", label: "Sales" },
-            { value: "history", label: "History" },
+            { value: "activity", label: "Activity" },
           ]}
-          active={sales ? "sales" : searchParams.tab === "history" ? "history" : ""}
+          active={sales ? "sales" : searchParams.tab === "activity" ? "activity" : ""}
           pathname={pathname}
           searchParams={{}}
         />
       )}
     </>
   )
-  if (searchParams.tab === "history") {
+  if (canSeeSales && searchParams.tab === "activity") {
     return (
       <>
         {header}
-        <ProductHistory productId={product.id} />
+        <RecordActivity
+          items={await productActivity(product.id, { orderHref: (await can("order", "read")) ? (id) => `/admin/orders/${id}` : undefined })}
+          pathname={pathname}
+          searchParams={searchParams}
+        />
       </>
     )
   }

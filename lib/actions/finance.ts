@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/auth-guard";
 import { recordAudit } from "@/lib/audit";
 import { idSchema, optionalTextSchema, parseOrThrow, textSchema } from "@/lib/validation";
-import { adjustOutletLedger, markWithdrawalPaid, rejectWithdrawal } from "@/lib/settlement";
+import { adjustOutletLedger, approveWithdrawal, markWithdrawalPaid, rejectWithdrawal } from "@/lib/settlement";
 import { toPaise } from "@/lib/commerce/money";
 import { WITHDRAWAL_METHODS } from "@/lib/constants";
 import { refuseOwnShop } from "@/lib/outlet-guard";
@@ -107,6 +107,21 @@ export async function payWithdrawal(input: { requestId: string; method: string; 
       note: data.note ?? null,
       payoutDetails: paid.payoutDetails,
     },
+  });
+  revalidatePath("/admin/finance");
+}
+
+/** Agree to a withdrawal before sending the money. The outlet can't cancel after this. */
+export async function agreeWithdrawal(requestId: string) {
+  const session = await requirePermission("finance", "update");
+  const id = parseOrThrow(idSchema, requestId);
+  await refuseOwnRequest(session.user.id, id);
+  const req = await approveWithdrawal({ requestId: id, actorId: session.user.id });
+  await recordAudit({
+    action: "WITHDRAWAL_APPROVED",
+    resource: "outlet",
+    resourceId: req.outletId,
+    newData: { requestId: req.id, amount: req.amount / 100 },
   });
   revalidatePath("/admin/finance");
 }

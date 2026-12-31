@@ -3,6 +3,7 @@
 import { publicError } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/auth-guard";
+import { recordAudit } from "@/lib/audit";
 import { invalidateContent } from "@/lib/cache/invalidate";
 import { getCachedContentBlocks } from "@/lib/data/catalogue";
 import { idSchema, parseOrError } from "@/lib/validation";
@@ -58,6 +59,7 @@ export async function createContentBlock(data: {
       },
     });
 
+    await recordAudit({ action: "CREATED", resource: "home_page_block", resourceId: block.id, newData: { name: block.title } });
     invalidateContent();
     return { success: true, block };
   } catch (error) {
@@ -97,6 +99,7 @@ export async function updateContentBlock(
       },
     });
 
+    await recordAudit({ action: "UPDATED", resource: "home_page_block", resourceId: block.id, newData: { name: block.title } });
     invalidateContent();
     return { success: true, block };
   } catch (error) {
@@ -110,7 +113,8 @@ export async function deleteContentBlock(id: string) {
     const blockId = parseOrError(idSchema, id);
     if (!blockId.success) return { success: false, error: blockId.error };
 
-    await prisma.contentBlock.delete({ where: { id: blockId.data } });
+    const gone = await prisma.contentBlock.delete({ where: { id: blockId.data } });
+    await recordAudit({ action: "DELETED", resource: "home_page_block", resourceId: gone.id, oldData: { name: gone.title } });
 
     invalidateContent();
     return { success: true };
@@ -134,6 +138,7 @@ export async function toggleContentBlock(id: string) {
       where: { id: blockId.data },
       data: { isActive: !block.isActive },
     });
+    await recordAudit({ action: updated.isActive ? "SHOWN" : "HIDDEN", resource: "home_page_block", resourceId: block.id });
 
     invalidateContent();
     return { success: true, block: updated };

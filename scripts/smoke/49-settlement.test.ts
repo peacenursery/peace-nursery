@@ -15,7 +15,7 @@
 
 import { test, expect, beforeAll, afterAll, describe } from "bun:test";
 import { prisma } from "@/lib/prisma";
-import { deliveryEarning, outletBalance, recoverFromOutlet, settleDelivery, sweepCodDebt, walletSummary } from "@/lib/settlement";
+import { deliveryEarning, ledgerPage, outletBalance, recoverFromOutlet, settleDelivery, sweepCodDebt, walletSummary } from "@/lib/settlement";
 import { route } from "@/lib/routing";
 import { resolveCoverage } from "@/lib/coverage";
 import { checkDeliveryAvailability } from "@/lib/delivery-availability";
@@ -449,6 +449,78 @@ describe("wallet withdrawals, paid offline", () => {
     expect(cancel.error, cancel.raw.slice(0, 300)).toBeNull();
 
     expect(await walletSummary(P.id)).toEqual(before);
+  }, 60_000);
+
+  test("once approved the shop can't cancel, and it can still be paid once", async () => {
+    const before = await walletSummary(P.id);
+    expect((await request(owner, 1_000)).error).toBeNull();
+    const id = (await open())!.id;
+    expect(isUnauthorized(await callAction(FINANCE, "agreeWithdrawal", [id], as(owner)))).toBe(true);
+    const yes = await callAction(FINANCE, "agreeWithdrawal", [id], as(admin));
+    expect(yes.error, yes.raw.slice(0, 300)).toBeNull();
+    // Still held, still one at a time, and no money has moved.
+    const held = await walletSummary(P.id);
+    expect(held.requested).toBe(100_000);
+    expect(held.balance).toBe(before.balance);
+    expect((await request(owner, 1_000)).error?.message ?? "").toContain("already have a request");
+    const cancel = await callAction(WALLET, "cancelOutletWithdrawal", [P.slug, id], as(owner));
+    expect(cancel.error?.message ?? "").toContain("can't be cancelled now");
+    const paid = await callAction(FINANCE, "payWithdrawal", [{ requestId: id, method: "UPI", reference: "UPI-1" }], as(admin));
+    expect(paid.error, paid.raw.slice(0, 300)).toBeNull();
+    expect(await outletBalance(P.id)).toBe(before.balance - 100_000);
+  }, 60_000);
+
+  test("a request the wallet no longer covers can't be approved", async () => {
+    const { withdrawable } = await walletSummary(P.id);
+    expect((await request(owner, withdrawable / 100)).error).toBeNull();
+    const id = (await open())!.id;
+    const debit = await prisma.outletLedgerEntry.create({ data: { outletId: P.id, kind: "RECOVERY", amount: -100 } });
+    const r = await callAction(FINANCE, "agreeWithdrawal", [id], as(admin));
+    expect(r.error?.message ?? "").toContain("available now");
+    await prisma.outletLedgerEntry.delete({ where: { id: debit.id } });
+    await prisma.withdrawalRequest.update({ where: { id }, data: { status: "CANCELLED", decidedAt: new Date() } });
+  }, 60_000);
+
+  test("the ledger's running balance ends on the wallet's, and filters don't change it", async () => {
+    const all = await ledgerPage({ outletId: P.id, skip: 0, take: 500 });
+    expect(all.groups[0].balance).toBe(await outletBalance(P.id));
+    expect(all.moneyIn + all.moneyOut).toBe(await outletBalance(P.id));
+    // Each row's balance is the one before it plus what it moved.
+    all.groups.forEach((g, i) => {
+      const net = g.entries.reduce((sum, e) => sum + e.amount, 0);
+      expect(g.balance).toBe((all.groups[i + 1]?.balance ?? 0) + net);
+    });
+    const paid = await ledgerPage({ outletId: P.id, type: "withdrawals", skip: 0, take: 500 });
+    expect(paid.groups.length).toBeGreaterThan(0);
+    for (const g of paid.groups) {
+      expect(g.entries.every((e) => e.kind === "WITHDRAWAL")).toBe(true);
+      expect(g.balance).toBe(all.groups.find((a) => a.key === g.key)!.balance);
+    }
+    const none = await ledgerPage({ outletId: P.id, end: new Date("2020-01-01"), skip: 0, take: 10 });
+    expect(none.total).toBe(0);
+  });
+
+  test("the ledger CSV: the shop gets its own, never another's", async () => {
+    const own = await pnFetch(`/api/ledger?shop=${P.slug}`, as(owner));
+    expect(own.status).toBe(200);
+    expect((await own.text()).split(/\r?\n/)[0]).toContain("balance_after");
+    expect((await pnFetch(`/api/ledger?outlet=${P.id}`, as(owner))).status).toBe(403);
+    expect((await pnFetch(`/api/ledger?shop=${P.slug}`, as(rider))).status).toBe(403);
+    expect((await pnFetch(`/api/ledger?outlet=${P.id}`, as(admin))).status).toBe(200);
+  }, 60_000);
+
+  test("the shop's activity shows who did what, without staff names or bank details", async () => {
+    const [own, staff] = await Promise.all([
+      renderCheck(`/outlet/${P.slug}/activity?show=money`, as(owner)),
+      renderCheck(`/admin/outlets/${P.id}?tab=activity&show=money`, as(admin)),
+    ]);
+    expect(own.kind, explain(own)).toBe("ok");
+    expect(staff.kind, explain(staff)).toBe("ok");
+    expect(own.html).toContain("asked to withdraw");
+    expect(own.html).not.toContain("pntest@okbank");
+    expect(own.html).not.toContain("setladmin");
+    const all = await renderCheck("/admin/audit?area=shops", as(admin));
+    expect(all.kind, explain(all)).toBe("ok");
   }, 60_000);
 });
 
