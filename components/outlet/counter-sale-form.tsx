@@ -11,6 +11,7 @@ import { ButtonSpinner } from "@/components/ui/loaders";
 import { recordCounterSale, voidCounterSale } from "@/lib/actions/counter-sales";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/user-error";
 
 export type CounterItem = { variantId: string; label: string; sku: string; available: number; price: number };
 type Line = CounterItem & { quantity: number; unitPrice: string };
@@ -82,7 +83,7 @@ export function CounterSaleForm({ slug, items }: { slug: string; items: CounterI
         router.refresh();
         findRef.current?.focus();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not record the sale");
+        toast.error(errorText(error, "Could not record the sale"));
       }
     });
   }
@@ -302,7 +303,7 @@ export function VoidSaleButton({ slug, saleId, number }: { slug: string; saleId:
                   setOpen(false);
                   router.refresh();
                 } catch (error) {
-                  toast.error(error instanceof Error ? error.message : "Could not void it");
+                  toast.error(errorText(error, "Could not void it"));
                 }
               })
             }

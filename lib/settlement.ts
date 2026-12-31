@@ -21,6 +21,7 @@ import {
   WITHDRAWAL_METHODS,
   WITHDRAWAL_STATUSES as W,
 } from "@/lib/constants";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Money between Peace Nursery and its partner outlets: each partner's wallet.
@@ -325,8 +326,8 @@ export async function recoverFromOutlet(input: {
     where: { id: input.deliveryId },
     select: { outletId: true, outlet: { select: { type: true } } },
   });
-  if (!d?.outletId || d.outlet?.type !== OUTLET_TYPES.PARTNER) throw new Error("Only a partner outlet's delivery can be recovered");
-  if (!Number.isInteger(input.amountPaise) || input.amountPaise <= 0) throw new Error("Enter an amount");
+  if (!d?.outletId || d.outlet?.type !== OUTLET_TYPES.PARTNER) throw new UserError("Only a partner outlet's delivery can be recovered");
+  if (!Number.isInteger(input.amountPaise) || input.amountPaise <= 0) throw new UserError("Enter an amount");
 
   await prisma.outletLedgerEntry.create({
     data: {
@@ -344,8 +345,8 @@ export async function recoverFromOutlet(input: {
 /** An operator's correction: cash the outlet paid back (+), a goodwill credit (+), a charge (−). */
 export async function adjustOutletLedger(input: { outletId: string; amountPaise: number; note: string; actorId: string }) {
   const outlet = await prisma.outlet.findUnique({ where: { id: input.outletId }, select: { type: true } });
-  if (outlet?.type !== OUTLET_TYPES.PARTNER) throw new Error("Only partner outlets have a wallet");
-  if (!Number.isInteger(input.amountPaise) || input.amountPaise === 0) throw new Error("Enter an amount");
+  if (outlet?.type !== OUTLET_TYPES.PARTNER) throw new UserError("Only partner outlets have a wallet");
+  if (!Number.isInteger(input.amountPaise) || input.amountPaise === 0) throw new UserError("Enter an amount");
   return prisma.outletLedgerEntry.create({
     data: {
       outletId: input.outletId,
@@ -470,17 +471,17 @@ export async function requestWithdrawal(input: {
   actorId: string;
 }) {
   if (!Number.isInteger(input.amountPaise) || input.amountPaise < MIN_WITHDRAWAL_RUPEES * 100) {
-    throw new Error(`Ask for at least ₹${MIN_WITHDRAWAL_RUPEES}`);
+    throw new UserError(`Ask for at least ₹${MIN_WITHDRAWAL_RUPEES}`);
   }
   const request = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Outlet" WHERE id = ${input.outletId} FOR UPDATE`;
     const outlet = await tx.outlet.findUnique({ where: { id: input.outletId }, select: { type: true } });
-    if (outlet?.type !== OUTLET_TYPES.PARTNER) throw new Error("Only partner outlets have a wallet");
+    if (outlet?.type !== OUTLET_TYPES.PARTNER) throw new UserError("Only partner outlets have a wallet");
     const open = await tx.withdrawalRequest.count({ where: { outletId: input.outletId, status: W.REQUESTED } });
-    if (open > 0) throw new Error("You already have a request waiting. Cancel it first to ask for a different amount.");
+    if (open > 0) throw new UserError("You already have a request waiting. Cancel it first to ask for a different amount.");
     const wallet = await walletSummary(input.outletId, tx);
     if (input.amountPaise > wallet.withdrawable) {
-      throw new Error(`You can withdraw up to ${rupees(wallet.withdrawable)} right now`);
+      throw new UserError(`You can withdraw up to ${rupees(wallet.withdrawable)} right now`);
     }
     await tx.outlet.update({ where: { id: input.outletId }, data: { payoutDetails: input.payoutDetails } });
     return tx.withdrawalRequest.create({
@@ -515,7 +516,7 @@ export async function cancelWithdrawal(input: { outletId: string; requestId: str
     where: { id: input.requestId, outletId: input.outletId, status: W.REQUESTED },
     data: { status: W.CANCELLED, decidedBy: input.actorId, decidedAt: new Date() },
   });
-  if (won.count === 0) throw new Error("That request isn't open any more");
+  if (won.count === 0) throw new UserError("That request isn't open any more");
 }
 
 /**
@@ -530,10 +531,10 @@ export async function markWithdrawalPaid(input: {
   note?: string | null;
   actorId: string;
 }) {
-  if (!(input.method in WITHDRAWAL_METHODS)) throw new Error("Choose how it was paid");
+  if (!(input.method in WITHDRAWAL_METHODS)) throw new UserError("Choose how it was paid");
   const paid = await prisma.$transaction(async (tx) => {
     const req = await tx.withdrawalRequest.findUnique({ where: { id: input.requestId } });
-    if (!req) throw new Error("Request not found");
+    if (!req) throw new UserError("Request not found");
     const won = await tx.withdrawalRequest.updateMany({
       where: { id: req.id, status: W.REQUESTED },
       data: {
@@ -545,7 +546,7 @@ export async function markWithdrawalPaid(input: {
         adminNote: input.note || null,
       },
     });
-    if (won.count === 0) throw new Error("That request isn't open any more");
+    if (won.count === 0) throw new UserError("That request isn't open any more");
     await tx.outletLedgerEntry.create({
       data: {
         outletId: req.outletId,
@@ -569,12 +570,12 @@ export async function markWithdrawalPaid(input: {
 /** Finance won't pay it, and says why. The amount is free to ask for again. */
 export async function rejectWithdrawal(input: { requestId: string; reason: string; actorId: string }) {
   const req = await prisma.withdrawalRequest.findUnique({ where: { id: input.requestId } });
-  if (!req) throw new Error("Request not found");
+  if (!req) throw new UserError("Request not found");
   const won = await prisma.withdrawalRequest.updateMany({
     where: { id: req.id, status: W.REQUESTED },
     data: { status: W.REJECTED, decidedBy: input.actorId, decidedAt: new Date(), adminNote: input.reason },
   });
-  if (won.count === 0) throw new Error("That request isn't open any more");
+  if (won.count === 0) throw new UserError("That request isn't open any more");
   await notifyOutletLeads(req.outletId, "Withdrawal not paid", `${rupees(req.amount)}: ${input.reason}`);
   return req;
 }

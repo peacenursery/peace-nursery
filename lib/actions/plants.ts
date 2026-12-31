@@ -16,6 +16,7 @@ import {
   optionalTextSchema,
   parseOrThrow,
 } from "@/lib/validation";
+import { UserError } from "@/lib/user-error";
 
 const PLANT_CARE_ACTION_VALUES = Object.values(PLANT_CARE_ACTIONS) as [
   string,
@@ -215,7 +216,7 @@ export async function addPlant(input: {
   imageKey?: string;
 }) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
   const userId = session.user.id;
 
   const fields = parseOrThrow(addPlantSchema, input ?? {});
@@ -227,14 +228,14 @@ export async function addPlant(input: {
       where: { id: fields.productId },
       select: { id: true, wateringIntervalDays: true },
     });
-    if (!product) throw new Error("Product not found");
+    if (!product) throw new UserError("Product not found");
     // Seed the schedule from the catalogue when the customer didn't set one.
     if (fields.wateringIntervalDays === undefined) {
       interval = normaliseInterval(product.wateringIntervalDays);
     }
   } else if (!nickname) {
     // A plant with neither a product nor a name is unidentifiable in a list.
-    throw new Error("Give your plant a name");
+    throw new UserError("Give your plant a name");
   }
 
   const now = new Date();
@@ -267,7 +268,7 @@ export async function updatePlant(
   }
 ) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
 
   const id = parseOrThrow(idSchema, plantId);
   const fields = parseOrThrow(updatePlantSchema, data ?? {});
@@ -276,7 +277,7 @@ export async function updatePlant(
     where: { id, userId: session.user.id },
     select: { id: true, lastWateredAt: true, wateringIntervalDays: true },
   });
-  if (!existing) throw new Error("Plant not found");
+  if (!existing) throw new UserError("Plant not found");
 
   const intervalGiven = fields.wateringIntervalDays !== undefined;
   const interval = intervalGiven
@@ -313,18 +314,18 @@ export async function logPlantCare(input: {
   note?: string;
 }) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
 
   const fields = parseOrThrow(logPlantCareSchema, input ?? {});
   if (!isPlantCareAction(fields.action)) {
-    throw new Error(`Unknown care action: ${fields.action}`);
+    throw new UserError(`Unknown care action: ${fields.action}`);
   }
 
   const plant = await prisma.userPlant.findFirst({
     where: { id: fields.plantId, userId: session.user.id },
     select: { id: true, wateringIntervalDays: true },
   });
-  if (!plant) throw new Error("Plant not found");
+  if (!plant) throw new UserError("Plant not found");
 
   const now = new Date();
 
@@ -363,7 +364,7 @@ export async function logPlantCare(input: {
  */
 export async function archivePlant(plantId: string, archived = true) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
 
   const id = parseOrThrow(idSchema, plantId);
   const isArchived = parseOrThrow(z.boolean(), archived);
@@ -372,7 +373,7 @@ export async function archivePlant(plantId: string, archived = true) {
     where: { id, userId: session.user.id },
     select: { id: true, wateringIntervalDays: true, lastWateredAt: true },
   });
-  if (!plant) throw new Error("Plant not found");
+  if (!plant) throw new UserError("Plant not found");
 
   await prisma.userPlant.update({
     where: { id: plant.id },

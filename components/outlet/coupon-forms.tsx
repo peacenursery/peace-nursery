@@ -13,6 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { ChoiceGroup } from "@/components/customer/choice-group";
 import type { SimpleCouponInput } from "@/lib/coupon-rule";
+import { errorText } from "@/lib/user-error";
 
 const num = (s: string) => (s.trim() === "" ? null : Number(s));
 const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
@@ -128,7 +129,7 @@ export function NewCouponForm({
             close?.();
             router.refresh();
           } catch (error) {
-            toast.error(error instanceof Error ? error.message : "Could not create the coupon");
+            toast.error(errorText(error, "Could not create the coupon"));
           }
         });
       }}
@@ -232,7 +233,7 @@ export function CouponStatusButton({ toggle, active }: { toggle: () => Promise<u
             toast.success(active ? "Coupon paused" : "Coupon switched back on");
             router.refresh();
           } catch (error) {
-            toast.error(error instanceof Error ? error.message : "Could not update");
+            toast.error(errorText(error, "Could not update"));
           }
         })
       }
@@ -299,7 +300,7 @@ export function DeleteCouponButton({ remove, used }: { remove: () => Promise<unk
             toast.success(used ? "Coupon retired" : "Coupon deleted");
             router.refresh();
           } catch (error) {
-            toast.error(error instanceof Error ? error.message : "Could not remove it");
+            toast.error(errorText(error, "Could not remove it"));
           }
         });
       }}

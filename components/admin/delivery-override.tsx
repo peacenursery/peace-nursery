@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cancelDeliveryAndRefund, reassignDelivery } from "@/lib/actions/deliveries";
+import { errorText } from "@/lib/user-error";
 
 /**
  * Give a delivery to an outlet, or cancel and refund it. Both need a reason,
@@ -52,7 +53,7 @@ export function DeliveryOverride({
         setReason("");
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save");
+        toast.error(errorText(error, "Could not save"));
       }
     });
   }

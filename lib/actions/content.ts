@@ -10,6 +10,7 @@ import {
   createContentBlockSchema,
   updateContentBlockSchema,
 } from "@/lib/validation/catalog";
+import { UserError } from "@/lib/user-error";
 
 // getContentBlocks (active, in-window blocks for a given public page) backs
 // the customer-facing site — deliberately NOT guarded.
@@ -127,7 +128,7 @@ export async function toggleContentBlock(id: string) {
     const block = await prisma.contentBlock.findUnique({
       where: { id: blockId.data },
     });
-    if (!block) throw new Error("Content block not found");
+    if (!block) throw new UserError("Content block not found");
 
     const updated = await prisma.contentBlock.update({
       where: { id: blockId.data },

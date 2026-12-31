@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/select";
 import { ImageUploadField } from "@/components/outlet/image-upload-field";
 import { saveListing } from "@/lib/actions/outlet";
+import { errorText } from "@/lib/user-error";
 
 type Choice = { id: string; label: string; band: string | null };
 
@@ -74,7 +75,7 @@ export function ListingForm({
         }
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save the listing");
+        toast.error(errorText(error, "Could not save the listing"));
       }
     });
   }

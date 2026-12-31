@@ -2,6 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Platform (/admin) authorization.
@@ -34,10 +35,23 @@ export async function isAdminUser(userId: string): Promise<boolean> {
 export async function requireAdmin() {
   const session = await auth();
   if (!session?.user?.id) {
-    throw new Error("Unauthorized: sign-in required");
+    throw new UserError("Unauthorized: sign-in required");
   }
   if (!(await isAdminUser(session.user.id))) {
-    throw new Error("Unauthorized: admin role required");
+    throw new UserError("Unauthorized: admin role required");
+  }
+  return session;
+}
+
+/** A Super Admin: the only one who decides who else gets in. */
+export async function isSuperAdmin(userId: string): Promise<boolean> {
+  return (await prisma.membership.count({ where: { userId, outletId: null, role: { slug: "SUPER_ADMIN" } } })) > 0;
+}
+
+export async function requireSuperAdmin() {
+  const session = await requireAdmin();
+  if (!(await isSuperAdmin(session.user.id))) {
+    throw new UserError("Unauthorized: only a Super Admin can change who has access");
   }
   return session;
 }
@@ -82,7 +96,7 @@ export async function requirePermission(resource: string, action: string) {
   const session = await requireAdmin();
 
   if (!(await hasPermission(session.user!.id!, resource, action))) {
-    throw new Error(
+    throw new UserError(
       `Unauthorized: this account cannot ${action} ${resource}`
     );
   }

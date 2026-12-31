@@ -25,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { createOutlet, updateOutlet, type OutletInput } from "@/lib/actions/inventory";
+import { errorText } from "@/lib/user-error";
 
 export type EditableOutlet = OutletInput & { id: string };
 
@@ -110,7 +111,7 @@ export function OutletFormDialog({ outlet }: { outlet?: EditableOutlet }) {
         setOpen(false);
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save the outlet");
+        toast.error(errorText(error, "Could not save the outlet"));
       }
     });
   }

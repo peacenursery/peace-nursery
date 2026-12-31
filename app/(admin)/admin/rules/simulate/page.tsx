@@ -21,6 +21,7 @@ import { ButtonSpinner } from "@/components/ui/loaders"
 import { toast } from "sonner"
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header"
 import { StatusPill } from "@/components/shared/status-pill"
+import { errorText } from "@/lib/user-error"
 
 interface CartItem {
   variantId: string
@@ -81,8 +82,7 @@ export default function SimulatorPage() {
         toast.success("Simulation complete")
       } catch (err) {
         toast.error(
-          err instanceof Error ? err.message : "Simulation failed"
-        )
+          errorText(err, "Simulation failed"))
       }
     })
   }

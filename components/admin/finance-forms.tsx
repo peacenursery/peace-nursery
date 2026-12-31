@@ -16,6 +16,7 @@ import {
   setCategoryCommission,
 } from "@/lib/actions/finance";
 import { WITHDRAWAL_METHODS } from "@/lib/constants";
+import { errorText } from "@/lib/user-error";
 
 function useSave() {
   const [pending, startTransition] = useTransition();
@@ -28,7 +29,7 @@ function useSave() {
         after?.();
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save");
+        toast.error(errorText(error, "Could not save"));
       }
     });
   return { pending, save };

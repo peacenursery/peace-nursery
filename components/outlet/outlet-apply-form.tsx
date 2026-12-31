@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { applyForOutlet } from "@/lib/actions/outlet";
+import { errorText } from "@/lib/user-error";
 
 const FIELDS = [
   { key: "name", label: "Nursery name", required: true },
@@ -48,7 +49,7 @@ export function OutletApplyForm({ defaultEmail }: { defaultEmail: string }) {
         toast.success("Application sent — we'll be in touch to arrange a visit");
         router.push(`/outlet/${slug}`);
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not send the application");
+        toast.error(errorText(error, "Could not send the application"));
       }
     });
   }

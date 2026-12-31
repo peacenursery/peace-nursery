@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/table";
 import { Panel } from "@/components/admin/page-header";
 import { setMarketPrice } from "@/lib/actions/markets";
+import { errorText } from "@/lib/user-error";
 
 type Row = { id: string; name: string; nationalPrice: number; byMarket: Record<string, number> };
 
@@ -68,7 +69,7 @@ export function CityPricesPanel({
         toast.success(`${variant.name}: city prices saved`);
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save prices");
+        toast.error(errorText(error, "Could not save prices"));
       } finally {
         setSavingRow(null);
       }

@@ -10,6 +10,7 @@ import { ButtonSpinner } from "@/components/ui/loaders";
 import { Badge } from "@/components/ui/badge";
 import { saveAreaCoverage } from "@/lib/actions/inventory";
 import "leaflet/dist/leaflet.css";
+import { errorText } from "@/lib/user-error";
 
 const RESOLUTION = 8;
 
@@ -173,7 +174,7 @@ export function ZoneMapEditor({
         toast.success(`Coverage saved — ${selected.size} cells`);
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save");
+        toast.error(errorText(error, "Could not save"));
       }
     });
   }

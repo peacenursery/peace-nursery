@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { saveMarket } from "@/lib/actions/markets";
+import { errorText } from "@/lib/user-error";
 
 type Market = {
   id: string;
@@ -67,7 +68,7 @@ export function MarketDialog({ market }: { market?: Market }) {
         setOpen(false);
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save the market");
+        toast.error(errorText(error, "Could not save the market"));
       }
     });
   }

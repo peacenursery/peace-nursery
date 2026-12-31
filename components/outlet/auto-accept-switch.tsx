@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { setOutletAutoAccept } from "@/lib/actions/outlet";
+import { errorText } from "@/lib/user-error";
 
 /** Accept every new order the moment it arrives (its stock is already held for it). */
 export function AutoAcceptSwitch({ slug, on, disabled }: { slug: string; on: boolean; disabled?: boolean }) {
@@ -23,7 +24,7 @@ export function AutoAcceptSwitch({ slug, on, disabled }: { slug: string; on: boo
               toast.success(next ? "New orders are accepted for you" : "You'll accept each new order yourself");
               router.refresh();
             } catch (error) {
-              toast.error(error instanceof Error ? error.message : "Could not change it");
+              toast.error(errorText(error, "Could not change it"));
             }
           })
         }

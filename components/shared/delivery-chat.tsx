@@ -8,6 +8,7 @@ import { ChatComposer, ChatMessages } from "@/components/shared/chat-thread";
 import { useNudge } from "@/lib/use-nudge";
 import { getDeliveryChat, sendDeliveryMessage } from "@/lib/actions/delivery-chat";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/user-error";
 
 type Chat = Awaited<ReturnType<typeof getDeliveryChat>>;
 
@@ -48,7 +49,7 @@ export function DeliveryChat({
       setChat(await getDeliveryChat(deliveryId));
       setBadge(0);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load the chat");
+      setError(errorText(e, "Could not load the chat"));
     }
   }
 
@@ -63,7 +64,7 @@ export function DeliveryChat({
           await refresh();
           resolve(true);
         } catch (e) {
-          setError(e instanceof Error ? e.message : "Could not send");
+          setError(errorText(e, "Could not send"));
           resolve(false);
         }
       })

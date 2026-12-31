@@ -6,11 +6,12 @@ import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { idSchema, pageSlice, parseOrError } from "@/lib/validation";
 import { ACCOUNT_ITEMS_PER_PAGE } from "@/lib/constants";
+import { UserError } from "@/lib/user-error";
 
 export async function addToWishlist(productId: string) {
   try {
     const session = await auth();
-    if (!session?.user?.id) throw new Error("Not authenticated");
+    if (!session?.user?.id) throw new UserError("Not authenticated");
 
     const parsed = parseOrError(idSchema, productId);
     if (!parsed.success) return { success: false, error: parsed.error };
@@ -40,7 +41,7 @@ export async function addToWishlist(productId: string) {
 export async function removeFromWishlist(productId: string) {
   try {
     const session = await auth();
-    if (!session?.user?.id) throw new Error("Not authenticated");
+    if (!session?.user?.id) throw new UserError("Not authenticated");
 
     const parsed = parseOrError(idSchema, productId);
     if (!parsed.success) return { success: false, error: parsed.error };

@@ -18,6 +18,7 @@ import {
 } from "@/lib/actions/approvals";
 import { CommissionFields } from "@/components/admin/commission-fields";
 import { draftOf, termsOf } from "@/lib/commission";
+import { errorText } from "@/lib/user-error";
 
 const ACTIONS = {
   product: reviewOutletProduct,
@@ -66,7 +67,7 @@ export function ReviewDecision({
         setCountering(false);
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not record the decision");
+        toast.error(errorText(error, "Could not record the decision"));
       }
     });
   }

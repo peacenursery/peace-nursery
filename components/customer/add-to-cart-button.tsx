@@ -8,6 +8,7 @@ import { addToCart } from "@/lib/actions/cart";
 import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { track } from "@/components/customer/track";
+import { errorText } from "@/lib/user-error";
 
 export function AddToCartButton({
   variantId,
@@ -54,7 +55,7 @@ export function AddToCartButton({
             await addToCart(variantId, quantity);
             if (addOnVariantId) await addToCart(addOnVariantId, quantity);
           } catch (error) {
-            const message = error instanceof Error ? error.message : "";
+            const message = errorText(error, "");
             toast.error(
               message === "Not authenticated"
                 ? "Sign in to add this to your cart"

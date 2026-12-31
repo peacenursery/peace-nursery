@@ -6,6 +6,7 @@ import { requirePermission } from "@/lib/auth-guard";
 import { recordAudit } from "@/lib/audit";
 import { idSchema, parseOrThrow, textSchema } from "@/lib/validation";
 import { assignDelivery, cancelDelivery } from "@/lib/deliveries";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Operators stepping into a delivery (plan §6.5): give one nobody could take
@@ -38,7 +39,7 @@ export async function cancelDeliveryAndRefund(input: { deliveryId: string; reaso
   const session = await requirePermission("order", "cancel");
   const data = parseOrThrow(cancelSchema, input);
   const done = await cancelDelivery(data.deliveryId, data.reason, session.user!.id!);
-  if (!done) throw new Error("This delivery has already left or been closed");
+  if (!done) throw new UserError("This delivery has already left or been closed");
   await recordAudit({
     action: "DELIVERY_CANCELLED",
     resource: "delivery",

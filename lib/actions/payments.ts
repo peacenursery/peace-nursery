@@ -12,6 +12,7 @@ import { announceConfirmedOrder, confirmCheckoutPayment } from "@/lib/confirm-pa
 import { createNotification } from "@/lib/notify";
 import { invalidateOrders } from "@/lib/cache/invalidate";
 import { parseCheckoutInput, parseVerifyPayment } from "@/lib/validation/checkout";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Why the order couldn't be placed, in words for the customer. Returned, not
@@ -44,7 +45,7 @@ export async function initiatePayment(raw: {
   expectedTotal?: number;
 }): Promise<PaymentInitResult | PaymentInitFailure> {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
   const data = parseCheckoutInput(raw);
   const cod = data.paymentMethod === "COD";
 
@@ -61,7 +62,7 @@ export async function initiatePayment(raw: {
   } catch (error) {
     // Only our own messages are for the customer; a database or library
     // error stays a generic failure.
-    if (!(error instanceof Error) || error.constructor !== Error) throw error;
+    if (!(error instanceof UserError)) throw error;
     const priceChanged = error.message.startsWith("PRICE_CHANGED: ");
     return { error: error.message.replace(/^PRICE_CHANGED: /, ""), priceChanged };
   }
@@ -178,7 +179,7 @@ export async function initiatePayment(raw: {
  */
 export async function verifyPayment(raw: { orderId: string }): Promise<{ success: boolean; orderId: string; error?: string }> {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
   const data = parseVerifyPayment(raw);
 
   const payment = await prisma.payment.findFirst({
@@ -186,11 +187,11 @@ export async function verifyPayment(raw: { orderId: string }): Promise<{ success
     include: { order: true },
     orderBy: { createdAt: "desc" },
   });
-  if (!payment?.gatewayOrderId) throw new Error("Payment record not found");
+  if (!payment?.gatewayOrderId) throw new UserError("Payment record not found");
 
   // Only the customer who placed the order can ask.
   if (payment.order.userId !== session.user.id) {
-    throw new Error("Not authorized to verify this payment");
+    throw new UserError("Not authorized to verify this payment");
   }
 
   // Idempotent: already confirmed by a previous call or the webhook.

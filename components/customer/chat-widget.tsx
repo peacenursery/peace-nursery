@@ -11,6 +11,7 @@ import { MEDIA_FOLDERS } from "@/lib/constants";
 import { useNudge } from "@/lib/use-nudge";
 import { createTicket, getMyTickets, getTicket, sendTicketMessage } from "@/lib/actions/support";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/user-error";
 
 type Ticket = Awaited<ReturnType<typeof getMyTickets>>[number];
 
@@ -154,7 +155,7 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
           await load();
           resolve(true);
         } catch (e) {
-          setError(e instanceof Error ? e.message : "Could not send");
+          setError(errorText(e, "Could not send"));
           resolve(false);
         }
       })

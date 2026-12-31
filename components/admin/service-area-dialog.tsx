@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ZoneMapEditorLoader } from "@/components/admin/zone-map-editor-loader";
 import { createServiceArea, updateServiceArea } from "@/lib/actions/inventory";
+import { errorText } from "@/lib/user-error";
 
 export type EditableServiceArea = {
   id: string;
@@ -121,7 +122,7 @@ export function ServiceAreaDialog({
         setOpen(false);
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save the area");
+        toast.error(errorText(error, "Could not save the area"));
       }
     });
   }

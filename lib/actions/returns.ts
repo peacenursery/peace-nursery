@@ -15,6 +15,7 @@ import { replaceLines } from "@/lib/deliveries";
 import { recoverFromOutlet } from "@/lib/settlement";
 import { checkQuality } from "@/lib/quality";
 import { toPaise } from "@/lib/commerce/money";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Complaints about delivered parcels (plan §8.5, §10): the customer reports
@@ -36,7 +37,7 @@ export async function createReturnRequest(raw: {
 }) {
   try {
     const session = await auth();
-    if (!session?.user?.id) throw new Error("Not authenticated");
+    if (!session?.user?.id) throw new UserError("Not authenticated");
 
     const parsed = parseCreateReturn(raw);
     if (!parsed.success) return { success: false as const, error: parsed.error };
@@ -56,19 +57,19 @@ export async function createReturnRequest(raw: {
         },
       },
     });
-    if (!delivery) throw new Error("Order not found");
+    if (!delivery) throw new UserError("Order not found");
     if (delivery.status !== "DELIVERED" || !delivery.deliveredAt) {
-      throw new Error("You can report a problem once it has been delivered");
+      throw new UserError("You can report a problem once it has been delivered");
     }
     const lines = delivery.items.filter((i) => data.itemIds.includes(i.id));
-    if (lines.length !== new Set(data.itemIds).size) throw new Error("Pick items from this delivery");
+    if (lines.length !== new Set(data.itemIds).size) throw new UserError("Pick items from this delivery");
 
     // Live plants: 48 hours from delivery; everything else 7 days.
     for (const line of lines) {
       const plant = line.variant.product.productType?.slug === "plant";
       const closes = delivery.deliveredAt.getTime() + (plant ? RETURN_WINDOW_HOURS.PLANT : RETURN_WINDOW_HOURS.OTHER) * HOUR;
       if (Date.now() > closes) {
-        throw new Error(
+        throw new UserError(
           `The window to report ${plant ? "a plant" : "this"} closed ${new Date(closes).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`
         );
       }
@@ -81,10 +82,10 @@ export async function createReturnRequest(raw: {
         select: { status: true, itemIds: true },
       });
       if (earlier.some((r) => r.status === "PENDING")) {
-        throw new Error("There's already a report open for this delivery. We'll get back to you on it.");
+        throw new UserError("There's already a report open for this delivery. We'll get back to you on it.");
       }
       if (earlier.some((r) => r.itemIds.some((id) => data.itemIds.includes(id)))) {
-        throw new Error("We've already sorted a problem with one of these items");
+        throw new UserError("We've already sorted a problem with one of these items");
       }
       return tx.returnRequest.create({
         data: {
@@ -204,10 +205,10 @@ export async function resolveComplaint(input: {
       delivery: { select: { id: true, outletId: true, outlet: { select: { type: true } } } },
     },
   });
-  if (!c) throw new Error("Complaint not found");
-  if (c.status !== "PENDING") throw new Error("This one has already been decided");
+  if (!c) throw new UserError("Complaint not found");
+  if (c.status !== "PENDING") throw new UserError("This one has already been decided");
   if (data.resolution !== "REJECT" && (!c.delivery || c.itemIds.length === 0)) {
-    throw new Error("This request predates delivery-level complaints: settle it by hand and reject it here");
+    throw new UserError("This request predates delivery-level complaints: settle it by hand and reject it here");
   }
 
   // Lines are compensated once: a complaint that predates the creation check
@@ -216,7 +217,7 @@ export async function resolveComplaint(input: {
     const upheld = await prisma.returnRequest.count({
       where: { id: { not: c.id }, deliveryId: c.deliveryId, resolution: { not: "REJECT" }, itemIds: { hasSome: c.itemIds } },
     });
-    if (upheld > 0) throw new Error("These items were already replaced or refunded on an earlier complaint: reject this one");
+    if (upheld > 0) throw new UserError("These items were already replaced or refunded on an earlier complaint: reject this one");
   }
 
   const value = c.delivery ? linesValuePaise(c.order, c.order.items, c.itemIds) : 0;
@@ -225,7 +226,7 @@ export async function resolveComplaint(input: {
   if (data.resolution === "PARTIAL") {
     refundPaise = toPaise(data.amount ?? 0);
     if (refundPaise <= 0 || refundPaise > value) {
-      throw new Error(`A partial refund is between ₹1 and ₹${(value / 100).toLocaleString("en-IN")}`);
+      throw new UserError(`A partial refund is between ₹1 and ₹${(value / 100).toLocaleString("en-IN")}`);
     }
   }
   const atFault = data.outletAtFault && data.resolution !== "REJECT";
@@ -241,7 +242,7 @@ export async function resolveComplaint(input: {
       resolvedAt: new Date(),
     },
   });
-  if (won.count === 0) throw new Error("Someone else just decided this one");
+  if (won.count === 0) throw new UserError("Someone else just decided this one");
 
   const reason = `Complaint: ${c.reason}`;
   let refunded = 0;

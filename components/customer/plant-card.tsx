@@ -13,6 +13,7 @@ import { ButtonSpinner } from "@/components/ui/loaders";
 import { Badge } from "@/components/ui/badge";
 import { archivePlant, logPlantCare } from "@/lib/actions/plants";
 import { PLANT_CARE_ACTIONS } from "@/lib/constants";
+import { errorText } from "@/lib/user-error";
 
 export interface PlantCardData {
   id: string;
@@ -71,7 +72,7 @@ export function PlantCard({ plant }: { plant: PlantCardData }) {
         toast.success(`Logged watering for ${name}`);
         router.refresh();
       } catch (e) {
-        const message = e instanceof Error ? e.message : "Could not log that";
+        const message = errorText(e, "Could not log that");
         setError(message);
         toast.error(message);
       }
@@ -86,7 +87,7 @@ export function PlantCard({ plant }: { plant: PlantCardData }) {
         toast.success(plant.isArchived ? `${name} restored` : `${name} archived`);
         router.refresh();
       } catch (e) {
-        const message = e instanceof Error ? e.message : "Could not update";
+        const message = errorText(e, "Could not update");
         setError(message);
         toast.error(message);
       }

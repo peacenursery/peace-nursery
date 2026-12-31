@@ -7,6 +7,7 @@ import { Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { importOutletStockCsv } from "@/lib/actions/outlet";
+import { errorText } from "@/lib/user-error";
 
 type Preview = Awaited<ReturnType<typeof importOutletStockCsv>>;
 
@@ -27,7 +28,7 @@ export function StockImport({ slug }: { slug: string }) {
       try {
         setPreview(await importOutletStockCsv(slug, text, false));
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not read that file");
+        toast.error(errorText(error, "Could not read that file"));
         setCsv(null);
       }
     });
@@ -46,7 +47,7 @@ export function StockImport({ slug }: { slug: string }) {
         if (file.current) file.current.value = "";
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not update the stock");
+        toast.error(errorText(error, "Could not update the stock"));
       }
     });
   }

@@ -9,6 +9,7 @@ import { idSchema, parseOrThrow, safeEnum } from "@/lib/validation";
 import { simpleCouponRule, simpleCouponSchema, type SimpleCouponInput } from "@/lib/coupon-rule";
 import { notifyStaff } from "@/lib/notify";
 import { OUTLET_COUPON_AUTO_APPROVE_MAX_FLAT, OUTLET_COUPON_AUTO_APPROVE_MAX_PERCENT } from "@/lib/constants";
+import { UserError } from "@/lib/user-error";
 
 /**
  * A partner's own coupons. They discount only what the shop sells in the
@@ -97,10 +98,10 @@ async function askToApprove(outletName: string, code: string, actorId: string) {
 export async function createOutletCoupon(slug: string, input: SimpleCouponInput) {
   const access = await requireOutlet(slug, "outlet_coupon", "manage");
   const data = parseOrThrow(simpleCouponSchema, input);
-  if (access.outlet.type !== "PARTNER") throw new Error("Peace Nursery's own outlets use Peace Nursery's coupons");
-  if (access.outlet.status !== "ACTIVE") throw new Error("Your shop has to be live to run coupons");
+  if (access.outlet.type !== "PARTNER") throw new UserError("Peace Nursery's own outlets use Peace Nursery's coupons");
+  if (access.outlet.status !== "ACTIVE") throw new UserError("Your shop has to be live to run coupons");
   if (await prisma.couponCode.findUnique({ where: { code: data.code } })) {
-    throw new Error("That code is taken. Try another.");
+    throw new UserError("That code is taken. Try another.");
   }
 
   const rule = await prisma.commerceRule.create({
@@ -141,7 +142,7 @@ export async function updateOutletCoupon(slug: string, ruleId: string, input: Si
     where: { id, ownerOutletId: access.outlet.id, type: "COUPON_RULE", status: { not: "ARCHIVED" } },
     include: { couponCode: { select: { code: true } } },
   });
-  if (!rule?.couponCode) throw new Error("Coupon not found");
+  if (!rule?.couponCode) throw new UserError("Coupon not found");
   const data = parseOrThrow(simpleCouponSchema, { ...input, code: rule.couponCode.code });
   const full = simpleCouponRule(data);
 
@@ -176,7 +177,7 @@ export async function deleteOutletCoupon(slug: string, ruleId: string) {
     where: { id, ownerOutletId: access.outlet.id, type: "COUPON_RULE" },
     select: { id: true, usedCount: true, couponCode: { select: { _count: { select: { redemptions: true } } } } },
   });
-  if (!rule) throw new Error("Coupon not found");
+  if (!rule) throw new UserError("Coupon not found");
   const used = rule.usedCount > 0 || (rule.couponCode?._count.redemptions ?? 0) > 0;
   if (used) {
     await prisma.commerceRule.update({ where: { id: rule.id }, data: { status: "ARCHIVED", updatedBy: access.userId } });
@@ -205,7 +206,7 @@ export async function setOutletCouponStatus(slug: string, input: { ruleId: strin
     where: { id: data.ruleId, ownerOutletId: access.outlet.id, type: "COUPON_RULE", status: { in: ["ACTIVE", "PAUSED"] } },
     data: { status: data.status, updatedBy: access.userId },
   });
-  if (won.count === 0) throw new Error("Coupon not found");
+  if (won.count === 0) throw new UserError("Coupon not found");
   await recordAudit({
     action: data.status === "PAUSED" ? "OUTLET_COUPON_PAUSED" : "OUTLET_COUPON_RESUMED",
     resource: "commerce_rule",

@@ -11,6 +11,7 @@ import { invalidateSupport } from "@/lib/cache/invalidate";
 import { nudgeSupport } from "@/lib/realtime";
 import { requireOutletMember } from "@/lib/outlet-guard";
 import { idSchema, pageSlice, parseOrThrow, textSchema } from "@/lib/validation";
+import { UserError } from "@/lib/user-error";
 
 const ticketStatusSchema = z.enum(TICKET_STATUSES, {
   message: "Unknown status",
@@ -114,14 +115,14 @@ export async function createTicket(input: {
   images?: string[];
 }) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
   const userId = session.user.id;
 
   // `input` itself can be missing: a server action is called with whatever
   // arguments the request carried, and a body of `[]` leaves it undefined.
   // Reading `.subject` off that threw a TypeError before any validation ran.
   if (input === null || typeof input !== "object") {
-    throw new Error("Subject and message are required");
+    throw new UserError("Subject and message are required");
   }
 
   const fields = parseOrThrow(customerTicketSchema, input);
@@ -134,10 +135,10 @@ export async function createTicket(input: {
       where: { id: fields.orderId, userId },
       select: { orderNumber: true },
     });
-    if (!owned) throw new Error("Order not found");
+    if (!owned) throw new UserError("Order not found");
     subject ??= `Order ${owned.orderNumber}`;
   }
-  if (!subject) throw new Error("Subject is required");
+  if (!subject) throw new UserError("Subject is required");
 
   const ticket = await prisma.supportTicket.create({
     data: {
@@ -228,7 +229,7 @@ export async function sendTicketMessage(input: {
   images?: string[];
 }) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
   const senderId = session.user.id;
 
   // Same reasoning as createTicket: `input.body` is whatever JSON arrived.
@@ -237,7 +238,7 @@ export async function sendTicketMessage(input: {
   const images = input.images === undefined ? [] : parseOrThrow(ticketImagesSchema, input.images);
 
   if (!rateLimit(`support:${userKey(senderId)}`, MESSAGE_LIMIT, MESSAGE_WINDOW_MS)) {
-    throw new Error("Too many messages — please slow down");
+    throw new UserError("Too many messages — please slow down");
   }
 
   let isStaff = false;
@@ -266,8 +267,8 @@ export async function sendTicketMessage(input: {
       user: { select: { name: true } },
     },
   });
-  if (!ticket) throw new Error("Conversation not found");
-  if (ticket.status === "CLOSED") throw new Error("This conversation is closed");
+  if (!ticket) throw new UserError("Conversation not found");
+  if (ticket.status === "CLOSED") throw new UserError("This conversation is closed");
 
   const message = await prisma.supportMessage.create({
     data: {

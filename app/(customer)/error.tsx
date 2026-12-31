@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { StatusScreen } from "@/components/customer/status-screen";
+import { errorReference } from "@/lib/user-error";
 
 /**
  * The customer-facing error boundary. Without one, any thrown error in a page
@@ -32,9 +33,9 @@ export default function CustomerError({
       <Button variant="outline" size="lg" asChild>
         <Link href="/shop">Browse the shop</Link>
       </Button>
-      {error.digest && (
+      {errorReference(error) && (
         <p className="w-full text-xs text-muted-foreground">
-          Reference {error.digest}
+          Reference {errorReference(error)}
         </p>
       )}
     </StatusScreen>

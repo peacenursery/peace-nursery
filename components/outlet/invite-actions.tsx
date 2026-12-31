@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { acceptOutletInvite, declineOutletInvite } from "@/lib/actions/outlet";
+import { errorText } from "@/lib/user-error";
 
 /** Accept or turn down an invite to an outlet's team. */
 export function InviteActions({ inviteId }: { inviteId: string }) {
@@ -23,7 +24,7 @@ export function InviteActions({ inviteId }: { inviteId: string }) {
               const { slug } = await acceptOutletInvite(inviteId);
               router.push(`/outlet/${slug}`);
             } catch (error) {
-              toast.error(error instanceof Error ? error.message : "Could not accept the invite");
+              toast.error(errorText(error, "Could not accept the invite"));
             }
           })
         }

@@ -7,6 +7,7 @@ import { ButtonSpinner } from "@/components/ui/loaders";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { uploadFile } from "@/lib/upload-client";
+import { errorText } from "@/lib/user-error";
 
 /**
  * Customer-side image picker used by reviews, return requests and chat.
@@ -58,7 +59,7 @@ export function ImageUpload({
         try {
           ({ key } = await uploadFile(file, folder));
         } catch (error) {
-          toast.error(error instanceof Error ? error.message : `Could not upload ${file.name}`);
+          toast.error(errorText(error, `Could not upload ${file.name}`));
           continue;
         }
 

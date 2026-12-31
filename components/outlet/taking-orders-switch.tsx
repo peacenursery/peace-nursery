@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { setOutletPause } from "@/lib/actions/outlet";
+import { errorText } from "@/lib/user-error";
 
 const until = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", day: "numeric", month: "short" });
 
@@ -46,7 +47,7 @@ export function TakingOrdersSwitch({
         });
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not change it");
+        toast.error(errorText(error, "Could not change it"));
       }
     });
   }

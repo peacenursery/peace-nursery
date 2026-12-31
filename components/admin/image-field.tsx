@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
+import { errorText } from "@/lib/user-error"
 
 /** A photo for the storefront: upload one or paste a link, with a preview. */
 export function ImageField({
@@ -30,7 +31,7 @@ export function ImageField({
       if (!publicUrl) throw new Error("Upload failed")
       onChange(publicUrl)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Upload failed")
+      toast.error(errorText(error, "Upload failed"))
     } finally {
       setUploading(false)
     }

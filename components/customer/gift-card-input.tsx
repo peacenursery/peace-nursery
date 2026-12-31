@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { checkGiftCard } from "@/lib/actions/gift-cards";
 import { ButtonSpinner } from "@/components/ui/loaders";
+import { errorText } from "@/lib/user-error";
 
 export interface AppliedGiftCard {
   code: string;
@@ -47,7 +48,7 @@ export function GiftCardInput({
         onChange({ code: result.code, balance: result.balance ?? 0 });
         setCode("");
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not check that card");
+        setError(errorText(e, "Could not check that card"));
       }
     });
   }

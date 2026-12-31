@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { acceptOutletDelivery, advanceOutletDelivery, assignOutletRider } from "@/lib/actions/outlet-orders";
+import { errorText } from "@/lib/user-error";
 
 type Step = "accept" | "prepare" | "pack";
 
@@ -60,7 +61,7 @@ export function BulkOrdersBar({
           }
           ok++;
         } catch (error) {
-          failed.push(error instanceof Error ? error.message : "failed");
+          failed.push(errorText(error, "failed"));
         }
       }
       setRunning(null);

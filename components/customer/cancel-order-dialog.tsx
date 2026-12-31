@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { ButtonSpinner } from "@/components/ui/loaders";
+import { errorText } from "@/lib/user-error";
 
 const CANCEL_REASONS = [
   "Changed my mind",
@@ -61,7 +62,7 @@ export function CancelOrderDialog({
         setOpen(false);
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Couldn't cancel. Please try again.");
+        toast.error(errorText(error, "Couldn't cancel. Please try again."));
       }
     });
   }

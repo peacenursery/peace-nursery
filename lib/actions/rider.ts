@@ -18,6 +18,7 @@ import {
   startDelivery,
 } from "@/lib/deliveries";
 import { DELIVERY_FAIL_REASONS, DELIVERY_PROOF_REASONS } from "@/lib/constants";
+import { UserError } from "@/lib/user-error";
 
 /**
  * The rider's app (docs/MARKETPLACE_PLAN.md §9.4). A rider touches only a
@@ -27,14 +28,14 @@ import { DELIVERY_FAIL_REASONS, DELIVERY_PROOF_REASONS } from "@/lib/constants";
  */
 async function requireRiderFor(deliveryId: string) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Unauthorized: sign-in required");
+  if (!session?.user?.id) throw new UserError("Unauthorized: sign-in required");
   const id = parseOrThrow(idSchema, deliveryId);
   const delivery = await prisma.delivery.findFirst({
     where: { id, riderId: session.user.id },
     select: { outletId: true },
   });
   if (!delivery?.outletId || !(await isRiderAt(session.user.id, delivery.outletId))) {
-    throw new Error("This delivery isn't with you");
+    throw new UserError("This delivery isn't with you");
   }
   return { riderId: session.user.id, deliveryId: id };
 }
@@ -65,7 +66,7 @@ export async function completeRiderDelivery(
   const { riderId, deliveryId: id } = await requireRiderFor(deliveryId);
   // Four digits are guessable by brute force; the per-delivery try count is
   // the real limit, this just stops hammering across deliveries.
-  if (!rateLimit(`otp:${userKey(riderId)}`, 20, 60_000)) throw new Error("Too many tries. Wait a minute.");
+  if (!rateLimit(`otp:${userKey(riderId)}`, 20, 60_000)) throw new UserError("Too many tries. Wait a minute.");
   const data = parseOrThrow(completeSchema, input);
   await completeDelivery({
     deliveryId: id,
@@ -123,6 +124,6 @@ export async function checkCodOnlinePaid(deliveryId: string): Promise<{ paid: bo
 /** The customer can't find the delivery code: WhatsApp it to them again. */
 export async function resendRiderDeliveryCode(deliveryId: string) {
   const { riderId, deliveryId: id } = await requireRiderFor(deliveryId);
-  if (!rateLimit(`code-resend:${id}`, 3, 10 * 60_000)) throw new Error("Sent already. Wait a few minutes.");
+  if (!rateLimit(`code-resend:${id}`, 3, 10 * 60_000)) throw new UserError("Sent already. Wait a few minutes.");
   return resendDeliveryCode(id, riderId);
 }

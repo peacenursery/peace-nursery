@@ -14,6 +14,7 @@ import {
   MAX_WATERING_INTERVAL_DAYS,
   MIN_WATERING_INTERVAL_DAYS,
 } from "@/lib/constants";
+import { errorText } from "@/lib/user-error";
 
 export interface AddablePlant {
   id: string;
@@ -43,7 +44,7 @@ export function AddPlantForm({ purchased }: { purchased: AddablePlant[] }) {
         toast.success(`${product.name} added to your plants`);
         router.refresh();
       } catch (e) {
-        const message = e instanceof Error ? e.message : "Could not add that";
+        const message = errorText(e, "Could not add that");
         setError(message);
         toast.error(message);
       }
@@ -69,7 +70,7 @@ export function AddPlantForm({ purchased }: { purchased: AddablePlant[] }) {
         setOpen(false);
         router.refresh();
       } catch (e) {
-        const message = e instanceof Error ? e.message : "Could not add that";
+        const message = errorText(e, "Could not add that");
         setError(message);
         toast.error(message);
       }

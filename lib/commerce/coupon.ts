@@ -11,6 +11,7 @@ import type {
 import { evaluateConditions } from "./evaluator";
 import { matchesScope } from "./loader";
 import { applyPercentage, applyFlat, toPaise } from "./money";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Validate a coupon code against the current commerce context.
@@ -288,7 +289,7 @@ export async function redeemCoupon(
   // order has no coupon behind it — roll the order back rather than commit a
   // discount nothing can be redeemed against.
   if (!couponCode) {
-    throw new Error("Coupon not found");
+    throw new UserError("Coupon not found");
   }
 
   const rule = couponCode.rule;
@@ -300,7 +301,7 @@ export async function redeemCoupon(
       where: { couponCodeId: couponCode.id, userId },
     });
     if (priorRedemptions >= rule.perUserLimit) {
-      throw new Error("You've already used this coupon");
+      throw new UserError("You've already used this coupon");
     }
   }
 
@@ -312,7 +313,7 @@ export async function redeemCoupon(
     data: { usedCount: { increment: 1 } },
   });
   if (result.count === 0) {
-    throw new Error("Coupon usage limit reached");
+    throw new UserError("Coupon usage limit reached");
   }
 
   await tx.couponRedemption.create({

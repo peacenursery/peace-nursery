@@ -21,6 +21,7 @@ import {
   Truck,
   Wallet,
   Bike,
+  ShieldCheck,
 } from "lucide-react"
 import { SUPPORT_CHAT_ENABLED } from "@/lib/constants"
 
@@ -86,6 +87,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
     label: "Site",
     items: [
       { title: "Content", href: "/admin/content", icon: FileText },
+      { title: "Team and access", href: "/admin/team", icon: ShieldCheck },
       { title: "Settings", href: "/admin/settings", icon: Settings },
       { title: "Audit log", href: "/admin/audit", icon: ScrollText },
     ],

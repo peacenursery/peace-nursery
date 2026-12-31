@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Runtime validation for server-action arguments.
@@ -207,7 +208,7 @@ export function parseOrThrow<T extends z.ZodType>(schema: T, value: unknown): z.
   if (result.success) return result.data;
 
   const first = result.error.issues[0];
-  throw new Error(first?.message ?? "That input is not valid");
+  throw new UserError(first?.message ?? "That input is not valid");
 }
 
 /**
@@ -222,3 +223,27 @@ export function parseOrError<T extends z.ZodType>(
   if (result.success) return { success: true, data: result.data };
   return { success: false, error: result.error.issues[0]?.message ?? "That input is not valid" };
 }
+
+/** An email or an Indian mobile: what an account is signed in with (lib/sign-in-codes.ts `Target`). */
+export const signInIdSchema = z
+  .string({ message: "Enter your email or mobile number" })
+  .transform(stripNullBytes)
+  .transform((s) => s.trim())
+  .transform((s, ctx): { email: string } | { phone: string } => {
+    if (s.includes("@")) {
+      const email = emailSchema.safeParse(s);
+      if (email.success) return { email: email.data.toLowerCase() };
+    } else {
+      // Indian mobiles only: also shuts out SMS-pumping to premium numbers.
+      const digits = s.replace(/[\s\-()]/g, "");
+      const match = /^(?:\+?91|0)?([6-9]\d{9})$/.exec(digits);
+      if (match) return { phone: `+91${match[1]}` };
+    }
+    ctx.addIssue({ code: "custom", message: "Enter a valid email or 10-digit Indian mobile number" });
+    return z.NEVER;
+  });
+
+export const signInCodeSchema = z
+  .string({ message: "Enter the code" })
+  .trim()
+  .regex(/^\d{6}$/, "The code is 6 digits");

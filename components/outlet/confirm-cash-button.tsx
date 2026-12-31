@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { confirmRiderCash } from "@/lib/actions/outlet-orders";
+import { errorText } from "@/lib/user-error";
 
 /** The manager counted a rider's cash in. */
 export function ConfirmCashButton({ slug, riderId }: { slug: string; riderId: string }) {
@@ -22,7 +23,7 @@ export function ConfirmCashButton({ slug, riderId }: { slug: string; riderId: st
             toast.success(`Cash from ${count} drop${count === 1 ? "" : "s"} confirmed`);
             router.refresh();
           } catch (error) {
-            toast.error(error instanceof Error ? error.message : "Could not save");
+            toast.error(errorText(error, "Could not save"));
           }
         })
       }

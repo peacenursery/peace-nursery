@@ -142,3 +142,23 @@ test("every dynamic route has a paramResolvers entry", async () => {
       .join(", ")}`,
   ).toEqual([]);
 });
+
+test("messages for people survive a production build", async () => {
+  const { UserError, errorText } = await import("@/lib/user-error");
+  // What the browser gets in production: generic text plus the digest.
+  const masked = (digest: string) => Object.assign(new Error("An error occurred in the Server Components render."), { digest });
+  expect(errorText(masked(new UserError("Settle the cash first").digest), "Could not save")).toBe("Settle the cash first");
+  expect(errorText(masked("2061420296"), "Could not save")).toBe("Could not save");
+  expect(errorText(new Error("Too large"), "Could not save")).toBe("Too large");
+
+  const bad: string[] = [];
+  for (const [glob, pattern] of [
+    ["lib/actions/*.ts", /throw new Error\(/],
+    ["{app,components}/**/*.tsx", /instanceof Error\s*\?/],
+    // UserError is not `=== Error`: this check would hide our own messages.
+    ["lib/**/*.ts", /\.constructor\s*[!=]==\s*Error/],
+  ] as const) {
+    for await (const file of new Bun.Glob(glob).scan(".")) if (pattern.test(await Bun.file(file).text())) bad.push(file);
+  }
+  expect(bad, "throw UserError in actions and show errorText() (lib/user-error.ts)").toEqual([]);
+});

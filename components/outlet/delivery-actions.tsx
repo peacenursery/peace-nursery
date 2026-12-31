@@ -24,6 +24,7 @@ import {
   returnOutletDelivery,
 } from "@/lib/actions/outlet-orders";
 import { DELIVERY_FAIL_REASONS, DELIVERY_REJECT_REASONS } from "@/lib/constants";
+import { errorText } from "@/lib/user-error";
 
 const STEP_LABELS: Record<string, string> = {
   PREPARING: "Start preparing",
@@ -81,7 +82,7 @@ export function DeliveryActions({
         toast.success(done);
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save");
+        toast.error(errorText(error, "Could not save"));
         router.refresh();
       } finally {
         setBusy(null);

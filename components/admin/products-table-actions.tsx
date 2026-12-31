@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { MoreHorizontal, Pencil, Eye, EyeOff, Archive } from "lucide-react"
 import { updateProduct, deleteProduct } from "@/lib/actions/products"
 import { toast } from "sonner"
+import { errorText } from "@/lib/user-error"
 
 export function ProductTableActions({
   productId,
@@ -29,7 +30,7 @@ export function ProductTableActions({
       router.refresh()
       toast.success(done)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to update product status")
+      toast.error(errorText(error, "Failed to update product status"))
     }
   }
 

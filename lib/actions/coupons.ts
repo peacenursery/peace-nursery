@@ -9,6 +9,7 @@ import { invalidateRules } from "@/lib/cache/invalidate";
 import { ADMIN_ITEMS_PER_PAGE, isHighRiskRule } from "@/lib/constants";
 import { idSchema, pageSlice, parseOrThrow } from "@/lib/validation";
 import { simpleCouponRule, simpleCouponSchema, type SimpleCouponInput } from "@/lib/coupon-rule";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Peace Nursery's own discount codes, made from the simple form on
@@ -21,7 +22,7 @@ export async function createStoreCoupon(input: SimpleCouponInput) {
   const actorId = session.user!.id!;
   const data = parseOrThrow(simpleCouponSchema, input);
   if (await prisma.couponCode.findUnique({ where: { code: data.code } })) {
-    throw new Error("That code is taken. Try another.");
+    throw new UserError("That code is taken. Try another.");
   }
 
   const fields = simpleCouponRule(data);
@@ -148,7 +149,7 @@ export async function setShopCouponStatus(input: { ruleId: string; status: "ACTI
     where: { id: data.ruleId, ownerOutletId: { not: null }, type: "COUPON_RULE", status: { in: ["ACTIVE", "PAUSED"] } },
     data: { status: data.status, updatedBy: session.user!.id! },
   });
-  if (won.count === 0) throw new Error("Coupon not found");
+  if (won.count === 0) throw new UserError("Coupon not found");
   await recordAudit({
     action: data.status === "PAUSED" ? "SHOP_COUPON_PAUSED_BY_ADMIN" : "SHOP_COUPON_RESUMED_BY_ADMIN",
     resource: "commerce_rule",

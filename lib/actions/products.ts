@@ -18,6 +18,8 @@ import {
   parseUpdateProduct,
   parseUpdateVariant,
 } from "@/lib/validation/products";
+import { refuseOwnShop } from "@/lib/outlet-guard";
+import { UserError } from "@/lib/user-error";
 
 export async function createProduct(raw: {
   name: string;
@@ -116,9 +118,12 @@ export async function updateProduct(
 
   const before = await prisma.product.findUnique({
     where: { id: productId },
-    select: { status: true, kind: true, commissionPercent: true },
+    select: { status: true, kind: true, commissionPercent: true, ownerOutletId: true },
   });
-  if (!before) throw new Error("Product not found");
+  if (!before) throw new UserError("Product not found");
+  if (productData.status === "PUBLISHED" && before.status !== "PUBLISHED") {
+    await refuseOwnShop(session.user.id, before.ownerOutletId);
+  }
   // An outlet's product goes live through review (lib/actions/approvals.ts):
   // that is where the commission is agreed and the outlet told why not.
   if (
@@ -127,10 +132,10 @@ export async function updateProduct(
     before.status !== "PUBLISHED" &&
     (before.status === "PENDING_REVIEW" || before.commissionPercent == null)
   ) {
-    throw new Error("Approve outlet products on the Approvals page, where the commission is agreed");
+    throw new UserError("Approve outlet products on the Approvals page, where the commission is agreed");
   }
   if (before.kind === "OUTLET" && productData.status === "REJECTED" && before.status === "PENDING_REVIEW") {
-    throw new Error("Reject outlet products on the Approvals page, with a note for the outlet");
+    throw new UserError("Reject outlet products on the Approvals page, with a note for the outlet");
   }
 
   const product = await prisma.product.update({
@@ -226,7 +231,7 @@ export async function updateVariant(
     where: { id },
     include: { product: { select: { id: true, slug: true, name: true } } },
   });
-  if (!before) throw new Error("Variant not found");
+  if (!before) throw new UserError("Variant not found");
 
   const variant = await prisma.productVariant.update({
     where: { id },
@@ -374,7 +379,7 @@ export async function setPrimaryProductMedia(mediaId: string) {
   const id = parseOrThrow(idSchema, mediaId);
 
   const media = await prisma.productMedia.findUnique({ where: { id } });
-  if (!media) throw new Error("Media not found");
+  if (!media) throw new UserError("Media not found");
 
   await prisma.$transaction([
     prisma.productMedia.updateMany({
@@ -401,10 +406,11 @@ export async function setProductCommission(productId: string, raw: CommissionTer
   const terms = raw === null ? null : parseOrThrow(commissionTermsInput, raw);
   const before = await prisma.product.findUnique({
     where: { id },
-    select: { slug: true, kind: true, commissionPercent: true, commissionFlat: true, commissionMin: true, commissionMax: true },
+    select: { slug: true, kind: true, commissionPercent: true, commissionFlat: true, commissionMin: true, commissionMax: true, ownerOutletId: true },
   });
-  if (!before) throw new Error("Product not found");
-  if (!terms && before.kind === "OUTLET") throw new Error("An outlet product always has a commission");
+  if (!before) throw new UserError("Product not found");
+  await refuseOwnShop(session.user.id, before.ownerOutletId);
+  if (!terms && before.kind === "OUTLET") throw new UserError("An outlet product always has a commission");
 
   await prisma.product.update({
     where: { id },
@@ -443,9 +449,10 @@ export async function setProductCharges(productId: string, raw: { gst: boolean; 
   const session = await requirePermission("product", "publish");
   const id = parseOrThrow(idSchema, productId);
   const c = parseOrThrow(chargesInput, raw);
-  const select = { slug: true, chargeCommissionGst: true, chargeTcs: true, chargeGatewayFee: true } as const;
+  const select = { slug: true, chargeCommissionGst: true, chargeTcs: true, chargeGatewayFee: true, ownerOutletId: true } as const;
   const before = await prisma.product.findUnique({ where: { id }, select });
-  if (!before) throw new Error("Product not found");
+  if (!before) throw new UserError("Product not found");
+  await refuseOwnShop(session.user.id, before.ownerOutletId);
   const after = await prisma.product.update({
     where: { id },
     data: { chargeCommissionGst: c.gst, chargeTcs: c.tcs, chargeGatewayFee: c.gateway },

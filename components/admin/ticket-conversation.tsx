@@ -15,6 +15,7 @@ import { sendTicketMessage, updateTicketStatus } from "@/lib/actions/support";
 import { TICKET_STATUSES } from "@/lib/constants";
 import { humaniseStatus } from "@/components/shared/status-pill";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/user-error";
 
 export type ConversationMessage = {
   id: string;
@@ -90,7 +91,7 @@ export function TicketConversation({
           router.refresh();
           resolve(true);
         } catch (error) {
-          toast.error(error instanceof Error ? error.message : "Could not send");
+          toast.error(errorText(error, "Could not send"));
           resolve(false);
         }
       })
@@ -156,7 +157,7 @@ export function TicketStatusSelect({ ticketId, status, className }: { ticketId: 
             toast.success("Status updated");
             router.refresh();
           } catch (error) {
-            toast.error(error instanceof Error ? error.message : "Could not update");
+            toast.error(errorText(error, "Could not update"));
           }
         })
       }

@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { cancelOutletWithdrawal, requestOutletWithdrawal } from "@/lib/actions/outlet-wallet";
+import { errorText } from "@/lib/user-error";
 
 /** Ask Peace Nursery to pay out part or all of what's withdrawable. */
 export function WithdrawForm({
@@ -45,7 +46,7 @@ export function WithdrawForm({
             close?.();
             router.refresh();
           } catch (error) {
-            toast.error(error instanceof Error ? error.message : "Could not send the request");
+            toast.error(errorText(error, "Could not send the request"));
           }
         });
       }}
@@ -104,7 +105,7 @@ export function CancelWithdrawalButton({ slug, requestId }: { slug: string; requ
             toast.success("Request cancelled");
             router.refresh();
           } catch (error) {
-            toast.error(error instanceof Error ? error.message : "Could not cancel");
+            toast.error(errorText(error, "Could not cancel"));
           }
         })
       }

@@ -20,6 +20,7 @@ import {
   startRiderDelivery,
 } from "@/lib/actions/rider";
 import { DELIVERY_FAIL_REASONS, DELIVERY_PROOF_REASONS, MEDIA_FOLDERS } from "@/lib/constants";
+import { errorText } from "@/lib/user-error";
 
 /** DESIGN.md "Rider app": 56px primary actions — one hand, outdoors, on the move. */
 const PRIMARY = "h-14 w-full text-base";
@@ -73,7 +74,7 @@ export function RiderActions({
         await task();
         toast.success(done);
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save");
+        toast.error(errorText(error, "Could not save"));
       }
       router.refresh();
     });
@@ -251,7 +252,7 @@ function CodOnline({
         setQr(result.image);
         setLinkSent(false);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not make the QR code");
+        setError(errorText(e, "Could not make the QR code"));
       }
     });
   }
@@ -266,7 +267,7 @@ function CodOnline({
         setLinkSent(true);
         toast.success("Payment link sent to the customer's phone");
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not send the link");
+        setError(errorText(e, "Could not send the link"));
       }
     });
   }

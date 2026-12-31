@@ -1,6 +1,7 @@
 "use client"
 
 import { Button } from "@/components/ui/button"
+import { errorReference } from "@/lib/user-error"
 
 /**
  * The admin had no error boundary either, so a failed query anywhere under
@@ -28,9 +29,9 @@ export default function AdminError({
         <Button size="sm" onClick={reset}>
           Try again
         </Button>
-        {error.digest && (
+        {errorReference(error) && (
           <code className="rounded bg-pn-neutral-200 px-2 py-1 font-mono text-xs">
-            {error.digest}
+            {errorReference(error)}
           </code>
         )}
       </div>

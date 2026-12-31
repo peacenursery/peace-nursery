@@ -29,6 +29,7 @@ import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { AlertTriangle, Pencil, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
+import { errorText } from "@/lib/user-error"
 
 /**
  * A Select item needs a non-empty value, so "no parent" gets a sentinel
@@ -200,8 +201,7 @@ export function EditCategoryDialog({
       toast.success("Category updated")
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Failed to update category"
-      )
+        errorText(error, "Failed to update category"))
     } finally {
       setIsSubmitting(false)
     }
@@ -333,8 +333,7 @@ export function DeleteCategoryButton({
       toast.success("Category deleted")
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Failed to delete category"
-      )
+        errorText(error, "Failed to delete category"))
     }
   }
 

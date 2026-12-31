@@ -16,6 +16,7 @@ import { ButtonSpinner } from "@/components/ui/loaders";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { adjustInventory } from "@/lib/actions/inventory";
+import { errorText } from "@/lib/user-error";
 
 export function AdjustStockDialog({
   variantId,
@@ -60,7 +61,7 @@ export function AdjustStockDialog({
         // against the new number rather than the one this dialog opened with.
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Adjustment failed");
+        toast.error(errorText(error, "Adjustment failed"));
       }
     });
   }

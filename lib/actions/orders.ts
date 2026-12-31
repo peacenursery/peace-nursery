@@ -58,6 +58,7 @@ import {
   releaseOrderInventory,
   sweepStaleReservations,
 } from "@/lib/inventory-reservation";
+import { UserError } from "@/lib/user-error";
 
 function generateOrderNumber(): string {
   const prefix = "PN";
@@ -189,7 +190,7 @@ export async function createOrder(raw: {
   paymentMethod?: "ONLINE" | "COD";
 }) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
   const userId = session.user.id;
   const data = parseCheckoutInput(raw);
 
@@ -197,7 +198,7 @@ export async function createOrder(raw: {
   // goes straight to a nursery, so placing orders is throttled per account
   // and open unpaid / cash orders are capped.
   if (!rateLimit(`createOrder:${userKey(userId)}`, ORDER_RATE_LIMIT, 10 * 60_000)) {
-    throw new Error("Too many orders in a short time. Please wait a few minutes and try again.");
+    throw new UserError("Too many orders in a short time. Please wait a few minutes and try again.");
   }
   const openOrders = await prisma.order.count({
     where: {
@@ -209,7 +210,7 @@ export async function createOrder(raw: {
     },
   });
   if (openOrders >= MAX_OPEN_UNPAID_ORDERS) {
-    throw new Error(`You already have ${openOrders} orders waiting for payment or cash on delivery. Pay for or cancel one first.`);
+    throw new UserError(`You already have ${openOrders} orders waiting for payment or cash on delivery. Pay for or cancel one first.`);
   }
 
   const cart = await prisma.cart.findUnique({
@@ -217,7 +218,7 @@ export async function createOrder(raw: {
     include: { items: { include: CART_ITEMS_INCLUDE } },
   });
 
-  if (!cart || cart.items.length === 0) throw new Error("Cart is empty");
+  if (!cart || cart.items.length === 0) throw new UserError("Cart is empty");
 
   // Best-effort lazy sweep: return stock held by stale PENDING reservations
   // before we try to reserve more, so a busy item doesn't look falsely
@@ -249,7 +250,7 @@ export async function createOrder(raw: {
     }),
     evaluateUserSegments(userId),
   ]);
-  if (!address) throw new Error("Address not found");
+  if (!address) throw new UserError("Address not found");
 
   // Order-time location resolution goes through the SAME resolver cart/checkout
   // uses (lib/commerce/location-context.ts), but seeded from the shipping
@@ -268,7 +269,7 @@ export async function createOrder(raw: {
   const plan = await route(cartRouteLines(cart.items, cartItems), coverage);
   if (plan.unavailable.length > 0) {
     const first = plan.unavailable[0];
-    throw new Error(`${first.productName}: ${first.reason}. Remove it from your cart to place the order.`);
+    throw new UserError(`${first.productName}: ${first.reason}. Remove it from your cart to place the order.`);
   }
 
   const rawSubtotal = cartItems.reduce(
@@ -306,12 +307,12 @@ export async function createOrder(raw: {
     data.expectedTotal !== undefined &&
     Math.round(data.expectedTotal * 100) !== checkout.grandTotal
   ) {
-    throw new Error(
+    throw new UserError(
       `PRICE_CHANGED: Your total is now ₹${(checkout.grandTotal / 100).toLocaleString("en-IN")}. Check it and place the order again.`
     );
   }
   if (data.paymentMethod === "COD" && !codAllowed(coverage, plan, checkout.grandTotal / 100)) {
-    throw new Error("Cash on delivery isn't available for this order. Pay online instead.");
+    throw new UserError("Cash on delivery isn't available for this order. Pay online instead.");
   }
 
   // A gift card pays part of the bill; it does not change the bill. Resolve
@@ -322,7 +323,7 @@ export async function createOrder(raw: {
   if (data.giftCardCode) {
     const state = await getGiftCardState(data.giftCardCode);
     if (!state || !state.usable) {
-      throw new Error("That gift card can't be used. Check the code and try again.");
+      throw new UserError("That gift card can't be used. Check the code and try again.");
     }
     giftCardId = state.id;
     giftCardPaise = applicableGiftCardPaise(
@@ -576,7 +577,7 @@ const loadOrderForCustomer = cache(async (id: string) => {
 
 export async function cancelOrder(orderId: string, reason: string) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
   const parsed = parseOrThrow(cancelOrderSchema, { orderId, reason });
 
   const order = await prisma.order.findFirst({
@@ -584,7 +585,7 @@ export async function cancelOrder(orderId: string, reason: string) {
     include: { deliveries: { select: { status: true } } },
   });
 
-  if (!order) throw new Error("Order not found");
+  if (!order) throw new UserError("Order not found");
   // Until every outlet that still has a part of it starts packing (plan §9.1).
   const closed = ["CANCELLED", "REJECTED"];
   const open = order.deliveries.filter((d) => !closed.includes(d.status));
@@ -592,7 +593,7 @@ export async function cancelOrder(orderId: string, reason: string) {
     ["CANCELLED", "REFUNDED", "DELIVERED"].includes(order.status) ||
     open.some((d) => !SELF_CANCELLABLE_DELIVERY_STATUSES.includes(d.status))
   ) {
-    throw new Error("Part of this order is already being packed, so it can't be cancelled whole any more");
+    throw new UserError("Part of this order is already being packed, so it can't be cancelled whole any more");
   }
 
   // The outlets stop, the stock goes back, and a paid order is refunded —
@@ -604,7 +605,7 @@ export async function cancelOrder(orderId: string, reason: string) {
   });
   if (stillOpen > 0) {
     invalidateOrders(parsed.orderId);
-    throw new Error("A nursery started packing part of it just now. The rest is cancelled and refunded.");
+    throw new UserError("A nursery started packing part of it just now. The rest is cancelled and refunded.");
   }
 
   const won = await prisma.order.updateMany({
@@ -631,7 +632,7 @@ export async function cancelOrder(orderId: string, reason: string) {
  */
 export async function cancelMyDelivery(orderId: string, deliveryId: string, reason: string) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
   const parsed = parseOrThrow(cancelOrderSchema, { orderId, reason });
   const id = parseOrThrow(idSchema, deliveryId);
 
@@ -639,13 +640,13 @@ export async function cancelMyDelivery(orderId: string, deliveryId: string, reas
     where: { id, orderId: parsed.orderId, order: { userId: session.user.id } },
     select: { status: true, order: { select: { payments: { select: { status: true, method: true } } } } },
   });
-  if (!delivery) throw new Error("Order not found");
+  if (!delivery) throw new UserError("Order not found");
   if (!SELF_CANCELLABLE_DELIVERY_STATUSES.includes(delivery.status)) {
-    throw new Error("The nursery has started packing this one, so it can't be cancelled");
+    throw new UserError("The nursery has started packing this one, so it can't be cancelled");
   }
   const paid = delivery.order.payments.some((p) => p.status === "CAPTURED" || p.method === "COD");
   const done = await cancelDelivery(id, `You cancelled it (${parsed.reason})`, session.user.id, paid, SELF_CANCELLABLE_DELIVERY_STATUSES);
-  if (!done) throw new Error("The nursery has started packing this one, so it can't be cancelled");
+  if (!done) throw new UserError("The nursery has started packing this one, so it can't be cancelled");
   invalidateOrders(parsed.orderId);
 }
 

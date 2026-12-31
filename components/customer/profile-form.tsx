@@ -15,19 +15,13 @@ import { Label } from "@/components/ui/label";
  * `updateUserProfile` existed and had no caller, so the account page could
  * display a phone number it gave you no way to enter — and the only phone the
  * business held was whatever you typed into a delivery address.
- *
- * Email is deliberately read-only: it is the sign-in identity, owned by
- * the code it was proven with, so editing it here would be a lie about what
- * happens next.
  */
 export function ProfileForm({
   name,
   phone,
-  email,
 }: {
   name: string | null;
   phone: string | null;
-  email: string | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -92,20 +86,6 @@ export function ProfileForm({
         />
         <p className="text-xs text-muted-foreground">
           Used if we need to reach you about an order.
-        </p>
-      </div>
-
-      <div className="space-y-2 sm:col-span-2">
-        <Label htmlFor="pn-profile-email">Email</Label>
-        <Input
-          id="pn-profile-email"
-          value={email ?? ""}
-          readOnly
-          disabled
-          aria-describedby="pn-profile-email-hint"
-        />
-        <p id="pn-profile-email-hint" className="text-xs text-muted-foreground">
-          This is the email you sign in with.
         </p>
       </div>
 

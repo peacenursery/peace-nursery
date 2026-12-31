@@ -33,6 +33,7 @@ import {
   productPriceQuerySchema,
 } from "@/lib/validation/checkout";
 import { idSchema, parseOrError, parseOrThrow, pincodeSchema } from "@/lib/validation";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Generous enough that a customer trying a few codes from an email never
@@ -100,7 +101,7 @@ async function buildCommerceContext(
 
   const userId = session.user.id;
   if (couponCode && !allowCouponTry(userId, couponCode.trim().toUpperCase())) {
-    throw new Error("Too many coupon attempts — please try again in a minute");
+    throw new UserError("Too many coupon attempts — please try again in a minute");
   }
 
   // When an addressId is given (checkout, once a shipping address is

@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { toPaise } from "@/lib/commerce";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Gift cards.
@@ -134,10 +135,10 @@ export async function spendGiftCardForOrder(
     where: { id: giftCardId },
     include: { transactions: { select: { amount: true } } },
   });
-  if (!card) throw new Error("Gift card not found");
-  if (card.status !== "ACTIVE") throw new Error("This gift card is not active");
+  if (!card) throw new UserError("Gift card not found");
+  if (card.status !== "ACTIVE") throw new UserError("This gift card is not active");
   if (card.expiresAt && card.expiresAt < new Date()) {
-    throw new Error("This gift card has expired");
+    throw new UserError("This gift card has expired");
   }
 
   const spent = card.transactions.reduce(
@@ -147,7 +148,7 @@ export async function spendGiftCardForOrder(
   const balancePaise = toPaise(Number(card.initialAmount)) + spent;
 
   if (balancePaise < amountPaise) {
-    throw new Error("This gift card no longer has enough balance");
+    throw new UserError("This gift card no longer has enough balance");
   }
 
   await tx.giftCardTransaction.create({

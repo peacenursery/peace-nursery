@@ -42,6 +42,7 @@ import {
   PRODUCT_KINDS,
   formatArrival,
 } from "@/lib/constants";
+import { UserError } from "@/lib/user-error";
 
 /**
  * The life of a delivery after the order is placed (docs/MARKETPLACE_PLAN.md
@@ -387,7 +388,7 @@ export async function acceptDelivery(deliveryId: string, outletId: string) {
     },
     data: { status: S.ACCEPTED, acceptedAt: new Date() },
   });
-  if (won.count === 0) throw new Error("This order is no longer waiting for you");
+  if (won.count === 0) throw new UserError("This order is no longer waiting for you");
   await afterChange(deliveryId);
 }
 
@@ -402,15 +403,15 @@ export async function advanceDelivery(
     where: { id: deliveryId, outletId },
     select: { status: true, mode: true, riderId: true },
   });
-  if (!delivery) throw new Error("Order not found");
-  if (!NEXT[delivery.status]?.includes(to)) throw new Error("That step isn't next for this order");
-  if (to === S.SHIPPED && delivery.mode !== "COURIER") throw new Error("Only courier orders are shipped");
-  if (to === S.OUT_FOR_DELIVERY && delivery.mode === "COURIER") throw new Error("Courier orders are shipped, with a tracking number");
-  if (to === S.SHIPPED && !tracking?.trackingNumber) throw new Error("Add the courier's AWB number");
+  if (!delivery) throw new UserError("Order not found");
+  if (!NEXT[delivery.status]?.includes(to)) throw new UserError("That step isn't next for this order");
+  if (to === S.SHIPPED && delivery.mode !== "COURIER") throw new UserError("Only courier orders are shipped");
+  if (to === S.OUT_FOR_DELIVERY && delivery.mode === "COURIER") throw new UserError("Courier orders are shipped, with a tracking number");
+  if (to === S.SHIPPED && !tracking?.trackingNumber) throw new UserError("Add the courier's AWB number");
   if (to === S.OUT_FOR_DELIVERY) return dispatch(deliveryId, { outletId });
   // Cash on delivery is only ever collected by a rider (completeDelivery).
   if (to === S.DELIVERED && (await codDuePaise(deliveryId)) > 0) {
-    throw new Error("Cash on delivery is still due; only a delivery person can collect it");
+    throw new UserError("Cash on delivery is still due; only a delivery person can collect it");
   }
 
   const won = await prisma.delivery.updateMany({
@@ -424,7 +425,7 @@ export async function advanceDelivery(
       ...(to === S.READY ? { failReason: null } : {}),
     },
   });
-  if (won.count === 0) throw new Error("Someone else just updated this order");
+  if (won.count === 0) throw new UserError("Someone else just updated this order");
   if (to === S.SHIPPED) {
     const d = await prisma.delivery.findUniqueOrThrow({ where: { id: deliveryId }, select: { orderId: true } });
     await notifyCustomer(
@@ -488,10 +489,10 @@ export async function resendDeliveryCode(deliveryId: string, riderId: string) {
     where: { id: deliveryId, riderId, status: S.OUT_FOR_DELIVERY },
     select: { orderId: true },
   });
-  if (!d) throw new Error("This delivery isn't out with you");
+  if (!d) throw new UserError("This delivery isn't out with you");
   const result = await sendDeliveryCode(d.orderId);
-  if (result === "NO_PHONE") throw new Error("No phone number on this order");
-  if (result === "FAILED") throw new Error("WhatsApp didn't send. Ask them to open their order page.");
+  if (result === "NO_PHONE") throw new UserError("No phone number on this order");
+  if (result === "FAILED") throw new UserError("WhatsApp didn't send. Ask them to open their order page.");
   return result;
 }
 
@@ -516,7 +517,7 @@ async function dispatch(deliveryId: string, scope: { outletId: string } | { ride
   });
   if (won.count === 0) {
     const d = await prisma.delivery.findFirst({ where: { id: deliveryId, ...scope }, select: { riderId: true } });
-    throw new Error(d && !d.riderId ? "Choose the delivery person taking it first" : "Someone else just updated this order");
+    throw new UserError(d && !d.riderId ? "Choose the delivery person taking it first" : "Someone else just updated this order");
   }
   const d = await prisma.delivery.findUniqueOrThrow({
     where: { id: deliveryId },
@@ -732,7 +733,7 @@ export async function replaceLines(orderId: string, itemIds: string[]) {
   const originals = await prisma.orderItem.findMany({
     where: { id: { in: itemIds }, orderId, cancelledAt: null },
   });
-  if (originals.length === 0) throw new Error("Nothing to replace");
+  if (originals.length === 0) throw new UserError("Nothing to replace");
   const hold = await prisma.delivery.create({
     data: {
       orderId,
@@ -779,7 +780,7 @@ async function offerHeldLinesTx(tx: Tx, holdId: string, outlet: OutletRef, mode:
     where: { id: holdId, status: S.ON_HOLD },
     data: { updatedAt: new Date() },
   });
-  if (claimed.count !== 1) throw new Error("No longer on hold");
+  if (claimed.count !== 1) throw new UserError("No longer on hold");
   const hold = await tx.delivery.findUniqueOrThrow({
     where: { id: holdId },
     include: {
@@ -790,7 +791,7 @@ async function offerHeldLinesTx(tx: Tx, holdId: string, outlet: OutletRef, mode:
   // Cash still due at the door: only an outlet whose riders take COD.
   const codPending = await tx.payment.count({ where: { orderId: hold.orderId, method: "COD", status: "PENDING" } });
   if (codPending > 0 && (mode !== "LOCAL" || !outlet.codEnabled)) {
-    throw new Error(`${outlet.name} can't collect cash on delivery`);
+    throw new UserError(`${outlet.name} can't collect cash on delivery`);
   }
   // …and it takes cash for each of these products (its own per-product choice).
   if (codPending > 0) {
@@ -798,7 +799,7 @@ async function offerHeldLinesTx(tx: Tx, holdId: string, outlet: OutletRef, mode:
       where: { outletId: outlet.id, variantId: { in: lines.map((l) => l.variantId) }, codEnabled: false },
       select: { variant: { select: { product: { select: { name: true } } } } },
     });
-    if (refused) throw new Error(`${outlet.name} doesn't take cash on delivery for ${refused.variant.product.name}`);
+    if (refused) throw new UserError(`${outlet.name} doesn't take cash on delivery for ${refused.variant.product.name}`);
   }
 
   const ids = lines.map((l) => l.id);
@@ -820,7 +821,7 @@ async function offerHeldLinesTx(tx: Tx, holdId: string, outlet: OutletRef, mode:
     where: { id: { in: ids }, deliveryId: holdId, cancelledAt: null },
     data: { deliveryId: target.id, outletId: outlet.id },
   });
-  if (moved.count !== lines.length) throw new Error("Some of these items were just moved by someone else");
+  if (moved.count !== lines.length) throw new UserError("Some of these items were just moved by someone else");
   await reserveForDelivery(tx, {
     orderId: hold.orderId,
     deliveryId: target.id,
@@ -855,17 +856,17 @@ export async function assignDelivery(deliveryId: string, outletId: string, actor
       outlet: { select: { slug: true } },
     },
   });
-  if (!delivery) throw new Error("Delivery not found");
-  if (delivery.outletId === outletId) throw new Error("It is already with that outlet");
+  if (!delivery) throw new UserError("Delivery not found");
+  if (delivery.outletId === outletId) throw new UserError("It is already with that outlet");
   if (delivery.items.some((i) => i.kind === PRODUCT_KINDS.OUTLET)) {
-    throw new Error("Outlet products can only come from their own outlet");
+    throw new UserError("Outlet products can only come from their own outlet");
   }
 
   const coverage = await coverageFor(delivery.orderId);
   const outlet = coverage
     ? (coverage.local.find((o) => o.id === outletId) ?? coverage.courier.find((o) => o.id === outletId))
     : undefined;
-  if (!outlet) throw new Error(`That outlet doesn't deliver to ${coverage?.pincode ?? "this address"}`);
+  if (!outlet) throw new UserError(`That outlet doesn't deliver to ${coverage?.pincode ?? "this address"}`);
   const mode = coverage!.local.some((o) => o.id === outletId) ? "LOCAL" : "COURIER";
 
   const live = delivery.status !== S.ON_HOLD;
@@ -874,7 +875,7 @@ export async function assignDelivery(deliveryId: string, outletId: string, actor
       // Close it the way a rejection would, so the stock goes back and the
       // lines land on hold; then give them to the chosen outlet.
       const holdId = live ? await closeForOverride(tx, deliveryId, actorId) : deliveryId;
-      if (!holdId) throw new Error("This delivery can't be moved any more");
+      if (!holdId) throw new UserError("This delivery can't be moved any more");
       const lines = await tx.orderItem.findMany({
         where: { deliveryId: holdId, cancelledAt: null },
         select: { id: true, variantId: true, quantity: true, name: true },
@@ -1082,7 +1083,7 @@ export async function expireDeliveryDeadlines(limit = 25) {
 
 /** Before it leaves, the outlet picks who takes it (or changes its mind). */
 export async function assignRider(deliveryId: string, outletId: string, riderId: string) {
-  if (!(await isRiderAt(riderId, outletId))) throw new Error("That person doesn't deliver for this outlet");
+  if (!(await isRiderAt(riderId, outletId))) throw new UserError("That person doesn't deliver for this outlet");
   const won = await prisma.delivery.updateMany({
     where: {
       id: deliveryId,
@@ -1092,7 +1093,7 @@ export async function assignRider(deliveryId: string, outletId: string, riderId:
     },
     data: { riderId },
   });
-  if (won.count === 0) throw new Error("A delivery person can't be chosen for this order now");
+  if (won.count === 0) throw new UserError("A delivery person can't be chosen for this order now");
 }
 
 /** The rider picked it up and is on the way. */
@@ -1212,9 +1213,9 @@ export async function createCodQr(
     where: { id: deliveryId, riderId, status: S.OUT_FOR_DELIVERY },
     select: COD_ONLINE_SELECT,
   });
-  if (!delivery) throw new Error("This delivery isn't with you any more");
+  if (!delivery) throw new UserError("This delivery isn't with you any more");
   const due = await codDuePaise(deliveryId);
-  if (due <= 0) throw new Error("Nothing to collect on this one");
+  if (due <= 0) throw new UserError("Nothing to collect on this one");
 
   if (delivery.codLinkId) await closeLink(delivery.codLinkId);
   if ((await codPaidOnline(delivery, due)).paid) {
@@ -1255,7 +1256,7 @@ export async function codOnlineStatus(deliveryId: string, riderId: string): Prom
     where: { id: deliveryId, riderId, status: S.OUT_FOR_DELIVERY },
     select: { codQrId: true, codLinkId: true },
   });
-  if (!delivery) throw new Error("This delivery isn't with you any more");
+  if (!delivery) throw new UserError("This delivery isn't with you any more");
   const due = await codDuePaise(deliveryId);
   if (due <= 0) return { paid: true };
   return { paid: (await codPaidOnline(delivery, due)).paid };
@@ -1272,14 +1273,14 @@ export async function createCodPaymentLink(deliveryId: string, riderId: string) 
     where: { id: deliveryId, riderId, status: S.OUT_FOR_DELIVERY },
     select: COD_ONLINE_SELECT,
   });
-  if (!delivery) throw new Error("This delivery isn't with you any more");
+  if (!delivery) throw new UserError("This delivery isn't with you any more");
   const due = await codDuePaise(deliveryId);
-  if (due <= 0) throw new Error("Nothing to collect on this one");
+  if (due <= 0) throw new UserError("Nothing to collect on this one");
 
   if (delivery.codQrId) {
     await closeQr(delivery.codQrId);
     if ((await codPaidOnline({ codQrId: delivery.codQrId, codLinkId: null }, due)).paid) {
-      throw new Error("Already paid by QR. Mark it delivered.");
+      throw new UserError("Already paid by QR. Mark it delivered.");
     }
   }
 
@@ -1330,7 +1331,7 @@ export async function completeDelivery(input: {
     where: { id: input.deliveryId, riderId: input.riderId, status: S.OUT_FOR_DELIVERY },
     select: { id: true, orderId: true, otp: true, otpTries: true, outletId: true, codLinkId: true, codQrId: true },
   });
-  if (!delivery) throw new Error("This delivery isn't with you any more");
+  if (!delivery) throw new UserError("This delivery isn't with you any more");
 
   if (input.otp !== undefined) {
     // Spend the try before comparing, atomically, so parallel guesses can't
@@ -1339,22 +1340,22 @@ export async function completeDelivery(input: {
       where: { id: delivery.id, otpTries: { lt: DELIVERY_OTP_MAX_TRIES } },
       data: { otpTries: { increment: 1 } },
     });
-    if (tried.count === 0) throw new Error("Too many wrong OTPs. Hand it over with a photo instead.");
+    if (tried.count === 0) throw new UserError("Too many wrong OTPs. Hand it over with a photo instead.");
     if (!delivery.otp || !otpMatches(input.otp, delivery.otp)) {
       const left = DELIVERY_OTP_MAX_TRIES - delivery.otpTries - 1;
-      throw new Error(left > 0 ? `That OTP isn't right. ${left} tries left.` : "That OTP isn't right. Use a photo instead.");
+      throw new UserError(left > 0 ? `That OTP isn't right. ${left} tries left.` : "That OTP isn't right. Use a photo instead.");
     }
   } else if (!input.proof?.photo.startsWith("proofs/") || input.proof.photo.includes("..") || !input.proof.note.trim()) {
-    throw new Error("Enter the customer's OTP, or add a photo and say why");
+    throw new UserError("Enter the customer's OTP, or add a photo and say why");
   }
 
   const due = await codDuePaise(delivery.id);
-  if (due > 0 && !input.cod) throw new Error(`Collect ₹${(due / 100).toLocaleString("en-IN")} first`);
+  if (due > 0 && !input.cod) throw new UserError(`Collect ₹${(due / 100).toLocaleString("en-IN")} first`);
   let upiOrderId: string | undefined;
   if (due > 0 && input.cod === "UPI") {
     // Paid by the doorstep QR or the texted link, as Cashfree reports it.
     const online = await codPaidOnline(delivery, due);
-    if (!online.paid) throw new Error("The online payment hasn't come through yet");
+    if (!online.paid) throw new UserError("The online payment hasn't come through yet");
     upiOrderId = online.gatewayOrderId;
   }
   // A QR or link went out: if the customer paid it, recording cash as well
@@ -1365,7 +1366,7 @@ export async function completeDelivery(input: {
     (delivery.codQrId || delivery.codLinkId) &&
     (await codPaidOnline(delivery, due)).paid
   ) {
-    throw new Error("The customer already paid online. Choose Online, not Cash.");
+    throw new UserError("The customer already paid online. Choose Online, not Cash.");
   }
 
   await prisma.$transaction(async (tx) => {
@@ -1380,7 +1381,7 @@ export async function completeDelivery(input: {
           : {}),
       },
     });
-    if (won.count === 0) throw new Error("Someone else just updated this order");
+    if (won.count === 0) throw new UserError("Someone else just updated this order");
     if (due > 0) {
       await tx.cashCollection.create({
         data: {
@@ -1423,7 +1424,7 @@ export async function failDelivery(
     where: { id: deliveryId, ...scope, status: { in: [S.OUT_FOR_DELIVERY, S.SHIPPED] } },
     data: { status: S.DELIVERY_FAILED, failReason: reason, otp: null },
   });
-  if (won.count === 0) throw new Error("This delivery isn't on the road any more");
+  if (won.count === 0) throw new UserError("This delivery isn't on the road any more");
   const d = await prisma.delivery.findUniqueOrThrow({
     where: { id: deliveryId },
     select: {
@@ -1463,7 +1464,7 @@ export async function returnFailedDelivery(deliveryId: string, outletId: string,
     where: { id: deliveryId, outletId, status: S.DELIVERY_FAILED },
     select: { failReason: true },
   });
-  if (!d) throw new Error("Only a failed delivery can be taken back");
+  if (!d) throw new UserError("Only a failed delivery can be taken back");
   const done = await cancelDelivery(
     deliveryId,
     `Returned to the nursery (${d.failReason ?? "delivery failed"})`,
@@ -1471,7 +1472,7 @@ export async function returnFailedDelivery(deliveryId: string, outletId: string,
     true,
     [S.DELIVERY_FAILED]
   );
-  if (!done) throw new Error("Someone else just updated this order");
+  if (!done) throw new UserError("Someone else just updated this order");
 }
 
 /** The outlet counted a rider's cash in. Returns how many drops it covered. */

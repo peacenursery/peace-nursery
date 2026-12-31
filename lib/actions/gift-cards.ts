@@ -23,6 +23,7 @@ import {
   stripNullBytes,
 } from "@/lib/validation";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
+import { UserError } from "@/lib/user-error";
 
 const giftCardCodeSchema = z
   .string({ message: "A gift card code is required" })
@@ -199,7 +200,7 @@ export async function checkGiftCard(code: string): Promise<{
       GIFT_CARD_ATTEMPT_WINDOW_MS
     )
   ) {
-    throw new Error("Too many gift card attempts — please try again in a minute");
+    throw new UserError("Too many gift card attempts — please try again in a minute");
   }
 
   // One wording for bad shape and unknown/unusable cards — distinguishing

@@ -7,6 +7,7 @@ import type { PaginationParams, PaginatedResult } from "@/lib/types";
 import { ADMIN_ITEMS_PER_PAGE } from "@/lib/constants";
 import { requirePermission } from "@/lib/auth-guard";
 import { addressSchema, addressUpdateSchema, idSchema, parseOrThrow, profileSchema } from "@/lib/validation";
+import { UserError } from "@/lib/user-error";
 
 export async function getCurrentUser() {
   const session = await auth();
@@ -81,7 +82,7 @@ export async function updateUserProfile(data: {
   image?: string;
 }) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
 
   // Parsed into an explicit set of fields rather than spread. `data` came
   // straight off the wire and went straight into prisma.user.update, so any
@@ -120,7 +121,7 @@ export async function createAddress(data: {
   isDefault?: boolean;
 }) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
 
   // Same reasoning as updateUserProfile: parsed into named fields, never
   // spread. This also turns a missing required field into "Name is required"
@@ -162,7 +163,7 @@ export async function updateAddress(id: string, data: {
   isDefault?: boolean;
 }) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
 
   const addressId = parseOrThrow(idSchema, id);
   const fields = parseOrThrow(addressUpdateSchema, data ?? {});
@@ -181,7 +182,7 @@ export async function updateAddress(id: string, data: {
     }
     return updated;
   });
-  if (result.count === 0) throw new Error("Address not found");
+  if (result.count === 0) throw new UserError("Address not found");
 
   const address = await prisma.address.findUniqueOrThrow({ where: { id: addressId } });
 
@@ -191,13 +192,13 @@ export async function updateAddress(id: string, data: {
 
 export async function deleteAddress(id: string) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
 
   const addressId = parseOrThrow(idSchema, id);
   const result = await prisma.address.deleteMany({
     where: { id: addressId, userId: session.user.id },
   });
-  if (result.count === 0) throw new Error("Address not found");
+  if (result.count === 0) throw new UserError("Address not found");
 
   revalidatePath("/account");
 }

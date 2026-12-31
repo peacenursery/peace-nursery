@@ -15,6 +15,7 @@ import { MEDIA_FOLDERS } from "@/lib/constants";
 import { hourLabel } from "@/lib/datetime";
 import { ScaledPreview } from "@/components/admin/scaled-preview";
 import { StoreHeader } from "@/components/customer/store-header";
+import { errorText } from "@/lib/user-error";
 
 type Profile = {
   name: string;
@@ -54,7 +55,7 @@ export function OutletProfileForm({
         toast.success("Store profile saved");
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save");
+        toast.error(errorText(error, "Could not save"));
       }
     });
   }

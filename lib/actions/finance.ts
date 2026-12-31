@@ -9,6 +9,8 @@ import { idSchema, optionalTextSchema, parseOrThrow, textSchema } from "@/lib/va
 import { adjustOutletLedger, markWithdrawalPaid, rejectWithdrawal } from "@/lib/settlement";
 import { toPaise } from "@/lib/commerce/money";
 import { WITHDRAWAL_METHODS } from "@/lib/constants";
+import { refuseOwnShop } from "@/lib/outlet-guard";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Finance: what Peace Nursery takes per category, corrections to a
@@ -30,7 +32,7 @@ export async function setCategoryCommission(input: { categoryId: string; percent
     where: { id: data.categoryId },
     select: { ownerOutletId: true, commissionRate: true },
   });
-  if (!before || before.ownerOutletId) throw new Error("Only platform categories carry a commission");
+  if (!before || before.ownerOutletId) throw new UserError("Only platform categories carry a commission");
   await prisma.category.update({ where: { id: data.categoryId }, data: { commissionRate: data.percent } });
   await recordAudit({
     action: "UPDATED",
@@ -52,6 +54,7 @@ const adjustSchema = z.object({
 export async function adjustOutletBalance(input: { outletId: string; amount: number; note: string }) {
   const session = await requirePermission("finance", "update");
   const data = parseOrThrow(adjustSchema, input);
+  await refuseOwnShop(session.user.id, data.outletId);
   const entry = await adjustOutletLedger({
     outletId: data.outletId,
     amountPaise: toPaise(data.amount),
@@ -75,10 +78,16 @@ const paySchema = z.object({
   note: optionalTextSchema(300).optional(),
 });
 
+async function refuseOwnRequest(userId: string, requestId: string) {
+  const request = await prisma.withdrawalRequest.findUnique({ where: { id: requestId }, select: { outletId: true } });
+  await refuseOwnShop(userId, request?.outletId);
+}
+
 /** Record that a partner's withdrawal was paid offline. Writes the wallet debit. */
 export async function payWithdrawal(input: { requestId: string; method: string; reference: string; note?: string }) {
   const session = await requirePermission("finance", "update");
   const data = parseOrThrow(paySchema, input);
+  await refuseOwnRequest(session.user.id, data.requestId);
   const paid = await markWithdrawalPaid({
     requestId: data.requestId,
     method: data.method,
@@ -108,6 +117,7 @@ const rejectSchema = z.object({ requestId: idSchema, reason: textSchema(300, "Re
 export async function declineWithdrawal(input: { requestId: string; reason: string }) {
   const session = await requirePermission("finance", "update");
   const data = parseOrThrow(rejectSchema, input);
+  await refuseOwnRequest(session.user.id, data.requestId);
   const req = await rejectWithdrawal({ requestId: data.requestId, reason: data.reason, actorId: session.user!.id! });
   await recordAudit({
     action: "WITHDRAWAL_REJECTED",

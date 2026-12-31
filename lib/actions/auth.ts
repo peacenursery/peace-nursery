@@ -3,6 +3,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { landingFor } from "@/lib/auth-guard";
 import { prisma } from "@/lib/prisma";
@@ -11,9 +12,10 @@ import { auth } from "@/lib/auth";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { endAllSessions, startSession } from "@/lib/session";
 import { CodeError, checkSignInCode, sendSignInCode, type Target } from "@/lib/sign-in-codes";
+import { createNotification } from "@/lib/notify";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { safeNext } from "@/lib/constants";
-import { emailSchema, parseOrError, stripNullBytes } from "@/lib/validation";
+import { parseOrError, signInCodeSchema, signInIdSchema, stripNullBytes } from "@/lib/validation";
 
 /**
  * Sign-in, sign-up and passwords. One field takes an email or an Indian
@@ -24,33 +26,10 @@ import { emailSchema, parseOrError, stripNullBytes } from "@/lib/validation";
 
 export type AuthResult = { ok: true } | { ok: false; error: string };
 
-const identifierSchema = z
-  .string({ message: "Enter your email or mobile number" })
-  .transform(stripNullBytes)
-  .transform((s) => s.trim())
-  .transform((s, ctx): Target => {
-    if (s.includes("@")) {
-      const email = emailSchema.safeParse(s);
-      if (email.success) return { email: email.data.toLowerCase() };
-    } else {
-      // Indian mobiles only: also shuts out SMS-pumping to premium numbers.
-      const digits = s.replace(/[\s\-()]/g, "");
-      const match = /^(?:\+?91|0)?([6-9]\d{9})$/.exec(digits);
-      if (match) return { phone: `+91${match[1]}` };
-    }
-    ctx.addIssue({ code: "custom", message: "Enter a valid email or 10-digit Indian mobile number" });
-    return z.NEVER;
-  });
-
 const passwordSchema = z
   .string({ message: "Enter a password" })
   .min(8, "Use at least 8 characters")
   .max(72, "Use at most 72 characters");
-
-const codeSchema = z
-  .string({ message: "Enter the code" })
-  .trim()
-  .regex(/^\d{6}$/, "The code is 6 digits");
 
 const nameSchema = z
   .string()
@@ -112,7 +91,7 @@ const failed = (error: unknown): AuthResult => {
 };
 
 export async function sendCode(identifier: string): Promise<AuthResult> {
-  const parsed = parseOrError(identifierSchema, identifier);
+  const parsed = parseOrError(signInIdSchema, identifier);
   if (!parsed.success) return { ok: false, error: parsed.error };
   try {
     await sendSignInCode(parsed.data, await clientKey());
@@ -124,9 +103,9 @@ export async function sendCode(identifier: string): Promise<AuthResult> {
 
 /** Confirms a sign-in code or a new account's verification code. */
 export async function verifyCode(identifier: string, code: string, next: string): Promise<AuthResult> {
-  const id = parseOrError(identifierSchema, identifier);
+  const id = parseOrError(signInIdSchema, identifier);
   if (!id.success) return { ok: false, error: id.error };
-  const token = parseOrError(codeSchema, code);
+  const token = parseOrError(signInCodeSchema, code);
   if (!token.success) return { ok: false, error: token.error };
   if (!rateLimit(`verify-ip:${await clientKey()}`, 30, 15 * 60_000)) {
     return { ok: false, error: "Too many attempts. Please wait a few minutes and try again." };
@@ -159,7 +138,7 @@ export async function signInWithFirebasePhone(idToken: string, next: string): Pr
 }
 
 export async function signInWithPassword(identifier: string, password: string, next: string): Promise<AuthResult> {
-  const id = parseOrError(identifierSchema, identifier);
+  const id = parseOrError(signInIdSchema, identifier);
   if (!id.success) return { ok: false, error: id.error };
   if (typeof password !== "string" || !password || password.length > 200) {
     return { ok: false, error: "Enter your password" };
@@ -175,11 +154,82 @@ export async function signInWithPassword(identifier: string, password: string, n
   return signInAndLand(user.id, next);
 }
 
+const TAKEN =
+  "That already opens a different Peace Nursery account. Sign in with it to use that one, or write to us and we'll help you join them.";
+
+/** The signed-in person and the email or mobile they want to add, or why not. */
+async function linkTarget(kind: "email" | "phone", identifier: string) {
+  const session = await auth();
+  if (!session) return { error: "Your session has ended. Sign in again." };
+  const id = parseOrError(signInIdSchema, identifier);
+  if (!id.success) return { error: id.error };
+  if (!(kind in id.data)) return { error: kind === "email" ? "Enter an email" : "Enter a 10-digit Indian mobile number" };
+  const me = await prisma.user.findUniqueOrThrow({ where: { id: session.user.id }, select: { id: true, email: true, loginPhone: true } });
+  // Adding only: swapping the one they have would lock the real owner out.
+  if (kind === "email" ? me.email : me.loginPhone) return { error: "This account already has one." };
+  return { userId: me.id, target: id.data };
+}
+
+/** Adding a second way to sign in: sends the code that proves it's theirs. */
+export async function sendLinkCode(kind: "email" | "phone", identifier: string): Promise<AuthResult> {
+  const link = await linkTarget(kind, identifier);
+  if (link.error !== undefined) return { ok: false, error: link.error };
+  try {
+    await sendSignInCode(link.target, await clientKey());
+    return { ok: true };
+  } catch (error) {
+    return failed(error);
+  }
+}
+
+/**
+ * Confirms that code and adds it, so either one opens this account. If it
+ * already opens another account we stop: joining two accounts' orders and
+ * roles is never done silently. Said only after the code, so this can't be
+ * used to find out who has an account.
+ */
+export async function linkSignIn(kind: "email" | "phone", identifier: string, code: string): Promise<AuthResult> {
+  const link = await linkTarget(kind, identifier);
+  if (link.error !== undefined) return { ok: false, error: link.error };
+  const token = parseOrError(signInCodeSchema, code);
+  if (!token.success) return { ok: false, error: token.error };
+  if (!rateLimit(`verify-ip:${await clientKey()}`, 30, 15 * 60_000)) {
+    return { ok: false, error: "Too many attempts. Please wait a few minutes and try again." };
+  }
+  const { target, userId } = link;
+  try {
+    await checkSignInCode(target, token.data);
+  } catch (error) {
+    return failed(error);
+  }
+  if (await findByTarget(target)) return { ok: false, error: TAKEN };
+  try {
+    if ("email" in target) {
+      await prisma.user.updateMany({ where: { id: userId, email: null }, data: { email: target.email, emailVerified: new Date() } });
+    } else {
+      await prisma.user.updateMany({ where: { id: userId, loginPhone: null }, data: { loginPhone: target.phone } });
+      await prisma.user.updateMany({ where: { id: userId, phone: null }, data: { phone: target.phone.slice(3) } });
+    }
+  } catch (error) {
+    if ((error as { code?: string }).code === "P2002") return { ok: false, error: TAKEN };
+    throw error;
+  }
+  await createNotification({
+    userId,
+    type: "SYSTEM",
+    title: "A new way to sign in was added",
+    message: `${"email" in target ? target.email : target.phone} now opens your account. If this wasn't you, write to us straight away.`,
+    link: "/account",
+  });
+  revalidatePath("/account");
+  return { ok: true };
+}
+
 /** Sends the verification code for a new account; verifyCode finishes it. */
 export async function signUp(input: { name: string; identifier: string; password: string }): Promise<AuthResult> {
   const name = parseOrError(nameSchema, input.name);
   if (!name.success) return { ok: false, error: name.error };
-  const id = parseOrError(identifierSchema, input.identifier);
+  const id = parseOrError(signInIdSchema, input.identifier);
   if (!id.success) return { ok: false, error: id.error };
   const password = parseOrError(passwordSchema, input.password);
   if (!password.success) return { ok: false, error: password.error };

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { requestRuleApproval, decideRuleApproval } from "@/lib/actions/rules";
+import { errorText } from "@/lib/user-error";
 
 export interface ApprovalRow {
   id: string;
@@ -60,7 +61,7 @@ export function RuleApprovalPanel({
         setNote("");
         router.refresh();
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not request approval");
+        toast.error(errorText(e, "Could not request approval"));
       }
     });
   }
@@ -74,7 +75,7 @@ export function RuleApprovalPanel({
         setNote("");
         router.refresh();
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not record that");
+        toast.error(errorText(e, "Could not record that"));
       }
     });
   }

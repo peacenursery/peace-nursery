@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { Switch } from "@/components/ui/switch";
 import { requestAreaChange, setDeliveryFees, setOutletCod } from "@/lib/actions/outlet";
+import { errorText } from "@/lib/user-error";
 
 /**
  * Ask for a new delivery area or a change to one. It takes effect once the
@@ -47,7 +48,7 @@ export function AreaRequestForm({
         close?.();
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not send the request");
+        toast.error(errorText(error, "Could not send the request"));
       }
     });
   }
@@ -106,7 +107,7 @@ export function DeliveryFeesForm({ slug, fee, freeAbove }: { slug: string; fee: 
         toast.success("Delivery fees saved");
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save the fees");
+        toast.error(errorText(error, "Could not save the fees"));
       }
     });
   }
@@ -146,7 +147,7 @@ export function CodSwitch({ slug, enabled }: { slug: string; enabled: boolean })
               toast.success(checked ? "Cash on delivery on" : "Cash on delivery off");
               router.refresh();
             } catch (error) {
-              toast.error(error instanceof Error ? error.message : "Could not save");
+              toast.error(errorText(error, "Could not save"));
             }
           })
         }

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AccountNav } from "@/components/customer/account-nav";
 import { auth } from "@/lib/auth";
+import { panelsFor } from "@/lib/panels";
 import { getPlantsDueCount } from "@/lib/actions/plants";
 
 /**
@@ -19,7 +20,7 @@ export default async function AccountLayout({
   const session = await auth();
   if (!session?.user) redirect("/auth/login");
 
-  const plantsDue = await getPlantsDueCount();
+  const [plantsDue, panels] = await Promise.all([getPlantsDueCount(), panelsFor(session.user.id)]);
 
   return (
     <div className="pn-container pn-section-tight">
@@ -31,6 +32,7 @@ export default async function AccountLayout({
             image: session.user.image ?? null,
           }}
           plantsDue={plantsDue}
+          work={panels.filter((p) => p.kind !== "shop")}
         />
 
         {/* `pn-account` sets page titles at page size, not display size. */}

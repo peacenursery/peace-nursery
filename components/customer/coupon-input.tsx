@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tag, X } from "lucide-react";
 import { ButtonSpinner } from "@/components/ui/loaders";
+import { errorText } from "@/lib/user-error";
 
 export type CouponOffer = { code: string; description: string; discount: number };
 
@@ -64,7 +65,7 @@ export function CouponInput({
           setError(dropped?.reason ?? "That code doesn't work on this cart.");
         }
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not check that code");
+        setError(errorText(e, "Could not check that code"));
       }
     });
   }

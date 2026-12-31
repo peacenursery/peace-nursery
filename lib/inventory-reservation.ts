@@ -6,6 +6,7 @@ import { RESERVATION_TIMEOUT_MINUTES } from "@/lib/constants";
 import { notifyOutletTeam, notifyStaff } from "@/lib/notify";
 import { releaseOrderBenefits } from "@/lib/order-status";
 import { closeUnpaidCheckout } from "@/lib/confirm-payment";
+import { UserError } from "@/lib/user-error";
 
 type TxClient = Prisma.TransactionClient;
 
@@ -151,7 +152,7 @@ export async function reserveOrderInventory(
     }
 
     if (!reserved) {
-      throw new Error(
+      throw new UserError(
         item.sources.length === 0
           ? `${item.productName} doesn't deliver to this address`
           : `${item.productName} is out of stock`

@@ -25,11 +25,9 @@ import {
 } from "@/lib/validation";
 import { guardInput } from "@/lib/validation/request-guard";
 import { rerouteOutletOffers } from "@/lib/deliveries";
-import { formatINR, toPaise } from "@/lib/commerce/money";
 import {
   ASSIGNABLE_OUTLET_ROLES,
   CHANGE_REQUEST_KINDS,
-  DELIVERY_STATUSES as S,
   MAX_COMMISSION_PERCENT,
   MIN_OFFERED_COMMISSION_PERCENT,
   SITE_URL,
@@ -41,6 +39,8 @@ import {
   productContentSchema,
   type ProductContent,
 } from "@/lib/outlet-products";
+import { endMembership } from "@/lib/team";
+import { UserError } from "@/lib/user-error";
 
 /**
  * The outlet panel's writes (docs/MARKETPLACE_PLAN.md §9.3).
@@ -104,17 +104,17 @@ const applySchema = z
  */
 export async function applyForOutlet(input: z.input<typeof applySchema>) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Unauthorized: sign-in required");
+  if (!session?.user?.id) throw new UserError("Unauthorized: sign-in required");
   const userId = session.user.id;
   const fields = guardInput(applySchema, input ?? {});
 
   if (!rateLimit(`applyOutlet:${userKey(userId)}`, 3, 60 * 60 * 1000)) {
-    throw new Error("Too many applications — please try again later");
+    throw new UserError("Too many applications — please try again later");
   }
   const pending = await prisma.membership.count({
     where: { userId, role: { slug: "OUTLET_OWNER" }, outlet: { status: "APPLIED" } },
   });
-  if (pending > 0) throw new Error("You already have an application waiting for review");
+  if (pending > 0) throw new UserError("You already have an application waiting for review");
 
   const owner = await prisma.role.findUniqueOrThrow({ where: { slug: "OUTLET_OWNER" } });
   const base = slugify(fields.name) || "nursery";
@@ -207,13 +207,13 @@ async function checkCategories(outletId: string, content: ProductContent) {
     where: { id: content.platformCategoryId, ownerOutletId: null, isActive: true },
     select: { id: true },
   });
-  if (!platform) throw new Error("Choose a shop category");
+  if (!platform) throw new UserError("Choose a shop category");
   if (content.outletCategoryId) {
     const own = await prisma.category.findFirst({
       where: { id: content.outletCategoryId, ownerOutletId: outletId },
       select: { id: true },
     });
-    if (!own) throw new Error("That store category does not belong to this outlet");
+    if (!own) throw new UserError("That store category does not belong to this outlet");
   }
 }
 
@@ -329,7 +329,7 @@ export async function updateOutletProduct(
     where: { id, ownerOutletId: access.outlet.id, kind: "OUTLET" },
     select: { id: true, status: true, slug: true },
   });
-  if (!product) throw new Error("Product not found");
+  if (!product) throw new UserError("Product not found");
 
   if (product.status === "PUBLISHED") {
     // One open edit per product: a newer edit replaces the older one rather
@@ -413,7 +413,7 @@ export async function setOutletProductPrice(
     },
     select: { id: true, price: true, comparePrice: true, productId: true, product: { select: { slug: true } } },
   });
-  if (!variant) throw new Error("Variant not found");
+  if (!variant) throw new UserError("Variant not found");
 
   await prisma.productVariant.update({
     where: { id: variant.id },
@@ -452,7 +452,7 @@ export async function proposeOutletCommission(slug: string, productId: string, p
     where: { id, ownerOutletId: access.outlet.id, kind: "OUTLET" },
     select: { id: true, name: true, status: true, proposedCommissionPercent: true },
   });
-  if (!product) throw new Error("Product not found");
+  if (!product) throw new UserError("Product not found");
 
   if (product.status !== "PUBLISHED") {
     await prisma.product.update({ where: { id: product.id }, data: { proposedCommissionPercent: offer } });
@@ -500,7 +500,7 @@ export async function addOutletVariant(
     where: { id, ownerOutletId: access.outlet.id, kind: "OUTLET" },
     select: { id: true, slug: true, name: true, status: true, _count: { select: { variants: true } } },
   });
-  if (!product) throw new Error("Product not found");
+  if (!product) throw new UserError("Product not found");
 
   const variant = await prisma.productVariant.create({
     data: {
@@ -589,7 +589,7 @@ export async function saveListing(slug: string, input: z.input<typeof listingSch
     where: { id: fields.variantId, isActive: true, isBundle: false, product: { kind: "PLATFORM", status: "PUBLISHED" } },
     select: { id: true, name: true, product: { select: { name: true } } },
   });
-  if (!variant) throw new Error("That product is not in the platform catalogue");
+  if (!variant) throw new UserError("That product is not in the platform catalogue");
 
   const existing = await prisma.inventory.findUnique({
     where: { variantId_outletId: { variantId: variant.id, outletId: access.outlet.id } },
@@ -679,8 +679,8 @@ export async function setOutletStock(slug: string, variantId: string, shelf: num
   const row = await prisma.inventory.findUnique({
     where: { variantId_outletId: { variantId: id, outletId: access.outlet.id } },
   });
-  if (!row) throw new Error("This outlet does not stock that item");
-  if (seen !== undefined && seen !== row.available) throw new Error(recount);
+  if (!row) throw new UserError("This outlet does not stock that item");
+  if (seen !== undefined && seen !== row.available) throw new UserError(recount);
 
   const held = row.reserved + ((await committedStock(access.outlet.id, [id])).get(id) ?? 0);
   const free = shelfToFree(count, held);
@@ -690,7 +690,7 @@ export async function setOutletStock(slug: string, variantId: string, shelf: num
     where: { id: row.id, available: row.available, reserved: row.reserved },
     data: { available: free, confirmedAt: new Date() },
   });
-  if (won.count === 0) throw new Error(recount);
+  if (won.count === 0) throw new UserError(recount);
   const delta = free - row.available;
   await logStock(prisma, [{ outletId: access.outlet.id, variantId: id, change: delta, kind: STOCK_MOVE_KINDS.COUNT, userId: access.userId }]);
   await recordAudit({
@@ -760,7 +760,7 @@ export async function requestAreaChange(
       where: { id: guardInput(idSchema, areaId), outletId: access.outlet.id },
       select: { id: true },
     });
-    if (!area) throw new Error("Area not found");
+    if (!area) throw new UserError("Area not found");
     targetId = area.id;
   }
 
@@ -903,7 +903,7 @@ export async function setProductCod(slug: string, variantId: string, enabled: bo
     where: { outletId: access.outlet.id, variantId: id },
     data: { codEnabled },
   });
-  if (won.count === 0) throw new Error("You don't stock that product");
+  if (won.count === 0) throw new UserError("You don't stock that product");
   await recordAudit({
     action: "UPDATED",
     resource: "outlet_product_cod",
@@ -991,8 +991,8 @@ export async function importOutletStockCsv(slug: string, csv: string, apply: boo
   const iSku = col("sku");
   const iCount = col("on_the_shelf");
   const iCod = col("cod");
-  if (iSku < 0 || iCount < 0) throw new Error("The file needs the sku and on_the_shelf columns. Download the CSV and edit that.");
-  if (rows.length > STOCK_IMPORT_MAX_ROWS) throw new Error(`At most ${STOCK_IMPORT_MAX_ROWS} rows at a time`);
+  if (iSku < 0 || iCount < 0) throw new UserError("The file needs the sku and on_the_shelf columns. Download the CSV and edit that.");
+  if (rows.length > STOCK_IMPORT_MAX_ROWS) throw new UserError(`At most ${STOCK_IMPORT_MAX_ROWS} rows at a time`);
 
   const lines = await prisma.inventory.findMany({
     where: { outletId: access.outlet.id },
@@ -1092,7 +1092,7 @@ const mobileSchema = z
 /** The number the signed-in user proved at sign-in; an invite is theirs only if it went to it. */
 async function signedInPhone() {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Unauthorized: sign-in required");
+  if (!session?.user?.id) throw new UserError("Unauthorized: sign-in required");
   const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { loginPhone: true } });
   return { userId: session.user.id, phone: user?.loginPhone ?? null };
 }
@@ -1108,7 +1108,7 @@ export async function inviteTeamMember(slug: string, mobile: string, roleSlug: s
   const access = await requireOutlet(slug, "outlet_team", "manage");
   // Each invite is a paid WhatsApp template from our business number.
   if (!rateLimit(`invite:${access.outlet.id}`, 20, 24 * 60 * 60_000)) {
-    throw new Error("That's a lot of invites for one day. Try again tomorrow, or ask Peace Nursery support.");
+    throw new UserError("That's a lot of invites for one day. Try again tomorrow, or ask Peace Nursery support.");
   }
   const phone = guardInput(mobileSchema, mobile);
   const role = guardInput(z.enum(ASSIGNABLE_OUTLET_ROLES), roleSlug);
@@ -1139,7 +1139,7 @@ export async function revokeInvite(slug: string, inviteId: string) {
   const { count } = await prisma.outletInvite.deleteMany({
     where: { id, outletId: access.outlet.id, acceptedAt: null },
   });
-  if (count === 0) throw new Error("Invite not found");
+  if (count === 0) throw new UserError("Invite not found");
   refresh(slug);
   return { ok: true };
 }
@@ -1151,14 +1151,14 @@ export async function revokeInvite(slug: string, inviteId: string) {
  */
 export async function acceptOutletInvite(inviteId: string) {
   const { userId, phone } = await signedInPhone();
-  if (!phone) throw new Error("Invite not found");
+  if (!phone) throw new UserError("Invite not found");
   const id = guardInput(idSchema, inviteId);
 
   const invite = await prisma.outletInvite.findFirst({
     where: { id, phone, acceptedAt: null, expiresAt: { gt: new Date() } },
     select: { id: true, outletId: true, roleId: true, outlet: { select: { slug: true } } },
   });
-  if (!invite) throw new Error("Invite not found");
+  if (!invite) throw new UserError("Invite not found");
 
   await prisma.$transaction([
     prisma.membership.upsert({
@@ -1187,59 +1187,10 @@ export async function declineOutletInvite(inviteId: string) {
   return { ok: true };
 }
 
-/**
- * Remove a team member. An outlet always keeps at least one owner. Someone
- * with a delivery on the road, a failed one not back, or cash not handed in
- * stays until that's settled; deliveries they were assigned but hadn't taken
- * out go back to needing a rider.
- */
+/** Remove a team member (lib/team.ts says when that has to wait). */
 export async function removeTeamMember(slug: string, membershipId: string) {
   const access = await requireOutlet(slug, "outlet_team", "manage");
-  const id = guardInput(idSchema, membershipId);
-
-  const membership = await prisma.membership.findFirst({
-    where: { id, outletId: access.outlet.id },
-    select: { id: true, userId: true, role: { select: { slug: true } } },
-  });
-  if (!membership) throw new Error("Member not found");
-  if (membership.role.slug === "OUTLET_OWNER") {
-    const owners = await prisma.membership.count({
-      where: { outletId: access.outlet.id, role: { slug: "OUTLET_OWNER" } },
-    });
-    if (owners <= 1) throw new Error("An outlet needs at least one owner");
-  }
-
-  // Not while they have plants or cash of ours: those have to come back first.
-  const outletId = access.outlet.id;
-  const [out, failed, cash] = await Promise.all([
-    prisma.delivery.count({ where: { outletId, riderId: membership.userId, status: S.OUT_FOR_DELIVERY } }),
-    prisma.delivery.count({ where: { outletId, riderId: membership.userId, status: S.DELIVERY_FAILED } }),
-    prisma.cashCollection.aggregate({
-      where: { outletId, riderId: membership.userId, mode: "CASH", depositedAt: null },
-      _sum: { amount: true },
-    }),
-  ]);
-  const cashPaise = toPaise(Number(cash._sum.amount ?? 0));
-  const open = [
-    out && `${out} ${out === 1 ? "delivery" : "deliveries"} out`,
-    failed && `${failed} failed ${failed === 1 ? "delivery" : "deliveries"} not brought back`,
-    cashPaise && `${formatINR(cashPaise)} cash not handed in`,
-  ].filter(Boolean);
-  if (open.length) throw new Error(`Can't remove them yet: ${open.join(", ")}. Settle that first.`);
-
-  // Deliveries they were going to take, not yet out: back to "needs a rider".
-  const { count: unassigned } = await prisma.delivery.updateMany({
-    where: { outletId, riderId: membership.userId, status: { in: [S.ACCEPTED, S.PREPARING, S.READY] } },
-    data: { riderId: null },
-  });
-  await prisma.membership.delete({ where: { id: membership.id } });
-  await recordAudit({
-    action: "DELETED",
-    resource: "membership",
-    resourceId: access.outlet.id,
-    oldData: { userId: membership.userId, role: membership.role.slug },
-    newData: { unassignedDeliveries: unassigned },
-  });
+  const { unassigned } = await endMembership(guardInput(idSchema, membershipId), access.outlet.id);
   refresh(slug);
   return { ok: true, unassigned };
 }

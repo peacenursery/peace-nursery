@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { hasPermission } from "@/lib/auth-guard";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Outlet-panel authorization (docs/MARKETPLACE_PLAN.md §3).
@@ -79,15 +80,15 @@ export async function requireOutlet(
   action: string
 ): Promise<OutletAccess> {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Unauthorized: sign-in required");
+  if (!session?.user?.id) throw new UserError("Unauthorized: sign-in required");
   if (typeof slug !== "string" || !/^[a-z0-9-]{1,80}$/.test(slug)) {
-    throw new Error("Unauthorized: outlet not found");
+    throw new UserError("Unauthorized: outlet not found");
   }
 
   const access = await loadAccess(session.user.id, slug);
-  if (!access) throw new Error("Unauthorized: outlet not found");
+  if (!access) throw new UserError("Unauthorized: outlet not found");
   if (!access.permissions.has(`${resource}:${action}`)) {
-    throw new Error(`Unauthorized: this account cannot ${action} ${resource}`);
+    throw new UserError(`Unauthorized: this account cannot ${action} ${resource}`);
   }
   // Reaching people outside the outlet — inviting a team (a WhatsApp message
   // from our sender) or offering customers a coupon — waits until Peace
@@ -96,7 +97,7 @@ export async function requireOutlet(
   // stock and earnings stay open: a suspended outlet still finishes and gets
   // paid for what it already took.
   if (NEEDS_ACTIVE_OUTLET.has(resource) && access.outlet.status !== "ACTIVE") {
-    throw new Error("Unauthorized: this works once Peace Nursery has approved the outlet");
+    throw new UserError("Unauthorized: this works once Peace Nursery has approved the outlet");
   }
   return access;
 }
@@ -109,12 +110,23 @@ const NEEDS_ACTIVE_OUTLET = new Set(["outlet_team", "outlet_coupon"]);
  */
 export async function requireOutletMember(slug: string): Promise<OutletAccess> {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Unauthorized: sign-in required");
-  if (typeof slug !== "string" || !/^[a-z0-9-]{1,80}$/.test(slug)) throw new Error("Unauthorized: outlet not found");
+  if (!session?.user?.id) throw new UserError("Unauthorized: sign-in required");
+  if (typeof slug !== "string" || !/^[a-z0-9-]{1,80}$/.test(slug)) throw new UserError("Unauthorized: outlet not found");
   const access = await loadAccess(session.user.id, slug);
-  if (!access) throw new Error("Unauthorized: outlet not found");
-  if (await isRiderOnly(session.user.id, access.outlet.id)) throw new Error("Unauthorized: delivery people use the delivery app");
+  if (!access) throw new UserError("Unauthorized: outlet not found");
+  if (await isRiderOnly(session.user.id, access.outlet.id)) throw new UserError("Unauthorized: delivery people use the delivery app");
   return access;
+}
+
+/**
+ * One person can be Peace Nursery staff and part of a partner shop. They can't
+ * decide on that shop's products, commission or money: someone else has to.
+ * Our own shops are exempt, as nothing of theirs is approved or paid out.
+ */
+export async function refuseOwnShop(userId: string, outletId: string | null | undefined) {
+  if (outletId && (await prisma.membership.count({ where: { userId, outletId, outlet: { type: "PARTNER" } } })) > 0) {
+    throw new UserError("This is your own shop. Someone else at Peace Nursery has to decide this.");
+  }
 }
 
 async function isRiderOnly(userId: string, outletId: string) {

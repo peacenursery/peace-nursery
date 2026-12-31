@@ -17,6 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { errorText } from "@/lib/user-error"
 
 const DECISIONS = {
   REPLACE: "Send a replacement",
@@ -69,7 +70,7 @@ export function ReturnActions({
         setOpen(false)
         router.refresh()
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save")
+        toast.error(errorText(error, "Could not save"))
       }
     })
   }

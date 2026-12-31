@@ -9,6 +9,7 @@ import { recordAudit } from "@/lib/audit";
 import { idSchema } from "@/lib/validation";
 import { guardInput } from "@/lib/validation/request-guard";
 import { committedStock, logStock, STOCK_MOVE_KINDS } from "@/lib/stock-ledger";
+import { UserError } from "@/lib/user-error";
 
 const PAYMENT_MODES = ["CASH", "UPI", "CARD", "OTHER"] as const;
 
@@ -71,7 +72,7 @@ export async function recordCounterSale(slug: string, input: z.input<typeof sale
     select: { variantId: true, variant: { select: { name: true, product: { select: { name: true } } } } },
   });
   const nameOf = new Map(stock.map((s) => [s.variantId, `${s.variant.product.name} — ${s.variant.name}`]));
-  for (const id of lines.keys()) if (!nameOf.has(id)) throw new Error("One of those items isn't stocked here");
+  for (const id of lines.keys()) if (!nameOf.has(id)) throw new UserError("One of those items isn't stocked here");
 
   const total = [...lines.values()].reduce((n, l) => n + l.quantity * l.unitPrice, 0);
   const created = await prisma.$transaction(async (tx) => {
@@ -81,7 +82,7 @@ export async function recordCounterSale(slug: string, input: z.input<typeof sale
         where: { outletId, variantId: l.variantId, available: { gte: l.quantity } },
         data: { available: { decrement: l.quantity } },
       });
-      if (won.count === 0) throw new Error(await notEnough(tx, outletId, l.variantId, nameOf.get(l.variantId)!));
+      if (won.count === 0) throw new UserError(await notEnough(tx, outletId, l.variantId, nameOf.get(l.variantId)!));
     }
     const row = await tx.counterSale.create({
       data: {
@@ -141,7 +142,7 @@ export async function voidCounterSale(slug: string, saleId: string, reason: stri
       where: { id, outletId: access.outlet.id, voidedAt: null },
       data: { voidedAt: new Date(), voidedBy: access.userId, voidReason: why },
     });
-    if (won.count === 0) throw new Error("That sale is already voided or isn't this outlet's");
+    if (won.count === 0) throw new UserError("That sale is already voided or isn't this outlet's");
     const items = await tx.counterSaleItem.findMany({ where: { saleId: id }, select: { variantId: true, quantity: true } });
     for (const i of items) {
       await tx.inventory.updateMany({

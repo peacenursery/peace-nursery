@@ -19,6 +19,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { confirmAllStock, setOutletStock, setProductCod } from "@/lib/actions/outlet";
 import { SearchInput } from "@/components/admin/search-input";
+import { errorText } from "@/lib/user-error";
 
 type Line = {
   variantId: string;
@@ -82,7 +83,7 @@ export function StockTable({
           saved++;
           if (r.short) short.push(`${l.label}: ${r.short} short of what's held for orders`);
         } catch (error) {
-          failed.push(`${l.label}: ${error instanceof Error ? error.message : "not saved"}`);
+          failed.push(`${l.label}: ${errorText(error, "not saved")}`);
         }
       }
       setBusy(null);
@@ -103,7 +104,7 @@ export function StockTable({
         toast.success(done);
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save");
+        toast.error(errorText(error, "Could not save"));
       } finally {
         setBusy(null);
       }
@@ -250,7 +251,7 @@ export function ConfirmAllStockButton({ slug }: { slug: string }) {
             toast.success("Every line confirmed");
             router.refresh();
           } catch (error) {
-            toast.error(error instanceof Error ? error.message : "Could not save");
+            toast.error(errorText(error, "Could not save"));
           }
         })
       }

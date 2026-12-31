@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { acceptOutletDelivery, advanceOutletDelivery, assignOutletRider, rejectOutletDelivery } from "@/lib/actions/outlet-orders";
 import { DELIVERY_REJECT_REASONS } from "@/lib/constants";
+import { errorText } from "@/lib/user-error";
 
 const REASONS = Object.fromEntries(DELIVERY_REJECT_REASONS.map((r) => [r, r]));
 
@@ -34,7 +35,7 @@ function useRun() {
         toast.success(done);
         after?.();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save");
+        toast.error(errorText(error, "Could not save"));
       } finally {
         setBusy(null);
         router.refresh();

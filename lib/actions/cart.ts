@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { idSchema, parseOrThrow, quantitySchema } from "@/lib/validation";
 import { PRODUCT_STATUSES } from "@/lib/constants";
+import { UserError } from "@/lib/user-error";
 
 export async function getCart() {
   const session = await auth();
@@ -49,7 +50,7 @@ export async function getCartItemCount() {
 
 export async function addToCart(variantId: string, quantity = 1) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
 
   // Validated rather than trusted: this is a public POST endpoint, and the
   // arguments arrive as JSON. Without this, a quantity of -5 is stored happily
@@ -68,7 +69,7 @@ export async function addToCart(variantId: string, quantity = 1) {
     select: { id: true, isActive: true, product: { select: { status: true } } },
   });
   if (!variant?.isActive || variant.product.status !== PRODUCT_STATUSES.PUBLISHED) {
-    throw new Error("That item is no longer available");
+    throw new UserError("That item is no longer available");
   }
 
   const cart = await prisma.cart.upsert({
@@ -101,7 +102,7 @@ export async function addToCart(variantId: string, quantity = 1) {
 
 export async function updateCartItemQuantity(itemId: string, quantity: number) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
 
   const id = parseOrThrow(idSchema, itemId);
 
@@ -110,7 +111,7 @@ export async function updateCartItemQuantity(itemId: string, quantity: number) {
   // number here; quantitySchema applies to the update branch, where the value
   // actually gets stored.
   if (typeof quantity !== "number" || !Number.isFinite(quantity)) {
-    throw new Error("Quantity must be a number");
+    throw new UserError("Quantity must be a number");
   }
 
   // Scope by the item's own cart's userId, not just its id — otherwise any
@@ -121,13 +122,13 @@ export async function updateCartItemQuantity(itemId: string, quantity: number) {
     const result = await prisma.cartItem.deleteMany({
       where: { id, cart: { userId: session.user.id } },
     });
-    if (result.count === 0) throw new Error("Cart item not found");
+    if (result.count === 0) throw new UserError("Cart item not found");
   } else {
     const result = await prisma.cartItem.updateMany({
       where: { id, cart: { userId: session.user.id } },
       data: { quantity: parseOrThrow(quantitySchema, quantity) },
     });
-    if (result.count === 0) throw new Error("Cart item not found");
+    if (result.count === 0) throw new UserError("Cart item not found");
   }
 
   revalidatePath("/cart");
@@ -135,19 +136,19 @@ export async function updateCartItemQuantity(itemId: string, quantity: number) {
 
 export async function removeFromCart(itemId: string) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
 
   const result = await prisma.cartItem.deleteMany({
     where: { id: parseOrThrow(idSchema, itemId), cart: { userId: session.user.id } },
   });
-  if (result.count === 0) throw new Error("Cart item not found");
+  if (result.count === 0) throw new UserError("Cart item not found");
 
   revalidatePath("/cart");
 }
 
 export async function clearCart() {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
 
   const cart = await prisma.cart.findUnique({
     where: { userId: session.user.id },

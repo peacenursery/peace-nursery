@@ -7,6 +7,7 @@ import { isRiderAt } from "@/lib/outlet-guard";
 import { nudgeSupport } from "@/lib/realtime";
 import { rateLimit, userKey } from "@/lib/rate-limit";
 import { idSchema, parseOrThrow } from "@/lib/validation";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Customer ↔ rider chat on one delivery. Only two people can read it: the
@@ -21,7 +22,7 @@ const OPEN = ["READY", "OUT_FOR_DELIVERY", "DELIVERY_FAILED"];
 
 async function access(deliveryId: string) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Unauthorized: sign-in required");
+  if (!session?.user?.id) throw new UserError("Unauthorized: sign-in required");
   const me = session.user.id;
   const id = parseOrThrow(idSchema, deliveryId);
   const d = await prisma.delivery.findUnique({
@@ -35,10 +36,10 @@ async function access(deliveryId: string) {
       order: { select: { userId: true, user: { select: { name: true } } } },
     },
   });
-  if (!d) throw new Error("Delivery not found");
+  if (!d) throw new UserError("Delivery not found");
   const asRider = d.riderId === me && !!d.outletId && (await isRiderAt(me, d.outletId));
   const asCustomer = d.order.userId === me;
-  if (!asRider && !asCustomer) throw new Error("This chat isn't yours");
+  if (!asRider && !asCustomer) throw new UserError("This chat isn't yours");
   return { d, me, asRider };
 }
 
@@ -66,8 +67,8 @@ const bodySchema = z.string().trim().min(1, "Type a message").max(500, "Keep it 
 
 export async function sendDeliveryMessage(deliveryId: string, body: string) {
   const { d, me, asRider } = await access(deliveryId);
-  if (!d.riderId || !OPEN.includes(d.status)) throw new Error("This delivery is closed, so the chat is read-only");
-  if (!rateLimit(`dchat:${userKey(me)}`, 30, 60_000)) throw new Error("Slow down a little");
+  if (!d.riderId || !OPEN.includes(d.status)) throw new UserError("This delivery is closed, so the chat is read-only");
+  if (!rateLimit(`dchat:${userKey(me)}`, 30, 60_000)) throw new UserError("Slow down a little");
   const text = parseOrThrow(bodySchema, body);
   await prisma.deliveryMessage.create({ data: { deliveryId: d.id, senderId: me, fromRider: asRider, body: text } });
   await Promise.all([nudgeSupport(d.order.userId), nudgeSupport(d.riderId)]);

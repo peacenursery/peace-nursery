@@ -16,6 +16,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { issueGiftCard, setGiftCardStatus } from "@/lib/actions/gift-cards";
+import { errorText } from "@/lib/user-error";
 
 /**
  * Issuing a gift card creates real liability, so the dialog shows the code
@@ -48,7 +49,7 @@ export function IssueGiftCardDialog() {
         toast.success("Gift card issued");
         router.refresh();
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not issue that");
+        toast.error(errorText(e, "Could not issue that"));
       }
     });
   }
@@ -156,7 +157,7 @@ export function GiftCardRowActions({
         toast.success(status === "ACTIVE" ? "Card disabled" : "Card re-enabled");
         router.refresh();
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : "Could not update");
+        toast.error(errorText(e, "Could not update"));
       }
     });
   }

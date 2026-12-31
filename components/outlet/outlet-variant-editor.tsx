@@ -15,6 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { addOutletVariant, setOutletProductPrice } from "@/lib/actions/outlet";
+import { errorText } from "@/lib/user-error";
 
 type Row = { id: string; name: string; price: number; comparePrice: number | null; stock: number };
 
@@ -43,7 +44,7 @@ export function OutletVariantEditor({ slug, productId, variants }: { slug: strin
         toast.success("Price saved");
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save the price");
+        toast.error(errorText(error, "Could not save the price"));
       } finally {
         setBusy(null);
       }
@@ -64,7 +65,7 @@ export function OutletVariantEditor({ slug, productId, variants }: { slug: strin
         toast.success("Size added");
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not add the size");
+        toast.error(errorText(error, "Could not add the size"));
       } finally {
         setBusy(null);
       }

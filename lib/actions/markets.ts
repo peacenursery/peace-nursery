@@ -8,6 +8,7 @@ import { invalidateLocations, invalidateProducts } from "@/lib/cache/invalidate"
 import { idSchema, moneySchema, pincodeSchema, slugSchema, stripNullBytes, textSchema } from "@/lib/validation";
 import { guardInput } from "@/lib/validation/request-guard";
 import { PRODUCT_KINDS } from "@/lib/constants";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Markets: the cities platform products are priced in (PRD §4). A pincode in
@@ -56,7 +57,7 @@ export async function saveMarket(id: string | null, data: MarketInput) {
   });
   if (clash) {
     const shared = clash.pincodes.filter((p) => fields.pincodes.includes(p)).slice(0, 5);
-    throw new Error(`${shared.join(", ")} already belong to ${clash.name}`);
+    throw new UserError(`${shared.join(", ")} already belong to ${clash.name}`);
   }
 
   const market = id
@@ -148,11 +149,11 @@ export async function setMarketPrice(variantId: string, marketId: string, price:
     where: { id: fields.variantId },
     select: { product: { select: { kind: true, slug: true } } },
   });
-  if (!variant) throw new Error("Variant not found");
+  if (!variant) throw new UserError("Variant not found");
   // An outlet product has one price, its outlet's. City pricing is the
   // platform catalogue's tool.
   if (variant.product.kind !== PRODUCT_KINDS.PLATFORM) {
-    throw new Error("Only platform products have city prices");
+    throw new UserError("Only platform products have city prices");
   }
 
   const now = new Date();

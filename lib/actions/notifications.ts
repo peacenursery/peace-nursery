@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { parseOrThrow } from "@/lib/validation";
+import { UserError } from "@/lib/user-error";
 
 const notificationPreferencesSchema = z
   .object({
@@ -35,7 +36,7 @@ export async function updateNotificationPreferences(data: {
   plantCare?: boolean;
 }) {
   const session = await auth();
-  if (!session?.user?.id) throw new Error("Not authenticated");
+  if (!session?.user?.id) throw new UserError("Not authenticated");
 
   const fields = parseOrThrow(notificationPreferencesSchema, data ?? {});
 

@@ -7,6 +7,7 @@ import { sendOrderStatusEmail } from "@/lib/email";
 import { invalidateOrders } from "@/lib/cache/invalidate";
 import { awardPointsForOrder, reversePointsForOrder } from "@/lib/loyalty";
 import { refundGiftCardForOrder } from "@/lib/gift-cards";
+import { UserError } from "@/lib/user-error";
 
 /** Customer-facing wording for order states, so a notification reads like a
  *  sentence rather than an enum. */
@@ -80,7 +81,7 @@ export async function applyOrderStatus(orderId: string, nextStatus: string) {
     where: { id: orderId },
     select: { status: true, deliveredAt: true },
   });
-  if (!previous) throw new Error("Order not found");
+  if (!previous) throw new UserError("Order not found");
 
   const order = await prisma.order.update({
     where: { id: orderId },

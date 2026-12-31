@@ -14,6 +14,8 @@ import { CHANGE_REQUEST_KINDS } from "@/lib/constants";
 import { applyOutletProductContent, productContentSchema } from "@/lib/outlet-products";
 import { commissionTermsInput, describeTerms, productCommissionData, type CommissionTermsInput } from "@/lib/commission";
 import { recordProductChange } from "@/lib/product-history";
+import { refuseOwnShop } from "@/lib/outlet-guard";
+import { UserError } from "@/lib/user-error";
 
 /**
  * The platform's side of the outlet panel: everything an outlet submits that
@@ -97,7 +99,8 @@ export async function reviewOutletProduct(productId: string, decision: Decision)
       ownerOutlet: { select: { id: true, slug: true } },
     },
   });
-  if (!product || !product.ownerOutlet) throw new Error("Nothing waiting for review here");
+  if (!product || !product.ownerOutlet) throw new UserError("Nothing waiting for review here");
+  await refuseOwnShop(session.user.id, product.ownerOutlet.id);
 
   // Going live means agreeing the commission: the reviewer's counter, else
   // the outlet's offer, else the terms it already has (an edit re-reviewed).
@@ -105,7 +108,7 @@ export async function reviewOutletProduct(productId: string, decision: Decision)
   const terms: CommissionTermsInput | null = d.approve
     ? (d.commission ?? (offered != null ? { percent: Number(offered) } : null))
     : null;
-  if (d.approve && !terms) throw new Error("Set the commission before approving");
+  if (d.approve && !terms) throw new UserError("Set the commission before approving");
 
   const status = d.approve ? "PUBLISHED" : "REJECTED";
   await prisma.product.update({
@@ -166,7 +169,8 @@ export async function reviewListing(inventoryId: string, decision: Decision) {
       variant: { select: { name: true, product: { select: { name: true, slug: true } } } },
     },
   });
-  if (!row) throw new Error("Nothing waiting for review here");
+  if (!row) throw new UserError("Nothing waiting for review here");
+  await refuseOwnShop(session.user.id, row.outlet.id);
 
   const listingStatus = d.approve ? "APPROVED" : "REJECTED";
   await prisma.inventory.update({
@@ -218,11 +222,12 @@ export async function reviewChangeRequest(requestId: string, decision: Decision)
     where: { id, status: "PENDING" },
     include: { outlet: { select: { id: true, slug: true, latitude: true, longitude: true } } },
   });
-  if (!request) throw new Error("Nothing waiting for review here");
+  if (!request) throw new UserError("Nothing waiting for review here");
   const session = await requirePermission(
     request.kind === CHANGE_REQUEST_KINDS.SERVICE_AREA ? "outlet" : "product",
     request.kind === CHANGE_REQUEST_KINDS.SERVICE_AREA ? "update" : "publish"
   );
+  await refuseOwnShop(session.user.id, request.outletId);
   const d = guardInput(decisionSchema, decision ?? {});
 
   let title = "";
@@ -271,7 +276,7 @@ export async function reviewChangeRequest(requestId: string, decision: Decision)
       where: { id: request.targetId ?? "", ownerOutletId: request.outletId, kind: "OUTLET" },
       select: { id: true, name: true, slug: true },
     });
-    if (!product) throw new Error("That product no longer exists");
+    if (!product) throw new UserError("That product no longer exists");
     title = d.approve ? `Changes to ${product.name} are live` : `Changes to ${product.name} not approved`;
     path = `/products/${product.id}`;
     action = "View product";
@@ -284,7 +289,7 @@ export async function reviewChangeRequest(requestId: string, decision: Decision)
       where: { id: request.targetId ?? "", ownerOutletId: request.outletId, kind: "OUTLET" },
       select: { id: true, name: true, slug: true, commissionPercent: true },
     });
-    if (!product) throw new Error("That product no longer exists");
+    if (!product) throw new UserError("That product no longer exists");
     const offered = z.object({ percent: z.number() }).parse(request.payload).percent;
     const terms = d.commission ?? { percent: offered };
     title = d.approve
@@ -306,7 +311,7 @@ export async function reviewChangeRequest(requestId: string, decision: Decision)
       invalidateProducts(product.slug);
     }
   } else {
-    throw new Error("Unknown request type");
+    throw new UserError("Unknown request type");
   }
 
   await prisma.changeRequest.update({
@@ -339,14 +344,15 @@ export async function reviewShopCoupon(ruleId: string, decision: Decision) {
     where: { id, type: "COUPON_RULE", status: "PENDING_APPROVAL", ownerOutletId: { not: null } },
     select: { id: true, couponCode: { select: { code: true } }, ownerOutlet: { select: { id: true, slug: true } } },
   });
-  if (!rule?.ownerOutlet) throw new Error("Nothing waiting for review here");
+  if (!rule?.ownerOutlet) throw new UserError("Nothing waiting for review here");
+  await refuseOwnShop(session.user.id, rule.ownerOutlet.id);
 
   const status = d.approve ? "ACTIVE" : "REJECTED";
   const won = await prisma.commerceRule.updateMany({
     where: { id: rule.id, status: "PENDING_APPROVAL" },
     data: { status, updatedBy: session.user.id, ...(d.approve ? {} : { description: d.note }) },
   });
-  if (won.count === 0) throw new Error("Someone else just decided this one");
+  if (won.count === 0) throw new UserError("Someone else just decided this one");
   await recordAudit({
     action: d.approve ? "APPROVED" : "REJECTED",
     resource: "commerce_rule",
@@ -375,10 +381,11 @@ export async function reviewShopCoupon(ruleId: string, decision: Decision) {
 export async function reviewOutletApplication(outletId: string, decision: Decision) {
   const session = await requirePermission("outlet", "suspend");
   const id = guardInput(idSchema, outletId);
+  await refuseOwnShop(session.user.id, id);
   const d = guardInput(decisionSchema, decision ?? {});
   const status = d.approve ? "ACTIVE" : "REJECTED";
   const won = await prisma.outlet.updateMany({ where: { id, status: "APPLIED" }, data: { status } });
-  if (won.count === 0) throw new Error("Nothing waiting for review here");
+  if (won.count === 0) throw new UserError("Nothing waiting for review here");
   const outlet = await prisma.outlet.findUniqueOrThrow({ where: { id }, select: { slug: true, name: true } });
   await recordAudit({
     action: "STATUS_CHANGED",

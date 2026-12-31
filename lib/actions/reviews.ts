@@ -14,6 +14,7 @@ import {
   parseOrThrow,
   ratingSchema,
 } from "@/lib/validation";
+import { UserError } from "@/lib/user-error";
 
 export async function createReview(data: {
   productId: string;
@@ -24,7 +25,7 @@ export async function createReview(data: {
 }) {
   try {
     const session = await auth();
-    if (!session?.user?.id) throw new Error("Not authenticated");
+    if (!session?.user?.id) throw new UserError("Not authenticated");
 
     // A rating is rendered as stars and averaged into the product score, so an
     // out-of-range or fractional value corrupts every aggregate that reads it.

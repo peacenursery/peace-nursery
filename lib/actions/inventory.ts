@@ -17,6 +17,8 @@ import {
 } from "@/lib/validation/inventory";
 import { guardInput } from "@/lib/validation/request-guard";
 import { rerouteOutletOffers } from "@/lib/deliveries";
+import { refuseOwnShop } from "@/lib/outlet-guard";
+import { UserError } from "@/lib/user-error";
 
 // ─── Stock ──────────────────────────────────────
 
@@ -125,7 +127,7 @@ export async function adjustInventory(
     },
   });
 
-  if (!inventory) throw new Error("Inventory record not found");
+  if (!inventory) throw new UserError("Inventory record not found");
 
   // An increment, not a write of read-value + adjustment: an order reserving
   // stock between the read and the write would otherwise be overwritten and
@@ -135,7 +137,7 @@ export async function adjustInventory(
     // Counting the stock is confirming it (PRD §5.1 rule 10).
     data: { available: { increment: parsed.adjustment }, confirmedAt: new Date() },
   });
-  if (won.count === 0) throw new Error("Cannot reduce below zero");
+  if (won.count === 0) throw new UserError("Cannot reduce below zero");
   await logStock(prisma, [
     {
       outletId: parsed.outletId,
@@ -257,17 +259,19 @@ export async function createOutlet(data: OutletInput) {
 }
 
 export async function updateOutlet(id: string, data: OutletInput) {
-  await requirePermission("outlet", "update");
+  const session = await requirePermission("outlet", "update");
   const outletId = guardInput(idSchema, id);
   const fields = guardInput(outletInputSchema, data ?? {});
 
   const existing = await prisma.outlet.findUnique({ where: { id: outletId } });
-  if (!existing) throw new Error("Outlet not found");
+  if (!existing) throw new UserError("Outlet not found");
 
   // Suspending or reinstating an outlet takes it off (or puts it back on)
   // every customer's shelf at once — its own permission, so a role that
   // edits outlet details cannot do it by accident.
   if (existing.status !== fields.status) await requirePermission("outlet", "suspend");
+  // Approving it, or making it ours so it pays no commission.
+  if (existing.status !== fields.status || existing.type !== fields.type) await refuseOwnShop(session.user.id, outletId);
   // Turning a partner into a Peace Nursery outlet, or switching courier on,
   // changes who the seller is and where it ships nationwide — the same
   // authority as creating an outlet, not as editing one.
@@ -362,13 +366,13 @@ export async function updateServiceArea(areaId: string, data: ServiceAreaInput) 
   const fields = guardInput(serviceAreaInputSchema, data ?? {});
 
   const existing = await prisma.serviceArea.findUnique({ where: { id } });
-  if (!existing) throw new Error("Service area not found");
+  if (!existing) throw new UserError("Service area not found");
 
   let h3Cells = existing.h3Cells;
   let mode = existing.mode;
   if (fields.regenerateCoverage) {
     const cells = radiusCells(fields);
-    if (!cells) throw new Error("Centre lat, lng and radius are required to regenerate coverage");
+    if (!cells) throw new UserError("Centre lat, lng and radius are required to regenerate coverage");
     h3Cells = cells;
     mode = "RADIUS";
   }

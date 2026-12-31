@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { sellableStock } from "@/lib/outlet-products";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Bundles.
@@ -105,19 +106,19 @@ export async function setBundleComponent(
   quantity: number
 ): Promise<void> {
   if (bundleVariantId === componentVariantId) {
-    throw new Error("A bundle cannot contain itself");
+    throw new UserError("A bundle cannot contain itself");
   }
   if (!Number.isFinite(quantity) || quantity < 1) {
-    throw new Error("A component quantity must be at least 1");
+    throw new UserError("A component quantity must be at least 1");
   }
 
   const component = await prisma.productVariant.findUnique({
     where: { id: componentVariantId },
     select: { id: true, isBundle: true },
   });
-  if (!component) throw new Error("Component variant not found");
+  if (!component) throw new UserError("Component variant not found");
   if (component.isBundle) {
-    throw new Error("A bundle cannot contain another bundle");
+    throw new UserError("A bundle cannot contain another bundle");
   }
 
   await prisma.$transaction([

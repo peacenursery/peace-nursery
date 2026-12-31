@@ -1,4 +1,5 @@
 "use client";
+import { errorReference } from "@/lib/user-error";
 
 /**
  * Last resort: this replaces the root layout, so none of the theme, the fonts
@@ -74,9 +75,9 @@ export default function GlobalError({
           >
             Reload
           </button>
-          {error.digest && (
+          {errorReference(error) && (
             <p style={{ marginTop: "1.5rem", fontSize: "0.75rem", color: "#6E6A62" }}>
-              Reference {error.digest}
+              Reference {errorReference(error)}
             </p>
           )}
         </main>

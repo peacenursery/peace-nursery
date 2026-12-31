@@ -3,8 +3,10 @@ import { ExternalLink, LogOut } from "lucide-react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { signOut } from "@/lib/auth";
+import { auth, signOut } from "@/lib/auth";
+import { panelsFor } from "@/lib/panels";
 import { cn } from "@/lib/utils";
+import { PanelSwitcher } from "@/components/shared/panel-switcher";
 import { WorkNotifications } from "@/components/shared/work-notifications";
 import { CommandPalette, type PaletteLink } from "@/components/shared/command-palette";
 
@@ -18,10 +20,10 @@ export const WORK_SHEET =
 /**
  * The top bar of every staff tool — admin, outlet and rider. One height,
  * one order: menu, where you are, a way out to the public site, who is
- * signed in, sign out. `sidebar` is false for the rider, who has one screen
+ * signed in (and their other panels), sign out. `sidebar` is false for the rider, who has one screen
  * and no menu.
  */
-export function WorkHeader({
+export async function WorkHeader({
   title,
   badge,
   external,
@@ -39,6 +41,8 @@ export function WorkHeader({
   palette?: { pages: PaletteLink[]; outlet?: string };
   children?: React.ReactNode;
 }) {
+  const session = user ? await auth() : null;
+  const panels = session ? await panelsFor(session.user.id) : [];
   return (
     <header
       className={cn(
@@ -64,18 +68,18 @@ export function WorkHeader({
         )}
         {user && <WorkNotifications />}
         {user && (
-          <span className="ml-1 flex items-center gap-2.5 rounded-xl py-1 pr-1 pl-1 md:pr-3">
+          <PanelSwitcher panels={panels}>
             <Avatar className="size-9 ring-2 ring-pn-sage-200">
               {user.image && <AvatarImage src={user.image} alt="" aria-hidden />}
               <AvatarFallback className="bg-pn-green-100 text-sm font-semibold text-pn-green-700">
                 {(user.name ?? user.email ?? "?").charAt(0).toUpperCase()}
               </AvatarFallback>
             </Avatar>
-            <span className="hidden min-w-0 flex-col leading-tight lg:flex">
+            <span className="hidden min-w-0 flex-col text-left leading-tight lg:flex">
               <span className="max-w-40 truncate text-sm font-semibold">{user.name ?? user.email}</span>
               {user.role && <span className="text-xs text-pn-neutral-650">{user.role}</span>}
             </span>
-          </span>
+          </PanelSwitcher>
         )}
         <form
           action={async () => {

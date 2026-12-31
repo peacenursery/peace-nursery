@@ -11,6 +11,7 @@ import { setProductCharges, setProductCommission } from "@/lib/actions/products"
 import { Switch } from "@/components/ui/switch";
 import { GATEWAY_FEE_RATE, GST_ON_COMMISSION_RATE, TCS_RATE } from "@/lib/constants";
 import { draftOf, termsOf, type CommissionDraft, type ProductCharges } from "@/lib/commission";
+import { errorText } from "@/lib/user-error";
 
 
 const FIELDS: Array<{ key: keyof CommissionDraft; label: string; hint: string }> = [
@@ -74,7 +75,7 @@ export function ProductCommissionForm({
         toast.success(clear ? "Back on supply price for partners" : "Commission saved. New orders use it.");
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save the commission");
+        toast.error(errorText(error, "Could not save the commission"));
       }
     });
   }
@@ -128,7 +129,7 @@ export function ProductChargesForm({ productId, initial }: { productId: string; 
         router.refresh();
       } catch (error) {
         setCharges(charges);
-        toast.error(error instanceof Error ? error.message : "Could not save");
+        toast.error(errorText(error, "Could not save"));
       }
     });
   }

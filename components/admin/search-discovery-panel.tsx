@@ -12,6 +12,7 @@ import { ScaledPreview } from "@/components/admin/scaled-preview";
 import { saveSearchDiscovery } from "@/lib/actions/search-discovery";
 import { SearchDiscoveryView } from "@/components/customer/search-discovery-view";
 import { Search } from "lucide-react";
+import { errorText } from "@/lib/user-error";
 
 type Category = {
   id: string;
@@ -96,7 +97,7 @@ export function SearchDiscoveryPanel({
         toast.success("Search discovery saved");
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save");
+        toast.error(errorText(error, "Could not save"));
       }
     });
   }

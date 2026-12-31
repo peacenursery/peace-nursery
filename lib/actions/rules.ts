@@ -33,6 +33,8 @@ import {
   RULE_TYPE_VALUES,
 } from "@/lib/validation/rules";
 import { guardInput } from "@/lib/validation/request-guard";
+import { refuseOwnShop } from "@/lib/outlet-guard";
+import { UserError } from "@/lib/user-error";
 
 // ─── CRUD ────────────────────────────────────
 
@@ -173,7 +175,7 @@ export async function updateRule(id: string, raw: unknown) {
   const data = guardInput(updateRuleSchema, raw ?? {});
 
   const oldRule = await prisma.commerceRule.findUnique({ where: { id: ruleId } });
-  if (!oldRule) throw new Error("Rule not found");
+  if (!oldRule) throw new UserError("Rule not found");
 
   const { scopes, couponCode, conditions, actions, ...ruleData } = data;
 
@@ -242,7 +244,8 @@ export async function publishRule(id: string) {
       },
     },
   });
-  if (!existing) throw new Error("Rule not found");
+  if (!existing) throw new UserError("Rule not found");
+  await refuseOwnShop(actorId, existing.ownerOutletId);
 
   const highRisk = isHighRiskRule({
     actions: existing.actions,
@@ -261,7 +264,7 @@ export async function publishRule(id: string) {
         JSON.stringify(a.approvedActions) === JSON.stringify(existing.actions)
     );
     if (!valid) {
-      throw new Error(
+      throw new UserError(
         existing.approvals.length > 0
           ? "This rule changed after it was approved — request approval again"
           : "This is a high-risk rule and needs a second admin to approve it before it can go live"
@@ -326,7 +329,7 @@ export async function duplicateRule(id: string) {
     where: { id: ruleId },
     include: { scopes: true },
   });
-  if (!original) throw new Error("Rule not found");
+  if (!original) throw new UserError("Rule not found");
 
   const copy = await prisma.commerceRule.create({
     data: {
@@ -405,7 +408,7 @@ export async function simulateCheckout(raw: unknown): Promise<CheckoutResult | n
 
   const cartItems: CartItemContext[] = testContext.items.map((ti) => {
     const v = variants.find((v) => v.id === ti.variantId);
-    if (!v) throw new Error(`Variant ${ti.variantId} not found`);
+    if (!v) throw new UserError(`Variant ${ti.variantId} not found`);
     return {
       variantId: v.id,
       productId: v.productId,
@@ -561,12 +564,12 @@ export async function decideRuleApproval(
     where: { id: parsed.approvalId },
     include: { rule: true },
   });
-  if (!approval) throw new Error("Approval request not found");
+  if (!approval) throw new UserError("Approval request not found");
   if (approval.status !== RULE_APPROVAL_STATUSES.PENDING) {
-    throw new Error("This request has already been decided");
+    throw new UserError("This request has already been decided");
   }
   if (approval.requestedBy === actorId) {
-    throw new Error(
+    throw new UserError(
       "A high-risk rule needs a second person — you cannot approve your own request"
     );
   }

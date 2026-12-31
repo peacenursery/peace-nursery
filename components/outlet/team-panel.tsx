@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { UserPlus } from "lucide-react";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ActionDialog, useCloseDialog } from "@/components/shared/action-dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -21,6 +22,7 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SITE_URL } from "@/lib/constants";
 import { inviteTeamMember, removeTeamMember, revokeInvite } from "@/lib/actions/outlet";
+import { errorText } from "@/lib/user-error";
 
 const ROLES = { OUTLET_MANAGER: "Manager", OUTLET_STAFF: "Staff", RIDER: "Delivery person" } as const;
 
@@ -39,24 +41,7 @@ const showPhone = (p: string) => p.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2");
 
 /** Who works at the outlet. Only an owner sees this. */
 export function TeamPanel({ slug, members, invites }: { slug: string; members: Member[]; invites: Invite[] }) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
   const router = useRouter();
-
-  function run<T>(key: string, task: () => Promise<T>, done: string | ((r: T) => string)) {
-    setBusy(key);
-    startTransition(async () => {
-      try {
-        const r = await task();
-        toast.success(typeof done === "string" ? done : done(r));
-        router.refresh();
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save");
-      } finally {
-        setBusy(null);
-      }
-    });
-  }
 
   return (
     <>
@@ -102,21 +87,28 @@ export function TeamPanel({ slug, members, invites }: { slug: string; members: M
                 <TableCell className="text-pn-neutral-650 tabular-nums">{m.joined}</TableCell>
                 <TableCell className="w-[1%] text-right">
                   {!m.isSelf && (
-                    <Button
-                      variant="ghost"
-                      className="h-11 md:h-8"
-                      disabled={busy !== null}
-                      onClick={() =>
-                        run(m.id, () => removeTeamMember(slug, m.id), (r) =>
-                          r.unassigned
-                            ? `${m.name} removed. ${r.unassigned} ${r.unassigned === 1 ? "delivery needs" : "deliveries need"} a new rider.`
-                            : `${m.name} removed`
-                        )
+                    <ConfirmDialog
+                      trigger={
+                        <Button variant="ghost" className="h-11 md:h-8" aria-label={`Remove ${m.name}, ${m.role}`}>
+                          Remove
+                        </Button>
                       }
+                      title={`Remove ${m.name} as ${m.role}?`}
+                      confirm={`Remove ${m.name}`}
+                      cancel="Keep them"
+                      destructive
+                      onConfirm={async () => {
+                        const r = await removeTeamMember(slug, m.id);
+                        toast.success(
+                          r.unassigned
+                            ? `${m.name} removed. ${r.unassigned} ${r.unassigned === 1 ? "delivery needs" : "deliveries need"} a new delivery person.`
+                            : `${m.name} removed`
+                        );
+                        router.refresh();
+                      }}
                     >
-                      <ButtonSpinner pending={busy === m.id} />
-                      Remove
-                    </Button>
+                      This stops working for them straight away. Deliveries they were given but haven&apos;t picked up will need someone else.
+                    </ConfirmDialog>
                   )}
                 </TableCell>
               </TableRow>
@@ -158,15 +150,24 @@ export function TeamPanel({ slug, members, invites }: { slug: string; members: M
                       >
                         Send on WhatsApp
                       </a>
-                      <Button
-                        variant="ghost"
-                        className="h-11 md:h-8"
-                        disabled={busy !== null}
-                        onClick={() => run(i.id, () => revokeInvite(slug, i.id), "Invite withdrawn")}
+                      <ConfirmDialog
+                        trigger={
+                          <Button variant="ghost" className="h-11 md:h-8" aria-label={`Withdraw the invite to ${showPhone(i.phone)}`}>
+                            Withdraw
+                          </Button>
+                        }
+                        title="Withdraw this invite?"
+                        confirm="Withdraw invite"
+                        cancel="Keep it"
+                        destructive
+                        onConfirm={async () => {
+                          await revokeInvite(slug, i.id);
+                          toast.success("Invite withdrawn");
+                          router.refresh();
+                        }}
                       >
-                        <ButtonSpinner pending={busy === i.id} />
-                        Withdraw
-                      </Button>
+                        {showPhone(i.phone)} won&apos;t be able to join with it. You can invite them again any time.
+                      </ConfirmDialog>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -199,7 +200,7 @@ function InviteForm({ slug }: { slug: string }) {
             close?.();
             router.refresh();
           } catch (error) {
-            toast.error(error instanceof Error ? error.message : "Could not send the invite");
+            toast.error(errorText(error, "Could not send the invite"));
           }
         });
       }}

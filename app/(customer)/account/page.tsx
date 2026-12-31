@@ -8,6 +8,7 @@ import { signOut } from "@/lib/auth";
 import { LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProfileForm } from "@/components/customer/profile-form";
+import { SignInMethods } from "@/components/customer/sign-in-methods";
 import { Reveal } from "@/components/customer/reveal";
 import { istDayStart } from "@/lib/datetime";
 
@@ -92,7 +93,14 @@ export default async function AccountPage() {
       <section className="mt-8">
         <h2 className="text-lg font-semibold">Your details</h2>
         <div className="mt-4">
-          <ProfileForm name={user.name} phone={user.phone} email={user.email} />
+          <ProfileForm name={user.name} phone={user.phone} />
+        </div>
+      </section>
+
+      <section className="mt-10">
+        <h2 className="text-lg font-semibold">How you sign in</h2>
+        <div className="mt-4">
+          <SignInMethods email={user.email} phone={user.loginPhone} />
         </div>
       </section>
     </Reveal>

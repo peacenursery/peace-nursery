@@ -8,6 +8,7 @@ import { rateLimit, userKey } from "@/lib/rate-limit";
 import { idSchema, optionalTextSchema, parseOrThrow, textSchema } from "@/lib/validation";
 import { toPaise } from "@/lib/commerce/money";
 import { cancelWithdrawal, requestWithdrawal } from "@/lib/settlement";
+import { UserError } from "@/lib/user-error";
 
 /**
  * A partner's wallet, from its own panel: ask Peace Nursery to pay out what
@@ -26,7 +27,7 @@ const requestSchema = z.object({
 export async function requestOutletWithdrawal(slug: string, input: { amount: number; payoutDetails: string; note?: string }) {
   const access = await requireOutlet(slug, "outlet_earnings", "withdraw");
   if (!rateLimit(`withdraw:${userKey(access.userId)}`, 10, 60 * 60_000)) {
-    throw new Error("Too many requests. Try again in a while.");
+    throw new UserError("Too many requests. Try again in a while.");
   }
   const data = parseOrThrow(requestSchema, input);
   const request = await requestWithdrawal({

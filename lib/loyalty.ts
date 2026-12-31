@@ -9,6 +9,7 @@ import {
   pointsForOrderValue,
   pointsToPaise,
 } from "@/lib/constants";
+import { UserError } from "@/lib/user-error";
 
 /**
  * Peace Points.
@@ -88,7 +89,7 @@ export async function redeemPointsForOrder(
   });
   const balance = current._sum.delta ?? 0;
   if (balance < points) {
-    throw new Error("You don't have enough points for this order");
+    throw new UserError("You don't have enough points for this order");
   }
 
   await tx.pointsLedger.create({

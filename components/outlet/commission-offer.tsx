@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { proposeOutletCommission } from "@/lib/actions/outlet";
 import { CommissionPreview } from "@/components/outlet/outlet-product-form";
+import { errorText } from "@/lib/user-error";
 
 /**
  * The agreed commission on an outlet product, and a box to offer another.
@@ -46,7 +47,7 @@ export function CommissionOffer({
         toast.success(agreed ? "Offer sent. The current rate applies until it's approved." : "Offer updated");
         router.refresh();
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not send the offer");
+        toast.error(errorText(error, "Could not send the offer"));
       }
     });
   }

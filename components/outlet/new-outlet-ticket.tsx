@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { ChoiceGroup } from "@/components/customer/choice-group";
 import { createOutletTicket } from "@/lib/actions/support";
+import { errorText } from "@/lib/user-error";
 
 const TOPICS = ["Payout question", "Listing or product review", "An order needs help", "A delivery or delivery person issue", "Something else"];
 
@@ -32,7 +33,7 @@ export function NewOutletTicket({ slug }: { slug: string }) {
             close?.();
             router.push(`/outlet/${slug}/support/${id}`);
           } catch (error) {
-            toast.error(error instanceof Error ? error.message : "Could not send");
+            toast.error(errorText(error, "Could not send"));
           }
         });
       }}

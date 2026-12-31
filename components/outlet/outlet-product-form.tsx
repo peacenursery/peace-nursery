@@ -24,6 +24,7 @@ import {
   createOutletProduct,
   updateOutletProduct,
 } from "@/lib/actions/outlet";
+import { errorText } from "@/lib/user-error";
 
 type Option = { id: string; name: string };
 type Content = {
@@ -100,7 +101,7 @@ export function OutletProductForm({
         set("outletCategoryId", id);
         setNewCategory("");
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not add the category");
+        toast.error(errorText(error, "Could not add the category"));
       }
     });
   }
@@ -132,7 +133,7 @@ export function OutletProductForm({
           router.push(`/outlet/${slug}/products/${id}`);
         }
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Could not save the product");
+        toast.error(errorText(error, "Could not save the product"));
       }
     });
   }

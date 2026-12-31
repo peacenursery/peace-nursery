@@ -14,6 +14,8 @@ import {
   User,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { PANEL_ICONS } from "@/components/shared/panel-switcher";
+import type { Panel } from "@/lib/panels";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
@@ -45,9 +47,12 @@ const LINKS = [
 export function AccountNav({
   user,
   plantsDue,
+  work,
 }: {
   user: { name: string | null; email: string | null; image: string | null };
   plantsDue: number;
+  /** Admin, shops and delivery, for someone who works here too. */
+  work: Panel[];
 }) {
   const pathname = usePathname();
   const chipsRef = useRef<HTMLElement>(null);
@@ -127,6 +132,24 @@ export function AccountNav({
               );
             })}
           </ul>
+          {work.length > 0 && (
+            <div className="mt-3 border-t border-border pt-3">
+              <p className="px-3 pb-1 text-xs font-medium text-muted-foreground">Your work</p>
+              <ul className="space-y-0.5">
+                {work.map((p) => {
+                  const Icon = PANEL_ICONS[p.kind];
+                  return (
+                    <li key={p.href}>
+                      <Link href={p.href} className="flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-sm text-pn-neutral-700 hover:bg-pn-sage-100">
+                        <Icon className="size-4 shrink-0" aria-hidden />
+                        <span className="truncate">{p.label}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
         </div>
       </nav>
 
@@ -139,6 +162,17 @@ export function AccountNav({
         className="-mx-4 overflow-x-auto pb-1 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)] md:hidden"
       >
         <ul className="flex w-max gap-2 pr-10 pl-4">
+          {work.map((p) => {
+            const Icon = PANEL_ICONS[p.kind];
+            return (
+              <li key={p.href}>
+                <Link href={p.href} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-pn-green-700 px-4 text-sm font-medium text-pn-neutral-0">
+                  <Icon className="size-4" aria-hidden />
+                  {p.label}
+                </Link>
+              </li>
+            );
+          })}
           {LINKS.map(({ href, label, icon: Icon, exact }) => {
             const active = isActive(href, exact);
             const badge = badgeFor(href);

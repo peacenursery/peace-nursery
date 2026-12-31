@@ -11,6 +11,7 @@ import {
   updateCategorySchema,
 } from "@/lib/validation/catalog";
 import { guardInput } from "@/lib/validation/request-guard";
+import { UserError } from "@/lib/user-error";
 
 // getCategories (active only) and getCategoryBySlug back the public shop
 // nav/pages — deliberately NOT guarded.
@@ -118,8 +119,8 @@ export async function deleteCategory(id: string) {
     prisma.productCategory.count({ where: { categoryId } }),
   ]);
 
-  if (hasChildren > 0) throw new Error("Cannot delete category with subcategories");
-  if (hasProducts > 0) throw new Error("Cannot delete category with products");
+  if (hasChildren > 0) throw new UserError("Cannot delete category with subcategories");
+  if (hasProducts > 0) throw new UserError("Cannot delete category with products");
 
   const category = await prisma.category.delete({ where: { id: categoryId } });
 

@@ -7,6 +7,7 @@ import { uploadFile } from "@/lib/upload-client";
 import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { MEDIA_FOLDERS } from "@/lib/constants";
+import { errorText } from "@/lib/user-error";
 
 /**
  * Upload photos to the public catalogue bucket and keep their URLs.
@@ -42,7 +43,7 @@ export function ImageUploadField({
         added.push(publicUrl);
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Upload failed");
+      toast.error(errorText(error, "Upload failed"));
     } finally {
       if (added.length > 0) onChange([...value, ...added]);
       setBusy(false);

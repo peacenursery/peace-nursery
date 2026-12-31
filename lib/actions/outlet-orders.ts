@@ -16,6 +16,7 @@ import {
   returnFailedDelivery,
 } from "@/lib/deliveries";
 import { DELIVERY_FAIL_REASONS, DELIVERY_REJECT_REASONS, DELIVERY_STATUSES } from "@/lib/constants";
+import { UserError } from "@/lib/user-error";
 
 /**
  * An outlet working its orders (docs/MARKETPLACE_PLAN.md §9.3). As with the
@@ -52,11 +53,11 @@ export async function rejectOutletDelivery(
   const own = await prisma.delivery.count({
     where: { id: data.deliveryId, outletId: access.outlet.id, status: DELIVERY_STATUSES.OFFERED },
   });
-  if (own === 0) throw new Error("This order is no longer waiting for you");
+  if (own === 0) throw new UserError("This order is no longer waiting for you");
 
   const reason = data.note ? `${data.reason}: ${data.note}` : data.reason;
   const done = await rejectDelivery(data.deliveryId, reason, access.userId);
-  if (!done) throw new Error("This order is no longer waiting for you");
+  if (!done) throw new UserError("This order is no longer waiting for you");
   await recordAudit({
     action: "DELIVERY_REJECTED",
     resource: "delivery",

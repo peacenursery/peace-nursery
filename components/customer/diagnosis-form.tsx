@@ -24,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ImageUpload } from "@/components/customer/image-upload";
 import { createTicket } from "@/lib/actions/support";
 import { cn } from "@/lib/utils";
+import { errorText } from "@/lib/user-error";
 
 /**
  * Symptoms a customer can recognise without knowing any botany. The label is
@@ -124,8 +125,7 @@ export function DiagnosisForm({
         setStep(TOTAL_STEPS);
       } catch (error) {
         toast.error(
-          error instanceof Error ? error.message : "Could not send that"
-        );
+          errorText(error, "Could not send that"));
       }
     });
   }
