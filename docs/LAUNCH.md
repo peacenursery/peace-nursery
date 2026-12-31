@@ -10,7 +10,7 @@ C="docker compose -f infra/docker-compose.yml -f infra/docker-compose.server.yml
 
 ## 1. Before launch day
 
-- [ ] **DNS:** `peacenursery.in` and `www` are A records to `129.203.37.151`, **DNS only (grey cloud)**. Check: `dig +short peacenursery.in` prints the VM's IP, and `curl -sI https://peacenursery.in | grep -i server` says `Caddy`, not `cloudflare`.
+- [ ] **DNS:** `peacenursery.in` and `www` are A records to `129.203.37.151`, proxied by Cloudflare with SSL mode **Full (strict)**. Caddy takes the visitor's address from Cloudflare only (`infra/Caddyfile`); if Cloudflare's ranges change (cloudflare.com/ips), update them there.
 - [ ] **Secrets in the password manager:** the three lines of `~/BACKUP-SECRETS.txt` on the server (pgBackRest passphrase, rclone password and salt), then `rm ~/BACKUP-SECRETS.txt`. Also `.env` and `infra/.env`.
 - [ ] **Images:** `media.peacenursery.in` is active on the `peacenursery` bucket, `R2_PUBLIC_URL="https://media.peacenursery.in"` in `.env`, and the bucket's `r2.dev` URL is disabled (`docs/DEPLOYMENT.md` "R2" Step 5).
 - [ ] **R2 CORS** on both app buckets has `https://peacenursery.in` and `https://www.peacenursery.in` ("R2" Step 2). Check by uploading a product photo in `/admin`.
@@ -56,16 +56,17 @@ The site is down for about 10 minutes. Everything made during testing goes: user
    ```bash
    $C exec -T -u postgres postgres pgbackrest info    # status: ok, one full backup from today
    ```
-5. **Minimal seed:** only what the app needs to run. That's roles and permissions, product types, categories, size bands, customer segments and the ₹99 courier fee rule. No test nurseries, products or coupons.
+5. **Starting data:** roles, categories, the four shops, the catalogue, prices, stock, offers, and the first accounts. In `.env`, set the three `SEED_*` lines first (see `.env.example`), then:
    ```bash
-   $C run --rm migrate bun prisma/seed.ts --minimal
+   $C run --rm migrate bun prisma/seed.ts
    ```
-   The size bands and the courier fee are starting values: change them in `/admin`.
-6. **First admin:** sign in on `https://peacenursery.in` with your email, then:
+   It writes this data once per database. Running it again never undoes or brings back what was changed or removed in `/admin`.
+6. **Photos:**
    ```bash
-   $C run --rm migrate bunx tsx scripts/grant-admin.ts <your email> SUPER_ADMIN
+   $C run --rm migrate bun --preload ./scripts/harness/preload.ts scripts/upload-photos.ts
+   $C run --rm migrate bun --preload ./scripts/harness/preload.ts scripts/upload-home-plants.ts
    ```
-7. **Real content** from `/admin`: your outlets and their delivery areas, products and photos, prices and rules, home page content.
+7. **Sign in** on `https://peacenursery.in` as each Super Admin and shop owner: the code goes to that inbox. Each shop then checks its stock counts in its panel before customers arrive.
 8. **Test files in R2 (optional):** photos uploaded during testing stay in the `peacenursery` and `peacenursery-private` buckets, unused. Delete them in the Cloudflare dashboard if you want the space back.
 
 ## 3. After launch

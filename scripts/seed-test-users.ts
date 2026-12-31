@@ -4,6 +4,7 @@
  * all with the same password. Creates the User rows (email confirmed, a
  * password set; no email is sent) and their memberships.
  * Safe to re-run: existing accounts get their password reset.
+ * Refuses any database that is not on this machine: the password is public.
  *
  *   bun scripts/seed-test-users.ts      (after prisma/seed.ts + seed-demo.ts)
  */
@@ -23,7 +24,7 @@ const outletTeam = (key: string, outlet: string, place: string) => [
 /** `role` omitted = a plain customer. */
 const ACCOUNTS: { email: string; name: string; role?: string; outlet?: string }[] = [
   { email: "admin@peacenursery.test", name: "Test Super Admin", role: "SUPER_ADMIN" },
-  { email: "hazaribagh@peacenursery.test", name: "Hazaribagh Owner", role: "OUTLET_OWNER", outlet: "peace-nursery-hazaribagh" },
+  { email: "hazaribagh@peacenursery.test", name: "Hazaribagh Owner", role: "OUTLET_OWNER", outlet: "peace-nursery-hazaribag" },
   { email: "ranchi@peacenursery.test", name: "Ranchi Owner", role: "OUTLET_OWNER", outlet: "peace-nursery-ranchi" },
   { email: "greenleaf@peacenursery.test", name: "Green Leaf Owner", role: "OUTLET_OWNER", outlet: "green-leaf-nursery" },
   { email: "bloom@peacenursery.test", name: "Bloom Garden Owner", role: "OUTLET_OWNER", outlet: "bloom-garden" },
@@ -40,7 +41,7 @@ const ACCOUNTS: { email: string; name: string; role?: string; outlet?: string }[
   { email: "marketing@peacenursery.test", name: "Marketing Manager", role: "MARKETING_MANAGER" },
 
   // Outlet teams: manager, packer and rider for every nursery.
-  ...outletTeam("hazaribagh", "peace-nursery-hazaribagh", "Hazaribagh"),
+  ...outletTeam("hazaribagh", "peace-nursery-hazaribag", "Hazaribagh"),
   ...outletTeam("ranchi", "peace-nursery-ranchi", "Ranchi"),
   ...outletTeam("greenleaf", "green-leaf-nursery", "Green Leaf"),
   ...outletTeam("bloom", "bloom-garden", "Bloom Garden"),
@@ -56,6 +57,11 @@ const ACCOUNTS: { email: string; name: string; role?: string; outlet?: string }[
 ];
 
 async function main() {
+  const host = new URL(process.env.DATABASE_URL!).hostname;
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(host)) {
+    throw new Error(`Test logins are for a local database only; DATABASE_URL points at "${host}".`);
+  }
+
   const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
   });

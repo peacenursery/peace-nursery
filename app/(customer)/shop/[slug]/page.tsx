@@ -116,9 +116,14 @@ function ProductJsonLd({
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      dangerouslySetInnerHTML={{ __html: jsonLdHtml(jsonLd) }}
     />
   );
+}
+
+/** Shops write these names and answers: an unescaped `</script>` in one would run as code. */
+function jsonLdHtml(data: unknown) {
+  return JSON.stringify(data).replace(/</g, "\\u003c");
 }
 
 /**
@@ -136,7 +141,7 @@ function FaqJsonLd({ faqs }: { faqs: Faq[] }) {
     <script
       type="application/ld+json"
       dangerouslySetInnerHTML={{
-        __html: JSON.stringify({
+        __html: jsonLdHtml({
           "@context": "https://schema.org",
           "@type": "FAQPage",
           mainEntity: faqs.map((faq) => ({

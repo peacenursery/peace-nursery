@@ -48,6 +48,9 @@ services:
   backup:
     image: prodrigestivill/postgres-backup-local:17-alpine
     restart: unless-stopped
+    # depends_on only counts for `compose up`. After a reboot Docker starts both
+    # at once, and the first backup would fail against a database still starting.
+    entrypoint: ["sh", "-c", "until pg_isready -q -h postgres; do sleep 2; done; exec /init.sh"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -96,6 +99,7 @@ services:
       target: migrate
     image: peacenursery-migrate
     profiles: [tools]
+    env_file: ../.env
     depends_on:
       postgres:
         condition: service_healthy

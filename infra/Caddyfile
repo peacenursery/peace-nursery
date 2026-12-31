@@ -1,5 +1,15 @@
 # HTTPS in front of the app. Caddy gets and renews the certificate itself
 # once DOMAIN's DNS points at this server and ports 80/443 are open.
+{
+	servers {
+		# Cloudflare sits in front: believe its visitor address, but only when the
+		# request really comes from Cloudflare (cloudflare.com/ips). Anyone else
+		# reaching this server directly is known by their own address.
+		trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
 {$DOMAIN:localhost} {
 	# Not the realtime stream: compression would sit on each small event.
 	@compressible not header Accept text/event-stream
@@ -8,7 +18,7 @@
 		# The app rate-limits by the first X-Forwarded-For entry
 		# (lib/rate-limit.ts clientKey): make it the real client, never a
 		# value the client sent.
-		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-For {client_ip}
 		# Server-Sent Events (/api/realtime): pass every byte through at once.
 		flush_interval -1
 		# A deploy swaps the app container: hold requests until the new one

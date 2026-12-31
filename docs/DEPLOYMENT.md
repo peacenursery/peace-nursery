@@ -117,7 +117,7 @@ The order matters: the first deploy fails on purpose if R2 backups aren't set up
 5. **Config.** Fill in the two files; the script's last lines say what goes where. **Copy `PGBACKREST_REPO1_CIPHER_PASS` into a password manager**: without it the backups can't be read.
    - `/srv/peacenursery/app/.env`: production values ("Environment variables" below has the differences). `NEXT_PUBLIC_SITE_URL=https://peacenursery.in`, no `DEV_OTP_CODE`, no `S3_ENDPOINT`.
    - `/srv/peacenursery/app/infra/.env`: `CRON_SECRET` (the same), and `PGBACKREST_REPO1_S3_*` from R2 Step 4.
-6. **DNS.** An `A` record `peacenursery.in` → `<ip>`. On Cloudflare: **DNS only** (grey cloud).
+6. **DNS.** An `A` record `peacenursery.in` → `<ip>`. On Cloudflare: proxied, SSL mode **Full (strict)**. Keep it **DNS only** until Caddy has its first certificate.
 7. **Deploy.** `cd /srv/peacenursery/app && infra/deploy.sh`. The first one takes 5–10 minutes. It creates the backup repository in R2, checks WAL arrives there, takes the first full backup, builds, migrates and starts everything. If R2 is misconfigured it stops there with pgBackRest's error. Then open `https://peacenursery.in`.
 8. **Second backup layer.** R2 Step 4, parts 4–5 (rclone).
 9. **Data.** Either copy it from Supabase once: `OLD_URL='<supabase session pooler url>' infra/migrate-from-supabase.sh` (users keep their ids and orders; passwords can't move, so everyone signs in with a code once). Or seed: `$C run --rm migrate bun prisma db seed`.

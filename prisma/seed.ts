@@ -8,16 +8,28 @@ const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
 const prisma = new PrismaClient({ adapter });
 
 /**
- * The seed builds the scenario world of docs/MARKETPLACE_PLAN.md §15, so each
- * acceptance scenario there can be checked by hand or by a smoke test:
+ * Peace Nursery's starting data: roles and permissions, categories, the four
+ * shops and their delivery areas, the catalogue, prices, stock and offers.
  *
- *   PN Hazaribagh  OWN      local 15 km + courier nationwide
- *   PN Ranchi      OWN      local 12 km, no courier
- *   Green Leaf     PARTNER  Hazaribagh 8 km
- *   Bloom Garden   PARTNER  Ranchi (Kanke) 10 km
+ *   Peace Nursery Hazaribag   ours      local 15 km + courier nationwide
+ *   Peace Nursery Ranchi      ours      local 12 km
+ *   Green Leaf Nursery        partner   Hazaribagh 8 km
+ *   Bloom Garden              partner   Ranchi (Kanke) 10 km
  *
- * Re-running it converges the rows it owns rather than duplicating them.
+ * Roles, permissions, product types and customer segments are brought up to
+ * date on every run: the code depends on them. Everything else is written once
+ * per database (see SEEDED), so running this again never undoes or brings back
+ * something changed or removed in /admin. To start over locally, reset the
+ * database first (`bunx prisma migrate reset`).
+ *
+ * The first accounts come from the environment, so no address lives in the
+ * code. They get no password: each person signs in with a code sent to them.
+ *
+ *   SEED_SUPER_ADMINS        comma-separated emails
+ *   SEED_SHOP_OWNER          owner of Peace Nursery Hazaribag
+ *   SEED_OTHER_SHOPS_OWNER   owner of the other three until they're handed over
  */
+const SEEDED = { actor: "seed", action: "SEEDED", resource: "database", resourceId: "starting-data" };
 
 type SeedRuleFields = Omit<
   Prisma.CommerceRuleUncheckedCreateInput,
@@ -55,15 +67,22 @@ async function upsertRule(
   return rule;
 }
 
-/**
- * `--minimal` (production launch): only what the app needs to run — roles,
- * permissions, product types, categories, size standards, customer segments
- * and the courier fee. No test nurseries, products or coupons.
- */
-const MINIMAL = process.argv.includes("--minimal");
+/** The account for this email, created without a password if it's new. */
+async function giveRole(email: string, roleSlug: string, outletIds: (string | null)[]) {
+  const role = await prisma.role.findUniqueOrThrow({ where: { slug: roleSlug } });
+  const user = await prisma.user.upsert({ where: { email }, update: {}, create: { email } });
+  for (const outletId of outletIds) {
+    // findFirst, not upsert: the unique index can't match a NULL outletId.
+    const has = await prisma.membership.findFirst({ where: { userId: user.id, roleId: role.id, outletId } });
+    if (!has) await prisma.membership.create({ data: { userId: user.id, roleId: role.id, outletId } });
+  }
+}
+
+const emails = (name: string) =>
+  (process.env[name] ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
 
 async function main() {
-  console.log(MINIMAL ? "Seeding database (minimal)..." : "Seeding database...");
+  console.log("Seeding database...");
 
   // ── Roles ──
   // PLATFORM roles open /admin. OUTLET roles are held per outlet; their
@@ -294,6 +313,44 @@ async function main() {
   console.log(`  Seeded ${productTypes.length} product types`);
   const typeId = (slug: string) => productTypes.find((pt) => pt.slug === slug)!.id;
 
+  // ── Customer Segments ──
+  // These describe the segments lib/segments.ts computes. The slug is the
+  // contract the rule engine matches on.
+  const customerSegments = [
+    { slug: SEGMENT_SLUGS.NEW_USER, name: "New Customer", description: "Has not completed an order yet" },
+    { slug: SEGMENT_SLUGS.FIRST_ORDER, name: "First Order", description: "Exactly one completed order" },
+    {
+      slug: SEGMENT_SLUGS.REPEAT_CUSTOMER,
+      name: "Repeat Customer",
+      description: `${SEGMENT_THRESHOLDS.REPEAT_CUSTOMER_ORDERS} or more completed orders`,
+    },
+    {
+      slug: SEGMENT_SLUGS.HIGH_VALUE,
+      name: "High Value",
+      description: `Lifetime spend of ₹${SEGMENT_THRESHOLDS.HIGH_VALUE_RUPEES.toLocaleString("en-IN")} or more`,
+    },
+    {
+      slug: SEGMENT_SLUGS.VIP,
+      name: "VIP",
+      description: `Lifetime spend of ₹${SEGMENT_THRESHOLDS.VIP_RUPEES.toLocaleString("en-IN")} or more`,
+    },
+  ];
+
+  for (const segment of customerSegments) {
+    const fields = { name: segment.name, description: segment.description, segmentType: segment.slug };
+    await prisma.customerSegment.upsert({
+      where: { slug: segment.slug },
+      update: fields,
+      create: { slug: segment.slug, ...fields },
+    });
+  }
+  console.log("  Seeded customer segments");
+
+  if (await prisma.auditLog.findFirst({ where: SEEDED })) {
+    console.log("Starting data is already in this database: left as it is.");
+    return;
+  }
+
   // ── Categories ──
   const category = (
     slug: string,
@@ -343,39 +400,6 @@ async function main() {
   };
   console.log("  Seeded size standards");
 
-  // ── Customer Segments ──
-  // These describe the segments lib/segments.ts computes. The slug is the
-  // contract the rule engine matches on.
-  const customerSegments = [
-    { slug: SEGMENT_SLUGS.NEW_USER, name: "New Customer", description: "Has not completed an order yet" },
-    { slug: SEGMENT_SLUGS.FIRST_ORDER, name: "First Order", description: "Exactly one completed order" },
-    {
-      slug: SEGMENT_SLUGS.REPEAT_CUSTOMER,
-      name: "Repeat Customer",
-      description: `${SEGMENT_THRESHOLDS.REPEAT_CUSTOMER_ORDERS} or more completed orders`,
-    },
-    {
-      slug: SEGMENT_SLUGS.HIGH_VALUE,
-      name: "High Value",
-      description: `Lifetime spend of ₹${SEGMENT_THRESHOLDS.HIGH_VALUE_RUPEES.toLocaleString("en-IN")} or more`,
-    },
-    {
-      slug: SEGMENT_SLUGS.VIP,
-      name: "VIP",
-      description: `Lifetime spend of ₹${SEGMENT_THRESHOLDS.VIP_RUPEES.toLocaleString("en-IN")} or more`,
-    },
-  ];
-
-  for (const segment of customerSegments) {
-    const fields = { name: segment.name, description: segment.description, segmentType: segment.slug };
-    await prisma.customerSegment.upsert({
-      where: { slug: segment.slug },
-      update: fields,
-      create: { slug: segment.slug, ...fields },
-    });
-  }
-  console.log("  Seeded customer segments");
-
   // ── Courier delivery fee ──
   // The unscoped global rule: applies when no nursery delivers locally.
   await upsertRule("courier-delivery-fee", {
@@ -391,14 +415,9 @@ async function main() {
     updatedBy: "seed",
   });
 
-  if (MINIMAL) {
-    console.log("Minimal seed done: everything below is the scenario world (test nurseries, products, coupons).");
-    return;
-  }
-
-  // ── Geocodes for the scenario pincodes ──
-  // Seeded so coverage works without a Maps key: H3 matching needs a point
-  // for the pincode, and the dev Maps key is currently rejected.
+  // ── Geocodes ──
+  // So coverage works before (or without) a Maps lookup: H3 matching needs a
+  // point for the pincode.
   const pins: Array<[string, number, number, string, string]> = [
     ["825301", 23.9925, 85.3637, "Hazaribagh", "Jharkhand"],
     ["825302", 23.9700, 85.3500, "Hazaribagh", "Jharkhand"],
@@ -430,8 +449,8 @@ async function main() {
 
   const pnHazaribagh = await outlet({
     id: "pn-hazaribagh",
-    slug: "peace-nursery-hazaribagh",
-    name: "Peace Nursery Hazaribagh",
+    slug: "peace-nursery-hazaribag",
+    name: "Peace Nursery Hazaribag",
     type: "OWN",
     status: "ACTIVE",
     legalName: "Peace Nursery",
@@ -478,7 +497,6 @@ async function main() {
     pincode: "825301",
     latitude: 24.0100,
     longitude: 85.3800,
-    email: "hello@greenleaf.example",
     operatingHours: "8:00 AM - 6:00 PM",
   });
   const bloomGarden = await outlet({
@@ -494,10 +512,9 @@ async function main() {
     pincode: "834008",
     latitude: 23.4300,
     longitude: 85.3300,
-    email: "hello@bloomgarden.example",
     operatingHours: "8:00 AM - 7:00 PM",
   });
-  console.log("  Seeded outlets (PN Hazaribagh, PN Ranchi, Green Leaf, Bloom Garden)");
+  console.log("  Seeded outlets (Hazaribag, Ranchi, Green Leaf, Bloom Garden)");
 
   // ── Service areas ──
   const area = async (
@@ -588,7 +605,7 @@ async function main() {
       isFeatured: true,
       variants: [
         { name: "Small (4 inch)", sku: "MNY-PLT-4", price: 199, band: "indoor:Small" },
-        // Plan §15: ₹249 Hazaribagh, ₹269 Ranchi, ₹299 everywhere else.
+        // ₹249 Hazaribagh, ₹269 Ranchi, ₹299 everywhere else.
         { name: "Medium (6 inch)", sku: "MNY-PLT-6", price: 299, band: "indoor:Medium", markets: { hazaribagh: 249, ranchi: 269 } },
       ],
       categoryId: indoorPlants.id,
@@ -688,7 +705,7 @@ async function main() {
       careGuide: "Light: Bright indirect light\nWater: When the top 2 cm of soil is dry\nTemperature: 18-30°C\nHumidity: Average to high",
       status: "PUBLISHED",
       productTypeId: typeId("plant"),
-      // Plan §15: local delivery only.
+      // Local delivery only.
       deliveryRestriction: "LOCAL_ONLY",
       variants: [
         { name: "Large (in 10 inch pot)", sku: "ARC-PLM-L", price: 1199, band: "palm:Large", markets: { hazaribagh: 1099, ranchi: 1149 } },
@@ -705,7 +722,6 @@ async function main() {
       isFeatured: true,
       variants: [
         { name: "Small (4 inch)", sku: "CER-GRN-4", price: 249 },
-        // Plan §15: ₹349 everywhere.
         { name: "Medium (6 inch)", sku: "CER-GRN-6", price: 349 },
         { name: "Large (8 inch)", sku: "CER-GRN-8", price: 599 },
       ],
@@ -761,7 +777,7 @@ async function main() {
     },
   ];
 
-  // ── Outlet products (plan §15) ──
+  // ── Outlet products ──
   const outletProducts: Array<ProductSeed & { ownerOutletId: string }> = [
     {
       name: "Juniper Bonsai",
@@ -782,8 +798,7 @@ async function main() {
       ownerOutletId: greenLeaf.id,
       description: "Terracotta pots painted by hand at Green Leaf. Each one is different.",
       shortDescription: "Painted by hand, one of a kind",
-      // Scenario 9: waiting for the platform's review, invisible to customers.
-      status: "PENDING_REVIEW",
+      status: "PUBLISHED",
       productTypeId: typeId("pot"),
       variants: [{ name: "6 inch", sku: "GL-TERRA-6", price: 450 }],
       categoryId: pots.id,
@@ -826,7 +841,7 @@ async function main() {
         productId: product.id,
         name: v.name,
         price: v.price,
-        comparePrice: Math.round(v.price * 1.2),
+        comparePrice: null,
         sortOrder,
         sizeStandardId: bandRow?.id ?? null,
         heightMinCm: bandRow?.heightMinCm ?? null,
@@ -851,7 +866,7 @@ async function main() {
   }
   console.log(`  Seeded ${platformProducts.length} platform and ${outletProducts.length} outlet products`);
 
-  // ── Stock (plan §15) ──
+  // ── Stock ──
   // Own outlets and outlet products are APPROVED on creation; a partner
   // listing a platform product carries its supply price and review state.
   type StockSeed = {
@@ -877,8 +892,7 @@ async function main() {
     });
   };
 
-  // PN Hazaribagh holds the whole platform catalogue; one Areca left for the
-  // last-plant race (E1).
+  // Hazaribag holds the whole platform catalogue.
   for (const p of platformProducts) {
     for (const v of p.variants) {
       await stock(pnHazaribagh.id, v.sku, { available: v.sku === "ARC-PLM-L" ? 1 : 25 });
@@ -886,7 +900,7 @@ async function main() {
   }
   await stock(pnHazaribagh.id, "MNY-PLT-6", { available: 40 });
 
-  // PN Ranchi: no Money Plant (scenario 5 routes it to Bloom), some pots and palms.
+  // Ranchi: some pots and palms; Bloom Garden covers Money Plant there.
   await stock(pnRanchi.id, "MNY-PLT-6", { available: 0 });
   await stock(pnRanchi.id, "CER-GRN-6", { available: 10 });
   await stock(pnRanchi.id, "ARC-PLM-L", { available: 3 });
@@ -897,7 +911,7 @@ async function main() {
   await stock(greenLeaf.id, "GL-BONSAI-JUN", { available: 3 });
   await stock(greenLeaf.id, "GL-TERRA-6", { available: 5 });
 
-  // Bloom Garden: Money Plant approved; Areca Palm still in review (scenario 10).
+  // Bloom Garden: Money Plant approved; Areca Palm waiting for our review.
   await stock(bloomGarden.id, "MNY-PLT-6", { available: 8, supplyPrice: 165 });
   await stock(bloomGarden.id, "BG-ORCHID-2", { available: 6 });
   await stock(bloomGarden.id, "ARC-PLM-L", {
@@ -962,8 +976,8 @@ async function main() {
       },
       [{ scopeType: "OUTLET", scopeId: outletId }]
     );
-  await localFee("pn-hazaribagh-delivery-fee", "PN Hazaribagh delivery fee", pnHazaribagh.id, 40);
-  await localFee("pn-ranchi-delivery-fee", "PN Ranchi delivery fee", pnRanchi.id, 40);
+  await localFee("pn-hazaribagh-delivery-fee", "Peace Nursery Hazaribag delivery fee", pnHazaribagh.id, 40);
+  await localFee("pn-ranchi-delivery-fee", "Peace Nursery Ranchi delivery fee", pnRanchi.id, 40);
   await localFee("green-leaf-delivery-fee", "Green Leaf delivery fee", greenLeaf.id, 30);
   await localFee("bloom-garden-delivery-fee", "Bloom Garden delivery fee", bloomGarden.id, 35);
 
@@ -989,8 +1003,8 @@ async function main() {
       },
       [{ scopeType: "OUTLET", scopeId: outletId }]
     );
-  await freeAbove("pn-hazaribagh-free-999", "PN Hazaribagh free delivery 999", pnHazaribagh.id, 999);
-  await freeAbove("green-leaf-free-1500", "Green Leaf free delivery 1500", greenLeaf.id, 1500);
+  await freeAbove("pn-hazaribagh-free-999", "Peace Nursery Hazaribag free delivery over 999", pnHazaribagh.id, 999);
+  await freeAbove("green-leaf-free-1500", "Green Leaf free delivery over 1500", greenLeaf.id, 1500);
 
   // COUPON_RULE: Welcome Offer (platform-funded)
   const welcomeRule = await upsertRule("welcome-offer", {
@@ -1018,6 +1032,18 @@ async function main() {
   });
 
   console.log("  Seeded commerce rules");
+
+  // ── First accounts ──
+  const admins = emails("SEED_SUPER_ADMINS");
+  for (const email of admins) await giveRole(email, "SUPER_ADMIN", [null]);
+  for (const email of emails("SEED_SHOP_OWNER")) await giveRole(email, "OUTLET_OWNER", [pnHazaribagh.id]);
+  for (const email of emails("SEED_OTHER_SHOPS_OWNER")) {
+    await giveRole(email, "OUTLET_OWNER", [pnRanchi.id, greenLeaf.id, bloomGarden.id]);
+  }
+  console.log(admins.length ? `  ${admins.length} Super Admins can now sign in with an email code` : "  No SEED_SUPER_ADMINS set: nobody can open /admin yet");
+
+  // Last, so a run that failed halfway picks up where it stopped.
+  await prisma.auditLog.create({ data: SEEDED });
   console.log("Database seeded successfully!");
 }
 

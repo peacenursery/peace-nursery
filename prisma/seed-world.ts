@@ -61,7 +61,7 @@ const CUSTOMERS = ["priya", "rahul", "ananya", "vikram"].map((k) => `${k}@peacen
 
 /** Which customer shops at which outlet (address in that outlet's pincode). */
 const SHOPPERS: Record<string, string[]> = {
-  "peace-nursery-hazaribagh": ["priya", "vikram"],
+  "peace-nursery-hazaribag": ["priya", "vikram"],
   "green-leaf-nursery": ["vikram", "priya"],
   "peace-nursery-ranchi": ["ananya", "priya"],
   "bloom-garden": ["ananya"],

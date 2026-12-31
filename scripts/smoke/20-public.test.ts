@@ -167,3 +167,12 @@ test("sitemap.xml returns 200", async () => {
   expect(res.status).toBe(200);
   await res.text();
 });
+
+describe("security headers", () => {
+  test("every page forbids framing, sniffing and unknown scripts", async () => {
+    const res = await pnFetch("/", { ip: IP });
+    expect(res.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("content-security-policy")).toContain("object-src 'none'");
+  });
+});
