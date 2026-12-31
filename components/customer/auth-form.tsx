@@ -177,7 +177,7 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
               {!isSignup && (
                 <button
                   type="button"
-                  className={"text-xs " + linkClass}
+                  className={"-my-2 py-3 text-xs " + linkClass}
                   onClick={() => switchMode(mode === "code" ? "password" : "code")}
                 >
                   {mode === "code" ? "Use password instead" : "Use a one-time code instead"}
@@ -260,7 +260,7 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
             {smsOffered && !smsConfirm && (
               <button
                 type="button"
-                className={"text-xs " + linkClass}
+                className={"-my-2 py-3 text-xs " + linkClass}
                 disabled={pending}
                 onClick={sendSms}
               >
@@ -298,7 +298,7 @@ export function AuthForm({ next, initialError }: { next: string; initialError?: 
           {isSignup ? "Already have an account? " : "New to Peace Nursery? "}
           <button
             type="button"
-            className={linkClass}
+            className={"-my-3 py-3 " + linkClass}
             onClick={() => switchMode(isSignup ? "code" : "signup")}
           >
             {isSignup ? "Sign in" : "Create an account"}

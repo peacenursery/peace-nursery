@@ -67,7 +67,7 @@ export function RowRiderPicker({
       onValueChange={(v) => v && v !== riderId && run("rider", () => assignOutletRider(slug, { deliveryId, riderId: v }), "Delivery person set")}
       disabled={busy !== null}
     >
-      <SelectTrigger aria-label="Delivery person" size="sm" className="h-8 w-36">
+      <SelectTrigger aria-label="Delivery person" className="w-36">
         <SelectValue placeholder="Choose…" />
       </SelectTrigger>
       <SelectContent>

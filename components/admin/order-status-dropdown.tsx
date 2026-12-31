@@ -69,7 +69,6 @@ export function OrderStatusDropdown({
         onValueChange={handleChange}
       >
         <SelectTrigger
-          size="sm"
           className="w-[150px]"
           aria-label="Change order status"
         >

@@ -228,7 +228,7 @@ export function RuleEditForm({
     <div className="space-y-6">
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
       <Tabs defaultValue="basic">
-        <TabsList variant="line" className="-ml-2.5 h-auto max-w-full flex-wrap justify-start gap-y-2 group-data-horizontal/tabs:h-auto [&>[data-slot=tabs-trigger]]:h-8 [&>[data-slot=tabs-trigger]]:flex-none">
+        <TabsList variant="line" className="-ml-2.5 h-auto max-w-full flex-wrap justify-start gap-y-2 group-data-horizontal/tabs:h-auto md:group-data-horizontal/tabs:h-auto [&>[data-slot=tabs-trigger]]:h-11 md:[&>[data-slot=tabs-trigger]]:h-8 [&>[data-slot=tabs-trigger]]:flex-none">
           <TabsTrigger value="basic">Basic</TabsTrigger>
           <TabsTrigger value="conditions">Conditions</TabsTrigger>
           <TabsTrigger value="action">Action</TabsTrigger>
