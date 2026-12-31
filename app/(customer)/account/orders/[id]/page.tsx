@@ -5,7 +5,7 @@ import { getDeliveryChatUnread } from "@/lib/actions/delivery-chat";
 import { redirect, notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, CalendarDays, MessageCircle, Phone } from "lucide-react";
+import { ArrowLeft, Banknote, ChevronDown, MessageCircle, Phone } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { getOrderByIdForCustomer } from "@/lib/actions/orders";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,9 @@ import {
   formatArrival,
 } from "@/lib/constants";
 import { isPast } from "@/lib/outlet-products";
+import { codDuePaise } from "@/lib/deliveries";
+import { needsCode, orderHeadline, orderSteps } from "@/lib/order-glance";
+import { CodeDigits, OrderSteps } from "@/components/customer/order-glance";
 
 const PAYMENT_LABELS: Record<string, string> = {
   PENDING: "Awaiting payment",
@@ -82,8 +85,6 @@ export default async function OrderDetailPage(props: {
     !openComplaint.has(d.id) &&
     !isPast(new Date(d.deliveredAt.getTime() + RETURN_WINDOW_HOURS.OTHER * 60 * 60 * 1000));
 
-  const arrival = order.estimatedDeliveryAt ?? order.deliveredAt ?? null;
-  const delivered = order.status === ORDER_STATUSES.DELIVERED;
   // Bought in a shop: collected there, never delivered.
   const pickup = order.deliveries.some((d) => d.mode === "PICKUP");
 
@@ -94,17 +95,19 @@ export default async function OrderDetailPage(props: {
   const parcelOf = new Set(parcels.map((d) => d.id));
   const dropped = order.items.filter((i) => i.cancelledAt && !(i.deliveryId && parcelOf.has(i.deliveryId)));
   const chatUnread = await getDeliveryChatUnread(parcels.map((d) => d.id));
+  const dues = await Promise.all(parcels.map((d) => (d.mode === "PICKUP" || d.status === "AWAITING_PAYMENT" ? 0 : codDuePaise(d.id))));
   const boxes = [
     ...parcels.map((d, index) => {
       const items = order.items.filter((i) => i.deliveryId === d.id);
       const seller = items.some((i) => i.kind === "OUTLET") ? d.outlet?.name : null;
       return {
         key: d.id,
+        seller,
         title: `${parcels.length > 1 ? `Delivery ${index + 1} of ${parcels.length}` : d.mode === "PICKUP" ? "Your order" : "Your delivery"}${seller ? ` · Sold by ${seller}` : ""}`,
         status: deliveryStatusLabel(d),
         detail:
           d.status === "DELIVERED" && d.deliveredAt
-            ? `${d.mode === "PICKUP" ? "Collected" : "Delivered"} ${d.deliveredAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
+            ? `${d.mode === "PICKUP" ? "Collected" : "Delivered"} ${d.deliveredAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`
             : d.status === "CANCELLED" || d.status === "AWAITING_PAYMENT"
               ? null
               : d.mode === "PICKUP"
@@ -113,16 +116,18 @@ export default async function OrderDetailPage(props: {
         tracking: d.trackingNumber ? `${d.courierName ?? "Courier"} AWB ${d.trackingNumber}` : null,
         // The order's code, for a box a rider will bring, until it's handed over.
         pickup: d.mode === "PICKUP",
-        otp: d.mode !== "COURIER" && !["AWAITING_PAYMENT", "DELIVERED", "CANCELLED"].includes(d.status) ? (order.deliveryOtp ?? d.otp) : null,
+        otp: needsCode(d) ? (order.deliveryOtp ?? d.otp) : null,
         // The rider's name and number from pickup until handover: a plain
         // tel: link, no masking — the phone's own dialler does the calling.
         rider: d.riderId && ["READY", "OUT_FOR_DELIVERY", "DELIVERY_FAILED"].includes(d.status) ? d.rider : null,
         // Chat with the rider from pickup until it's handed over.
+        onRoad: d.status === "OUT_FOR_DELIVERY",
         chatId: d.riderId && ["READY", "OUT_FOR_DELIVERY", "DELIVERY_FAILED"].includes(d.status) ? d.id : null,
         failed: d.status === "DELIVERY_FAILED" ? d.failReason : null,
         cancelId: !canCancel && SELF_CANCELLABLE_DELIVERY_STATUSES.includes(d.status) ? d.id : null,
         reportId: reportable(d) ? d.id : null,
         complaintOpen: openComplaint.has(d.id),
+        due: ["DELIVERED", "CANCELLED"].includes(d.status) ? 0 : dues[index],
         items,
       };
     }),
@@ -130,6 +135,7 @@ export default async function OrderDetailPage(props: {
       ? [
           {
             key: "dropped",
+            seller: null,
             title: "Couldn't be sent",
             status: "Refunded",
             detail: null,
@@ -137,11 +143,13 @@ export default async function OrderDetailPage(props: {
             pickup: false,
             otp: null,
             rider: null,
+            onRoad: false,
             chatId: null,
             failed: null,
             cancelId: null,
             reportId: null,
             complaintOpen: false,
+            due: 0,
             items: dropped,
           },
         ]
@@ -151,65 +159,140 @@ export default async function OrderDetailPage(props: {
     .filter((r) => r.status !== "FAILED")
     .reduce((sum, r) => sum + Number(r.amount), 0);
 
+  const steps = orderSteps(order);
+  const timeline = (
+    <OrderStatusTimeline
+      pickup={pickup}
+      currentStatus={order.status}
+      estimatedDeliveryAt={order.estimatedDeliveryAt?.toISOString()}
+      statusEvents={order.statusEvents.map((event) => ({
+        status: event.status,
+        createdAt: event.createdAt.toISOString(),
+      }))}
+    />
+  );
+  // An order has one code; older ones had one per delivery.
+  const codes = boxes.filter((b, i) => b.otp && boxes.findIndex((x) => x.otp === b.otp) === i);
+  const withRider = boxes.filter((b) => b.rider);
+  const owed = boxes.filter((b) => b.due > 0);
+  const failed = boxes.filter((b) => b.failed);
+
   return (
     <div>
-      <Button variant="ghost" size="lg" asChild className="-ml-3 mb-4">
-        <Link href="/account/orders">
-          <ArrowLeft data-icon="inline-start" />
-          All orders
-        </Link>
-      </Button>
+      <div className="flex items-center justify-between gap-3">
+        <Button variant="ghost" size="lg" asChild className="-ml-3">
+          <Link href="/account/orders">
+            <ArrowLeft data-icon="inline-start" />
+            All orders
+          </Link>
+        </Button>
+        {/* Opens the chat widget on this order's conversation, or starts
+            one with the order attached (components/customer/chat-widget). */}
+        <Button variant="ghost" size="lg" asChild className="-mr-3">
+          <Link href={SUPPORT_CHAT_ENABLED ? `/account/orders/${order.id}?chat=order:${order.id}` : "/services/diagnosis"} scroll={!SUPPORT_CHAT_ENABLED}>
+            <MessageCircle data-icon="inline-start" />
+            Get help
+          </Link>
+        </Button>
+      </div>
 
-      {/* Same eyebrow + heading as the other account pages, so you can see
-          which order this is (it used to be screen-reader only). */}
-      <h1 className="font-mono text-3xl">{order.orderNumber}</h1>
-      <p className="mt-2 mb-6 text-muted-foreground">Placed {formatDate(order.createdAt)}</p>
+      <h1 className="mt-2">{orderHeadline(order)}</h1>
+      <p className="mt-2 text-sm break-words text-muted-foreground">
+        Order {order.orderNumber}, placed {formatDate(order.createdAt)}
+      </p>
+      {failed.map((b) => (
+        <p key={b.key} className="mt-2 font-medium text-pn-warning">
+          {b.failed}. The nursery will try again.
+        </p>
+      ))}
+      {steps && (
+        <div className="mt-5 max-w-xl">
+          <OrderSteps {...steps} />
+        </div>
+      )}
 
-      {/* Progress and then the order details on the left, the facts you check
-          them against on the right. The sidebar spans both rows, and the
-          second row takes the slack (`1fr`), so the details sit straight under
-          the status card however tall the sidebar is. */}
-      <div className="grid items-start gap-4 lg:grid-cols-[1fr_20rem] lg:grid-rows-[auto_1fr]">
-        <Panel title={pickup ? "Order status" : "Delivery status"}>
-          <OrderStatusTimeline
-            pickup={pickup}
-            currentStatus={order.status}
-            estimatedDeliveryAt={order.estimatedDeliveryAt?.toISOString()}
-            statusEvents={order.statusEvents.map((event) => ({
-              status: event.status,
-              createdAt: event.createdAt.toISOString(),
-            }))}
-          />
-        </Panel>
+      {/* What you need at the door first, then what you bought. The right
+          column spans both rows on a wide screen, and the second row takes the
+          slack (`1fr`), so the left side stays together however tall it is. */}
+      <div className="mt-6 grid items-start gap-4 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
+        <div className="space-y-4">
+          {codes.map((b) => (
+            <section key={b.key} className="rounded-panel bg-pn-marigold p-5 text-pn-charcoal">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg leading-tight font-bold">{b.pickup ? "Your pickup code" : "Your delivery code"}</h2>
+                <CodeDigits code={b.otp!} large />
+              </div>
+              <p className="mt-3 text-[0.9375rem]">
+                {b.pickup
+                  ? "Show it at the counter to collect your order."
+                  : `Tell it to ${parcels.length === 1 && withRider.length === 1 ? (withRider[0].rider?.name?.split(" ")[0] ?? "the delivery person") : "the delivery person"} at your door. Never on a call.`}
+              </p>
+            </section>
+          ))}
 
-        <div className="space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          {arrival && (
-            <section className="rounded-card bg-pn-forest-pine p-5 text-pn-neutral-0">
-              <p className="flex items-center gap-2 text-xs font-semibold opacity-80">
-                <CalendarDays className="size-3.5" aria-hidden />
-                {delivered ? (pickup ? "Collected" : "Delivered") : "Estimated arrival"}
-              </p>
-              <p className="pn-editorial mt-2 text-3xl leading-tight">
-                {new Date(arrival).toLocaleDateString("en-IN", {
-                  month: "short",
-                  day: "numeric",
-                })}
-              </p>
-              {/* No delivery-window field exists, so no "by 8:00 PM" is
-                  invented here — the date is what we actually know. */}
-              <p className="mt-1 text-xs opacity-75">
-                {new Date(arrival).toLocaleDateString("en-IN", {
-                  weekday: "long",
-                })}
-              </p>
+          {(withRider.length > 0 || owed.length > 0) && (
+            <section className="pn-card divide-y divide-border px-5">
+              {withRider.map((b) => {
+                const phone = b.rider?.phone?.replace(/\D/g, "").slice(-10);
+                return (
+                  <div key={b.key} className="py-5">
+                    <h2 className="text-lg leading-snug font-bold break-words">{b.rider?.name ?? "Your delivery person"}</h2>
+                    <p className="text-sm text-muted-foreground">
+                      {b.onRoad ? "has your order" : "will bring your order"}
+                      {parcels.length > 1 && ` (${b.title})`}
+                    </p>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      {phone && (
+                        <Button variant="outline" size="lg" className="h-12" asChild>
+                          <a href={`tel:+91${phone}`} aria-label={`Call ${b.rider?.name ?? "your delivery person"}`}>
+                            <Phone data-icon="inline-start" aria-hidden />
+                            Call
+                          </a>
+                        </Button>
+                      )}
+                      {b.chatId && <DeliveryChat deliveryId={b.chatId} userId={session.user.id!} as="customer" label="Chat" unread={chatUnread[b.chatId] ?? 0} className="h-12 text-[0.9375rem]" />}
+                    </div>
+                  </div>
+                );
+              })}
+              {owed.length > 0 && (
+                <div className="flex items-start gap-3 py-4">
+                  <Banknote className="mt-0.5 size-5 shrink-0" aria-hidden />
+                  <div>
+                    {owed.map((b) => (
+                      <p key={b.key}>
+                        Keep{" "}
+                        <strong>
+                          <PriceDisplay price={b.due / 100} />
+                        </strong>{" "}
+                        ready, cash or UPI{owed.length > 1 && ` (${b.title})`}
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              )}
             </section>
           )}
 
+          {steps ? (
+            <details className="group pn-card px-5">
+              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 font-bold [&::-webkit-details-marker]:hidden">
+                All updates
+                <ChevronDown className="size-5 transition-transform group-open:rotate-180" aria-hidden />
+              </summary>
+              <div className="pt-2 pb-4">{timeline}</div>
+            </details>
+          ) : (
+            order.status !== ORDER_STATUSES.PENDING && timeline
+          )}
+        </div>
+
+        <div className="space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <Panel title={`Items (${order.items.length})`}>
             <div className="space-y-5">
             {boxes.map((box) => (
             <div key={box.key}>
-            {(boxes.length > 1 || box.detail || box.tracking || box.otp || box.failed || box.chatId || box.rider) && (
+            {(boxes.length > 1 || box.tracking || box.pickup || box.seller) && (
               <div className="mb-3 text-sm">
                 <p className="font-medium">{box.title}</p>
                 <p className="text-muted-foreground">
@@ -217,40 +300,6 @@ export default async function OrderDetailPage(props: {
                   {box.detail && ` · ${box.detail}`}
                 </p>
                 {box.tracking && <p className="text-muted-foreground">{box.tracking}</p>}
-                {box.failed && <p className="text-pn-warning">{box.failed}. The nursery will try again.</p>}
-                {box.otp && (
-                  <div className="mt-2 rounded-lg bg-pn-sage-100 p-3">
-                    <p className="text-muted-foreground">{box.pickup ? "Your pickup code. Show it at the counter to collect your order." : "Delivery OTP. Tell it to the delivery person at your door, not on a call."}</p>
-                    <p className="font-display text-3xl font-semibold tracking-[0.3em]">{box.otp}</p>
-                  </div>
-                )}
-                {box.rider && (
-                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border p-3">
-                    <span>
-                      <span className="text-muted-foreground">Your delivery person: </span>
-                      <span className="font-medium">{box.rider.name ?? "Peace Nursery delivery person"}</span>
-                    </span>
-                    {box.rider.phone && (
-                      <a
-                        className="inline-flex items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline"
-                        href={`tel:+91${box.rider.phone.replace(/\D/g, "").slice(-10)}`}
-                      >
-                        <Phone className="size-3.5" aria-hidden />
-                        Call {box.rider.phone}
-                      </a>
-                    )}
-                  </div>
-                )}
-                {box.chatId && (
-                  <DeliveryChat
-                    deliveryId={box.chatId}
-                    userId={session.user.id!}
-                    as="customer"
-                    label={`Chat with ${box.rider?.name?.split(" ")[0] ?? "your delivery person"}`}
-                    unread={chatUnread[box.chatId] ?? 0}
-                    className="mt-2"
-                  />
-                )}
               </div>
             )}
             <ul className="space-y-3">
@@ -309,33 +358,108 @@ export default async function OrderDetailPage(props: {
             </div>
           </Panel>
 
-          <section className="rounded-card bg-pn-sage-50 p-5 text-center">
-            <p className="text-sm text-muted-foreground">
-              Have questions about this order?
-            </p>
-            {/* Opens the chat widget on this order's conversation, or starts
-                one with the order attached (components/customer/chat-widget). */}
-            {SUPPORT_CHAT_ENABLED ? (
-              <Button size="lg" className="mt-3 w-full" asChild>
-                <Link href={`/account/orders/${order.id}?chat=order:${order.id}`} scroll={false}>
-                  <MessageCircle data-icon="inline-start" />
-                  Chat with support
-                </Link>
-              </Button>
-            ) : (
-              <Link
-                href="/services/diagnosis"
-                className="mt-2 inline-flex min-h-9 items-center text-sm font-medium text-primary underline underline-offset-4"
-              >
-                Contact support
-              </Link>
-            )}
-          </section>
+          <Panel title="Bill">
+            {/* Every figure goes through PriceDisplay so the formatting matches
+                the rest of the site — these rows used to interpolate the raw
+                Decimal, which prints "₹1234.5". */}
+            <dl className="space-y-2.5 text-sm">
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Subtotal</dt>
+                <dd>
+                  <PriceDisplay price={Number(order.subtotal)} />
+                </dd>
+              </div>
+
+              {Number(order.promotionDiscount) > 0 && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">Offer applied</dt>
+                  <dd className="text-pn-green-700">
+                    −<PriceDisplay price={Number(order.promotionDiscount)} />
+                  </dd>
+                </div>
+              )}
+
+              {Number(order.couponDiscount) > 0 && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">
+                    Coupon{order.couponCode && ` ${order.couponCode}`}
+                  </dt>
+                  <dd className="text-pn-green-700">
+                    −<PriceDisplay price={Number(order.couponDiscount)} />
+                  </dd>
+                </div>
+              )}
+
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">{pickup ? "Collected at the shop" : "Delivery"}</dt>
+                <dd>
+                  {Number(order.deliveryFee) === 0 ? (
+                    "Free"
+                  ) : (
+                    <PriceDisplay price={Number(order.deliveryFee)} />
+                  )}
+                </dd>
+              </div>
+
+              {/* Only rendered when there is tax to show — `tax` is still a
+                  hard-coded 0 in the engine and a permanent "₹0" row would be
+                  noise pretending to be information. */}
+              {Number(order.tax) > 0 && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">Tax</dt>
+                  <dd>
+                    <PriceDisplay price={Number(order.tax)} />
+                  </dd>
+                </div>
+              )}
+
+              <div className="flex justify-between gap-4 border-t border-border pt-3 font-medium">
+                <dt>Total</dt>
+                <dd>
+                  <PriceDisplay price={Number(order.total)} />
+                </dd>
+              </div>
+
+              {refunded > 0 && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">Refunded to you</dt>
+                  <dd className="text-pn-green-700">
+                    <PriceDisplay price={refunded} />
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </Panel>
+
+          {order.payments.length > 0 && (
+            <Panel title="Payment">
+              <ul className="space-y-2 text-sm">
+                {order.payments.map((payment) => (
+                  <li key={payment.id} className="flex justify-between gap-4">
+                    <span className="text-muted-foreground">
+                      {payment.method === "COD"
+                        ? "Cash on delivery"
+                        : payment.method === "GIFT_CARD"
+                          ? "Gift card"
+                          : payment.method ?? "Online"}
+                    </span>
+                    <span
+                      className={
+                        payment.status === "FAILED" ? "text-destructive" : ""
+                      }
+                    >
+                      {payment.method === "COD" && payment.status === "PENDING"
+                        ? "Pay on delivery"
+                        : PAYMENT_LABELS[payment.status] ?? payment.status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
         </div>
 
-      <div id="order-details" className="scroll-mt-24 space-y-4">
-
-
+      <div className="space-y-4">
         {order.address && (
           <Panel title="Delivering to">
             <address className="text-sm not-italic">
@@ -354,104 +478,11 @@ export default async function OrderDetailPage(props: {
           </Panel>
         )}
 
-        <Panel title="What you paid">
-          {/* Every figure goes through PriceDisplay so the formatting matches
-              the rest of the site — these rows used to interpolate the raw
-              Decimal, which prints "₹1234.5". */}
-          <dl className="space-y-2.5 text-sm">
-            <div className="flex justify-between gap-4">
-              <dt className="text-muted-foreground">Subtotal</dt>
-              <dd>
-                <PriceDisplay price={Number(order.subtotal)} />
-              </dd>
-            </div>
-
-            {Number(order.promotionDiscount) > 0 && (
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted-foreground">Offer applied</dt>
-                <dd className="text-pn-green-700">
-                  −<PriceDisplay price={Number(order.promotionDiscount)} />
-                </dd>
-              </div>
-            )}
-
-            {Number(order.couponDiscount) > 0 && (
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted-foreground">
-                  Coupon{order.couponCode && ` ${order.couponCode}`}
-                </dt>
-                <dd className="text-pn-green-700">
-                  −<PriceDisplay price={Number(order.couponDiscount)} />
-                </dd>
-              </div>
-            )}
-
-            <div className="flex justify-between gap-4">
-              <dt className="text-muted-foreground">{pickup ? "Collected at the shop" : "Delivery"}</dt>
-              <dd>
-                {Number(order.deliveryFee) === 0 ? (
-                  "Free"
-                ) : (
-                  <PriceDisplay price={Number(order.deliveryFee)} />
-                )}
-              </dd>
-            </div>
-
-            {/* Only rendered when there is tax to show — `tax` is still a
-                hard-coded 0 in the engine and a permanent "₹0" row would be
-                noise pretending to be information. */}
-            {Number(order.tax) > 0 && (
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted-foreground">Tax</dt>
-                <dd>
-                  <PriceDisplay price={Number(order.tax)} />
-                </dd>
-              </div>
-            )}
-
-            <div className="flex justify-between gap-4 border-t border-border pt-3 font-medium">
-              <dt>Total</dt>
-              <dd>
-                <PriceDisplay price={Number(order.total)} />
-              </dd>
-            </div>
-
-            {refunded > 0 && (
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted-foreground">Refunded to you</dt>
-                <dd className="text-pn-green-700">
-                  <PriceDisplay price={refunded} />
-                </dd>
-              </div>
-            )}
-          </dl>
-        </Panel>
-
-        {order.payments.length > 0 && (
-          <Panel title="Payment">
-            <ul className="space-y-2 text-sm">
-              {order.payments.map((payment) => (
-                <li key={payment.id} className="flex justify-between gap-4">
-                  <span className="text-muted-foreground">
-                    {payment.method === "COD"
-                      ? "Cash on delivery"
-                      : payment.method === "GIFT_CARD"
-                        ? "Gift card"
-                        : payment.method ?? "Online"}
-                  </span>
-                  <span
-                    className={
-                      payment.status === "FAILED" ? "text-destructive" : ""
-                    }
-                  >
-                    {payment.method === "COD" && payment.status === "PENDING"
-                      ? "Pay on delivery"
-                      : PAYMENT_LABELS[payment.status] ?? payment.status}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Panel>
+        {live.length > 0 && order.status !== ORDER_STATUSES.DELIVERED && (
+          <p className="px-1 text-sm text-muted-foreground">
+            Something wrong when you get it? You can report it here: plants within {RETURN_WINDOW_HOURS.PLANT} hours, other things within{" "}
+            {RETURN_WINDOW_HOURS.OTHER / 24} days.
+          </p>
         )}
       </div>
       </div>

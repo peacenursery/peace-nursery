@@ -22,6 +22,7 @@ export const metadata = { title: "My Orders" };
 const dateFormatter = new Intl.DateTimeFormat("en-IN", {
   year: "numeric",
   month: "short",
+  timeZone: "Asia/Kolkata",
   day: "numeric",
 });
 

@@ -729,6 +729,14 @@
   }
 }
 
+/* On a phone the account pages are an app screen: the tab bar is the way
+   around, so the long footer goes. */
+@media (max-width: 767px) {
+  main:has(.pn-account) + footer {
+    display: none;
+  }
+}
+
 /* ---------------------------------------------------------
    PEACE NURSERY UTILITY CLASSES
    --------------------------------------------------------- */

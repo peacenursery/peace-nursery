@@ -29,6 +29,11 @@ export function istDayStart(date: Date | string | number = Date.now(), daysBack 
   return new Date(Date.parse(`${istDay(date)}T00:00:00+05:30`) - daysBack * DAY_MS);
 }
 
+/** Whole days from today until `date`, by the calendar in India. Negative once it has passed. */
+export function daysUntil(date: Date | string | number, now: Date | string | number = Date.now()): number {
+  return (Date.parse(istDay(date)) - Date.parse(istDay(now))) / DAY_MS;
+}
+
 /** 9 → "9 AM", 19 → "7 PM", 0 and 24 → "12 AM". */
 export function hourLabel(h: number): string {
   const h12 = h % 12 === 0 ? 12 : h % 12;

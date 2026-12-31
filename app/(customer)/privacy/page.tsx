@@ -187,7 +187,7 @@ export default function PrivacyPage() {
         <ul>
           <li>
             update your name and phone in{" "}
-            <Link href="/account">your profile</Link>;
+            <Link href="/account/details">My details</Link>;
           </li>
           <li>
             edit or remove saved addresses under{" "}

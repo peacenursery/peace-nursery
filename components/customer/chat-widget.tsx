@@ -85,6 +85,16 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
     return mine;
   }
 
+  function closePanel() {
+    setOpen(false);
+    // Drop `?chat=`, or the same link could not open it a second time.
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("chat")) {
+      url.searchParams.delete("chat");
+      window.history.replaceState(null, "", url);
+    }
+  }
+
   function openPanel(next?: View) {
     setOpen(true);
     setError(null);
@@ -103,7 +113,7 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
     void getMyTickets().then((mine) => {
       if (cancelled) return;
       setTickets(mine);
-      let target: View = { kind: "list" };
+      let target: View = mine.length === 0 ? { kind: "new" } : { kind: "list" };
       if (chatParam.startsWith("order:")) {
         const orderId = chatParam.slice("order:".length);
         const existing = mine.find((t) => t.orderId === orderId && isOpen(t));
@@ -278,7 +288,7 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
           variant="ghost"
           size="icon-sm"
           className="text-pn-neutral-0 hover:bg-pn-neutral-0/10 hover:text-pn-neutral-0"
-          onClick={() => setOpen(false)}
+          onClick={closePanel}
         >
           <X />
           <span className="sr-only">Close chat</span>

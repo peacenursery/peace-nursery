@@ -219,7 +219,7 @@ export async function linkSignIn(kind: "email" | "phone", identifier: string, co
     type: "SYSTEM",
     title: "A new way to sign in was added",
     message: `${"email" in target ? target.email : target.phone} now opens your account. If this wasn't you, write to us straight away.`,
-    link: "/account",
+    link: "/account/details",
   });
   revalidatePath("/account");
   return { ok: true };

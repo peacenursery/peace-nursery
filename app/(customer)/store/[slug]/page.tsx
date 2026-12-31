@@ -249,7 +249,7 @@ export default async function StorePage(props: {
             )}
             <span className="inline-flex items-center gap-1.5">
               <CalendarDays className="size-4" aria-hidden />
-              On Peace Nursery since {store.createdAt.toLocaleDateString("en-IN", { month: "short", year: "numeric" })}
+              On Peace Nursery since {store.createdAt.toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "Asia/Kolkata" })}
             </span>
           </>
         }
@@ -341,7 +341,7 @@ export default async function StorePage(props: {
                         {r.comment && <p className="mt-1.5 text-sm">{r.comment}</p>}
                         <p className="mt-1.5 text-xs text-muted-foreground">
                           {r.user.name?.split(" ")[0] ?? "A customer"}
-                          {r.isVerified && " · Verified purchase"} · {r.createdAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })} ·{" "}
+                          {r.isVerified && " · Verified purchase"} · {r.createdAt.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })} ·{" "}
                           <Link href={`/shop/${r.product.slug}`} className="underline-offset-4 hover:underline">
                             {r.product.name}
                           </Link>

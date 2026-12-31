@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { archivePlant, logPlantCare } from "@/lib/actions/plants";
 import { PLANT_CARE_ACTIONS } from "@/lib/constants";
 import { errorText } from "@/lib/user-error";
+import { daysUntil } from "@/lib/datetime";
 
 export interface PlantCardData {
   id: string;
@@ -34,9 +35,7 @@ function waterStatus(nextWaterAt: Date | null, isArchived: boolean) {
   if (isArchived) return { label: "Archived", tone: "muted" as const, overdue: false };
   if (!nextWaterAt) return { label: "No reminders", tone: "muted" as const, overdue: false };
 
-  const days = Math.round(
-    (new Date(nextWaterAt).getTime() - Date.now()) / 86_400_000
-  );
+  const days = daysUntil(nextWaterAt);
   if (days < 0) {
     return {
       label: `Water now — ${Math.abs(days)} day${Math.abs(days) === 1 ? "" : "s"} overdue`,

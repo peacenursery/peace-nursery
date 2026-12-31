@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
+import { istDayStart } from "@/lib/datetime";
 import { revalidatePath } from "next/cache";
 import {
   MAX_WATERING_INTERVAL_DAYS,
@@ -122,7 +123,8 @@ export async function getPlantsDueCount(): Promise<number> {
     where: {
       userId: session.user.id,
       isArchived: false,
-      nextWaterAt: { lte: new Date() },
+      // Any time today (India) counts, the same as the plants page.
+      nextWaterAt: { lt: istDayStart(Date.now(), -1) },
     },
   });
 }

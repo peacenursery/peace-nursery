@@ -298,7 +298,7 @@ describe("paying online to collect", () => {
     expect((await stock(both, P)).available).toBe(before.available - 1);
 
     // The code shows to the buyer, and the shop is told how it's collected.
-    expect((await renderCheck(`/account/orders/${order.id}`, as(customer))).visible).toContain(order.deliveryOtp!);
+    expect((await renderCheck(`/account/orders/${order.id}`, as(customer))).visible).toContain(order.deliveryOtp!.split("").join(" "));
     const row = await renderCheck(`/outlet/${P.slug}/orders/${delivery.id}`, as(owner));
     expect(row.visible).toContain("bought in your shop");
     expect(row.html.includes(`"${order.deliveryOtp}"`)).toBe(false);

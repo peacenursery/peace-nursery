@@ -70,6 +70,7 @@ export default async function PointsPage(props: { searchParams: Promise<Record<s
                 {summary.expiringSoon.on.toLocaleDateString("en-IN", {
                   day: "numeric",
                   month: "long",
+                timeZone: "Asia/Kolkata",
                   year: "numeric",
                 })}
               </p>

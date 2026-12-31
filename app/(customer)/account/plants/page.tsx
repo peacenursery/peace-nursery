@@ -6,6 +6,7 @@ import { IllustrationSucculent } from "@/components/shared/illustrations";
 import Link from "next/link";
 import { Droplets } from "lucide-react";
 import { auth } from "@/lib/auth";
+import { daysUntil } from "@/lib/datetime";
 import { getMyPlants, getAddablePurchasedPlants } from "@/lib/actions/plants";
 import { PlantCard } from "@/components/customer/plant-card";
 import { AddPlantForm } from "@/components/customer/add-plant-form";
@@ -37,9 +38,7 @@ function toCardPlant(plant: Plant) {
 
 /** "Overdue", "Today", "In 3 days" — the only three answers that change behaviour. */
 function dueLabel(nextWaterAt: Date, now: Date): string {
-  const days = Math.round(
-    (nextWaterAt.getTime() - now.getTime()) / (24 * 60 * 60 * 1000)
-  );
+  const days = daysUntil(nextWaterAt, now);
   if (days < 0) return `${Math.abs(days)} day${Math.abs(days) === 1 ? "" : "s"} overdue`;
   if (days === 0) return "Water today";
   if (days === 1) return "Tomorrow";
@@ -58,10 +57,8 @@ export default async function PlantsPage() {
   const now = new Date();
   const active = plants.filter((p) => !p.isArchived);
   const archived = plants.filter((p) => p.isArchived);
-  // Within 12 hours reads "Water today" everywhere, so it counts as due here too.
-  const dueBy = new Date(now.getTime() + 12 * 3_600_000);
   const dueCount = active.filter(
-    (p) => p.nextWaterAt !== null && p.nextWaterAt <= dueBy
+    (p) => p.nextWaterAt !== null && daysUntil(p.nextWaterAt, now) <= 0
   ).length;
 
   // The care rail is the reason to open this page at all: the three plants
@@ -95,7 +92,7 @@ export default async function PlantsPage() {
 
           <ul className="mt-4 grid gap-3 sm:grid-cols-3">
             {upcoming.map((plant) => {
-              const overdue = plant.nextWaterAt <= now;
+              const overdue = daysUntil(plant.nextWaterAt, now) < 0;
               return (
                 <li
                   key={plant.id}

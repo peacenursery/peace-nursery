@@ -53,6 +53,7 @@ const timeFormatter = new Intl.DateTimeFormat("en-IN", {
   day: "numeric",
   hour: "2-digit",
   minute: "2-digit",
+  timeZone: "Asia/Kolkata",
 });
 
 export function OrderStatusTimeline({
@@ -197,6 +198,7 @@ export function OrderStatusTimeline({
                     {new Date(estimatedDeliveryAt).toLocaleDateString("en-IN", {
                       month: "short",
                       day: "numeric",
+                      timeZone: "Asia/Kolkata",
                     })}
                   </p>
                 )}
