@@ -9,10 +9,6 @@ import { UserError } from "@/lib/user-error";
 
 const notificationPreferencesSchema = z
   .object({
-    email: z.boolean().optional(),
-    sms: z.boolean().optional(),
-    push: z.boolean().optional(),
-    marketing: z.boolean().optional(),
     offers: z.boolean().optional(),
     plantCare: z.boolean().optional(),
   })
@@ -28,10 +24,6 @@ export async function getNotificationPreferences() {
 }
 
 export async function updateNotificationPreferences(data: {
-  email?: boolean;
-  sms?: boolean;
-  push?: boolean;
-  marketing?: boolean;
   offers?: boolean;
   plantCare?: boolean;
 }) {

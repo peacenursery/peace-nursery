@@ -133,6 +133,8 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
     open
   );
 
+  const [tucked, setTucked] = useState(false);
+
   function send(body: string): Promise<boolean> {
     setError(null);
     return new Promise((resolve) =>
@@ -162,12 +164,26 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
     );
   }
 
+  // On phones it slides away while reading down the page, so it never sits on
+  // a price or a button, and comes back on the way up.
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (Math.abs(y - last) < 12) return;
+      setTucked(y > last && y > 80);
+      last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   if (!open) {
     return (
       <button
         type="button"
         onClick={() => openPanel()}
-        className="fixed right-4 bottom-[calc(var(--pn-mobile-nav-height)+var(--pn-buy-bar-height,0px)+1rem)] z-50 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 md:bottom-4"
+        className={`fixed right-4 bottom-[calc(var(--pn-mobile-nav-height)+var(--pn-buy-bar-height,0px)+1rem)] z-50 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:translate-y-0 md:bottom-4 md:translate-y-0 ${tucked ? "translate-y-48" : ""}`}
         aria-label={badge > 0 ? `Support chat, ${badge} unread` : "Open support chat"}
       >
         <MessageCircle className="size-5" aria-hidden />

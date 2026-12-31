@@ -60,6 +60,7 @@ export function PlantCard({ plant }: { plant: PlantCardData }) {
   const name = plant.nickname ?? plant.product?.name ?? "Unnamed plant";
   const image = plant.product?.media?.[0]?.url;
   const status = waterStatus(plant.nextWaterAt, plant.isArchived);
+  const thirsty = status.overdue || status.tone === "due";
 
   function water() {
     setError(null);
@@ -123,7 +124,7 @@ export function PlantCard({ plant }: { plant: PlantCardData }) {
             <span
               className={cn(
                 "absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.6875rem] font-semibold shadow-pn-xs",
-                status.overdue
+                thirsty
                   ? "bg-pn-gold-100 text-pn-warning-ink"
                   : "bg-pn-neutral-0/95 text-pn-green-700"
               )}
@@ -132,10 +133,10 @@ export function PlantCard({ plant }: { plant: PlantCardData }) {
                 aria-hidden
                 className={cn(
                   "size-1.5 rounded-full",
-                  status.overdue ? "bg-pn-warning" : "bg-pn-green-500"
+                  thirsty ? "bg-pn-warning" : "bg-pn-green-500"
                 )}
               />
-              {status.overdue ? "Needs attention" : "Healthy"}
+              {thirsty ? "Needs water" : "Healthy"}
             </span>
           )}
         </div>

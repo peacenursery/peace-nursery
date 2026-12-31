@@ -58,8 +58,10 @@ export default async function PlantsPage() {
   const now = new Date();
   const active = plants.filter((p) => !p.isArchived);
   const archived = plants.filter((p) => p.isArchived);
+  // Within 12 hours reads "Water today" everywhere, so it counts as due here too.
+  const dueBy = new Date(now.getTime() + 12 * 3_600_000);
   const dueCount = active.filter(
-    (p) => p.nextWaterAt !== null && p.nextWaterAt <= now
+    (p) => p.nextWaterAt !== null && p.nextWaterAt <= dueBy
   ).length;
 
   // The care rail is the reason to open this page at all: the three plants

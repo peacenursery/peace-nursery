@@ -54,10 +54,12 @@ export default async function StoresPage(props: { searchParams: Promise<Record<s
                   <MapPin className="size-3.5" aria-hidden />
                   {o.city}, {o.state}
                 </p>
-                <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
-                  <PackageCheck className="size-3.5" aria-hidden />
-                  {(count.get(o.id) ?? 0).toLocaleString("en-IN")} orders delivered
-                </p>
+                {!!count.get(o.id) && (
+                  <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
+                    <PackageCheck className="size-3.5" aria-hidden />
+                    {count.get(o.id)!.toLocaleString("en-IN")} order{count.get(o.id) === 1 ? "" : "s"} delivered
+                  </p>
+                )}
               </div>
             </Link>
           </li>

@@ -1,129 +1,66 @@
 "use client";
 
 import { useState, useEffect, useTransition } from "react";
-import {
-  getNotificationPreferences,
-  updateNotificationPreferences,
-} from "@/lib/actions/notifications";
+import { getNotificationPreferences, updateNotificationPreferences } from "@/lib/actions/notifications";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
 import { SectionLoader } from "@/components/ui/loaders";
+import { errorText } from "@/lib/user-error";
 
-interface Preferences {
-  email: boolean;
-  sms: boolean;
-  push: boolean;
-  marketing: boolean;
-  offers: boolean;
-  plantCare: boolean;
-}
-
-const defaultPrefs: Preferences = {
-  email: true,
-  sms: false,
-  push: true,
-  marketing: false,
-  offers: true,
-  plantCare: true,
-};
-
+/** Only what we really send and check (lib/plant-care.ts, lib/actions/wishlist-alerts.ts). */
 const SETTINGS = [
-  {
-    section: "Channels",
-    items: [
-      { key: "email" as const, label: "Email Notifications", desc: "Receive updates via email" },
-      { key: "sms" as const, label: "SMS Notifications", desc: "Receive updates via text message" },
-      { key: "push" as const, label: "Push Notifications", desc: "Browser push notifications" },
-    ],
-  },
-  {
-    section: "Topics",
-    items: [
-      { key: "marketing" as const, label: "Marketing", desc: "New arrivals and seasonal campaigns" },
-      { key: "offers" as const, label: "Offers & Discounts", desc: "Exclusive deals and coupon codes" },
-      { key: "plantCare" as const, label: "Plant Care Tips", desc: "Watering reminders and care guides" },
-    ],
-  },
-];
+  { key: "plantCare", label: "Watering reminders", desc: "When a plant in your collection is due" },
+  { key: "offers", label: "Wishlist alerts", desc: "When something you saved costs less or is back in stock" },
+] as const;
 
 export function NotificationSettings() {
-  const [prefs, setPrefs] = useState<Preferences>(defaultPrefs);
+  const [prefs, setPrefs] = useState({ plantCare: true, offers: true });
   const [loading, setLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
     getNotificationPreferences()
-      .then((data) => {
-        if (data) {
-          setPrefs({
-            email: data.email,
-            sms: data.sms,
-            push: data.push,
-            marketing: data.marketing,
-            offers: data.offers,
-            plantCare: data.plantCare,
-          });
-        }
-      })
+      .then((data) => data && setPrefs({ plantCare: data.plantCare, offers: data.offers }))
       .finally(() => setLoading(false));
   }, []);
 
-  function handleToggle(key: keyof Preferences, checked: boolean) {
-    const updated = { ...prefs, [key]: checked };
-    setPrefs(updated);
-
+  function handleToggle(key: keyof typeof prefs, checked: boolean) {
+    setPrefs({ ...prefs, [key]: checked });
     startTransition(async () => {
       try {
         await updateNotificationPreferences({ [key]: checked });
-        toast.success("Preference saved");
-      } catch {
+        toast.success("Saved");
+      } catch (error) {
         setPrefs(prefs);
-        toast.error("Failed to save preference");
+        toast.error(errorText(error, "Couldn't save that. Try again."));
       }
     });
   }
 
-  if (loading) {
-    return <SectionLoader label="Loading preferences" minHeight="8rem" />;
-  }
+  if (loading) return <SectionLoader label="Loading preferences" minHeight="8rem" />;
 
   return (
     <Card>
-      {/* No title of its own: the page's h1 is "Notifications", and a second
-          "Notification Preferences" heading directly under it said it twice.
-          The section labels are the card's headings. */}
-      <CardContent>
-        {SETTINGS.map((section, si) => (
-          <div key={section.section}>
-            {si > 0 && <Separator className="my-5" />}
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              {section.section}
-            </p>
-            <div className="mt-3 space-y-4">
-              {section.items.map((item) => (
-                <div
-                  key={item.key}
-                  className="flex items-center justify-between gap-4"
-                >
-                  <div>
-                    <Label className="text-sm font-medium">{item.label}</Label>
-                    <p className="text-xs text-muted-foreground">{item.desc}</p>
-                  </div>
-                  <Switch
-                    checked={prefs[item.key]}
-                    onCheckedChange={(checked: boolean) =>
-                      handleToggle(item.key, checked)
-                    }
-                    disabled={isPending}
-                  />
-                </div>
-              ))}
+      <CardContent className="space-y-5">
+        {SETTINGS.map((item) => (
+          <div key={item.key} className="flex items-center justify-between gap-4">
+            <div>
+              <Label htmlFor={`notify-${item.key}`} className="text-sm font-medium">
+                {item.label}
+              </Label>
+              <p className="text-xs text-muted-foreground">{item.desc}</p>
             </div>
+            <Switch
+              id={`notify-${item.key}`}
+              checked={prefs[item.key]}
+              onCheckedChange={(checked: boolean) => handleToggle(item.key, checked)}
+              disabled={isPending}
+            />
           </div>
         ))}
+        <p className="border-t pt-4 text-xs text-muted-foreground">Updates about your orders are always sent, so these switches don&apos;t change them.</p>
       </CardContent>
     </Card>
   );
