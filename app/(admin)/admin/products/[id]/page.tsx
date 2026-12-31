@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma"
 import { getProductById } from "@/lib/products"
 import { getAllCategories } from "@/lib/actions/categories"
 import { getProductMarketPrices } from "@/lib/actions/markets"
+import { SellingPanel } from "@/components/shared/selling-panel"
+import { setSelling } from "@/lib/actions/products"
 import { ProductForm } from "@/components/admin/product-form"
 import { PageHeader, Panel } from "@/components/admin/page-header";
 import { RecordActivity } from "@/components/admin/detail-blocks";
@@ -87,6 +89,21 @@ export default async function EditProductPage(
   return (
     <>
       {header}
+      {product.variants.length > 0 && (
+        <Panel title="Prices" bodyClassName="p-0">
+          <SellingPanel
+            channel={product.sellChannel as "BOTH" | "ONLINE" | "SHOP"}
+            save={setSelling.bind(null, product.id)}
+            sizes={product.variants.map((v) => ({
+              id: v.id,
+              name: v.name,
+              price: Number(v.price),
+              comparePrice: v.comparePrice === null ? null : Number(v.comparePrice),
+              shopPrice: v.shopPrice === null ? null : Number(v.shopPrice),
+            }))}
+          />
+        </Panel>
+      )}
       <ProductForm
         // Only plain values cross into a client component: variant prices
         // and a category's commissionRate are Prisma Decimals.
@@ -98,6 +115,7 @@ export default async function EditProductPage(
             sku: v.sku,
             price: Number(v.price),
             comparePrice: v.comparePrice === null ? null : Number(v.comparePrice),
+            shopPrice: v.shopPrice === null ? null : Number(v.shopPrice),
           })),
           categories: product.categories.map(({ category }) => ({
             category: { id: category.id, name: category.name },

@@ -35,7 +35,7 @@ export default async function SearchPage(props: {
       ? getProducts({
           search: q,
           page: Number(searchParams.page) || 1,
-          status: "PUBLISHED",
+          online: true,
           // Search only finds what this pincode can receive.
           available: await catalogueVariants(visitor.coverage),
         })

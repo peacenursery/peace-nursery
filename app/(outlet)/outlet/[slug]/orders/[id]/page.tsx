@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { outletCan, outletRiders, requireOutletPage } from "@/lib/outlet-guard";
 import { PageHeader, Panel } from "@/components/admin/page-header";
+import { deliveryWay } from "@/lib/constants";
 import { OUTLET_DELIVERY_INCLUDE, OutletDeliveryCard } from "@/components/outlet/delivery-card";
 
 const stamp = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
@@ -22,10 +23,10 @@ export default async function OutletOrderPage(props: { params: Promise<{ slug: s
   const riders = (await outletRiders(access.outlet.id)).map((r) => ({ id: r.id, label: r.name ?? r.email ?? r.phone ?? "Delivery person" }));
   const facts: Array<[string, string]> = [
     ["Placed", stamp.format(d.order.createdAt)],
-    ["Offered to you", stamp.format(d.createdAt)],
-    ...(d.acceptedAt ? ([["Accepted", stamp.format(d.acceptedAt)]] as Array<[string, string]>) : []),
-    ...(d.deliveredAt ? ([["Delivered", stamp.format(d.deliveredAt)]] as Array<[string, string]>) : []),
-    ["Way", d.mode === "COURIER" ? "Courier" : "Your delivery people"],
+    ...(d.mode === "PICKUP" ? [] : ([["Offered to you", stamp.format(d.createdAt)]] as Array<[string, string]>)),
+    ...(d.acceptedAt ? ([[d.mode === "PICKUP" ? "Paid" : "Accepted", stamp.format(d.acceptedAt)]] as Array<[string, string]>) : []),
+    ...(d.deliveredAt ? ([[d.mode === "PICKUP" ? "Collected" : "Delivered", stamp.format(d.deliveredAt)]] as Array<[string, string]>) : []),
+    ["Way", d.mode === "LOCAL" ? "Your delivery people" : deliveryWay(d.mode)],
   ];
 
   return (

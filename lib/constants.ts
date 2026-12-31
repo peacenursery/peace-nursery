@@ -74,6 +74,19 @@ export const PRODUCT_STATUSES = {
   ARCHIVED: "ARCHIVED",
 } as const;
 
+/** Where a product is sold. SHOP: only by scanning its QR in the shop, and hidden everywhere else. */
+export const SELL_CHANNELS = { BOTH: "BOTH", ONLINE: "ONLINE", SHOP: "SHOP" } as const;
+export const SELL_CHANNEL_LABELS: Record<string, string> = { BOTH: "Online and shop", ONLINE: "Online only", SHOP: "Shop only" };
+/** What the public site may show or sell. Every customer-facing product query uses this (10-static checks). */
+export const SOLD_ONLINE = { status: "PUBLISHED", sellChannel: { not: "SHOP" } };
+export const soldOnline = (p: { status: string; sellChannel: string }) => p.status === "PUBLISHED" && p.sellChannel !== "SHOP";
+
+/** A size's prices as stored: shop-only has one price, online-only has no shop price. */
+export function pricesFor(channel: string, v: { price: number; comparePrice?: number | null; shopPrice?: number | null }) {
+  if (channel === SELL_CHANNELS.SHOP) return { price: v.price, comparePrice: null, shopPrice: v.price };
+  return { price: v.price, comparePrice: v.comparePrice ?? null, shopPrice: channel === SELL_CHANNELS.ONLINE ? null : (v.shopPrice ?? null) };
+}
+
 /** Platform products are the owner's catalogue; outlet products belong to one outlet. */
 export const PRODUCT_KINDS = {
   PLATFORM: "PLATFORM",
@@ -307,6 +320,13 @@ export const DELIVERY_STATUS_LABELS: Record<string, string> = {
   CANCELLED: "Cancelled",
 };
 
+/** What a pickup calls the same statuses: nobody brings it, the customer collects. */
+const PICKUP_STATUS_LABELS: Record<string, string> = { READY: "Ready to collect", DELIVERED: "Collected" };
+export const deliveryStatusLabel = (d: { status: string; mode: string }) =>
+  (d.mode === "PICKUP" ? PICKUP_STATUS_LABELS[d.status] : undefined) ?? DELIVERY_STATUS_LABELS[d.status] ?? d.status;
+/** How it gets to the customer. */
+export const deliveryWay = (mode: string) => (mode === "PICKUP" ? "Collects at the shop" : mode === "COURIER" ? "Courier" : "Local");
+
 /**
  * How long an outlet has to accept an offered delivery — in business hours
  * (BUSINESS_HOURS_IST, every day), so an order placed at 11 pm lapses at
@@ -462,7 +482,8 @@ const ORDER_EXIT_LABELS: Record<string, string> = {
  * Exists because the account pages were rendering the raw enum — a customer
  * was being shown "OUT_FOR_DELIVERY".
  */
-export function orderStatusLabel(status: string): string {
+export function orderStatusLabel(status: string, pickup = false): string {
+  if (pickup && status === "DELIVERED") return "Collected";
   return ORDER_STEP_LABELS[status] ?? ORDER_EXIT_LABELS[status] ?? status;
 }
 

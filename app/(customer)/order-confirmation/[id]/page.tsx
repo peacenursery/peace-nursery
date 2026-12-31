@@ -51,6 +51,8 @@ export default async function OrderConfirmationPage({
   const deliveryFee = Number(order.deliveryFee);
   const latestPayment = order.payments[order.payments.length - 1];
   const paymentStatus = latestPayment?.status;
+  const pickup = order.deliveries.find((d) => d.mode === "PICKUP");
+  const code = pickup && ["ACCEPTED", "PREPARING", "READY"].includes(pickup.status) ? order.deliveryOtp : null;
 
   return (
     <div className="pn-container max-w-2xl pn-section">
@@ -62,13 +64,21 @@ export default async function OrderConfirmationPage({
         </span>
 
         <p className="pn-eyebrow mt-6 text-pn-green-700">
-          {orderStatusLabel(order.status)}
+          {orderStatusLabel(order.status, order.deliveries.some((d) => d.mode === "PICKUP"))}
         </p>
         <h1 className="mt-3">Your order is in</h1>
         <p className="mt-3 max-w-md text-muted-foreground">
-          The nursery will pot it, pack it and we will message you when it
-          leaves.
+          {pickup
+            ? code
+              ? `Show this code at the counter of ${pickup.outlet?.name ?? "the shop"} to collect it.`
+              : `You're collecting this at ${pickup.outlet?.name ?? "the shop"}.`
+            : "The nursery will pot it, pack it and we will message you when it leaves."}
         </p>
+        {code && (
+          <p className="mt-4 rounded-2xl bg-pn-sage-100 px-8 py-4 font-display text-5xl font-semibold tracking-[0.3em]" aria-label={`Pickup code ${code.split("").join(" ")}`}>
+            {code}
+          </p>
+        )}
         <p className="mt-4 font-mono text-sm text-muted-foreground">
           {order.orderNumber}
         </p>
@@ -169,7 +179,7 @@ export default async function OrderConfirmationPage({
             )}
 
             <div className="flex justify-between gap-4">
-              <dt className="text-muted-foreground">Delivery</dt>
+              <dt className="text-muted-foreground">{pickup ? "Collected at the shop" : "Delivery"}</dt>
               <dd>
                 {deliveryFee === 0 ? (
                   <span className="inline-flex items-center gap-1.5 text-pn-green-700">
@@ -198,7 +208,7 @@ export default async function OrderConfirmationPage({
 
       <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
         <Button size="lg" asChild>
-          <Link href={`/account/orders/${order.id}`}>Track this order</Link>
+          <Link href={`/account/orders/${order.id}`}>{pickup ? "See this order" : "Track this order"}</Link>
         </Button>
         <Button variant="outline" size="lg" asChild>
           <Link href="/shop">Keep browsing</Link>

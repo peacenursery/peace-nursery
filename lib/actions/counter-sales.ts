@@ -9,6 +9,7 @@ import { recordAudit } from "@/lib/audit";
 import { idSchema } from "@/lib/validation";
 import { guardInput } from "@/lib/validation/request-guard";
 import { committedStock, logStock, STOCK_MOVE_KINDS } from "@/lib/stock-ledger";
+import { CART_CODE } from "@/lib/in-shop";
 import { UserError } from "@/lib/user-error";
 
 const PAYMENT_MODES = ["CASH", "UPI", "CARD", "OTHER"] as const;
@@ -33,6 +34,8 @@ const saleSchema = z.object({
     .optional(),
   paymentMode: z.enum(PAYMENT_MODES),
   note: z.string().trim().max(300).optional(),
+  /** The customer's in-shop cart this bills: it can be billed once. */
+  shopCartCode: z.string().regex(CART_CODE).optional(),
 });
 
 /**
@@ -76,6 +79,12 @@ export async function recordCounterSale(slug: string, input: z.input<typeof sale
 
   const total = [...lines.values()].reduce((n, l) => n + l.quantity * l.unitPrice, 0);
   const created = await prisma.$transaction(async (tx) => {
+    const cart = sale.shopCartCode ? { code: sale.shopCartCode, outletId } : null;
+    if (cart) {
+      // Taken first: a second till, or the customer paying online, loses here.
+      const won = await tx.shopCart.updateMany({ where: { ...cart, status: "OPEN" }, data: { status: "BILLED" } });
+      if (won.count === 0) throw new UserError("That cart is already billed, or the customer is paying for it online");
+    }
     for (const l of lines.values()) {
       // Conditional decrement: an online order taking the last one meanwhile wins.
       const won = await tx.inventory.updateMany({
@@ -104,6 +113,7 @@ export async function recordCounterSale(slug: string, input: z.input<typeof sale
       },
       select: { id: true, number: true },
     });
+    if (cart) await tx.shopCart.updateMany({ where: cart, data: { saleId: row.id } });
     await logStock(
       tx,
       [...lines.values()].map((l) => ({

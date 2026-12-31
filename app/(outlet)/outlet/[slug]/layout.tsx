@@ -25,12 +25,12 @@ export default async function OutletLayout(props: {
   const { slug } = await props.params;
   const access = await requireOutletPage(slug);
   const permissions = [...access.permissions];
-  // A Peace Nursery outlet has no wallet or coupons of its own: those pages
-  // only say so, so the menu doesn't offer them.
+  // A Peace Nursery outlet has no coupons or wallet of its own: the menu
+  // leaves the first out and shows its sales in place of the second.
   const nav =
     access.outlet.type === "PARTNER"
       ? permissions
-      : permissions.filter((p) => p !== "outlet_coupon:manage" && p !== "outlet_earnings:read");
+      : permissions.filter((p) => p !== "outlet_coupon:manage").map((p) => (p === "outlet_earnings:read" ? "own_shop:sales" : p));
   const user = (await auth())?.user;
   const offers = permissions.includes("outlet_order:read")
     ? await prisma.delivery.count({ where: { outletId: access.outlet.id, status: "OFFERED" } })

@@ -43,7 +43,9 @@ type SendArgs = {
 };
 
 async function send({ to, subject, react, label }: SendArgs): Promise<void> {
-  const mailer = resend();
+  // .invalid can never receive mail (RFC 2606): the tests use it, and each try
+  // would still count against the daily sending quota.
+  const mailer = to.endsWith(".invalid") ? null : resend();
 
   if (!mailer) {
     console.log(`[EMAIL:dry-run] ${label} -> ${to} | ${subject}`);

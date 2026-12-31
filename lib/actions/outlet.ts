@@ -41,6 +41,10 @@ import {
 } from "@/lib/outlet-products";
 import { endMembership } from "@/lib/team";
 import { UserError } from "@/lib/user-error";
+import { pricesFor, SELL_CHANNELS } from "@/lib/constants";
+import { channelSchema, saveSelling, type SellingInput } from "@/lib/selling";
+import { lowestShopPrice, supplyPriceViable } from "@/lib/delivery-availability";
+import { toPaise } from "@/lib/commerce/money";
 
 /**
  * The outlet panel's writes (docs/MARKETPLACE_PLAN.md §9.3).
@@ -197,6 +201,7 @@ const newVariantSchema = z
     name: textSchema(120, "Size or variant name"),
     price: moneySchema,
     comparePrice: moneySchema.nullable().optional(),
+    shopPrice: moneySchema.nullable().optional(),
     stock: z.number().int().min(0).max(100_000),
   })
   .strip();
@@ -232,6 +237,7 @@ export async function createOutletProduct(
   slug: string,
   input: z.input<typeof productContentSchema> & {
     variants: z.input<typeof newVariantSchema>[];
+    sellChannel?: string;
     /** The commission % the outlet offers Peace Nursery; a reviewer agrees or counters it. */
     commissionPercent: number;
   }
@@ -243,6 +249,7 @@ export async function createOutletProduct(
     input?.variants
   );
   const commission = guardInput(offeredCommission, input?.commissionPercent);
+  const sellChannel = guardInput(channelSchema, input?.sellChannel ?? SELL_CHANNELS.BOTH);
   await checkCategories(access.outlet.id, content);
 
   const productSlug = `${access.outlet.slug}-${slugify(content.name)}-${suffix()}`;
@@ -257,6 +264,7 @@ export async function createOutletProduct(
       kind: "OUTLET",
       ownerOutletId: access.outlet.id,
       status: "PENDING_REVIEW",
+      sellChannel,
       proposedCommissionPercent: commission,
       categories: { create: categoryLinks(content) },
       media: {
@@ -266,8 +274,7 @@ export async function createOutletProduct(
         create: variants.map((v, i) => ({
           name: v.name,
           sku: `${access.outlet.slug.slice(0, 12)}-${suffix()}`.toUpperCase(),
-          price: v.price,
-          comparePrice: v.comparePrice ?? null,
+          ...pricesFor(sellChannel, v),
           sortOrder: i,
           inventory: {
             create: {
@@ -386,55 +393,20 @@ export async function updateOutletProduct(
   return { pendingReview: true };
 }
 
-const priceSchema = z
-  .object({
-    variantId: idSchema,
-    price: moneySchema,
-    comparePrice: moneySchema.nullable().optional(),
-  })
-  .strip();
-
 /**
- * Change the price of one of the outlet's own products. Applies at once —
- * the price is the outlet's to set (D3) — and is audit-logged. Platform
- * products are priced by the platform and cannot be reached from here.
+ * Where one of the outlet's own products is sold, and its prices online and
+ * in the shop. Applies at once (the price is the outlet's to set, D3).
+ * Platform products are priced by the platform and can't be reached from here.
  */
-export async function setOutletProductPrice(
-  slug: string,
-  input: z.input<typeof priceSchema>
-) {
+export async function setOutletSelling(slug: string, productId: string, input: SellingInput) {
   const access = await requireOutlet(slug, "outlet_product", "update");
-  const fields = guardInput(priceSchema, input ?? {});
-
-  const variant = await prisma.productVariant.findFirst({
-    where: {
-      id: fields.variantId,
-      product: { ownerOutletId: access.outlet.id, kind: "OUTLET" },
-    },
-    select: { id: true, price: true, comparePrice: true, productId: true, product: { select: { slug: true } } },
+  const product = await prisma.product.findFirst({
+    where: { id: guardInput(idSchema, productId), ownerOutletId: access.outlet.id, kind: "OUTLET" },
+    select: { id: true },
   });
-  if (!variant) throw new UserError("Variant not found");
-
-  await prisma.productVariant.update({
-    where: { id: variant.id },
-    data: { price: fields.price, comparePrice: fields.comparePrice ?? null },
-  });
-  for (const [field, from, to] of [
-    ["PRICE", Number(variant.price), fields.price],
-    ["COMPARE_PRICE", variant.comparePrice == null ? null : Number(variant.comparePrice), fields.comparePrice ?? null],
-  ] as const) {
-    await recordProductChange({ productId: variant.productId, variantId: variant.id, field, from, to, changedBy: access.userId, source: "OUTLET" });
-  }
-  await recordAudit({
-    action: "UPDATED",
-    resource: "variant_price",
-    resourceId: variant.id,
-    oldData: { price: Number(variant.price) },
-    newData: { price: fields.price },
-  });
-  invalidateProducts(variant.product.slug);
+  if (!product) throw new UserError("Product not found");
+  await saveSelling(product.id, input, { userId: access.userId, source: "OUTLET" });
   refresh(slug);
-  return { ok: true };
 }
 
 /**
@@ -498,7 +470,7 @@ export async function addOutletVariant(
 
   const product = await prisma.product.findFirst({
     where: { id, ownerOutletId: access.outlet.id, kind: "OUTLET" },
-    select: { id: true, slug: true, name: true, status: true, _count: { select: { variants: true } } },
+    select: { id: true, slug: true, name: true, status: true, sellChannel: true, _count: { select: { variants: true } } },
   });
   if (!product) throw new UserError("Product not found");
 
@@ -507,8 +479,7 @@ export async function addOutletVariant(
       productId: product.id,
       name: v.name,
       sku: `${access.outlet.slug.slice(0, 12)}-${suffix()}`.toUpperCase(),
-      price: v.price,
-      comparePrice: v.comparePrice ?? null,
+      ...pricesFor(product.sellChannel, v),
       sortOrder: product._count.variants,
       inventory: {
         create: {
@@ -566,6 +537,8 @@ const listingSchema = z
   .object({
     variantId: idSchema,
     supplyPrice: moneySchema,
+    /** This shop's own in-shop price; null uses the product's. */
+    shopPrice: moneySchema.nullable().optional(),
     actualHeightCm: z.number().int().min(1).max(1_000).nullable().optional(),
     photos: urlList.optional(),
     available: z.number().int().min(0).max(100_000),
@@ -587,9 +560,17 @@ export async function saveListing(slug: string, input: z.input<typeof listingSch
 
   const variant = await prisma.productVariant.findFirst({
     where: { id: fields.variantId, isActive: true, isBundle: false, product: { kind: "PLATFORM", status: "PUBLISHED" } },
-    select: { id: true, name: true, product: { select: { name: true } } },
+    select: { id: true, name: true, product: { select: { id: true, name: true, kind: true, commissionPercent: true } } },
   });
   if (!variant) throw new UserError("That product is not in the platform catalogue");
+  // Paid online in the shop, Peace Nursery collects the shop price and pays
+  // the supply price: it can't be sold that way for less.
+  if (
+    fields.shopPrice != null &&
+    !supplyPriceViable(variant.product, { outletType: access.outlet.type, supplyPrice: fields.supplyPrice }, toPaise(fields.shopPrice))
+  ) {
+    throw new UserError(`Your shop price has to be at least ₹${lowestShopPrice(fields.supplyPrice)} when you're paid ₹${fields.supplyPrice} for it`);
+  }
 
   const existing = await prisma.inventory.findUnique({
     where: { variantId_outletId: { variantId: variant.id, outletId: access.outlet.id } },
@@ -603,6 +584,7 @@ export async function saveListing(slug: string, input: z.input<typeof listingSch
 
   const data = {
     supplyPrice: fields.supplyPrice,
+    shopPrice: fields.shopPrice === undefined ? (existing?.shopPrice ?? null) : fields.shopPrice,
     actualHeightCm: fields.actualHeightCm ?? null,
     listingPhotos: fields.photos ?? existing?.listingPhotos ?? [],
     available: fields.available,
@@ -638,9 +620,19 @@ export async function saveListing(slug: string, input: z.input<typeof listingSch
     resource: "listing",
     resourceId: row.id,
     oldData: existing
-      ? { supplyPrice: Number(existing.supplyPrice ?? 0), listingStatus: existing.listingStatus }
+      ? { supplyPrice: Number(existing.supplyPrice ?? 0), shopPrice: existing.shopPrice == null ? null : Number(existing.shopPrice), listingStatus: existing.listingStatus }
       : undefined,
-    newData: { supplyPrice: fields.supplyPrice, listingStatus },
+    newData: { supplyPrice: fields.supplyPrice, shopPrice: row.shopPrice == null ? null : Number(row.shopPrice), listingStatus },
+  });
+  await recordProductChange({
+    productId: variant.product.id,
+    variantId: variant.id,
+    field: "SHOP_PRICE",
+    from: existing?.shopPrice == null ? null : Number(existing.shopPrice),
+    to: row.shopPrice == null ? null : Number(row.shopPrice),
+    changedBy: access.userId,
+    source: "OUTLET",
+    note: `at ${access.outlet.name}`,
   });
   if (listingStatus === "PENDING" && termsChanged) {
     await askForReview(

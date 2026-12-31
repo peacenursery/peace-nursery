@@ -162,3 +162,19 @@ test("messages for people survive a production build", async () => {
   }
   expect(bad, "throw UserError in actions and show errorText() (lib/user-error.ts)").toEqual([]);
 });
+
+/** A shop-only product is hidden because every public query asks for SOLD_ONLINE; a bare status check would show it. */
+test("nothing the public sees asks for published products without the shop-only rule", async () => {
+  // Staff screens, the shop's own pages, and in-shop pages may use the status alone.
+  const staff = /^(app\/\((admin|outlet|rider|in-shop)\)|app\/api\/admin|components\/(admin|outlet|rider)|lib\/(admin|validation))\/|^lib\/(in-shop|constants)\.ts$|^lib\/actions\/(outlet|products)\.ts$/;
+  const bad: string[] = [];
+  let customerFiles = 0;
+  for await (const file of new Bun.Glob("{app,components,lib}/**/*.{ts,tsx}").scan(".")) {
+    if (!/^(app|components|lib)\//.test(file) || staff.test(file)) continue;
+    if (file.startsWith("app/(customer)")) customerFiles++;
+    const text = await Bun.file(file).text();
+    if (/status:\s*(?:"PUBLISHED"|PRODUCT_STATUSES\.PUBLISHED)/.test(text)) bad.push(file);
+  }
+  expect(customerFiles).toBeGreaterThan(30);
+  expect(bad, "use SOLD_ONLINE / soldOnline() from lib/constants.ts").toEqual([]);
+});

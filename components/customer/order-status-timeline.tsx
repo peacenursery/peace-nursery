@@ -28,7 +28,16 @@ const STEP_ICONS: Record<string, LucideIcon> = {
   DELIVERED: Home,
 };
 
+/** Bought in a shop: nothing travels, and the last step is the counter. */
+const PICKUP_WORDS: Record<string, { label: string; detail: string }> = {
+  CONFIRMED: { label: "Paid", detail: "The shop has your order. Show your 4-digit code at the counter." },
+  PROCESSING: { label: "Being packed", detail: "The shop is packing it." },
+  PACKED: { label: "Ready to collect", detail: "Show your 4-digit code at the counter." },
+  DELIVERED: { label: "Collected", detail: "Add it to My Plants for care reminders." },
+};
+
 interface OrderStatusTimelineProps {
+  pickup?: boolean;
   currentStatus: string;
   estimatedDeliveryAt?: string | null;
   /**
@@ -50,6 +59,7 @@ export function OrderStatusTimeline({
   currentStatus,
   estimatedDeliveryAt,
   statusEvents = [],
+  pickup = false,
 }: OrderStatusTimelineProps) {
   // First occurrence wins: an operator moving a status back and forth adds
   // rows, and the customer should keep seeing when it first happened.
@@ -58,10 +68,10 @@ export function OrderStatusTimeline({
     if (!reachedAt.has(event.status)) reachedAt.set(event.status, event.createdAt);
   }
 
-  const steps = ORDER_PROGRESS_ORDER.map((key) => ({
+  const steps = ORDER_PROGRESS_ORDER.filter((key) => !(pickup && key === ORDER_STATUSES.OUT_FOR_DELIVERY)).map((key) => ({
     key,
-    label: ORDER_STEP_LABELS[key],
-    detail: ORDER_STEP_DETAILS[key],
+    label: (pickup && PICKUP_WORDS[key]?.label) || ORDER_STEP_LABELS[key],
+    detail: (pickup && PICKUP_WORDS[key]?.detail) || ORDER_STEP_DETAILS[key],
     icon: STEP_ICONS[key],
   }));
 
@@ -74,7 +84,7 @@ export function OrderStatusTimeline({
         <div>
           <p className="font-medium text-destructive">Cancelled</p>
           <p className="text-sm text-muted-foreground">
-            This order was cancelled and will not be delivered.
+            {pickup ? "This order was cancelled." : "This order was cancelled and will not be delivered."}
           </p>
         </div>
       </div>

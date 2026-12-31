@@ -14,6 +14,8 @@ import { AdminPagination, FilterTabs } from "@/components/admin/admin-pagination
 import { SearchInput } from "@/components/admin/search-input";
 import { readSort, SortableHead } from "@/components/admin/sortable-head";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
+import { CART_CODE, cartForCashier, shopPriceOf } from "@/lib/in-shop";
 import { Button } from "@/components/ui/button";
 import { CounterSaleForm, VoidSaleButton } from "@/components/outlet/counter-sale-form";
 
@@ -63,7 +65,7 @@ export default async function CounterSalesPage(props: {
   const [stock, sales, total, today, week, month, nVoided] = await Promise.all([
     prisma.inventory.findMany({
       where: { outletId },
-      select: { variantId: true, available: true, variant: { select: { name: true, sku: true, price: true, product: { select: { name: true } } } } },
+      select: { variantId: true, available: true, shopPrice: true, variant: { select: { name: true, sku: true, price: true, shopPrice: true, product: { select: { name: true } } } } },
       orderBy: [{ variant: { product: { name: "asc" } } }, { variant: { sortOrder: "asc" } }],
     }),
     prisma.counterSale.findMany({
@@ -89,9 +91,12 @@ export default async function CounterSalesPage(props: {
     label: `${s.variant.product.name} — ${s.variant.name}`,
     sku: s.variant.sku,
     available: s.available,
-    price: Number(s.variant.price),
+    price: shopPriceOf(s),
   }));
   const canRecord = !access.viewer;
+  const typed = canRecord && typeof search.cart === "string" ? search.cart.trim().toUpperCase().slice(0, 12) : "";
+  const found = typed ? (CART_CODE.test(typed) ? await cartForCashier(outletId, typed) : { error: "A cart code is 6 letters and numbers." }) : null;
+  const cart = found && "cart" in found ? found.cart : undefined;
   const tile = (a: typeof today) => `${rupees(Number(a._sum.total ?? 0))}`;
   const hint = (a: typeof today) => `${a._count} sale${a._count === 1 ? "" : "s"}`;
 
@@ -109,21 +114,45 @@ export default async function CounterSalesPage(props: {
           </Button>
         }
       />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {canRecord && (
+        <Panel
+          title={cart ? `Cart ${cart.code}` : "Record a sale"}
+          description={cart ? "From the customer's phone. Check it, take the payment, then record it." : "Find each item, set how many, choose how they paid."}
+          actions={
+            cart ? (
+              <Button variant="outline" size="sm" asChild>
+                <Link href={pathname}>Close this cart</Link>
+              </Button>
+            ) : (
+              <form action={pathname} className="flex items-center gap-2">
+                <Input name="cart" aria-label="Customer's cart code" placeholder="Cart code" defaultValue={typed} maxLength={6} autoComplete="off" autoCapitalize="characters" className="h-11 w-32 font-mono uppercase md:h-9" />
+                <Button type="submit" variant="outline" className="h-11 md:h-9">
+                  Open cart
+                </Button>
+              </form>
+            )
+          }
+          bodyClassName="p-0"
+        >
+          {found && "error" in found && (
+            <p role="alert" className="mx-5 mb-4 rounded-xl bg-pn-warning-tint px-4 py-3 text-sm font-medium text-pn-warning-ink">
+              {found.error}
+            </p>
+          )}
+          {items.length === 0 ? (
+            <EmptyRow message="Nothing in stock here yet" hint="Add products or platform listings first; their stock is what you sell from." />
+          ) : (
+            <CounterSaleForm key={cart?.code ?? "new"} slug={slug} items={items} cart={cart && { code: cart.code, lines: cart.lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity, price: l.price })) }} />
+          )}
+        </Panel>
+      )}
+
+      {/* After the till: the cashier has someone waiting. */}
+      <div className="grid grid-cols-3 gap-3">
         <StatTile label="Today" value={tile(today)} hint={hint(today)} />
         <StatTile label="Last 7 days" value={tile(week)} hint={hint(week)} />
         <StatTile label="Last 30 days" value={tile(month)} hint={hint(month)} />
       </div>
-
-      {canRecord && (
-        <Panel title="Record a sale" description="Find each item, set how many, choose how they paid." bodyClassName="p-0">
-          {items.length === 0 ? (
-            <EmptyRow message="Nothing in stock here yet" hint="Add products or platform listings first; their stock is what you sell from." />
-          ) : (
-            <CounterSaleForm slug={slug} items={items} />
-          )}
-        </Panel>
-      )}
 
       <Panel bodyClassName="p-0">
         <div className="space-y-3 border-b px-5 py-4">

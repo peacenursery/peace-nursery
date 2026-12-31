@@ -3,12 +3,11 @@
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { createOrder } from "@/lib/actions/orders";
-import { cashfreeMode, cashfreeOrderPaid, createCashfreeOrder } from "@/lib/cashfree";
+import { cashfreeMode, cashfreeOrderPaid } from "@/lib/cashfree";
 import { toPaise } from "@/lib/commerce";
-import { RESERVATION_TIMEOUT_MINUTES } from "@/lib/constants";
 import { captureOrderInventory } from "@/lib/inventory-reservation";
 import { offerDeliveries } from "@/lib/deliveries";
-import { announceConfirmedOrder, confirmCheckoutPayment } from "@/lib/confirm-payment";
+import { announceConfirmedOrder, confirmCheckoutPayment, openCheckout, type PaymentInitResult } from "@/lib/confirm-payment";
 import { createNotification } from "@/lib/notify";
 import { invalidateOrders } from "@/lib/cache/invalidate";
 import { parseCheckoutInput, parseVerifyPayment } from "@/lib/validation/checkout";
@@ -20,21 +19,6 @@ import { UserError } from "@/lib/user-error";
  * "your total changed" or "the Areca just sold out" is the whole point.
  */
 export type PaymentInitFailure = { error: string; priceChanged?: boolean };
-
-export interface PaymentInitResult {
-  /** True when nothing is charged online now: a gift card covered the
-   *  whole bill, or the customer chose cash on delivery. */
-  fullySettled?: boolean;
-  orderId: string;
-  paymentId: string;
-  /** Opens Cashfree's checkout for this order. Empty when fullySettled. */
-  paymentSessionId: string;
-  /** Which Cashfree environment the browser SDK must use. */
-  mode: "sandbox" | "production";
-  amount: number;
-  currency: string;
-  orderNumber: string;
-}
 
 export async function initiatePayment(raw: {
   addressId: string;
@@ -123,52 +107,11 @@ export async function initiatePayment(raw: {
     };
   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    select: { name: true, email: true, phone: true },
-  });
   const address = await prisma.address.findUnique({
     where: { id: data.addressId },
     select: { phone: true },
   });
-
-  // Ours, so it is unique per order and readable in the Cashfree dashboard.
-  const gatewayOrderId = `pn_${order.id}`;
-  const site = process.env.NEXT_PUBLIC_SITE_URL ?? "";
-  const cfOrder = await createCashfreeOrder({
-    orderId: gatewayOrderId,
-    amountPaise,
-    customer: { id: session.user.id, phone: address?.phone || user?.phone, name: user?.name, email: user?.email },
-    note: `Peace Nursery order ${order.orderNumber}`,
-    // A method that leaves the page comes back here; the webhook confirms it.
-    returnUrl: `${site}/order-confirmation/${order.id}`,
-    // Closes just after the reservation sweep would cancel the order; money
-    // that lands in that last minute is refunded (lib/confirm-payment.ts).
-    expiresAt: new Date(Date.now() + (RESERVATION_TIMEOUT_MINUTES + 1) * 60_000),
-  });
-
-  const payment = await prisma.payment.create({
-    data: {
-      orderId: order.id,
-      gatewayOrderId,
-      // What was charged, which is not the order total when a gift card paid
-      // part of it. verifyPayment compares Cashfree's paid amount against
-      // THIS, not against order.total.
-      amount: amountPaise / 100,
-      currency: "INR",
-      status: "PENDING",
-    },
-  });
-
-  return {
-    orderId: order.id,
-    paymentId: payment.id,
-    paymentSessionId: cfOrder.payment_session_id,
-    mode: cashfreeMode(),
-    amount: amountPaise,
-    currency: "INR",
-    orderNumber: order.orderNumber,
-  };
+  return openCheckout(order, amountPaise, session.user.id, address?.phone);
 }
 
 /**

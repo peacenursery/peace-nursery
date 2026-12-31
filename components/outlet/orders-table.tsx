@@ -6,7 +6,7 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { SelectAllOrders } from "@/components/outlet/bulk-orders-bar";
 import { DeliveryRowActions, RowRiderPicker } from "@/components/outlet/delivery-row-actions";
 import type { OutletDeliveryRow } from "@/components/outlet/delivery-card";
-import { DELIVERY_STATUS_LABELS, formatArrival } from "@/lib/constants";
+import { deliveryStatusLabel, deliveryWay, formatArrival } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 /** Statuses where the delivery person can still be changed from the row. */
@@ -88,7 +88,7 @@ export function OutletOrdersTable({
                   <Link href={`${base}/${d.id}`} className="font-mono text-[0.8125rem] font-medium underline-offset-2 hover:underline">
                     {d.order.orderNumber}
                   </Link>
-                  <p className="text-xs text-muted-foreground">{d.mode === "COURIER" ? "Courier" : "Local"}</p>
+                  <p className="text-xs text-muted-foreground">{deliveryWay(d.mode)}</p>
                 </TableCell>
                 <TableCell className="max-w-40">
                   {a ? (
@@ -109,7 +109,7 @@ export function OutletOrdersTable({
                       </p>
                     </>
                   ) : (
-                    "—"
+                    <p className="truncate">{d.order.user.name ?? "No name given"}</p>
                   )}
                 </TableCell>
                 <TableCell className="max-w-56">
@@ -140,7 +140,9 @@ export function OutletOrdersTable({
                         Attempt {d.attempts} failed
                       </span>
                     ) : (
-                      <span className="text-muted-foreground">{formatArrival(d.etaDaysMin, d.etaDaysMax, d.createdAt).replace(/^Arrives /, "")}</span>
+                      <span className="text-muted-foreground">
+                        {d.mode === "PICKUP" ? "When they collect it" : formatArrival(d.etaDaysMin, d.etaDaysMax, d.createdAt).replace(/^Arrives /, "")}
+                      </span>
                     )}
                     <p className="text-xs text-muted-foreground tabular-nums">Placed {stamp.format(d.createdAt)}</p>
                   </TableCell>
@@ -155,7 +157,7 @@ export function OutletOrdersTable({
                   )}
                 </TableCell>
                 <TableCell>
-                  <StatusPill status={d.status} label={DELIVERY_STATUS_LABELS[d.status]} />
+                  <StatusPill status={d.status} label={deliveryStatusLabel(d)} />
                 </TableCell>
                 <TableCell className="pr-5">
                   <DeliveryRowActions

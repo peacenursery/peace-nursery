@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { SOLD_ONLINE } from "@/lib/constants";
 import { requirePermission } from "@/lib/auth-guard";
 import { recordAudit } from "@/lib/audit";
 import { invalidateCollections } from "@/lib/cache/invalidate";
@@ -23,6 +24,7 @@ export async function getCollectionBySlug(slug: string) {
     where: { slug },
     include: {
       products: {
+        where: { product: SOLD_ONLINE },
         include: {
           product: {
             include: {

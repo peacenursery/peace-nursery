@@ -90,7 +90,7 @@ const ADMIN_GUARDED: Array<[string, string, unknown[]]> = [
   ["lib/actions/products.ts", "updateProduct", [BOGUS_ID, { name: testId("prod") }]],
   ["lib/actions/products.ts", "deleteProduct", ID],
   ["lib/actions/products.ts", "createVariant", [BOGUS_ID, { name: "x", sku: testId("sku"), price: 1 }]],
-  ["lib/actions/products.ts", "updateVariant", [BOGUS_ID, { price: 1 }]],
+  ["lib/actions/products.ts", "setSelling", [BOGUS_ID, { channel: "BOTH", sizes: [] }]],
   ["lib/actions/products.ts", "addProductMedia", [BOGUS_ID, { url: "https://example.invalid/x.png" }]],
   ["lib/actions/products.ts", "deleteProductMedia", ID],
   ["lib/actions/products.ts", "setPrimaryProductMedia", [BOGUS_ID, BOGUS_ID]],
@@ -176,7 +176,7 @@ const SESSION_REQUIRED: Array<[string, string, unknown[]]> = [
   ["lib/actions/outlet.ts", "setProductCod", ["pntest-nope", BOGUS_ID, false]],
   ["lib/actions/outlet.ts", "createOutletProduct", ["pntest-nope", {}]],
   ["lib/actions/outlet.ts", "updateOutletProduct", ["pntest-nope", BOGUS_ID, {}]],
-  ["lib/actions/outlet.ts", "setOutletProductPrice", ["pntest-nope", {}]],
+  ["lib/actions/outlet.ts", "setOutletSelling", ["pntest-nope", BOGUS_ID, {}]],
   ["lib/actions/outlet.ts", "addOutletVariant", ["pntest-nope", BOGUS_ID, {}]],
   ["lib/actions/outlet.ts", "createOutletCategory", ["pntest-nope", "x"]],
   ["lib/actions/outlet.ts", "saveListing", ["pntest-nope", {}]],
@@ -189,6 +189,10 @@ const SESSION_REQUIRED: Array<[string, string, unknown[]]> = [
   ["lib/actions/outlet.ts", "acceptOutletInvite", ID],
   ["lib/actions/outlet.ts", "declineOutletInvite", ID],
   ["lib/actions/outlet.ts", "removeTeamMember", ["pntest-nope", BOGUS_ID]],
+
+  ["lib/actions/outlet-orders.ts", "handOverOutletPickup", ["pntest-nope", BOGUS_ID, "0000"]],
+  ["lib/actions/outlet-orders.ts", "refundOutletPickup", ["pntest-nope", BOGUS_ID, "nope"]],
+  ["lib/actions/in-shop.ts", "payForPickup", ["pntest-nope", 1]],
 
   ["lib/actions/cart.ts", "getCart", NONE],
   ["lib/actions/cart.ts", "getCartItemCount", NONE],

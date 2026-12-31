@@ -18,6 +18,7 @@ import { test, expect, describe, beforeAll, afterAll } from "bun:test";
 import { fileIp } from "../harness/net";
 import { makeActor, destroyActor, type Actor } from "../harness/session";
 import { callAction, hasAction, type ActionResult } from "../harness/action";
+import { testId } from "../harness/env";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -68,7 +69,8 @@ let admin: Actor;
 // and every fixture-gated test skips no matter what the database holds. That
 // silently disabled 19 tests here while the tier still reported green.
 const product = await prisma.product.findFirst({
-  where: { status: "PUBLISHED" },
+  // Not one another suite made: it can be deleted while this file runs.
+  where: { status: "PUBLISHED", NOT: { slug: { startsWith: "pntest" } } },
   include: { variants: { take: 1 }, categories: { include: { category: true } } },
 });
 
@@ -80,7 +82,11 @@ const categorySlug: string | null =
 
 const collectionSlug: string | null =
   (await prisma.collection.findFirst({ where: { isActive: true } }))?.slug ?? null;
-const orderId: string | null = (await prisma.order.findFirst())?.id ?? null;
+// Its own order: a clean database has none, and another suite's can vanish mid-run.
+const buyer = await makeActor("readbuyer");
+const orderId: string | null = (
+  await prisma.order.create({ data: { orderNumber: testId("read"), userId: buyer.userId, subtotal: 1, total: 1, status: "PENDING" } })
+).id;
 const ruleId: string | null = (await prisma.commerceRule.findFirst())?.id ?? null;
 const outletId: string | null = (await prisma.outlet.findFirst())?.id ?? null;
 
@@ -95,6 +101,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await prisma.order.deleteMany({ where: { userId: buyer.userId } });
+  await destroyActor(buyer);
   if (customer) await destroyActor(customer);
   if (admin) await destroyActor(admin);
 });

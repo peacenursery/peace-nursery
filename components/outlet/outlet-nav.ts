@@ -1,8 +1,10 @@
 import {
   Boxes,
+  ChartColumn,
   ClipboardList,
   LayoutDashboard,
   Package,
+  QrCode,
   ShoppingBag,
   Store,
   Tags,
@@ -40,6 +42,7 @@ export const OUTLET_NAV: { label?: string; items: OutletNavItem[] }[] = [
       { title: "My products", path: "/products", icon: Package, permission: "outlet_product:create" },
       { title: "Platform listings", path: "/listings", icon: Tags, permission: "outlet_listing:update" },
       { title: "Stock", path: "/stock", icon: Boxes, permission: "outlet_stock:update" },
+      { title: "QR codes", path: "/qr", icon: QrCode, permission: "outlet_listing:update" },
       { title: "Counter sales", path: "/sales", icon: ShoppingBag, permission: "outlet_stock:update" },
       { title: "Coupons", path: "/coupons", icon: TicketPercent, permission: "outlet_coupon:manage" },
     ],
@@ -51,6 +54,8 @@ export const OUTLET_NAV: { label?: string; items: OutletNavItem[] }[] = [
       { title: "Store profile", path: "/profile", icon: Store, permission: "outlet_profile:update" },
       { title: "Team", path: "/team", icon: Users, permission: "outlet_team:manage" },
       { title: "Earnings", path: "/earnings", icon: Wallet, permission: "outlet_earnings:read" },
+      // Our own shops have no wallet: the same page shows them what they sold.
+      { title: "All sales", path: "/earnings", icon: ChartColumn, permission: "own_shop:sales" },
       { title: "Activity", path: "/activity", icon: History, permission: "outlet_profile:update" },
       { title: "Support", path: "/support", icon: LifeBuoy },
     ],

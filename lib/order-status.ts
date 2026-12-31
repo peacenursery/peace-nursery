@@ -22,6 +22,14 @@ const ORDER_STATUS_LABELS: Record<string, string> = {
   REFUNDED: "refunded",
 };
 
+/** A pickup never travels: what differs from the wording above and below. */
+const PICKUP_WORDING: Record<string, { label: string; message: string }> = {
+  CONFIRMED: { label: "paid", message: "is paid. Show your 4-digit code at the counter to collect it." },
+  PROCESSING: { label: "being packed", message: "is being packed at the shop." },
+  PACKED: { label: "ready to collect", message: "is ready. Show your 4-digit code at the counter to collect it." },
+  DELIVERED: { label: "collected", message: "has been collected. We hope it settles in well." },
+};
+
 /** Sentence fragments completing "order PN1234 …" in the status email. */
 const ORDER_STATUS_MESSAGES: Record<string, string> = {
   CONFIRMED: "is confirmed and we're getting it ready.",
@@ -79,7 +87,7 @@ export async function releaseOrderBenefits(orderId: string): Promise<void> {
 export async function applyOrderStatus(orderId: string, nextStatus: string) {
   const previous = await prisma.order.findUnique({
     where: { id: orderId },
-    select: { status: true, deliveredAt: true },
+    select: { status: true, deliveredAt: true, deliveries: { select: { mode: true } } },
   });
   if (!previous) throw new UserError("Order not found");
 
@@ -125,7 +133,8 @@ export async function applyOrderStatus(orderId: string, nextStatus: string) {
     newData: { status: nextStatus },
   });
 
-  const statusLabel = ORDER_STATUS_LABELS[nextStatus] ?? nextStatus.toLowerCase();
+  const pickup = previous.deliveries.some((d) => d.mode === "PICKUP") ? PICKUP_WORDING[nextStatus] : undefined;
+  const statusLabel = pickup?.label ?? ORDER_STATUS_LABELS[nextStatus] ?? nextStatus.toLowerCase();
   await createNotification({
     userId: order.userId,
     type: "ORDER_UPDATE",
@@ -145,7 +154,7 @@ export async function applyOrderStatus(orderId: string, nextStatus: string) {
       orderNumber: order.orderNumber,
       orderId: order.id,
       statusLabel,
-      message: ORDER_STATUS_MESSAGES[nextStatus] ?? `is now ${statusLabel}.`,
+      message: pickup?.message ?? ORDER_STATUS_MESSAGES[nextStatus] ?? `is now ${statusLabel}.`,
     });
   }
 

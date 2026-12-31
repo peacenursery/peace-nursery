@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { formatINR, toPaise } from "@/lib/commerce/money";
 import { describeProductTerms } from "@/lib/commission";
 import { listingMargins } from "@/lib/viability";
-import { MIN_CONTRIBUTION_MARGIN_RUPEES } from "@/lib/constants";
+import { MIN_CONTRIBUTION_MARGIN_RUPEES, SELL_CHANNEL_LABELS } from "@/lib/constants";
 
 /** Which action decides it (components/admin/approval-queue.tsx). */
 export type ApprovalKind = "application" | "product" | "listing" | "request" | "coupon";
@@ -83,7 +83,7 @@ export async function approvalQueue(
           where: where.product,
           include: {
             ownerOutlet: { select: { id: true, name: true } },
-            variants: { select: { name: true, price: true }, orderBy: { sortOrder: "asc" } },
+            variants: { select: { name: true, price: true, shopPrice: true }, orderBy: { sortOrder: "asc" } },
             media: { orderBy: { sortOrder: "asc" }, select: { url: true } },
             categories: { where: { category: { ownerOutletId: null } }, select: { category: { select: { name: true } } } },
           },
@@ -198,7 +198,8 @@ export async function approvalQueue(
       image: p.media[0]?.url ?? null,
       photos: p.media.map((m) => m.url),
       facts: [
-        ["Price", p.variants.map((v) => `${v.name} ${rupees(v.price)}`).join(", ") || "None"],
+        ["Where it's sold", SELL_CHANNEL_LABELS[p.sellChannel] ?? p.sellChannel],
+        ["Price", p.variants.map((v) => `${v.name} ${rupees(v.price)}${v.shopPrice && Number(v.shopPrice) !== Number(v.price) ? ` (${rupees(v.shopPrice)} in the shop)` : ""}`).join(", ") || "None"],
         ["Category", p.categories.map((c) => c.category.name).join(", ") || "None"],
         ["Short text", orNone(p.shortDescription)],
         ["Description", orNone(p.description)],
@@ -207,7 +208,7 @@ export async function approvalQueue(
       checks: p.media.length === 0 ? [{ ok: false, text: "No photo" }] : [],
       offeredCommission: offered == null ? null : Number(offered),
       approveLabel: "Approve and publish",
-      outcome: "Customers can buy it straight away.",
+      outcome: p.sellChannel === "SHOP" ? "Customers can buy it in the shop straight away." : "Customers can buy it straight away.",
       href: `/admin/products/${p.id}`,
     });
   }

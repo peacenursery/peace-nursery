@@ -13,7 +13,7 @@ import { AdminPagination } from "@/components/admin/admin-pagination";
 import { auth } from "@/lib/auth";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { StatusPill } from "@/components/shared/status-pill";
-import { orderStatusLabel } from "@/lib/constants";
+import { orderStatusLabel, soldOnline } from "@/lib/constants";
 import { BuyAgain } from "@/components/customer/buy-again";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 
@@ -69,7 +69,7 @@ export default async function OrdersPage(props: { searchParams: Promise<Record<s
                   <span className="font-mono text-sm font-medium">
                     {order.orderNumber}
                   </span>
-                  <StatusPill status={order.status} label={orderStatusLabel(order.status)} />
+                  <StatusPill status={order.status} label={orderStatusLabel(order.status, order.deliveries.some((d) => d.mode === "PICKUP"))} />
                   <span className="text-sm text-muted-foreground">
                     {dateFormatter.format(new Date(order.createdAt))} ·{" "}
                     {itemCount} {itemCount === 1 ? "item" : "items"}
@@ -104,12 +104,16 @@ export default async function OrdersPage(props: { searchParams: Promise<Record<s
                           {/* Links to the product, not to the order — from a
                               past order the thing people want is usually to
                               buy it again. */}
-                          <Link
-                            href={`/shop/${slug}`}
-                            className="text-sm leading-snug font-medium hover:text-primary"
-                          >
-                            {item.name}
-                          </Link>
+                          {soldOnline(item.variant.product) ? (
+                            <Link
+                              href={`/shop/${slug}`}
+                              className="text-sm leading-snug font-medium hover:text-primary"
+                            >
+                              {item.name}
+                            </Link>
+                          ) : (
+                            <span className="text-sm leading-snug font-medium">{item.name}</span>
+                          )}
                           <p className="mt-0.5 text-xs text-muted-foreground">
                             {item.variant.name} · Qty {item.quantity}
                           </p>

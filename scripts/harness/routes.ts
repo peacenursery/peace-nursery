@@ -9,6 +9,11 @@
 
 import { Glob } from "bun";
 import { prisma } from "@/lib/prisma";
+import { SOLD_ONLINE } from "@/lib/constants";
+
+/** Never an order another suite made: it can be deleted while this one runs. */
+const anyOrder = async () =>
+  (await prisma.order.findFirst({ where: { user: { email: { not: { startsWith: "pntest" } } } }, select: { id: true } }))?.id ?? null;
 
 export type Area = "public" | "account" | "admin" | "outlet";
 
@@ -78,7 +83,7 @@ const outletSlug = async () =>
 
 export const paramResolvers: Record<string, () => Promise<string | null>> = {
   "/shop/[slug]": async () =>
-    (await prisma.product.findFirst({ where: { status: "PUBLISHED" }, select: { slug: true } }))?.slug ?? null,
+    (await prisma.product.findFirst({ where: SOLD_ONLINE, select: { slug: true } }))?.slug ?? null,
 
   "/admin/products/[id]": async () =>
     (await prisma.product.findFirst({ select: { id: true } }))?.id ?? null,
@@ -107,10 +112,16 @@ export const paramResolvers: Record<string, () => Promise<string | null>> = {
   // outlet; these entries keep the drift guard honest. Two-segment routes
   // can't be filled by concreteUrl, so they resolve to null and are skipped.
   ...Object.fromEntries(
-    ["", "/orders", "/products", "/products/new", "/listings", "/stock", "/delivery", "/profile", "/team", "/coupons", "/activity", "/earnings", "/support", "/sales", "/stock/history"].map(
+    ["", "/orders", "/products", "/products/new", "/listings", "/stock", "/delivery", "/profile", "/team", "/coupons", "/activity", "/earnings", "/support", "/sales", "/qr", "/stock/history"].map(
       (path) => [`/outlet/[slug]${path}`, outletSlug] as const,
     ),
   ),
+  // A QR in a shop, and the cart it fills (84-in-shop covers buying).
+  "/q/[code]": async () => {
+    const { SOLD_IN_SHOP } = await import("@/lib/in-shop");
+    return (await prisma.inventory.findFirst({ where: SOLD_IN_SHOP, select: { qrCode: true } }))?.qrCode ?? null;
+  },
+  "/q/cart/[slug]": outletSlug,
   "/outlet/[slug]/products/[id]": async () => null,
   "/outlet/[slug]/support/[id]": async () => null,
   "/outlet/[slug]/coupons/[code]": async () => null,
@@ -125,7 +136,7 @@ export const paramResolvers: Record<string, () => Promise<string | null>> = {
   },
 
   "/admin/orders/[id]": async () =>
-    (await prisma.order.findFirst({ select: { id: true } }))?.id ?? null,
+    anyOrder(),
 
   "/admin/customers/[id]": async () =>
     (await prisma.user.findFirst({ select: { id: true } }))?.id ?? null,
@@ -139,13 +150,13 @@ export const paramResolvers: Record<string, () => Promise<string | null>> = {
     (await prisma.supportTicket.findFirst({ select: { id: true } }))?.id ?? null,
 
   "/account/orders/[id]": async () =>
-    (await prisma.order.findFirst({ select: { id: true } }))?.id ?? null,
+    anyOrder(),
 
   "/account/orders/[id]/return": async () =>
-    (await prisma.order.findFirst({ select: { id: true } }))?.id ?? null,
+    anyOrder(),
 
   "/order-confirmation/[id]": async () =>
-    (await prisma.order.findFirst({ select: { id: true } }))?.id ?? null,
+    anyOrder(),
 };
 
 /** Substitutes a resolved value into the single dynamic segment of a route. */

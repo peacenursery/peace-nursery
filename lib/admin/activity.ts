@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { formatINR, toPaise } from "@/lib/commerce/money";
 import { productHistory } from "@/lib/product-history";
-import { DELIVERY_STATUS_LABELS, LEDGER_KIND_LABELS, LEDGER_KINDS as L, WITHDRAWAL_METHODS } from "@/lib/constants";
+import { DELIVERY_STATUS_LABELS, LEDGER_KIND_LABELS, LEDGER_KINDS as L, SELL_CHANNEL_LABELS, WITHDRAWAL_METHODS } from "@/lib/constants";
 import { STOCK_MOVE_KINDS as M } from "@/lib/stock-ledger";
 
 /**
@@ -313,7 +313,7 @@ export function deliveryActivity<D extends DeliveryRow>({
       at: d.createdAt,
       kind: "delivery",
       who: outlet,
-      what: `was offered ${label(d)} (${d.mode === "COURIER" ? "courier" : "local"})`,
+      what: d.mode === "PICKUP" ? `sold ${label(d)} in the shop, paid online` : `was offered ${label(d)} (${d.mode === "COURIER" ? "courier" : "local"})`,
       href: link,
     });
     if (d.acceptedAt && !seen.has(`${d.id}:DELIVERY_ACCEPTED`))
@@ -324,7 +324,7 @@ export function deliveryActivity<D extends DeliveryRow>({
         at: d.deliveredAt,
         kind: "delivered",
         who: outlet,
-        what: `delivered ${label(d)}${d.mode === "LOCAL" ? (d.proofPhoto ? ", with photo proof" : ", verified by OTP") : ""}`,
+        what: `${d.mode === "PICKUP" ? "handed over" : "delivered"} ${label(d)}${d.mode === "LOCAL" ? (d.proofPhoto ? ", with photo proof" : ", verified by OTP") : ""}`,
         href: link,
       });
     const closedBy = ["DELIVERY_REJECTED", "DELIVERY_CANCELLED", "DELIVERY_REASSIGNED", "DELIVERY_RETURNED"];
@@ -375,10 +375,10 @@ async function namesFor(keys: Array<string | null | undefined>, shopTeam?: strin
   return (key: string | null | undefined) => (!key || key === "system" ? "System" : own.has(key) ? name(key) : "Peace Nursery");
 }
 
-const PRICE_FIELDS: Record<string, string> = { PRICE: "Price", COMPARE_PRICE: "Old price", COMMISSION: "Commission", CHARGES: "Charges" };
+const PRICE_FIELDS: Record<string, string> = { PRICE: "Price", COMPARE_PRICE: "Old price", SHOP_PRICE: "Shop price", SELL_CHANNEL: "Where it's sold", COMMISSION: "Commission", CHARGES: "Charges" };
 
 function priceRow(c: Awaited<ReturnType<typeof productHistory>>[number], who: string, of?: string, href?: string): Activity {
-  const show = (v: string | null) => (v !== null && /PRICE/.test(c.field) ? money(Number(v)) : v);
+  const show = (v: string | null) => (v !== null && /PRICE/.test(c.field) ? money(Number(v)) : v !== null && c.field === "SELL_CHANNEL" ? (SELL_CHANNEL_LABELS[v] ?? v) : v);
   const label = PRICE_FIELDS[c.field] ?? c.field;
   return {
     id: `pc-${c.id}`,
@@ -615,7 +615,7 @@ export async function shopActivity(
 export async function auditRecords(rows: AuditRow[]): Promise<Map<string, { label: string; href?: string }>> {
   const ids = (...resources: string[]) => [...new Set(rows.filter((r) => resources.includes(r.resource)).map((r) => r.resourceId))];
   const [products, variants, outlets, orders, deliveries, stock, categories, rules, sales, requests] = await Promise.all([
-    prisma.product.findMany({ where: { id: { in: ids("product", "product_commission", "product_charges") } }, select: { id: true, name: true } }),
+    prisma.product.findMany({ where: { id: { in: ids("product", "variant_price", "product_commission", "product_charges") } }, select: { id: true, name: true } }),
     prisma.productVariant.findMany({ where: { id: { in: ids("variant", "variant_price") } }, select: { id: true, name: true, product: { select: { id: true, name: true } } } }),
     // Outlet settings and memberships are all logged against the outlet.
     prisma.outlet.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.resourceId))] } }, select: { id: true, name: true } }),

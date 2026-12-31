@@ -81,6 +81,9 @@ async function offerDeadline(db: Tx | typeof prisma, outletId: string | null) {
   );
 }
 
+/** A pickup is packed, then handed over the counter against the code (handOverPickup). */
+const NEXT_PICKUP: Record<string, string[]> = { [S.ACCEPTED]: [S.PREPARING, S.READY], [S.PREPARING]: [S.READY] };
+
 /**
  * The way forward from each status an outlet works through. A rider's
  * delivery is closed by completeDelivery, never from here: the outlet can't
@@ -295,6 +298,10 @@ export async function offerDeliveries(orderId: string) {
   let sendCode = false;
   let offered = false;
   for (const d of waiting) {
+    if (d.mode === "PICKUP") {
+      offered = (await startPickup(d.id, d.outletId!, orderId, d.order.orderNumber)) || offered;
+      continue;
+    }
     const won = await prisma.delivery.updateMany({
       where: { id: d.id, status: S.AWAITING_PAYMENT },
       data: { status: S.OFFERED, offerExpiresAt: await offerDeadline(prisma, d.outletId) },
@@ -336,6 +343,69 @@ export async function offerDeliveries(orderId: string) {
       actions: [{ label: "View order", href: `/admin/orders/${orderId}` }],
     });
   }
+}
+
+/**
+ * A pickup is paid for: the customer picked it off this shop's shelf, so
+ * there's nobody else to offer it to and nothing to accept. If its partner
+ * price can't be settled it's refunded instead.
+ */
+async function startPickup(deliveryId: string, outletId: string, orderId: string, orderNumber: string): Promise<boolean> {
+  const won = await prisma.delivery.updateMany({
+    where: { id: deliveryId, status: S.AWAITING_PAYMENT },
+    data: { status: S.ACCEPTED, acceptedAt: new Date() },
+  });
+  if (won.count === 0) return false;
+  try {
+    await freezeSupply(prisma, deliveryId, outletId);
+  } catch (error) {
+    await rejectDelivery(deliveryId, error instanceof Error ? error.message : "Couldn't price it", null, [S.ACCEPTED]);
+    return true;
+  }
+  const outlet = await prisma.outlet.findUniqueOrThrow({ where: { id: outletId }, select: { slug: true, name: true } });
+  await notifyOutletTeam(outletId, "outlet_order:read", {
+    type: "NEW_ORDER",
+    title: `Pickup order ${orderNumber}, paid`,
+    message: "The customer bought it in your shop. Hand it over when they show their 4-digit code.",
+    link: `/outlet/${outlet.slug}/orders/${deliveryId}`,
+    actions: [{ label: "Open it", href: `/outlet/${outlet.slug}/orders/${deliveryId}` }],
+  });
+  await notifyCustomer(orderId, `Paid. Collect it at ${outlet.name}`, "Show the 4-digit code on your order page at the counter.");
+  return true;
+}
+
+/**
+ * Handed over the counter against the customer's code. Five wrong codes make
+ * a new one, so nobody can keep guessing one and the customer isn't stuck.
+ */
+export async function handOverPickup(deliveryId: string, outletId: string, code: string) {
+  const d = await prisma.delivery.findFirst({
+    where: { id: deliveryId, outletId, mode: "PICKUP", status: { in: [S.ACCEPTED, S.PREPARING, S.READY] } },
+    select: { orderId: true, order: { select: { deliveryOtp: true } } },
+  });
+  if (!d) throw new UserError("This order isn't waiting to be collected");
+  // Spend the try before comparing, so parallel guesses can't get past the limit.
+  const tried = await prisma.delivery.updateMany({
+    where: { id: deliveryId, otpTries: { lt: DELIVERY_OTP_MAX_TRIES } },
+    data: { otpTries: { increment: 1 } },
+  });
+  if (tried.count === 0) {
+    await prisma.$transaction([
+      prisma.order.update({ where: { id: d.orderId }, data: { deliveryOtp: String(randomInt(0, 10_000)).padStart(4, "0") } }),
+      prisma.delivery.update({ where: { id: deliveryId }, data: { otpTries: 0 } }),
+    ]);
+    invalidateOrders(d.orderId);
+    throw new UserError("Too many wrong codes, so the customer has a new one. Ask them to reload their order page.");
+  }
+  if (!d.order.deliveryOtp || !otpMatches(code, d.order.deliveryOtp)) throw new UserError("That code isn't right. Check it on the customer's order page.");
+  const won = await prisma.delivery.updateMany({
+    where: { id: deliveryId, status: { in: [S.ACCEPTED, S.PREPARING, S.READY] } },
+    data: { status: S.DELIVERED, deliveredAt: new Date() },
+  });
+  if (won.count === 0) throw new UserError("Someone else just updated this order");
+  await afterChange(deliveryId);
+  // Not settle(): its WhatsApp says "delivered", and they're at the counter.
+  await settleDelivery(deliveryId).catch((error) => console.error("[deliveries] settlement failed", deliveryId, error));
 }
 
 /**
@@ -404,7 +474,7 @@ export async function advanceDelivery(
     select: { status: true, mode: true, riderId: true },
   });
   if (!delivery) throw new UserError("Order not found");
-  if (!NEXT[delivery.status]?.includes(to)) throw new UserError("That step isn't next for this order");
+  if (!(delivery.mode === "PICKUP" ? NEXT_PICKUP : NEXT)[delivery.status]?.includes(to)) throw new UserError("That step isn't next for this order");
   if (to === S.SHIPPED && delivery.mode !== "COURIER") throw new UserError("Only courier orders are shipped");
   if (to === S.OUT_FOR_DELIVERY && delivery.mode === "COURIER") throw new UserError("Courier orders are shipped, with a tracking number");
   if (to === S.SHIPPED && !tracking?.trackingNumber) throw new UserError("Add the courier's AWB number");
@@ -433,6 +503,10 @@ export async function advanceDelivery(
       "Your plants are with the courier",
       `AWB ${tracking!.trackingNumber}${tracking!.courierName ? ` (${tracking!.courierName})` : ""}. Track it on your order page.`
     );
+  }
+  if (to === S.READY && delivery.mode === "PICKUP") {
+    const d = await prisma.delivery.findUniqueOrThrow({ where: { id: deliveryId }, select: { orderId: true, outlet: { select: { name: true } } } });
+    await notifyCustomer(d.orderId, `Ready to collect at ${d.outlet?.name ?? "the shop"}`, "Show the 4-digit code on your order page at the counter.");
   }
   await afterChange(deliveryId);
   if (to === S.DELIVERED) await settle(deliveryId);
@@ -573,8 +647,10 @@ export async function rejectDelivery(
     });
     await releaseDeliveryStock(tx, deliveryId, delivery.order.inventoryStatus);
 
-    const dropped = delivery.items.filter((i) => i.kind === PRODUCT_KINDS.OUTLET);
-    const moving = delivery.items.filter((i) => i.kind !== PRODUCT_KINDS.OUTLET);
+    // A pickup never moves: the customer chose this shop, at its own price.
+    const stays = (i: (typeof delivery.items)[number]) => i.kind === PRODUCT_KINDS.OUTLET || delivery.mode === "PICKUP";
+    const dropped = delivery.items.filter(stays);
+    const moving = delivery.items.filter((i) => !stays(i));
     if (dropped.length > 0) {
       await tx.orderItem.updateMany({
         where: { id: { in: dropped.map((i) => i.id) } },
@@ -734,6 +810,10 @@ export async function replaceLines(orderId: string, itemIds: string[]) {
     where: { id: { in: itemIds }, orderId, cancelledAt: null },
   });
   if (originals.length === 0) throw new UserError("Nothing to replace");
+  // Bought in the shop: there's no address to send a new one to.
+  if ((await prisma.delivery.count({ where: { orderId, mode: "PICKUP" } })) > 0) {
+    throw new UserError("This was bought in the shop. Refund it, or swap it at the counter.");
+  }
   const hold = await prisma.delivery.create({
     data: {
       orderId,
@@ -858,6 +938,7 @@ export async function assignDelivery(deliveryId: string, outletId: string, actor
   });
   if (!delivery) throw new UserError("Delivery not found");
   if (delivery.outletId === outletId) throw new UserError("It is already with that outlet");
+  if (delivery.mode === "PICKUP") throw new UserError("The customer bought this in the shop, so it can't move to another one");
   if (delivery.items.some((i) => i.kind === PRODUCT_KINDS.OUTLET)) {
     throw new UserError("Outlet products can only come from their own outlet");
   }

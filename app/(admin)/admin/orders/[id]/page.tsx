@@ -7,7 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { can, requirePermissionOrRedirect } from "@/lib/auth-guard";
 import { idSchema, safeEnum } from "@/lib/validation";
 import {
-  DELIVERY_STATUS_LABELS,
+  deliveryStatusLabel,
+  deliveryWay,
   POINTS_REASON_LABELS,
   SUPPORT_CHAT_ENABLED,
   orderStatusLabel,
@@ -244,7 +245,7 @@ export default async function AdminOrderPage(props: {
         }${order.deliveredAt ? ` · delivered ${dateTime(order.deliveredAt)}` : ""}`}
         actions={
           <>
-            <StatusPill status={order.status} label={orderStatusLabel(order.status)} />
+            <StatusPill status={order.status} label={orderStatusLabel(order.status, order.deliveries.some((d) => d.mode === "PICKUP"))} />
             {canUpdate && <OrderStatusDropdown orderId={order.id} currentStatus={order.status} />}
             {canSeeUsers && (
               <Button variant="outline" size="sm" asChild>
@@ -359,8 +360,8 @@ export default async function AdminOrderPage(props: {
                 <Panel
                   key={d.id}
                   title={`${order.deliveries.length > 1 ? `Parcel ${parcelNo.get(d.id)} · ` : "Delivery · "}${d.outlet?.name ?? "No outlet yet"}`}
-                  description={`${d.mode === "COURIER" ? "Courier" : "Local delivery person"} · created ${dateTime(d.createdAt)}`}
-                  actions={<StatusPill status={d.status} label={DELIVERY_STATUS_LABELS[d.status]} />}
+                  description={`${d.mode === "LOCAL" ? "Local delivery person" : deliveryWay(d.mode)} · created ${dateTime(d.createdAt)}`}
+                  actions={<StatusPill status={d.status} label={deliveryStatusLabel(d)} />}
                 >
                   <Facts
                     items={[
@@ -389,13 +390,13 @@ export default async function AdminOrderPage(props: {
                           </>
                         ) : null,
                       ],
-                      ["Promised", d.etaDaysMin === d.etaDaysMax ? `${d.etaDaysMin} days` : `${d.etaDaysMin}–${d.etaDaysMax} days`],
+                      ["Promised", d.mode === "PICKUP" ? null : d.etaDaysMin === d.etaDaysMax ? `${d.etaDaysMin} days` : `${d.etaDaysMin}–${d.etaDaysMax} days`],
                       ["Accepted", d.acceptedAt ? dateTime(d.acceptedAt) : null],
                       [
-                        "Delivered",
+                        d.mode === "PICKUP" ? "Collected" : "Delivered",
                         d.deliveredAt
                           ? `${dateTime(d.deliveredAt)}${
-                              d.mode === "LOCAL" ? (d.proofPhoto ? ` · photo proof${d.proofNote ? ` (${d.proofNote})` : ""}` : " · verified by OTP") : ""
+                              d.mode === "LOCAL" ? (d.proofPhoto ? ` · photo proof${d.proofNote ? ` (${d.proofNote})` : ""}` : " · verified by OTP") : d.mode === "PICKUP" ? " · checked by code" : ""
                             }`
                           : null,
                       ],
@@ -422,7 +423,7 @@ export default async function AdminOrderPage(props: {
                     <div className="mt-4 border-t pt-4">
                       <DeliveryOverride
                         deliveryId={d.id}
-                        outlets={d.items.some((i) => i.kind === "OUTLET") ? [] : (moveOptions.get(d.id) ?? [])}
+                        outlets={d.mode === "PICKUP" || d.items.some((i) => i.kind === "OUTLET") ? [] : (moveOptions.get(d.id) ?? [])}
                         canReassign={canReassign}
                         canCancel={canCancel}
                       />
@@ -571,7 +572,7 @@ export default async function AdminOrderPage(props: {
                 </span>
               </address>
             ) : (
-              <p className="text-sm text-muted-foreground">No address on this order.</p>
+              <p className="text-sm text-muted-foreground">{order.deliveries.some((d) => d.mode === "PICKUP") ? "Bought in the shop and collected there." : "No address on this order."}</p>
             )}
           </Panel>
 

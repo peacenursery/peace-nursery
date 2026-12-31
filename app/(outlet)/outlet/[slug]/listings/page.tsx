@@ -82,7 +82,9 @@ export default async function OutletListingsPage(props: {
             sku: true,
             heightMinCm: true,
             heightMaxCm: true,
-            product: { select: { name: true } },
+            price: true,
+            shopPrice: true,
+            product: { select: { name: true, sellChannel: true } },
           },
         },
       },
@@ -104,7 +106,9 @@ export default async function OutletListingsPage(props: {
         name: true,
         heightMinCm: true,
         heightMaxCm: true,
-        product: { select: { name: true } },
+        price: true,
+        shopPrice: true,
+        product: { select: { name: true, sellChannel: true } },
       },
       orderBy: [{ product: { name: "asc" } }, { sortOrder: "asc" }],
     }),
@@ -116,13 +120,16 @@ export default async function OutletListingsPage(props: {
 
   const band = (v: { heightMinCm: number | null; heightMaxCm: number | null }) =>
     v.heightMinCm !== null && v.heightMaxCm !== null ? `${v.heightMinCm}–${v.heightMaxCm} cm` : null;
+  /** Its in-shop price before this shop sets its own; null when it's online only. */
+  const usual = (v: { price: unknown; shopPrice: unknown; product: { sellChannel: string } }) =>
+    v.product.sellChannel === "ONLINE" ? null : Number(v.shopPrice ?? v.price);
   const head = { current: sort, pathname, searchParams: search };
 
   return (
     <>
       <PageHeader
         title="Platform listings"
-        description="Peace Nursery products you stock and deliver. Customers pay Peace Nursery's price; you're paid the supply price you set here. A new listing, or a change to its price or size, goes to the catalogue team first."
+        description="Peace Nursery products you stock and deliver. Online, customers pay Peace Nursery's price and you're paid the supply price you set here. In your shop you can set your own price. A new listing, or a change to its price or size, goes to the catalogue team first."
         actions={
           catalogue.length > 0 && (
             <ActionDialog
@@ -138,6 +145,7 @@ export default async function OutletListingsPage(props: {
                   id: v.id,
                   label: `${v.product.name} — ${v.name}`,
                   band: band(v),
+                  shopPrice: usual(v),
                 }))}
               />
             </ActionDialog>
@@ -174,6 +182,7 @@ export default async function OutletListingsPage(props: {
                   <SortableHead label="Product" sortKey="name" {...head} />
                   <TableHead className="hidden md:table-cell">Size</TableHead>
                   <SortableHead label="You're paid" sortKey="paid" align="right" {...head} />
+                  <TableHead className="text-right">In your shop</TableHead>
                   <SortableHead label="Free to sell" sortKey="stock" align="right" {...head} />
                   <SortableHead label="Status" sortKey="status" {...head} />
                   <SortableHead label="Updated" sortKey="updated" align="right" className="hidden md:table-cell" {...head} />
@@ -205,6 +214,9 @@ export default async function OutletListingsPage(props: {
                     <TableCell className="text-right tabular-nums">
                       ₹{Number(row.supplyPrice ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
                     </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {usual(row.variant) === null ? <span className="text-pn-neutral-650">Online only</span> : `₹${Number(row.shopPrice ?? usual(row.variant)).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`}
+                    </TableCell>
                     <TableCell
                       className={`text-right tabular-nums ${row.available === 0 ? "font-medium text-pn-warning-ink" : ""}`}
                     >
@@ -222,14 +234,15 @@ export default async function OutletListingsPage(props: {
                         label="Change"
                         variant="ghost"
                         title={`${row.variant.product.name} — ${row.variant.name}`}
-                        description="A new price or size goes to the catalogue team first; stock changes apply at once."
+                        description="What you're paid and the size go to the catalogue team first. Your shop price and stock apply at once."
                       >
                       <ListingForm
                         slug={slug}
-                        choices={[{ id: row.variantId, label: row.variant.name, band: band(row.variant) }]}
+                        choices={[{ id: row.variantId, label: row.variant.name, band: band(row.variant), shopPrice: usual(row.variant) }]}
                         initial={{
                           variantId: row.variantId,
                           supplyPrice: Number(row.supplyPrice ?? 0),
+                          shopPrice: row.shopPrice === null ? null : Number(row.shopPrice),
                           actualHeightCm: row.actualHeightCm,
                           photos: row.listingPhotos,
                           available: row.available + row.reserved + (committed.get(row.variantId) ?? 0),

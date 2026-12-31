@@ -42,7 +42,6 @@ const stringListSchema = z
 const idListSchema = z.array(idSchema).max(50, "Too many ids");
 
 const optionalMoney = moneySchema.optional();
-const nullableMoney = moneySchema.nullable().optional();
 
 export const createProductSchema = z
   .object({
@@ -52,6 +51,7 @@ export const createProductSchema = z
     shortDescription: optionalTextSchema(500).optional(),
     careGuide: optionalTextSchema(20_000).optional(),
     productTypeId: idSchema.optional(),
+    sellChannel: z.enum(["BOTH", "ONLINE", "SHOP"]).optional(),
     deliveryRestriction: z
       .enum(["NONE", "LOCAL_ONLY"], { message: "That delivery restriction is not valid" })
       .optional(),
@@ -79,6 +79,8 @@ export const createProductSchema = z
   .strip();
 
 export const updateProductSchema = createProductSchema
+  // Where it's sold moves with its prices (saveSelling), never on its own.
+  .omit({ sellChannel: true })
   .partial()
   .extend({
     status: productStatusSchema.optional(),
@@ -92,6 +94,7 @@ export const createVariantSchema = z
     sku: textSchema(64, "SKU"),
     price: moneySchema,
     comparePrice: optionalMoney,
+    shopPrice: optionalMoney,
     costPrice: optionalMoney,
     weight: z
       .number()
@@ -99,18 +102,6 @@ export const createVariantSchema = z
       .min(0)
       .max(100_000)
       .optional(),
-  })
-  .strip();
-
-export const updateVariantSchema = z
-  .object({
-    name: textSchema(120, "Variant name").optional(),
-    sku: textSchema(64, "SKU").optional(),
-    price: moneySchema.optional(),
-    comparePrice: nullableMoney,
-    costPrice: nullableMoney,
-    weight: z.number().finite().min(0).max(100_000).nullable().optional(),
-    isActive: z.boolean().optional(),
   })
   .strip();
 
@@ -135,10 +126,6 @@ export function parseUpdateProduct(data: unknown) {
 
 export function parseCreateVariant(data: unknown) {
   return parseOrThrow(createVariantSchema, data);
-}
-
-export function parseUpdateVariant(data: unknown) {
-  return parseOrThrow(updateVariantSchema, data);
 }
 
 export function parseAddProductMedia(data: unknown) {

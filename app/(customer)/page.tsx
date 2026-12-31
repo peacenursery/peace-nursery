@@ -38,7 +38,7 @@ import {
   type VisitorCatalogue,
 } from "@/lib/delivery-availability";
 import { withMarketPrices } from "@/lib/market-prices";
-import { formatArrival } from "@/lib/constants";
+import { formatArrival, SOLD_ONLINE } from "@/lib/constants";
 import { CoverageNotice } from "@/components/customer/coverage-notice";
 import { ReviewsBand, NurseryGallery } from "@/components/customer/home-proof";
 import { prisma } from "@/lib/prisma";
@@ -90,7 +90,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     // Only what the outlets near the visitor hold — not the courier stock.
     nearby
       ? getProducts({
-          status: "PUBLISHED",
+          online: true,
           available: nearby,
           limit: 4,
           sort: "createdAt",
@@ -101,7 +101,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     contentLoad.then((c) =>
       getProducts({
         collection: c.beginners.collection || "beginner-picks",
-        status: "PUBLISHED",
+        online: true,
         available,
         limit: 4,
         sort: "name",
@@ -111,7 +111,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     ),
     getProducts({
       featured: true,
-      status: "PUBLISHED",
+      online: true,
       available,
       limit: 6,
       sort: "name",
@@ -124,7 +124,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     prisma.outlet.findMany({ where: { status: "ACTIVE" }, select: { city: true } }),
     // Real, approved, written reviews only; the band hides when there are none.
     prisma.review.findMany({
-      where: { isApproved: true, rating: { gte: 4 }, comment: { not: null }, product: { status: "PUBLISHED" } },
+      where: { isApproved: true, rating: { gte: 4 }, comment: { not: null }, product: { ...SOLD_ONLINE } },
       orderBy: { createdAt: "desc" },
       take: 3,
       select: {
@@ -139,7 +139,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     }),
     // Real catalogue photos for the strip near the foot of the page.
     getProducts({
-      status: "PUBLISHED",
+      online: true,
       available,
       limit: 14,
       sort: "createdAt",

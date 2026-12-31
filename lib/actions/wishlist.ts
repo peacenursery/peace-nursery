@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { idSchema, pageSlice, parseOrError } from "@/lib/validation";
-import { ACCOUNT_ITEMS_PER_PAGE } from "@/lib/constants";
+import { ACCOUNT_ITEMS_PER_PAGE, SELL_CHANNELS } from "@/lib/constants";
 import { UserError } from "@/lib/user-error";
 
 export async function addToWishlist(productId: string) {
@@ -72,7 +72,7 @@ export async function getWishlist(page?: number) {
   return prisma.wishlistItem.findMany({
     skip: slice?.skip,
     take: slice?.take,
-    where: { userId: session.user.id },
+    where: { userId: session.user.id, product: { sellChannel: { not: SELL_CHANNELS.SHOP } } },
     include: {
       product: {
         include: {
@@ -112,6 +112,6 @@ export async function getWishlistCount() {
   if (!session?.user?.id) return 0;
 
   return prisma.wishlistItem.count({
-    where: { userId: session.user.id },
+    where: { userId: session.user.id, product: { sellChannel: { not: SELL_CHANNELS.SHOP } } },
   });
 }

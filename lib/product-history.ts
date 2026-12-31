@@ -5,7 +5,7 @@ import type { Prisma } from "@/generated/prisma/client";
 export type ProductChangeEntry = {
   productId: string;
   variantId?: string | null;
-  field: "PRICE" | "COMPARE_PRICE" | "COMMISSION" | "CHARGES" | "STATUS";
+  field: "PRICE" | "COMPARE_PRICE" | "SHOP_PRICE" | "SELL_CHANNEL" | "COMMISSION" | "CHARGES" | "STATUS";
   from?: string | number | null;
   to?: string | number | null;
   changedBy?: string | null;

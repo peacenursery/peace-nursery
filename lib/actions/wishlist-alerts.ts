@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
+import { SOLD_ONLINE } from "@/lib/constants";
 import { createNotification } from "@/lib/notify";
 
 /**
@@ -38,7 +39,7 @@ async function wishlistAudience(productId: string): Promise<string[]> {
   if (typeof productId !== "string" || productId.length === 0) return [];
 
   const items = await prisma.wishlistItem.findMany({
-    where: { productId },
+    where: { productId, product: SOLD_ONLINE },
     select: { userId: true },
   });
   if (items.length === 0) return [];

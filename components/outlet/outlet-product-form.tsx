@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/select";
 import { Panel } from "@/components/admin/page-header";
 import { ImageUploadField } from "@/components/outlet/image-upload-field";
+import { ChannelPicker } from "@/components/shared/selling-panel";
 import { ProductPreview } from "@/components/admin/product-preview";
 import {
   createOutletCategory,
@@ -37,7 +38,8 @@ type Content = {
   deliveryRestriction: "NONE" | "LOCAL_ONLY";
   images: string[];
 };
-type NewVariant = { name: string; price: string; comparePrice: string; stock: string };
+type NewVariant = { name: string; price: string; shopPrice: string; comparePrice: string; stock: string };
+const BLANK: NewVariant = { name: "", price: "", shopPrice: "", comparePrice: "", stock: "" };
 
 const NO_STORE_CATEGORY = "__none__";
 
@@ -80,9 +82,8 @@ export function OutletProductForm({
       images: [],
     }
   );
-  const [variants, setVariants] = useState<NewVariant[]>([
-    { name: "", price: "", comparePrice: "", stock: "" },
-  ]);
+  const [variants, setVariants] = useState<NewVariant[]>([BLANK]);
+  const [channel, setChannel] = useState<React.ComponentProps<typeof ChannelPicker>["value"]>("BOTH");
   const [commission, setCommission] = useState(String(defaultCommission));
   const [categories, setCategories] = useState(storeCategories);
   const [newCategory, setNewCategory] = useState("");
@@ -124,10 +125,12 @@ export function OutletProductForm({
             variants: variants.map((v) => ({
               name: v.name,
               price: Number(v.price),
+              shopPrice: v.shopPrice ? Number(v.shopPrice) : null,
               comparePrice: v.comparePrice ? Number(v.comparePrice) : null,
               stock: Number(v.stock || 0),
             })),
             commissionPercent: Number(commission),
+            sellChannel: channel,
           });
           toast.success("Sent to the catalogue team — it goes live once they approve it");
           router.push(`/outlet/${slug}/products/${id}`);
@@ -248,54 +251,35 @@ export function OutletProductForm({
       </Panel>
 
       {!productId && (
+        <Panel bodyClassName="p-5">
+          <ChannelPicker value={channel} onChange={setChannel} />
+        </Panel>
+      )}
+
+      {!productId && (
         <Panel title="Sizes, prices and stock" bodyClassName="space-y-3 p-5">
-          {/* Column names on a desk; phones keep the placeholders. */}
-          <div
-            aria-hidden
-            className="hidden gap-2 text-xs font-medium text-muted-foreground sm:grid sm:grid-cols-[2fr_1fr_1fr_1fr_auto]"
-          >
-            <span>Size</span>
-            <span>Price (₹)</span>
-            <span>MRP (₹)</span>
-            <span>In stock</span>
-            <span className="w-11 md:w-8" />
-          </div>
-          {variants.map((v, i) => (
-            <div key={i} className="grid grid-cols-2 gap-2 sm:grid-cols-[2fr_1fr_1fr_1fr_auto]">
-              <Input
-                aria-label={`Size ${i + 1} name`}
-                placeholder="e.g. Medium (6 inch)"
-                className="col-span-2 sm:col-span-1"
-                value={v.name}
-                onChange={(e) => setVariants((all) => all.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
-                required
-              />
-              <Input
-                aria-label={`Size ${i + 1} price`}
-                placeholder="Price ₹"
-                inputMode="decimal"
-                value={v.price}
-                onChange={(e) => setVariants((all) => all.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)))}
-                required
-              />
-              <Input
-                aria-label={`Size ${i + 1} MRP`}
-                placeholder="MRP ₹ (optional)"
-                inputMode="decimal"
-                value={v.comparePrice}
-                onChange={(e) =>
-                  setVariants((all) => all.map((x, j) => (j === i ? { ...x, comparePrice: e.target.value } : x)))
-                }
-              />
-              <Input
-                aria-label={`Size ${i + 1} stock`}
-                placeholder="Stock"
-                inputMode="numeric"
-                value={v.stock}
-                onChange={(e) =>
-                  setVariants((all) => all.map((x, j) => (j === i ? { ...x, stock: e.target.value.replace(/\D/g, "") } : x)))
-                }
-              />
+          {variants.map((v, i) => {
+            const set = (patch: Partial<NewVariant>) => setVariants((all) => all.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+            const field = (key: keyof NewVariant, label: string, props?: React.ComponentProps<typeof Input>) => (
+              <div className={key === "name" ? "col-span-2 space-y-1.5" : "space-y-1.5"}>
+                <Label htmlFor={`size-${i}-${key}`}>{label}</Label>
+                <Input
+                  id={`size-${i}-${key}`}
+                  value={v[key]}
+                  onChange={(e) => set({ [key]: key === "stock" ? e.target.value.replace(/\D/g, "") : e.target.value })}
+                  {...props}
+                />
+              </div>
+            );
+            return (
+            <div key={i} className="flex items-end gap-2 border-b border-border pb-4">
+              <div className="grid flex-1 grid-cols-2 gap-3 lg:grid-cols-6">
+                {field("name", "Size", { placeholder: "e.g. Medium (6 inch)", required: true })}
+                {field("price", channel === "SHOP" ? "Shop price (₹)" : "Online price (₹)", { inputMode: "decimal", required: true })}
+                {channel === "BOTH" && field("shopPrice", "Shop price (₹)", { inputMode: "decimal", placeholder: "Same as online" })}
+                {channel !== "SHOP" && field("comparePrice", "Old price (₹)", { inputMode: "decimal", placeholder: "Optional" })}
+                {field("stock", "In stock", { inputMode: "numeric", placeholder: "0" })}
+              </div>
               <Button
                 type="button"
                 variant="ghost"
@@ -308,12 +292,13 @@ export function OutletProductForm({
                 <Trash2 />
               </Button>
             </div>
-          ))}
+            );
+          })}
           <Button
             type="button"
             variant="outline"
             className="h-11 md:h-8"
-            onClick={() => setVariants((all) => [...all, { name: "", price: "", comparePrice: "", stock: "" }])}
+            onClick={() => setVariants((all) => [...all, BLANK])}
           >
             <Plus data-icon="inline-start" />
             Add a size
@@ -339,7 +324,7 @@ export function OutletProductForm({
                 required
               />
             </div>
-            <CommissionPreview percent={Number(commission)} price={Number(variants[0]?.price) || 0} />
+            <CommissionPreview percent={commission ? Number(commission) : NaN} price={Number(variants[0]?.price) || 0} />
           </div>
         </Panel>
       )}

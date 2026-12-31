@@ -36,7 +36,7 @@ import { makeActor, destroyActor, type Actor } from "../harness/session";
 
 import { loadCandidateRules, matchesScope } from "@/lib/commerce/loader";
 import { resolveRules } from "@/lib/commerce/resolver";
-import { calculatePrice, calculateCartPrices } from "@/lib/commerce/pricing";
+import { calculatePrice } from "@/lib/commerce/pricing";
 import { validateCoupon } from "@/lib/commerce/coupon";
 import { evaluatePromotions } from "@/lib/commerce/promotion";
 import { calculateDelivery } from "@/lib/commerce/delivery";

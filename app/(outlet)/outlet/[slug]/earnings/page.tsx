@@ -18,6 +18,7 @@ import { Notice, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { CancelWithdrawalButton, WithdrawForm } from "@/components/outlet/withdraw-form";
 import { DailyBars, perDay } from "@/components/shared/charts";
+import { OwnShopSales } from "@/components/outlet/own-shop-sales";
 import { Ledger } from "@/components/shared/ledger";
 
 const rupees = (paise: number) => `₹${(Math.abs(paise) / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -49,12 +50,7 @@ export default async function OutletEarningsPage(props: {
 
   const outlet = await prisma.outlet.findUniqueOrThrow({ where: { id: outletId }, select: { type: true, payoutDetails: true } });
   if (outlet.type !== "PARTNER") {
-    return (
-      <>
-        <PageHeader title="Earnings" />
-        <Notice>This is a Peace Nursery outlet: its sales are Peace Nursery&apos;s, so there is no wallet here.</Notice>
-      </>
-    );
+    return <OwnShopSales outletId={outletId} slug={slug} />;
   }
 
   const requestsAt = pageSlice(search.requestsPage, 10);

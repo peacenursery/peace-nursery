@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
 import { cronAuthorized } from "@/lib/cron-auth";
 import { sweepStaleReservations } from "@/lib/inventory-reservation";
 
@@ -20,6 +21,8 @@ export async function POST(request: NextRequest) {
   }
 
   const released = await sweepStaleReservations();
+  // In-shop carts nobody paid for, a day after their visit ended.
+  await prisma.shopCart.deleteMany({ where: { status: "OPEN", expiresAt: { lt: new Date(Date.now() - 86_400_000) } } });
   return NextResponse.json({ ok: true, released });
 }
 

@@ -1,5 +1,5 @@
 import { AlertTriangle, Clock } from "lucide-react";
-import { DELIVERY_STATUS_LABELS, formatArrival } from "@/lib/constants";
+import { deliveryStatusLabel, formatArrival } from "@/lib/constants";
 import { StatusPill } from "@/components/shared/status-pill";
 import { DeliveryActions } from "@/components/outlet/delivery-actions";
 
@@ -25,6 +25,7 @@ export const OUTLET_DELIVERY_INCLUDE = {
       orderNumber: true,
       createdAt: true,
       notes: true,
+      user: { select: { name: true } },
       address: {
         select: { name: true, phone: true, addressLine1: true, addressLine2: true, city: true, pincode: true },
       },
@@ -50,6 +51,7 @@ export type OutletDeliveryRow = {
   order: {
     orderNumber: string;
     notes: string | null;
+    user: { name: string | null };
     address: {
       name: string;
       phone: string;
@@ -104,8 +106,14 @@ export function OutletDeliveryCard({
               {d.order.orderNumber}
               <span className="text-sm font-normal text-muted-foreground">
                 {" "}
-                · {d.mode === "COURIER" ? "Courier" : "Your delivery people"} · promised{" "}
-                {formatArrival(d.etaDaysMin, d.etaDaysMax, d.createdAt).replace(/^Arrives /, "")}
+                {d.mode === "PICKUP" ? (
+                  "· bought in your shop, paid online"
+                ) : (
+                  <>
+                    · {d.mode === "COURIER" ? "Courier" : "Your delivery people"} · promised{" "}
+                    {formatArrival(d.etaDaysMin, d.etaDaysMax, d.createdAt).replace(/^Arrives /, "")}
+                  </>
+                )}
               </span>
             </p>
             {d.status === "OFFERED" && d.offerExpiresAt && (
@@ -116,7 +124,7 @@ export function OutletDeliveryCard({
             )}
           </div>
         </div>
-        <StatusPill status={d.status} label={DELIVERY_STATUS_LABELS[d.status]} />
+        <StatusPill status={d.status} label={deliveryStatusLabel(d)} />
       </div>
       <ul className="text-sm">
         {d.items.map((i) => (
@@ -126,6 +134,7 @@ export function OutletDeliveryCard({
         ))}
       </ul>
       {d.order.notes && open && <p className="rounded-md bg-muted/50 px-3 py-2 text-sm">Note: {d.order.notes}</p>}
+      {d.mode === "PICKUP" && <p className="text-sm text-muted-foreground">Customer: {d.order.user.name ?? "No name given"}</p>}
       {open && a && (
         <p className="text-sm text-muted-foreground">
           {a.name} ·{" "}

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { rateLimit, clientKey } from "@/lib/rate-limit";
 import { safeQueryString } from "@/lib/validation";
+import { SOLD_ONLINE } from "@/lib/constants";
 
 /** Typeahead fires per keystroke, so this is set well above human typing. */
 const SEARCH_LIMIT = 60;
@@ -66,7 +67,7 @@ export async function GET(request: NextRequest) {
     }
 
     const products = await prisma.product.findMany({
-      where: { status: "PUBLISHED", slug: { in: slugs } },
+      where: { ...SOLD_ONLINE, slug: { in: slugs } },
       select: PRODUCT_SELECT,
     });
 
@@ -117,7 +118,7 @@ export async function GET(request: NextRequest) {
   const [products, session] = await Promise.all([
     prisma.product.findMany({
       where: {
-        status: "PUBLISHED",
+        ...SOLD_ONLINE,
         OR: [
           { name: { contains: q, mode: "insensitive" } },
           { shortDescription: { contains: q, mode: "insensitive" } },

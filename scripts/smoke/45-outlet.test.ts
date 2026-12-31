@@ -192,7 +192,7 @@ describe("outlet actions are scoped to the caller's own outlet", () => {
     });
     expect(edit.error?.message ?? "").toContain("not found");
 
-    const price = await callAction(FILE, "setOutletProductPrice", [A.slug, { variantId: productOfB.variantId, price: 1 }], {
+    const price = await callAction(FILE, "setOutletSelling", [A.slug, productOfB.id, { channel: "BOTH", sizes: [{ variantId: productOfB.variantId, price: 1, comparePrice: null, shopPrice: null }] }], {
       cookie: ownerA.cookie,
       ip: IP,
     });

@@ -10,8 +10,10 @@ import {
   acceptDelivery,
   advanceDelivery,
   assignRider,
+  cancelDelivery,
   confirmCashDeposit,
   failDelivery,
+  handOverPickup,
   rejectDelivery,
   returnFailedDelivery,
 } from "@/lib/deliveries";
@@ -126,6 +128,27 @@ export async function failOutletDelivery(slug: string, input: { deliveryId: stri
   const reason = data.note ? `${data.reason}: ${data.note}` : data.reason;
   await failDelivery(data.deliveryId, { outletId: access.outlet.id }, reason);
   await recordAudit({ action: "DELIVERY_FAILED", resource: "delivery", resourceId: data.deliveryId, newData: { reason } });
+  refresh(slug);
+}
+
+/** The customer is at the counter with their 4-digit code. */
+export async function handOverOutletPickup(slug: string, deliveryId: string, code: string) {
+  const access = await requireOutlet(slug, "outlet_order", "update");
+  const id = parseOrThrow(idSchema, deliveryId);
+  await handOverPickup(id, access.outlet.id, parseOrThrow(z.string().trim().regex(/^\d{4}$/, "The code is 4 digits"), code));
+  await recordAudit({ action: "DELIVERY_STATUS", resource: "delivery", resourceId: id, newData: { status: DELIVERY_STATUSES.DELIVERED, pickup: true } });
+  refresh(slug);
+}
+
+/** A pickup the shop can't hand over goes back on the shelf and is refunded in full. */
+export async function refundOutletPickup(slug: string, deliveryId: string, reason: string) {
+  const access = await requireOutlet(slug, "outlet_order", "accept");
+  const id = parseOrThrow(idSchema, deliveryId);
+  const why = parseOrThrow(textSchema(200, "Reason"), reason);
+  const waiting = [DELIVERY_STATUSES.ACCEPTED, DELIVERY_STATUSES.PREPARING, DELIVERY_STATUSES.READY];
+  const own = await prisma.delivery.count({ where: { id, outletId: access.outlet.id, mode: "PICKUP", status: { in: waiting } } });
+  if (own === 0 || !(await cancelDelivery(id, why, access.userId, true, waiting))) throw new UserError("This order isn't waiting to be collected");
+  await recordAudit({ action: "DELIVERY_CANCELLED", resource: "delivery", resourceId: id, newData: { reason: why } });
   refresh(slug);
 }
 

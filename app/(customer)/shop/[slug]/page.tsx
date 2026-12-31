@@ -27,7 +27,7 @@ import { candidateSources, variantStockHere, visitorCatalogue } from "@/lib/deli
 import { withMarketPrices } from "@/lib/market-prices";
 import { getProductRating } from "@/lib/actions/reviews";
 import { isInWishlist } from "@/lib/actions/wishlist";
-import { SITE_URL } from "@/lib/constants";
+import { SITE_URL, soldOnline } from "@/lib/constants";
 
 export async function generateMetadata(props: { params: Promise<{ slug: string }> }) {
   const { slug } = await props.params;
@@ -41,7 +41,7 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   // indexed dead products as live ones. generateMetadata runs before the shell
   // is sent, so the status is still ours to set. Anything unpublished (an
   // outlet product still in review, say) is a 404 to customers.
-  if (!product || product.status !== "PUBLISHED") notFound();
+  if (!product || !soldOnline(product)) notFound();
 
   const title = product.seoTitle || product.name;
   const description =
@@ -163,7 +163,7 @@ export default async function ProductPage(
 
   // An outlet product waiting for review, a rejected one, a draft: none of
   // them exist as far as a customer is concerned.
-  if (!loaded || loaded.status !== "PUBLISHED") notFound();
+  if (!loaded || !soldOnline(loaded)) notFound();
 
   // The visitor's city price, so the page, the cart and the structured data
   // all quote the same number.

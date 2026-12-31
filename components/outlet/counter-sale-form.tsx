@@ -32,9 +32,23 @@ const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionD
  * ponytail: every stocked line is sent to the browser and filtered here;
  * fine to a few thousand lines, move to a server search beyond that.
  */
-export function CounterSaleForm({ slug, items }: { slug: string; items: CounterItem[] }) {
+export function CounterSaleForm({
+  slug,
+  items,
+  cart,
+}: {
+  slug: string;
+  items: CounterItem[];
+  /** The customer's own cart, opened by its code: starts the bill off. */
+  cart?: { code: string; lines: Array<{ variantId: string; quantity: number; price: number }> };
+}) {
   const [query, setQuery] = useState("");
-  const [lines, setLines] = useState<Line[]>([]);
+  const [lines, setLines] = useState<Line[]>(() =>
+    (cart?.lines ?? []).flatMap((l) => {
+      const item = items.find((i) => i.variantId === l.variantId);
+      return item ? [{ ...item, quantity: l.quantity, unitPrice: String(l.price) }] : [];
+    })
+  );
   const [mode, setMode] = useState<(typeof MODES)[number]["value"]>("CASH");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -71,6 +85,7 @@ export function CounterSaleForm({ slug, items }: { slug: string; items: CounterI
         const sale = await recordCounterSale(slug, {
           items: lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity, unitPrice: Number(l.unitPrice) || 0 })),
           paymentMode: mode,
+          ...(cart ? { shopCartCode: cart.code } : {}),
           ...(customerName.trim() ? { customerName: customerName.trim() } : {}),
           ...(customerPhone.trim() ? { customerPhone: customerPhone.trim() } : {}),
           ...(note.trim() ? { note: note.trim() } : {}),
@@ -80,6 +95,7 @@ export function CounterSaleForm({ slug, items }: { slug: string; items: CounterI
         setCustomerName("");
         setCustomerPhone("");
         setNote("");
+        if (cart) return router.push(`/outlet/${slug}/sales`);
         router.refresh();
         findRef.current?.focus();
       } catch (error) {
@@ -89,8 +105,8 @@ export function CounterSaleForm({ slug, items }: { slug: string; items: CounterI
   }
 
   return (
-    <div className="grid gap-0 lg:grid-cols-[1fr_20rem]">
-      <div className="space-y-4 p-5">
+    <div className="grid grid-cols-1 gap-0 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="min-w-0 space-y-4 p-5">
         <div className="relative">
           <Label htmlFor="counter-find" className="sr-only">
             Find an item
@@ -145,8 +161,9 @@ export function CounterSaleForm({ slug, items }: { slug: string; items: CounterI
           </p>
         ) : (
           <div className="overflow-x-auto rounded-xl border">
-            <table className="w-full min-w-[36rem] text-sm">
-              <thead className="bg-pn-neutral-50 text-left text-xs text-pn-neutral-650">
+            {/* Each item is a small block on a phone, so its price is never off screen. */}
+            <table className="block w-full text-sm sm:table sm:min-w-[36rem]">
+              <thead className="hidden bg-pn-neutral-50 text-left sm:table-header-group text-xs text-pn-neutral-650">
                 <tr>
                   <th className="px-3 py-2 font-medium">Item</th>
                   <th className="px-3 py-2 font-medium">How many</th>
@@ -155,16 +172,16 @@ export function CounterSaleForm({ slug, items }: { slug: string; items: CounterI
                   <th className="w-10" />
                 </tr>
               </thead>
-              <tbody className="divide-y">
+              <tbody className="block divide-y sm:table-row-group">
                 {lines.map((l) => (
-                  <tr key={l.variantId}>
-                    <td className="px-3 py-2">
+                  <tr key={l.variantId} className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 p-3 sm:table-row">
+                    <td className="col-span-2 max-sm:p-0! sm:px-3 sm:py-2">
                       <p className="font-medium">{l.label}</p>
                       <p className={cn("text-xs", l.quantity > l.available ? "font-medium text-destructive" : "text-muted-foreground")}>
                         {l.available} on shelf{l.quantity > l.available ? " — not enough" : ""}
                       </p>
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="max-sm:p-0! sm:px-3 sm:py-2">
                       <div className="inline-flex items-center rounded-lg border">
                         <button
                           type="button"
@@ -191,7 +208,7 @@ export function CounterSaleForm({ slug, items }: { slug: string; items: CounterI
                         </button>
                       </div>
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="max-sm:p-0! sm:px-3 sm:py-2">
                       <Input
                         aria-label={`Price each, ${l.label}`}
                         inputMode="decimal"
@@ -200,8 +217,8 @@ export function CounterSaleForm({ slug, items }: { slug: string; items: CounterI
                         className="h-9 w-24"
                       />
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{rupees(l.quantity * (Number(l.unitPrice) || 0))}</td>
-                    <td className="px-1 py-2">
+                    <td className="text-right tabular-nums max-sm:p-0! sm:px-3 sm:py-2">{rupees(l.quantity * (Number(l.unitPrice) || 0))}</td>
+                    <td className="col-start-3 row-start-1 justify-self-end max-sm:p-0! sm:px-1 sm:py-2">
                       <button
                         type="button"
                         aria-label={`Remove ${l.label}`}
@@ -263,7 +280,7 @@ export function CounterSaleForm({ slug, items }: { slug: string; items: CounterI
         </div>
         <Button className="h-11 w-full" onClick={submit} disabled={pending || lines.length === 0} aria-busy={pending}>
           <ButtonSpinner pending={pending} />
-          Record sale
+          {total > 0 ? `Record ${rupees(total)} sale` : "Record sale"}
         </Button>
       </div>
     </div>

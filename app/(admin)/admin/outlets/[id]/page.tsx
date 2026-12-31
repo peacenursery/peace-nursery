@@ -8,7 +8,7 @@ import { can, requirePermissionOrRedirect } from "@/lib/auth-guard";
 import { idSchema, safeEnum } from "@/lib/validation";
 import { RIDER_ROLE } from "@/lib/outlet-guard";
 import { walletSummary } from "@/lib/settlement";
-import { DELIVERY_STATUS_LABELS, orderStatusLabel, WITHDRAWAL_STATUS_LABELS } from "@/lib/constants";
+import { deliveryStatusLabel, deliveryWay, orderStatusLabel, WITHDRAWAL_STATUS_LABELS } from "@/lib/constants";
 import { shopActivity } from "@/lib/admin/activity";
 import { DetailTabs, RecordActivity, Facts, TextLink, dateTime, inr } from "@/components/admin/detail-blocks";
 import { Button } from "@/components/ui/button";
@@ -318,8 +318,8 @@ export default async function OutletPage(props: {
                             <span className="block text-xs text-muted-foreground">{orderStatusLabel(d.order.status)}</span>
                           </TableCell>
                           <TableCell>
-                            <StatusPill status={d.status} label={DELIVERY_STATUS_LABELS[d.status]} />
-                            <span className="mt-1 block text-xs text-muted-foreground">{d.mode === "COURIER" ? "Courier" : "Local"}</span>
+                            <StatusPill status={d.status} label={deliveryStatusLabel(d)} />
+                            <span className="mt-1 block text-xs text-muted-foreground">{deliveryWay(d.mode)}</span>
                           </TableCell>
                           <TableCell className="text-sm whitespace-nowrap">
                             {d.rider ? <TextLink href={`/admin/riders/${d.rider.id}`}>{d.rider.name ?? "Delivery person"}</TextLink> : "—"}

@@ -32,6 +32,7 @@ import {
 import { Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { MediaUploader } from "@/components/admin/media-uploader"
+import { ChannelPicker } from "@/components/shared/selling-panel"
 import { ProductPreview } from "@/components/admin/product-preview"
 import {
   DIFFICULTIES,
@@ -82,6 +83,7 @@ const productSchema = z.object({
   ),
   productTypeId: z.string().optional(),
   deliveryRestriction: z.enum(["NONE", "LOCAL_ONLY"]),
+  sellChannel: z.enum(["BOTH", "ONLINE", "SHOP"]),
   isFeatured: z.boolean(),
   seoTitle: z.string().optional(),
   seoDescription: z.string().optional(),
@@ -92,6 +94,7 @@ const productSchema = z.object({
       sku: z.string().min(1, "SKU required"),
       price: z.string().min(1, "Price required"),
       comparePrice: z.string().optional(),
+      shopPrice: z.string().optional(),
     })
   ),
 })
@@ -135,6 +138,7 @@ interface ProductFormProps {
     faqs: unknown
     productTypeId: string | null
     deliveryRestriction: string
+    sellChannel: string
     kind: string
     ownerOutlet: { name: string } | null
     isFeatured: boolean
@@ -195,6 +199,7 @@ export function ProductForm({
       productTypeId: initialData?.productTypeId ?? "",
       deliveryRestriction:
         initialData?.deliveryRestriction === "LOCAL_ONLY" ? "LOCAL_ONLY" : "NONE",
+      sellChannel: (initialData?.sellChannel ?? "BOTH") as ProductFormValues["sellChannel"],
       isFeatured: initialData?.isFeatured ?? false,
       seoTitle: initialData?.seoTitle ?? "",
       seoDescription: initialData?.seoDescription ?? "",
@@ -215,6 +220,7 @@ export function ProductForm({
     remove: removeFaq,
   } = useFieldArray({ control, name: "faqs" })
 
+  const channel = watch("sellChannel")
   const watchedName = watch("name")
 
   useEffect(() => {
@@ -279,6 +285,7 @@ export function ProductForm({
             sku: v.sku,
             price: parseFloat(v.price),
             comparePrice: v.comparePrice ? parseFloat(v.comparePrice) : undefined,
+            shopPrice: v.shopPrice ? parseFloat(v.shopPrice) : undefined,
           })
         }
         toast.success("Product updated")
@@ -291,6 +298,7 @@ export function ProductForm({
             sku: v.sku,
             price: parseFloat(v.price),
             comparePrice: v.comparePrice ? parseFloat(v.comparePrice) : undefined,
+            shopPrice: v.shopPrice ? parseFloat(v.shopPrice) : undefined,
           })
         }
         toast.success("Product created")
@@ -650,40 +658,15 @@ export function ProductForm({
         </TabsContent>
 
         <TabsContent value="variants" className="space-y-6 pt-4">
-          {initialData?.variants && initialData.variants.length > 0 && (
-            <Panel title="Existing variants" bodyClassName="p-0">
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead>SKU</TableHead>
-                      <TableHead className="text-right">Price</TableHead>
-                      <TableHead className="text-right">Compare at</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {initialData.variants.map((v) => (
-                      <TableRow key={v.id}>
-                        <TableCell className="font-medium">{v.name}</TableCell>
-                        <TableCell className="font-mono text-xs">{v.sku}</TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          ₹{Number(v.price)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {v.comparePrice ? `₹${Number(v.comparePrice)}` : "—"}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+          {!initialData && (
+            <Panel bodyClassName="p-5">
+              <ChannelPicker value={channel} onChange={(c) => setValue("sellChannel", c)} />
             </Panel>
           )}
 
           <Panel
             title={initialData ? "Add variants" : "Variants"}
-            description="Each variant carries its own price."
+            description={initialData ? "Prices of the sizes it already has are above. A size you add here goes on sale when you save." : "Each size has its own price."}
             bodyClassName="p-0"
             actions={
               <Button
@@ -711,8 +694,9 @@ export function ProductForm({
                     <TableRow>
                       <TableHead>Name</TableHead>
                       <TableHead>SKU</TableHead>
-                      <TableHead>Price (₹)</TableHead>
-                      <TableHead>Compare at (₹)</TableHead>
+                      <TableHead>{channel === "SHOP" ? "Shop price (₹)" : "Online price (₹)"}</TableHead>
+                      {channel === "BOTH" && <TableHead>Shop price (₹)</TableHead>}
+                      {channel !== "SHOP" && <TableHead>Old price (₹)</TableHead>}
                       <TableHead className="w-[1%]" />
                     </TableRow>
                   </TableHeader>
@@ -742,15 +726,28 @@ export function ProductForm({
                             placeholder="0"
                           />
                         </TableCell>
-                        <TableCell>
-                          <Input
-                            aria-label={`Variant ${index + 1} compare-at price`}
-                            type="number"
-                            step="0.01"
-                            {...register(`variants.${index}.comparePrice`)}
-                            placeholder="0"
-                          />
-                        </TableCell>
+                        {channel === "BOTH" && (
+                          <TableCell>
+                            <Input
+                              aria-label={`Variant ${index + 1} shop price`}
+                              type="number"
+                              step="0.01"
+                              {...register(`variants.${index}.shopPrice`)}
+                              placeholder="Same as online"
+                            />
+                          </TableCell>
+                        )}
+                        {channel !== "SHOP" && (
+                          <TableCell>
+                            <Input
+                              aria-label={`Variant ${index + 1} old price`}
+                              type="number"
+                              step="0.01"
+                              {...register(`variants.${index}.comparePrice`)}
+                              placeholder="Optional"
+                            />
+                          </TableCell>
+                        )}
                         <TableCell>
                           <Button
                             type="button"

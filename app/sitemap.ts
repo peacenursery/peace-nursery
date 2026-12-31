@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/prisma";
-import { SITE_URL } from "@/lib/constants";
+import { SITE_URL, SOLD_ONLINE } from "@/lib/constants";
 import { servedMarkets } from "@/lib/served-markets";
 
 /**
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [products, categories, collections, stores, cities] = await Promise.all([
     prisma.product.findMany({
-      where: { status: "PUBLISHED" },
+      where: { ...SOLD_ONLINE },
       select: { slug: true, updatedAt: true },
       orderBy: { updatedAt: "desc" },
     }),

@@ -22,7 +22,8 @@ import {
   MIN_CONTRIBUTION_MARGIN_RUPEES,
   OUTLET_TYPES,
   PRODUCT_KINDS,
-  PRODUCT_STATUSES,
+  SOLD_ONLINE,
+  soldOnline,
   formatArrival,
 } from "@/lib/constants";
 
@@ -66,6 +67,9 @@ export function supplyPriceViable(
   const price = unitPricePaise / 100;
   return price - Number(row.supplyPrice) - price * GATEWAY_FEE_RATE >= MIN_CONTRIBUTION_MARGIN_RUPEES;
 }
+
+/** The least a partner paid this supply price can charge for it in the shop, in whole rupees. */
+export const lowestShopPrice = (supplyPrice: number) => Math.ceil((supplyPrice + MIN_CONTRIBUTION_MARGIN_RUPEES) / (1 - GATEWAY_FEE_RATE));
 
 /**
  * What a Prisma filter can't say about stock at these outlets: partner rows
@@ -208,24 +212,23 @@ export async function catalogueVariants(coverage: Coverage): Promise<Prisma.Prod
   const localIds = coverage.local.map((o) => o.id);
   const courierIds = coverage.courier.map((o) => o.id);
   const facts = await stockFacts(sourceOutletIds(coverage).sort().join(","), coverage.market?.id ?? "");
-  const status = PRODUCT_STATUSES.PUBLISHED;
 
   const reachable: Prisma.ProductVariantWhereInput[] = [];
   if (localIds.length > 0) {
     reachable.push(
       {
         AND: [
-          { product: { status, kind: PRODUCT_KINDS.OUTLET, ownerOutletId: { in: localIds } } },
+          { product: { ...SOLD_ONLINE, kind: PRODUCT_KINDS.OUTLET, ownerOutletId: { in: localIds } } },
           sellableAt(localIds, facts),
         ],
       },
-      { AND: [{ product: { status, kind: PRODUCT_KINDS.PLATFORM } }, sellableAt(localIds, facts)] }
+      { AND: [{ product: { ...SOLD_ONLINE, kind: PRODUCT_KINDS.PLATFORM } }, sellableAt(localIds, facts)] }
     );
   }
   if (courierIds.length > 0) {
     reachable.push({
       AND: [
-        { product: { status, kind: PRODUCT_KINDS.PLATFORM, deliveryRestriction: DELIVERY_RESTRICTIONS.NONE } },
+        { product: { ...SOLD_ONLINE, kind: PRODUCT_KINDS.PLATFORM, deliveryRestriction: DELIVERY_RESTRICTIONS.NONE } },
         sellableAt(courierIds, facts),
       ],
     });
@@ -243,7 +246,7 @@ export async function outletCatalogueVariants(outletId: string): Promise<Prisma.
     AND: [
       {
         product: {
-          status: PRODUCT_STATUSES.PUBLISHED,
+          ...SOLD_ONLINE,
           OR: [{ kind: PRODUCT_KINDS.OUTLET, ownerOutletId: outletId }, { kind: PRODUCT_KINDS.PLATFORM }],
         },
       },
@@ -413,6 +416,7 @@ export async function checkDeliveryAvailability(
         deliveryRestriction: true,
         commissionPercent: true,
         status: true,
+        sellChannel: true,
         ownerOutlet: { select: { name: true } },
         variants: {
           where: { isActive: true },
@@ -425,7 +429,7 @@ export async function checkDeliveryAvailability(
   ]);
 
   const variants = product?.variants.filter((v) => !variantId || v.id === variantId) ?? [];
-  if (!product || product.status !== PRODUCT_STATUSES.PUBLISHED || variants.length === 0) {
+  if (!product || !soldOnline(product) || variants.length === 0) {
     return { available: false, reason: "This product is not currently available" };
   }
 

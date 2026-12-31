@@ -81,7 +81,7 @@ async function ProductGrid({
     // Without this the public shop lists DRAFT and ARCHIVED products: nothing
     // here ever filtered by status, so saving a draft in the admin published
     // it to customers immediately.
-    status: "PUBLISHED",
+    online: true,
     // Only what this pincode can actually receive (§9.1 of the plan).
     // "Sold by" narrows to one nearby partner's own products; an outlet that
     // doesn't deliver here matches nothing.

@@ -4,6 +4,7 @@ import { decimalToPaise } from "@/lib/commerce";
 import type { CartItemContext, DeliveryGroupContext } from "@/lib/commerce";
 import type { RouteLine, RoutePlan } from "@/lib/routing";
 import { marketPrices } from "@/lib/market-prices";
+import { soldOnline } from "@/lib/constants";
 
 /** What every cart read includes, so the engine sees the same lines everywhere. */
 export const CART_ITEMS_INCLUDE = {
@@ -67,7 +68,7 @@ export function cartRouteLines(items: CartRow[], contexts: CartItemContext[]): R
     unitPrice: contexts.find((c) => c.variantId === item.variantId)?.basePrice ?? 0,
     productName: item.variant.product.name,
     product: item.variant.product,
-    sellable: item.variant.isActive && item.variant.product.status === "PUBLISHED",
+    sellable: item.variant.isActive && soldOnline(item.variant.product),
   }));
 }
 

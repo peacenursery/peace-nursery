@@ -11,13 +11,10 @@ import { invalidateOrders } from "@/lib/cache/invalidate";
 import {
   ACCOUNT_ITEMS_PER_PAGE,
   ADMIN_ITEMS_PER_PAGE,
-  MAX_OPEN_UNPAID_ORDERS,
-  ORDER_RATE_LIMIT,
   ORDER_STATUSES,
   SELF_CANCELLABLE_DELIVERY_STATUSES,
 } from "@/lib/constants";
-import { rateLimit, userKey } from "@/lib/rate-limit";
-import { recordAudit } from "@/lib/audit";
+import { generateOrderNumber, refuseTooManyOrders } from "@/lib/order-rules";
 import { requirePermission } from "@/lib/auth-guard";
 import {
   idSchema,
@@ -60,13 +57,6 @@ import {
   sweepStaleReservations,
 } from "@/lib/inventory-reservation";
 import { UserError } from "@/lib/user-error";
-
-function generateOrderNumber(): string {
-  const prefix = "PN";
-  const timestamp = Date.now().toString(36).toUpperCase();
-  const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-  return `${prefix}${timestamp}${random}`;
-}
 
 export async function getOrders(
   params: PaginationParams & { status?: string; userId?: string } = {}
@@ -175,6 +165,7 @@ export async function getUserOrders(page?: number) {
         },
       },
       payments: true,
+      deliveries: { select: { mode: true } },
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
@@ -195,24 +186,7 @@ export async function createOrder(raw: {
   const userId = session.user.id;
   const data = parseCheckoutInput(raw);
 
-  // Each attempt holds stock for RESERVATION_TIMEOUT_MINUTES and a cash order
-  // goes straight to a nursery, so placing orders is throttled per account
-  // and open unpaid / cash orders are capped.
-  if (!rateLimit(`createOrder:${userKey(userId)}`, ORDER_RATE_LIMIT, 10 * 60_000)) {
-    throw new UserError("Too many orders in a short time. Please wait a few minutes and try again.");
-  }
-  const openOrders = await prisma.order.count({
-    where: {
-      userId,
-      OR: [
-        { status: ORDER_STATUSES.PENDING },
-        { status: { notIn: [ORDER_STATUSES.DELIVERED, ORDER_STATUSES.CANCELLED, ORDER_STATUSES.REFUNDED] }, payments: { some: { method: "COD", status: "PENDING" } } },
-      ],
-    },
-  });
-  if (openOrders >= MAX_OPEN_UNPAID_ORDERS) {
-    throw new UserError(`You already have ${openOrders} orders waiting for payment or cash on delivery. Pay for or cancel one first.`);
-  }
+  await refuseTooManyOrders(userId);
 
   const cart = await prisma.cart.findUnique({
     where: { userId },
@@ -509,15 +483,7 @@ export async function updateOrderStatus(id: string, status: string) {
   // is how PACKED/SHIPPED once leaked in and left the customer timeline
   // unable to locate the order's step.
   const nextStatus = parseOrThrow(orderStatusSchema, status);
-  const before = await prisma.order.findUnique({ where: { id: orderId }, select: { status: true } });
   const order = await applyOrderStatus(orderId, nextStatus);
-  await recordAudit({
-    action: "STATUS_CHANGED",
-    resource: "order",
-    resourceId: orderId,
-    oldData: { status: before?.status },
-    newData: { status: nextStatus },
-  });
   // An operator cancelling by hand stops its deliveries too, or an outlet
   // would go on preparing an order the customer was told is cancelled.
   if (nextStatus === ORDER_STATUSES.CANCELLED) await cancelOrderDeliveries(orderId, "Cancelled by Peace Nursery");
@@ -567,7 +533,7 @@ const loadOrderForCustomer = cache(async (id: string) => {
           // The customer's own OTP for a drop on the road; the page shows it
           // only while the rider is on the way.
           otp: true,
-          outlet: { select: { name: true } },
+          outlet: { select: { name: true, addressLine1: true, city: true } },
           riderId: true,
           rider: { select: { name: true, phone: true } },
         },

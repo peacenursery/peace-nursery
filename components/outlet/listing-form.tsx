@@ -19,7 +19,8 @@ import { ImageUploadField } from "@/components/outlet/image-upload-field";
 import { saveListing } from "@/lib/actions/outlet";
 import { errorText } from "@/lib/user-error";
 
-type Choice = { id: string; label: string; band: string | null };
+/** `shopPrice`: what it sells for in shops unless this one sets its own; null when it isn't sold in shops. */
+type Choice = { id: string; label: string; band: string | null; shopPrice: number | null };
 
 /**
  * List a platform product, or change a listing's terms. The supply price is
@@ -35,10 +36,11 @@ export function ListingForm({
   slug: string;
   /** Catalogue variants to choose from; a single fixed one when editing. */
   choices: Choice[];
-  initial?: { variantId: string; supplyPrice: number; actualHeightCm: number | null; photos: string[]; available: number };
+  initial?: { variantId: string; supplyPrice: number; shopPrice: number | null; actualHeightCm: number | null; photos: string[]; available: number };
 }) {
   const [variantId, setVariantId] = useState(initial?.variantId ?? "");
   const [supplyPrice, setSupplyPrice] = useState(initial ? String(initial.supplyPrice) : "");
+  const [shopPrice, setShopPrice] = useState(initial?.shopPrice?.toString() ?? "");
   const [height, setHeight] = useState(initial?.actualHeightCm?.toString() ?? "");
   const [photos, setPhotos] = useState<string[]>(initial?.photos ?? []);
   const [available, setAvailable] = useState(initial ? String(initial.available) : "0");
@@ -58,6 +60,7 @@ export function ListingForm({
         const { listingStatus } = await saveListing(slug, {
           variantId,
           supplyPrice: Number(supplyPrice),
+          shopPrice: shopPrice ? Number(shopPrice) : null,
           actualHeightCm: height ? Number(height) : null,
           photos,
           available: Number(available || 0),
@@ -69,6 +72,7 @@ export function ListingForm({
         if (!initial) {
           setVariantId("");
           setSupplyPrice("");
+          setShopPrice("");
           setHeight("");
           setPhotos([]);
           setAvailable("0");
@@ -111,7 +115,7 @@ export function ListingForm({
           inside it, measured from the soil to the tallest point.
         </p>
       )}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor={`${idPrefix}-supply`}>You&apos;re paid per unit (₹)</Label>
           <Input
@@ -122,6 +126,22 @@ export function ListingForm({
             required
           />
         </div>
+        {chosen?.shopPrice != null && (
+          <div className="space-y-2">
+            <Label htmlFor={`${idPrefix}-shop`}>Price in your shop (₹)</Label>
+            <Input
+              id={`${idPrefix}-shop`}
+              inputMode="decimal"
+              value={shopPrice}
+              onChange={(e) => setShopPrice(e.target.value.replace(/[^\d.]/g, ""))}
+              placeholder={`${chosen.shopPrice}, the usual price`}
+              aria-describedby={`${idPrefix}-shop-hint`}
+            />
+            <p id={`${idPrefix}-shop-hint`} className="text-xs text-pn-neutral-650">
+              What people pay when they scan its QR here. Leave it empty for ₹{chosen.shopPrice.toLocaleString("en-IN")}.
+            </p>
+          </div>
+        )}
         <div className="space-y-2">
           <Label htmlFor={`${idPrefix}-height`}>Actual height (cm)</Label>
           <Input

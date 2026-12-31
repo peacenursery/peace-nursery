@@ -2,25 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { initiatePayment, verifyPayment } from "@/lib/actions/payments";
+import { initiatePayment } from "@/lib/actions/payments";
+import { payInCashfreeWindow } from "@/lib/cashfree-window";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ButtonSpinner, FullPageLoader } from "@/components/ui/loaders";
-
-/** What Cashfree's checkout resolves with once its window closes. */
-type CashfreeCheckoutResult = {
-  error?: { message?: string };
-  redirect?: boolean;
-  paymentDetails?: { paymentMessage?: string };
-};
-
-declare global {
-  interface Window {
-    Cashfree?: (options: { mode: "sandbox" | "production" }) => {
-      checkout: (options: { paymentSessionId: string; redirectTarget: "_modal" | "_self" }) => Promise<CashfreeCheckoutResult>;
-    };
-  }
-}
 
 interface CheckoutPaymentProps {
   addressId: string | null;
@@ -34,20 +20,6 @@ interface CheckoutPaymentProps {
   paymentMethod?: "ONLINE" | "COD";
   /** The total moved under the customer: re-quote so they see the new one. */
   onPriceChanged?: () => void;
-}
-
-function loadCashfreeScript(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (typeof window !== "undefined" && window.Cashfree) {
-      resolve();
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error("Failed to load Cashfree SDK"));
-    document.head.appendChild(script);
-  });
 }
 
 const formatter = new Intl.NumberFormat("en-IN", {
@@ -107,33 +79,13 @@ export function CheckoutPayment({
         return;
       }
 
-      await loadCashfreeScript();
-      const cashfree = window.Cashfree!({ mode: result.mode });
-      // Cashfree's own window, over the page. It resolves when it closes:
-      // paid, failed, or dismissed. Whatever it says, the server asks
-      // Cashfree before the order is confirmed.
-      const outcome = await cashfree.checkout({
-        paymentSessionId: result.paymentSessionId,
-        redirectTarget: "_modal",
-      });
-      // A method that had to leave the page comes back to the order page.
-      if (outcome.redirect) return;
-
-      setVerifying(true);
-      try {
-        const verification = await verifyPayment({ orderId: result.orderId });
-        if (verification.success) {
-          router.push(`/order-confirmation/${verification.orderId}`);
-          return;
-        }
-        toast.error(
-          outcome.error
-            ? outcome.error.message || "Payment cancelled"
-            : verification.error || "Payment could not be confirmed"
-        );
-      } catch {
-        toast.error("Payment verification failed");
+      const paid = await payInCashfreeWindow(result, () => setVerifying(true));
+      if ("left" in paid) return;
+      if ("paidOrderId" in paid) {
+        router.push(`/order-confirmation/${paid.paidOrderId}`);
+        return;
       }
+      toast.error(paid.error);
       setLoading(false);
       setVerifying(false);
     } catch {

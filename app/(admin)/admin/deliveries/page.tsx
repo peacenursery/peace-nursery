@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { can, requirePermissionOrRedirect } from "@/lib/auth-guard";
 import { reassignOptions } from "@/lib/coverage";
 import { expireDeliveryDeadlines } from "@/lib/deliveries";
-import { ADMIN_ITEMS_PER_PAGE, DELIVERY_STATUS_LABELS, OPEN_DELIVERY_STATUSES } from "@/lib/constants";
+import { ADMIN_ITEMS_PER_PAGE, DELIVERY_STATUS_LABELS, deliveryStatusLabel, deliveryWay, OPEN_DELIVERY_STATUSES } from "@/lib/constants";
 import { pageSlice } from "@/lib/validation";
 import Link from "next/link";
 import { EntityPeek } from "@/components/shared/entity-peek";
@@ -124,7 +124,7 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
               ) : (
                 "No outlet"
               )}{" "}
-              · {d.mode === "COURIER" ? "Courier" : "Local"} · {d.order.address?.pincode}
+              · {deliveryWay(d.mode)}{d.order.address && ` · ${d.order.address.pincode}`}
               {d.rider && (
                 <>
                   {" "}
@@ -142,7 +142,7 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
           </p>
           {note && <p className="text-sm text-pn-warning-ink">{note}</p>}
         </div>
-        <StatusPill status={d.status} label={DELIVERY_STATUS_LABELS[d.status]} />
+        <StatusPill status={d.status} label={deliveryStatusLabel(d)} />
       </div>
       {(options.has(d.id) || canCancel) && (
         <DeliveryOverride
@@ -286,7 +286,7 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
                         {d.order.orderNumber}
                       </TextLink>
                       <p className="text-xs text-muted-foreground">
-                        {d.mode === "COURIER" ? "Courier" : "Local"} · {d.order.address?.pincode ?? "—"}
+                        {deliveryWay(d.mode)}{d.order.address && ` · ${d.order.address.pincode}`}
                       </p>
                       {/* Outlet and age hide on a phone; keep them here. */}
                       <p className="text-xs whitespace-normal text-muted-foreground md:hidden">
@@ -314,11 +314,11 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
                       {d.rider ? (
                         <TextLink href={`/admin/riders/${d.rider.id}`}>{d.rider.name ?? "Unnamed"}</TextLink>
                       ) : (
-                        <span className="text-muted-foreground">{d.mode === "COURIER" ? (d.courierName ?? "Courier") : "Not yet"}</span>
+                        <span className="text-muted-foreground">{d.mode === "COURIER" ? (d.courierName ?? "Courier") : d.mode === "PICKUP" ? "None needed" : "Not yet"}</span>
                       )}
                     </TableCell>
                     <TableCell>
-                      <StatusPill status={d.status} label={DELIVERY_STATUS_LABELS[d.status]} />
+                      <StatusPill status={d.status} label={deliveryStatusLabel(d)} />
                       {d.status === "DELIVERY_FAILED" && d.failReason && (
                         <p className="mt-1 max-w-56 truncate text-xs text-pn-danger-ink" title={d.failReason}>
                           {d.failReason}

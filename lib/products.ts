@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import type { PaginationParams, PaginatedResult } from "@/lib/types";
-import { ITEMS_PER_PAGE } from "@/lib/constants";
+import { ITEMS_PER_PAGE, SOLD_ONLINE } from "@/lib/constants";
 import { idSchema, parseOrThrow, safeEnum, safePageNumber, safeQueryString } from "@/lib/validation";
 import { loadProductBySlug } from "@/lib/data/catalogue";
 
@@ -64,6 +64,8 @@ export async function getProducts(params: PaginationParams & {
    * queries (the join table, then the categories) and an extra round-trip of
    * depth on every listing — so it is opt-in.
    */
+  /** Only what the public site may show (SOLD_ONLINE). */
+  online?: boolean;
   withCategories?: boolean;
   /**
    * Run the matching COUNT(*) so `total` and `totalPages` are real. Rails that
@@ -93,6 +95,7 @@ export async function getProducts(params: PaginationParams & {
     environment,
     difficulty,
     petSafe,
+    online,
     withCategories = false,
     withTotal = true,
   } = params;
@@ -111,7 +114,9 @@ export async function getProducts(params: PaginationParams & {
     ];
   }
 
-  if (status) where.status = status;
+  // Customer pages pass `online`: published, and not a shop-only product.
+  if (online) Object.assign(where, SOLD_ONLINE);
+  else if (status) where.status = status;
   if (featured) where.isFeatured = true;
   if (type) where.productType = { slug: type };
 
@@ -230,7 +235,7 @@ export async function getProductById(rawId: string) {
 
 export async function getFeaturedProducts(limit = 8) {
   return prisma.product.findMany({
-    where: { status: "PUBLISHED", isFeatured: true },
+    where: { ...SOLD_ONLINE, isFeatured: true },
     include: {
       variants: { orderBy: { price: "asc" }, take: 1 },
       media: { where: { isPrimary: true }, take: 1 },

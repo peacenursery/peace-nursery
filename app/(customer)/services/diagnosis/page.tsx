@@ -19,7 +19,7 @@ export default async function DiagnosisPage() {
     // fashionable houseplants — the point is to name the plant, and the ones
     // we sell are the ones we can say most about.
     getProducts({
-      status: "PUBLISHED",
+      online: true,
       type: "plant",
       limit: 6,
       sort: "name",

@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { acceptOutletDelivery, advanceOutletDelivery, assignOutletRider, rejectOutletDelivery } from "@/lib/actions/outlet-orders";
 import { DELIVERY_REJECT_REASONS } from "@/lib/constants";
+import { PickupActions } from "@/components/outlet/pickup-actions";
 import { errorText } from "@/lib/user-error";
 
 const REASONS = Object.fromEntries(DELIVERY_REJECT_REASONS.map((r) => [r, r]));
@@ -175,6 +176,9 @@ export function DeliveryRowActions({
     );
   }
 
+  if (mode === "PICKUP" && canUpdate && status !== "DELIVERED") {
+    return <PickupActions compact slug={slug} deliveryId={deliveryId} orderNumber={orderNumber} status={status} canUpdate canRefund={canAccept} />;
+  }
   const step = NEXT[status] ?? (status === "READY" && mode === "LOCAL" ? { to: "OUT_FOR_DELIVERY", label: "Out for delivery" } : undefined);
   if (!canUpdate || !step) return open;
   const needsRider = step.to === "OUT_FOR_DELIVERY" && !riderId;

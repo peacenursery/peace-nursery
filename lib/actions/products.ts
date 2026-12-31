@@ -3,8 +3,6 @@
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/auth-guard";
 import { deleteObject } from "@/lib/storage";
-import { notifyPriceDrop } from "@/lib/actions/wishlist-alerts";
-import { decimalToPaise, toPaise } from "@/lib/commerce";
 import { recordAudit as createAuditLog } from "@/lib/audit";
 import { recordProductChange } from "@/lib/product-history";
 import { commissionTermsInput, describeCharges, describeProductTerms, productCommissionData, type CommissionTermsInput } from "@/lib/commission";
@@ -16,8 +14,9 @@ import {
   parseCreateProduct,
   parseCreateVariant,
   parseUpdateProduct,
-  parseUpdateVariant,
 } from "@/lib/validation/products";
+import { pricesFor } from "@/lib/constants";
+import { saveSelling, type SellingInput } from "@/lib/selling";
 import { refuseOwnShop } from "@/lib/outlet-guard";
 import { UserError } from "@/lib/user-error";
 
@@ -29,6 +28,7 @@ export async function createProduct(raw: {
   careGuide?: string;
   productTypeId?: string;
   deliveryRestriction?: string;
+  sellChannel?: string;
   isFeatured?: boolean;
   seoTitle?: string;
   seoDescription?: string;
@@ -194,94 +194,23 @@ export async function createVariant(raw: {
   sku: string;
   price: number;
   comparePrice?: number;
+  shopPrice?: number;
   costPrice?: number;
   weight?: number;
 }) {
   await requirePermission("product", "update");
   const data = parseCreateVariant(raw);
-  const variant = await prisma.productVariant.create({ data });
+  const product = await prisma.product.findUnique({ where: { id: data.productId }, select: { sellChannel: true } });
+  if (!product) throw new UserError("Product not found");
+  const variant = await prisma.productVariant.create({ data: { ...data, ...pricesFor(product.sellChannel, data) } });
   invalidateProducts();
   return variant;
 }
 
-/**
- * Edit a variant.
- *
- * There was no way to change a variant's price at all before this — variants
- * could only be created — so a price correction meant editing the database by
- * hand. A price CUT also notifies anyone with the product wishlisted, which
- * is the moment a wishlist earns its keep.
- */
-export async function updateVariant(
-  variantId: string,
-  raw: {
-    name?: string;
-    sku?: string;
-    price?: number;
-    comparePrice?: number | null;
-    costPrice?: number | null;
-    weight?: number | null;
-    isActive?: boolean;
-  }
-) {
+/** Where a product is sold and its prices, online and in the shop. */
+export async function setSelling(productId: string, input: SellingInput) {
   const session = await requirePermission("product", "update");
-  const id = parseOrThrow(idSchema, variantId);
-  const data = parseUpdateVariant(raw ?? {});
-
-  const before = await prisma.productVariant.findUnique({
-    where: { id },
-    include: { product: { select: { id: true, slug: true, name: true } } },
-  });
-  if (!before) throw new UserError("Variant not found");
-
-  const variant = await prisma.productVariant.update({
-    where: { id },
-    data,
-  });
-
-  for (const [field, from, to] of [
-    ["PRICE", Number(before.price), data.price === undefined ? Number(before.price) : Number(data.price)],
-    [
-      "COMPARE_PRICE",
-      before.comparePrice == null ? null : Number(before.comparePrice),
-      data.comparePrice === undefined ? (before.comparePrice == null ? null : Number(before.comparePrice)) : data.comparePrice == null ? null : Number(data.comparePrice),
-    ],
-  ] as const) {
-    await recordProductChange({ productId: before.product.id, variantId: id, field, from, to, changedBy: session.user.id, source: "ADMIN" });
-  }
-
-  if (data.price !== undefined) {
-    // decimalToPaise on both sides so the comparison is integer-to-integer;
-    // comparing a Decimal to a JS number is how rounding bugs start.
-    await notifyPriceDrop({
-      productId: before.product.id,
-      productSlug: before.product.slug,
-      productName: before.product.name,
-      oldPricePaise: decimalToPaise(before.price),
-      newPricePaise: toPaise(data.price),
-    });
-  }
-
-  // A price change is the one catalogue edit that directly moves money, so
-  // both sides of it go into the audit trail.
-  await createAuditLog({
-    action: "UPDATED",
-    resource: "product",
-    resourceId: before.product.id,
-    oldData: {
-      variant: before.sku,
-      price: Number(before.price),
-      isActive: before.isActive,
-    },
-    newData: {
-      variant: variant.sku,
-      price: Number(variant.price),
-      isActive: variant.isActive,
-    },
-  });
-
-  invalidateProducts(before.product.slug);
-  return variant;
+  await saveSelling(parseOrThrow(idSchema, productId), input, { userId: session.user.id, source: "ADMIN" });
 }
 
 export async function addProductMedia(raw: {

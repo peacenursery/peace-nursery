@@ -5,7 +5,7 @@ import { getDeliveryChatUnread } from "@/lib/actions/delivery-chat";
 import { redirect, notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { AlertTriangle, ArrowLeft, CalendarDays, MessageCircle, Phone } from "lucide-react";
+import { ArrowLeft, CalendarDays, MessageCircle, Phone } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { getOrderByIdForCustomer } from "@/lib/actions/orders";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import { OrderStatusTimeline } from "@/components/customer/order-status-timeline
 import { CancelOrderDialog } from "@/components/customer/cancel-order-dialog";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import {
-  DELIVERY_STATUS_LABELS,
+  deliveryStatusLabel,
   ORDER_STATUSES,
   RETURN_WINDOW_HOURS,
   SELF_CANCELLABLE_DELIVERY_STATUSES,
@@ -84,6 +84,8 @@ export default async function OrderDetailPage(props: {
 
   const arrival = order.estimatedDeliveryAt ?? order.deliveredAt ?? null;
   const delivered = order.status === ORDER_STATUSES.DELIVERED;
+  // Bought in a shop: collected there, never delivered.
+  const pickup = order.deliveries.some((d) => d.mode === "PICKUP");
 
   // One box per delivery (plan §6.3). A rejected delivery is history, not a
   // parcel: its lines either moved to the next one or were dropped, and the
@@ -98,17 +100,20 @@ export default async function OrderDetailPage(props: {
       const seller = items.some((i) => i.kind === "OUTLET") ? d.outlet?.name : null;
       return {
         key: d.id,
-        title: `${parcels.length > 1 ? `Delivery ${index + 1} of ${parcels.length}` : "Your delivery"}${seller ? ` · Sold by ${seller}` : ""}`,
-        status: DELIVERY_STATUS_LABELS[d.status] ?? d.status,
+        title: `${parcels.length > 1 ? `Delivery ${index + 1} of ${parcels.length}` : d.mode === "PICKUP" ? "Your order" : "Your delivery"}${seller ? ` · Sold by ${seller}` : ""}`,
+        status: deliveryStatusLabel(d),
         detail:
           d.status === "DELIVERED" && d.deliveredAt
-            ? `Delivered ${d.deliveredAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
+            ? `${d.mode === "PICKUP" ? "Collected" : "Delivered"} ${d.deliveredAt.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
             : d.status === "CANCELLED" || d.status === "AWAITING_PAYMENT"
               ? null
-              : formatArrival(d.etaDaysMin, d.etaDaysMax, order.createdAt),
+              : d.mode === "PICKUP"
+                ? `Collect from ${d.outlet?.name ?? "the shop"}, ${d.outlet?.addressLine1 ?? ""}, ${d.outlet?.city ?? ""}`
+                : formatArrival(d.etaDaysMin, d.etaDaysMax, order.createdAt),
         tracking: d.trackingNumber ? `${d.courierName ?? "Courier"} AWB ${d.trackingNumber}` : null,
         // The order's code, for a box a rider will bring, until it's handed over.
-        otp: d.mode === "LOCAL" && !["AWAITING_PAYMENT", "DELIVERED", "CANCELLED"].includes(d.status) ? (order.deliveryOtp ?? d.otp) : null,
+        pickup: d.mode === "PICKUP",
+        otp: d.mode !== "COURIER" && !["AWAITING_PAYMENT", "DELIVERED", "CANCELLED"].includes(d.status) ? (order.deliveryOtp ?? d.otp) : null,
         // The rider's name and number from pickup until handover: a plain
         // tel: link, no masking — the phone's own dialler does the calling.
         rider: d.riderId && ["READY", "OUT_FOR_DELIVERY", "DELIVERY_FAILED"].includes(d.status) ? d.rider : null,
@@ -129,6 +134,7 @@ export default async function OrderDetailPage(props: {
             status: "Refunded",
             detail: null,
             tracking: null,
+            pickup: false,
             otp: null,
             rider: null,
             chatId: null,
@@ -164,8 +170,9 @@ export default async function OrderDetailPage(props: {
           second row takes the slack (`1fr`), so the details sit straight under
           the status card however tall the sidebar is. */}
       <div className="grid items-start gap-4 lg:grid-cols-[1fr_20rem] lg:grid-rows-[auto_1fr]">
-        <Panel title="Delivery status">
+        <Panel title={pickup ? "Order status" : "Delivery status"}>
           <OrderStatusTimeline
+            pickup={pickup}
             currentStatus={order.status}
             estimatedDeliveryAt={order.estimatedDeliveryAt?.toISOString()}
             statusEvents={order.statusEvents.map((event) => ({
@@ -180,7 +187,7 @@ export default async function OrderDetailPage(props: {
             <section className="rounded-card bg-pn-forest-pine p-5 text-pn-neutral-0">
               <p className="flex items-center gap-2 text-xs font-semibold opacity-80">
                 <CalendarDays className="size-3.5" aria-hidden />
-                {delivered ? "Delivered" : "Estimated arrival"}
+                {delivered ? (pickup ? "Collected" : "Delivered") : "Estimated arrival"}
               </p>
               <p className="pn-editorial mt-2 text-3xl leading-tight">
                 {new Date(arrival).toLocaleDateString("en-IN", {
@@ -213,7 +220,7 @@ export default async function OrderDetailPage(props: {
                 {box.failed && <p className="text-pn-warning">{box.failed}. The nursery will try again.</p>}
                 {box.otp && (
                   <div className="mt-2 rounded-lg bg-pn-sage-100 p-3">
-                    <p className="text-muted-foreground">Delivery OTP. Tell it to the delivery person at your door, not on a call.</p>
+                    <p className="text-muted-foreground">{box.pickup ? "Your pickup code. Show it at the counter to collect your order." : "Delivery OTP. Tell it to the delivery person at your door, not on a call."}</p>
                     <p className="font-display text-3xl font-semibold tracking-[0.3em]">{box.otp}</p>
                   </div>
                 )}
@@ -285,7 +292,8 @@ export default async function OrderDetailPage(props: {
                   <CancelOrderDialog
                     orderId={order.id}
                     deliveryId={box.cancelId}
-                    trigger={<button type="button" className="text-pn-danger underline">Cancel this delivery</button>}
+                    label={box.pickup ? "Cancel this order" : "Cancel this delivery"}
+                    link
                   />
                 )}
                 {box.reportId && (
@@ -379,7 +387,7 @@ export default async function OrderDetailPage(props: {
             )}
 
             <div className="flex justify-between gap-4">
-              <dt className="text-muted-foreground">Delivery</dt>
+              <dt className="text-muted-foreground">{pickup ? "Collected at the shop" : "Delivery"}</dt>
               <dd>
                 {Number(order.deliveryFee) === 0 ? (
                   "Free"
@@ -450,15 +458,7 @@ export default async function OrderDetailPage(props: {
 
       {canCancel && (
         <div className="mt-8 flex flex-wrap gap-3">
-          <CancelOrderDialog
-            orderId={order.id}
-            trigger={
-              <Button variant="destructive" size="lg">
-                <AlertTriangle data-icon="inline-start" />
-                Cancel this order
-              </Button>
-            }
-          />
+          <CancelOrderDialog orderId={order.id} label="Cancel this order" />
         </div>
       )}
     </div>

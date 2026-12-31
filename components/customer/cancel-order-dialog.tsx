@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { AlertTriangle } from "lucide-react";
 import { cancelMyDelivery, cancelOrder } from "@/lib/actions/orders";
 import {
   Dialog,
@@ -32,13 +33,16 @@ interface CancelOrderDialogProps {
   orderId: string;
   /** Cancel just this delivery of a split order. */
   deliveryId?: string;
-  trigger: React.ReactNode;
+  label: string;
+  /** A text link inside a delivery, instead of a full button. */
+  link?: boolean;
 }
 
 export function CancelOrderDialog({
   orderId,
   deliveryId,
-  trigger,
+  label,
+  link,
 }: CancelOrderDialogProps) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -69,7 +73,14 @@ export function CancelOrderDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<>{trigger}</>} />
+      {link ? (
+        <DialogTrigger className="text-pn-danger underline">{label}</DialogTrigger>
+      ) : (
+        <DialogTrigger render={<Button variant="destructive" size="lg" />}>
+          <AlertTriangle data-icon="inline-start" aria-hidden />
+          {label}
+        </DialogTrigger>
+      )}
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{deliveryId ? "Cancel this delivery" : "Cancel order"}</DialogTitle>

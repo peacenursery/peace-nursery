@@ -267,7 +267,7 @@ export async function outletPerformance(days = 30) {
       (SELECT COUNT(*) FROM "ReturnRequest" r JOIN "Delivery" rd ON rd.id = r."deliveryId"
         WHERE rd."outletId" = o.id AND r."outletAtFault" = true AND r."createdAt" >= ${since}) AS complaints
     FROM "Outlet" o
-    JOIN "Delivery" d ON d."outletId" = o.id AND d."createdAt" >= ${since}
+    JOIN "Delivery" d ON d."outletId" = o.id AND d.mode <> 'PICKUP' AND d."createdAt" >= ${since}
     GROUP BY o.id, o.name
   `;
   return rows

@@ -115,6 +115,7 @@ export async function sweepNamespace(): Promise<{
     await prisma.bundleComponent.deleteMany({
       where: { OR: [{ bundleVariantId: { in: ids } }, { componentVariantId: { in: ids } }] },
     });
+    await prisma.counterSale.deleteMany({ where: { items: { some: { variantId: { in: ids } } } } });
     await prisma.inventory.deleteMany({ where: { variantId: { in: ids } } });
     await prisma.cartItem.deleteMany({ where: { variantId: { in: ids } } });
     await prisma.productVariant.deleteMany({ where: { id: { in: ids } } });

@@ -82,7 +82,7 @@ export function CommissionOffer({
           <ButtonSpinner pending={pending} />
           {agreed ? "Send offer for review" : "Update offer"}
         </Button>
-        <CommissionPreview percent={Number(value)} price={price} />
+        <CommissionPreview percent={value ? Number(value) : NaN} price={price} />
       </div>
     </form>
   );

@@ -14,7 +14,7 @@ export default function robots(): MetadataRoute.Robots {
       // Everything here is either behind auth, per-visitor, or an API surface.
       // Crawling it wastes budget on routes that redirect or 403, and in the
       // case of /checkout and /cart produces nothing indexable anyway.
-      disallow: ["/admin", "/account", "/cart", "/checkout", "/api", "/auth"],
+      disallow: ["/admin", "/account", "/cart", "/checkout", "/api", "/auth", "/q"],
     },
     sitemap: `${SITE_URL}/sitemap.xml`,
   };

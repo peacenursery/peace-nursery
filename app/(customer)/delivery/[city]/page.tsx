@@ -34,7 +34,7 @@ export default async function CityPage(props: PageProps<"/delivery/[city]">) {
   const { coverage } = market;
 
   const { data: listed } = await getProducts({
-    status: "PUBLISHED",
+    online: true,
     available: await catalogueVariants(coverage),
     sort: "createdAt",
     limit: 24,

@@ -73,6 +73,7 @@ export default async function OutletOrdersPage(props: {
             { orderNumber: { contains: q, mode: "insensitive" } },
             { address: { name: { contains: q, mode: "insensitive" } } },
             { address: { phone: { contains: q } } },
+            { addressId: null, user: { name: { contains: q, mode: "insensitive" } } },
           ],
         },
       }

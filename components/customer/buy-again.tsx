@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import { RefreshCw } from "lucide-react";
-import { ORDER_STATUSES } from "@/lib/constants";
+import { ORDER_STATUSES, SOLD_ONLINE } from "@/lib/constants";
 
 export async function BuyAgain() {
   const session = await auth();
@@ -14,6 +14,7 @@ export async function BuyAgain() {
 
   const orderItems = await prisma.orderItem.findMany({
     where: {
+      variant: { product: SOLD_ONLINE },
       order: {
         userId: session.user.id,
         status: ORDER_STATUSES.DELIVERED,

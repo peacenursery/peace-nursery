@@ -8,7 +8,9 @@ import { idSchema } from "@/lib/validation";
 import { Notice, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { OutletProductForm } from "@/components/outlet/outlet-product-form";
-import { OutletVariantEditor } from "@/components/outlet/outlet-variant-editor";
+import { SellingPanel } from "@/components/shared/selling-panel";
+import { AddSize } from "@/components/outlet/add-size";
+import { setOutletSelling } from "@/lib/actions/outlet";
 import { FilterTabs } from "@/components/admin/admin-pagination";
 import { OutletSales } from "@/components/shared/sales-insights";
 import { RecordActivity } from "@/components/admin/detail-blocks";
@@ -114,15 +116,16 @@ export default async function EditOutletProductPage(props: {
         </Notice>
       )}
 
-      <Panel title="Prices and sizes" description="Changes apply straight away.">
-        <OutletVariantEditor
-          slug={slug}
-          productId={product.id}
-          variants={product.variants.map((v) => ({
+      <Panel title="Prices and sizes" actions={<AddSize slug={slug} productId={product.id} channel={product.sellChannel} />} bodyClassName="p-0">
+        <SellingPanel
+          channel={product.sellChannel as "BOTH" | "ONLINE" | "SHOP"}
+          save={setOutletSelling.bind(null, slug, product.id)}
+          sizes={product.variants.map((v) => ({
             id: v.id,
             name: v.name,
             price: Number(v.price),
             comparePrice: v.comparePrice === null ? null : Number(v.comparePrice),
+            shopPrice: v.shopPrice === null ? null : Number(v.shopPrice),
             stock: v.inventory[0]?.available ?? 0,
           }))}
         />

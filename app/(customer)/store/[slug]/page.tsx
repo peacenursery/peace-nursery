@@ -22,7 +22,7 @@ import { catalogueVariants, outletCatalogueVariants, visitorCatalogue } from "@/
 import { withMarketPrices } from "@/lib/market-prices";
 import { qualityScore } from "@/lib/quality";
 import { hourLabel } from "@/lib/datetime";
-import { QUALITY_MIN_DELIVERIES, QUALITY_WINDOW_DAYS } from "@/lib/constants";
+import { QUALITY_MIN_DELIVERIES, QUALITY_WINDOW_DAYS, SOLD_ONLINE } from "@/lib/constants";
 import { ProductCard } from "@/components/customer/product-card";
 import { EmptyState } from "@/components/customer/empty-state";
 import { StarRating } from "@/components/customer/star-rating";
@@ -107,7 +107,7 @@ async function trackRecord(outletId: string) {
   const pairs = [...new Map(lines.map((l) => [`${l.order.userId}|${l.variant.productId}`, { userId: l.order.userId, productId: l.variant.productId }])).values()];
   const reviews = pairs.length
     ? await prisma.review.findMany({
-        where: { isApproved: true, OR: pairs },
+        where: { isApproved: true, product: SOLD_ONLINE, OR: pairs },
         select: {
           id: true,
           rating: true,
@@ -169,7 +169,7 @@ export default async function StorePage(props: {
   const [listing, record] = await Promise.all([
     sellable?.then((available) =>
       getProducts({
-        status: "PUBLISHED",
+        online: true,
         available,
         page: Number(search.page) || 1,
         limit: 48,

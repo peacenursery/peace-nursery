@@ -310,6 +310,9 @@ model Product {
   /// only by it, and shown with a "Sold by" line.
   kind             String   @default("PLATFORM")
   ownerOutletId    String?
+  /// Where it's sold: ONLINE, SHOP (only by scanning its QR in the shop, and
+  /// hidden everywhere else) or BOTH. SELL_CHANNELS in lib/constants.ts.
+  sellChannel      String   @default("BOTH")
   /// Why the catalogue team rejected an outlet product, shown to the outlet.
   reviewNote       String?
   /// Commission Peace Nursery takes when a PARTNER outlet sells this, per
@@ -464,6 +467,9 @@ model ProductVariant {
   /// MarketPrice. Outlet product: the outlet's price (only it sells it).
   price        Decimal  @db.Decimal(10, 2)
   comparePrice Decimal? @db.Decimal(10, 2)
+  /// What it costs in the shop, for someone who scanned the QR there. Null:
+  /// the online price. A shop's own Inventory.shopPrice wins over it.
+  shopPrice    Decimal? @db.Decimal(10, 2)
   costPrice    Decimal? @db.Decimal(10, 2)
   weight       Decimal? @db.Decimal(10, 3)
   sortOrder    Int      @default(0)
@@ -493,6 +499,7 @@ model ProductVariant {
   stockMovements      OrderStockMovement[]
   stockLedger         StockMovement[]
   counterSaleItems    CounterSaleItem[]
+  shopCartItems       ShopCartItem[]
 
   /// Every product page and listing resolves its variants by productId, and
   /// the price filter / cheapest-variant sort ride along on the second column.
@@ -550,6 +557,44 @@ model OrderStockMovement {
 /// where it went and why: an online order took 2, a counter sale took 1, a
 /// count found 3 more. Append-only; written in the same step as the change
 /// (lib/stock-ledger.ts). Order and user ids are looked up for display.
+/// What someone is buying in one shop after scanning QRs there. Never mixed
+/// with the online cart or another shop's. Billed once: by the cashier (a
+/// counter sale) or online (a pickup order), whichever claims it first.
+model ShopCart {
+  id        String   @id @default(cuid())
+  /// The random cookie of the phone it was made on; no sign-in needed.
+  visitor   String
+  outletId  String
+  /// Six characters the cashier types or scans.
+  code      String   @unique
+  /// OPEN, BILLED (at the cashier) or ORDERED (paid online).
+  status    String   @default("OPEN")
+  saleId    String?  @unique
+  orderId   String?  @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  outlet Outlet         @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  sale   CounterSale?   @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  order  Order?         @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  items  ShopCartItem[]
+
+  @@index([visitor, outletId])
+  @@index([status, expiresAt])
+}
+
+model ShopCartItem {
+  id        String @id @default(cuid())
+  cartId    String
+  variantId String
+  quantity  Int    @default(1)
+
+  cart    ShopCart       @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, variantId])
+}
+
 model StockMovement {
   id         String   @id @default(cuid())
   outletId   String
@@ -597,6 +642,7 @@ model CounterSale {
   outlet    Outlet            @relation(fields: [outletId], references: [id], onDelete: Cascade)
   items     CounterSaleItem[]
   movements StockMovement[]
+  shopCart  ShopCart?
 
   @@index([outletId, createdAt])
 }
@@ -738,6 +784,7 @@ model Outlet {
   stockMovements OrderStockMovement[]
   stockLedger    StockMovement[]
   counterSales   CounterSale[]
+  shopCarts ShopCart[]
   changeRequests ChangeRequest[]
   invites        OutletInvite[]
   deliveries     Delivery[]
@@ -803,6 +850,11 @@ model Inventory {
   codEnabled     Boolean   @default(true)
   /// What the outlet is paid per unit of a platform product.
   supplyPrice    Decimal?  @db.Decimal(10, 2)
+  /// This shop's own in-shop price for a platform product.
+  shopPrice      Decimal?  @db.Decimal(10, 2)
+  /// The random part of this size's QR at this shop (/q/<code>). Never
+  /// reused or guessable: it's the only way to a shop-only product.
+  qrCode         String    @unique @default(dbgenerated("substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12)"))
   actualHeightCm Int?
   /// Storage keys of the outlet's own photos, for review only.
   listingPhotos  String[]
@@ -1044,6 +1096,7 @@ model Order {
   statusEvents   OrderStatusEvent[]
   deliveries     Delivery[]
   refunds        Refund[]
+  shopCart       ShopCart?
 
   /// A customer's orders, newest first (account, admin customer page).
   @@index([userId, createdAt])
@@ -1063,7 +1116,8 @@ model Delivery {
   orderId        String
   /// Null only while ON_HOLD: nobody could take the lines.
   outletId       String?
-  /// LOCAL (the outlet's own riders) or COURIER.
+  /// LOCAL (the outlet's own riders), COURIER, or PICKUP (paid online after a
+  /// scan, collected in the shop: no address, no fee, never re-routed).
   mode           String
   /// AWAITING_PAYMENT, OFFERED, ACCEPTED, PREPARING, READY,
   /// OUT_FOR_DELIVERY, SHIPPED, DELIVERED, ON_HOLD, REJECTED, CANCELLED

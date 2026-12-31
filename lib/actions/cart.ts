@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { idSchema, parseOrThrow, quantitySchema } from "@/lib/validation";
-import { PRODUCT_STATUSES } from "@/lib/constants";
+import { soldOnline } from "@/lib/constants";
 import { UserError } from "@/lib/user-error";
 
 export async function getCart() {
@@ -66,9 +66,9 @@ export async function addToCart(variantId: string, quantity = 1) {
   // off one: checkout would refuse it as "No longer sold".
   const variant = await prisma.productVariant.findUnique({
     where: { id },
-    select: { id: true, isActive: true, product: { select: { status: true } } },
+    select: { id: true, isActive: true, product: { select: { status: true, sellChannel: true } } },
   });
-  if (!variant?.isActive || variant.product.status !== PRODUCT_STATUSES.PUBLISHED) {
+  if (!variant?.isActive || !soldOnline(variant.product)) {
     throw new UserError("That item is no longer available");
   }
 

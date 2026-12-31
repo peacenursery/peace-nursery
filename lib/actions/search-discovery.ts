@@ -6,6 +6,7 @@ import { recordAudit as createAuditLog } from "@/lib/audit";
 import { invalidateSearchDiscovery } from "@/lib/cache/invalidate";
 import { parseOrThrow } from "@/lib/validation";
 import { saveSearchDiscoverySchema } from "@/lib/validation/catalog";
+import { SOLD_ONLINE } from "@/lib/constants";
 
 /**
  * The "Popular choices" (categories) and "Our picks" (products) shown in the
@@ -100,14 +101,14 @@ export async function getSearchDiscovery() {
   let products: ReturnType<typeof toResult>[] = [];
   if (picked.productSlugs.length > 0) {
     const rows = await prisma.product.findMany({
-      where: { slug: { in: picked.productSlugs }, status: "PUBLISHED" },
+      where: { slug: { in: picked.productSlugs }, ...SOLD_ONLINE },
       select: PRODUCT_SELECT,
     });
     products = inOrder(rows.map(toResult), picked.productSlugs);
   }
   if (products.length === 0) {
     const rows = await prisma.product.findMany({
-      where: { status: "PUBLISHED", isFeatured: true },
+      where: { ...SOLD_ONLINE, isFeatured: true },
       select: PRODUCT_SELECT,
       take: 3,
       orderBy: { name: "asc" },
@@ -128,11 +129,11 @@ export async function getSearchDiscoveryConfig() {
     }),
     prisma.category.findMany({
       where: { isActive: true, ownerOutletId: null },
-      select: { id: true, name: true, slug: true, _count: { select: { products: true } } },
+      select: { id: true, name: true, slug: true, _count: { select: { products: { where: { product: SOLD_ONLINE } } } } },
       orderBy: { sortOrder: "asc" },
     }),
     prisma.product.findMany({
-      where: { status: "PUBLISHED" },
+      where: { ...SOLD_ONLINE },
       select: { ...PRODUCT_SELECT, isFeatured: true },
       orderBy: { name: "asc" },
     }),

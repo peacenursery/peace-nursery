@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { SOLD_ONLINE } from "@/lib/constants";
 
 /**
  * Catalogue reads that every visitor shares.
@@ -64,10 +65,10 @@ export const getCachedCategories = unstable_cache(
             },
             // What the home category rail checks: a subcategory can hold
             // products when its parent ("Plants") holds none directly.
-            _count: { select: { products: true } },
+            _count: { select: { products: { where: { product: SOLD_ONLINE } } } },
           },
         },
-        _count: { select: { products: true } },
+        _count: { select: { products: { where: { product: SOLD_ONLINE } } } },
       },
       orderBy: { sortOrder: "asc" },
     }),
@@ -85,7 +86,7 @@ export const getCachedCollections = unstable_cache(
         slug: true,
         image: true,
         description: true,
-        _count: { select: { products: true } },
+        _count: { select: { products: { where: { product: SOLD_ONLINE } } } },
       },
       orderBy: { sortOrder: "asc" },
     }),
@@ -94,7 +95,7 @@ export const getCachedCollections = unstable_cache(
 );
 
 export const getCachedPublishedProductCount = unstable_cache(
-  async () => prisma.product.count({ where: { status: "PUBLISHED" } }),
+  async () => prisma.product.count({ where: { ...SOLD_ONLINE } }),
   ["storefront-published-count"],
   { tags: [CACHE_TAGS.catalogue], revalidate: SHORT }
 );
@@ -139,7 +140,7 @@ export const getCachedContentBlocks = unstable_cache(
 export const getCachedPlanterOffers = unstable_cache(
   async (limit: number) => {
     const rows = await prisma.product.findMany({
-      where: { status: "PUBLISHED", productType: { slug: "pot" } },
+      where: { ...SOLD_ONLINE, productType: { slug: "pot" } },
       orderBy: [{ isFeatured: "desc" }, { createdAt: "asc" }],
       take: limit,
       select: {

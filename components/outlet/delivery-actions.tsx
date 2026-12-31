@@ -24,6 +24,7 @@ import {
   returnOutletDelivery,
 } from "@/lib/actions/outlet-orders";
 import { DELIVERY_FAIL_REASONS, DELIVERY_REJECT_REASONS } from "@/lib/constants";
+import { PickupActions } from "@/components/outlet/pickup-actions";
 import { errorText } from "@/lib/user-error";
 
 const STEP_LABELS: Record<string, string> = {
@@ -157,6 +158,7 @@ export function DeliveryActions({
   }
 
   if (!canUpdate) return null;
+  if (mode === "PICKUP") return <PickupActions slug={slug} deliveryId={deliveryId} status={status} canUpdate canRefund={canAccept} />;
 
   // A rider's drop is closed by the rider with the customer's OTP; the
   // outlet only hears when it couldn't be handed over.
