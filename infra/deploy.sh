@@ -27,11 +27,6 @@ git fetch --quiet origin main
 git reset --hard --quiet origin/main
 echo "deploying $(git rev-parse --short HEAD): $(git log -1 --format=%s)"
 
-# Temporary: the old admin key's passphrase is lost. Remove once the new key logs in.
-ADMIN_KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKK55AVpOfL2lhE2++6uAcvnT7Y6phxS1pkHiMI6qCKQ peacenursery'
-grep -qxF "$ADMIN_KEY" ~/.ssh/authorized_keys || printf '\n%s\n' "$ADMIN_KEY" >> ~/.ssh/authorized_keys
-echo "admin key present: $(grep -cxF "$ADMIN_KEY" ~/.ssh/authorized_keys)"
-
 $C up -d --wait --build postgres
 # Stanza, WAL reaching R2, first full backup. Fails the deploy if backups are broken.
 $C exec -T -u postgres postgres pgbackrest-ensure
