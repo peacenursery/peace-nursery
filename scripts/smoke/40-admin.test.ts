@@ -136,7 +136,8 @@ describe("dynamic admin routes -> bogus id -> not-found (never error)", () => {
     test(
       `${route.url} fixture resolves, then bogus id -> not-found`,
       async () => {
-        const real = await concreteUrl(route);
+        // This suite's own customer: another suite may delete any it borrowed.
+        const real = route.url === "/admin/customers/[id]" ? `/admin/customers/${plain.userId}` : await concreteUrl(route);
         if (!real) {
           console.warn(`[dynamic] SKIP ${route.url} — no fixture row in the dev database`);
           return;

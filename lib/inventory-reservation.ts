@@ -369,24 +369,32 @@ export async function sweepStaleReservations(limit = 25): Promise<number> {
 
   let released = 0;
   for (const order of stale) {
-    // Cancel first, conditionally: a payment confirming at this moment moves
-    // the order out of PENDING and this loses (lib/confirm-payment.ts), so a
-    // paid order's stock is never put back on sale.
-    const won = await prisma.order.updateMany({
-      where: { id: order.id, status: "PENDING", inventoryStatus: "RESERVED" },
-      data: { status: "CANCELLED", cancelledAt: new Date(), cancellationReason: "Reservation expired" },
-    });
-    if (won.count === 0) continue;
-    released++;
-    await prisma.orderStatusEvent.create({ data: { orderId: order.id, status: "CANCELLED" } });
-    await releaseOrderInventory(order.id);
-    await prisma.delivery.updateMany({
-      where: { orderId: order.id, status: "AWAITING_PAYMENT" },
-      data: { status: "CANCELLED", closeReason: "Reservation expired" },
-    });
-    await releaseOrderBenefits(order.id);
-    await closeUnpaidCheckout(order.id);
+    if (await cancelUnpaidOrder(order.id, "Reservation expired")) released++;
   }
 
   return released;
+}
+
+/**
+ * Close an order nobody has paid for. The order is cancelled first,
+ * conditionally: a payment confirming at this moment moves it out of PENDING
+ * and this loses (returns false), so a paid order's stock is never put back on
+ * sale. Money that lands after it is late, and refunded in full
+ * (confirmCheckoutPayment).
+ */
+export async function cancelUnpaidOrder(orderId: string, reason: string): Promise<boolean> {
+  const won = await prisma.order.updateMany({
+    where: { id: orderId, status: "PENDING" },
+    data: { status: "CANCELLED", cancelledAt: new Date(), cancellationReason: reason },
+  });
+  if (won.count === 0) return false;
+  await prisma.orderStatusEvent.create({ data: { orderId, status: "CANCELLED" } });
+  await releaseOrderInventory(orderId);
+  await prisma.delivery.updateMany({
+    where: { orderId, status: "AWAITING_PAYMENT" },
+    data: { status: "CANCELLED", closeReason: reason },
+  });
+  await releaseOrderBenefits(orderId);
+  await closeUnpaidCheckout(orderId);
+  return true;
 }

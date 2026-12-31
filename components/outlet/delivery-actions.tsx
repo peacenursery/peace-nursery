@@ -24,6 +24,7 @@ import {
   returnOutletDelivery,
 } from "@/lib/actions/outlet-orders";
 import { DELIVERY_FAIL_REASONS, DELIVERY_REJECT_REASONS } from "@/lib/constants";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { PickupActions } from "@/components/outlet/pickup-actions";
 import { errorText } from "@/lib/user-error";
 
@@ -315,17 +316,24 @@ export function DeliveryActions({
             </Dialog>
           )}
           {status === "DELIVERY_FAILED" && canAccept && (
-            <Button
-              variant="outline"
-              className={tap}
-              disabled={busy !== null}
-              onClick={() =>
-                run("return", () => returnOutletDelivery(slug, deliveryId), "Taken back. The customer is refunded.")
+            <ConfirmDialog
+              trigger={
+                <Button variant="outline" className={tap} disabled={busy !== null}>
+                  Take it back and refund
+                </Button>
               }
+              title="Take this order back?"
+              confirm="Take it back and refund"
+              cancel="Leave it"
+              destructive
+              onConfirm={async () => {
+                await returnOutletDelivery(slug, deliveryId);
+                toast.success("Taken back. The customer is refunded.");
+                router.refresh();
+              }}
             >
-              <ButtonSpinner pending={busy === "return"} />
-              Take it back and refund
-            </Button>
+              The delivery is cancelled, the plants go back in your stock and the customer gets back whatever they paid. To try once more, use Send again.
+            </ConfirmDialog>
           )}
         </div>
       )}

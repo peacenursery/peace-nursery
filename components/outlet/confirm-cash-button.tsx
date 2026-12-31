@@ -1,35 +1,28 @@
 "use client";
 
-import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
-import { ButtonSpinner } from "@/components/ui/loaders";
 import { confirmRiderCash } from "@/lib/actions/outlet-orders";
-import { errorText } from "@/lib/user-error";
 
 /** The manager counted a rider's cash in. */
-export function ConfirmCashButton({ slug, riderId }: { slug: string; riderId: string }) {
-  const [pending, startTransition] = useTransition();
+export function ConfirmCashButton({ slug, riderId, name, amount }: { slug: string; riderId: string; name: string; amount: number }) {
   const router = useRouter();
+  const cash = `₹${amount.toLocaleString("en-IN")}`;
   return (
-    <Button
-      className="h-11 md:h-8"
-      disabled={pending}
-      onClick={() =>
-        startTransition(async () => {
-          try {
-            const count = await confirmRiderCash(slug, riderId);
-            toast.success(`Cash from ${count} drop${count === 1 ? "" : "s"} confirmed`);
-            router.refresh();
-          } catch (error) {
-            toast.error(errorText(error, "Could not save"));
-          }
-        })
-      }
+    <ConfirmDialog
+      trigger={<Button className="h-11 md:h-8">Cash received</Button>}
+      title={`Got ${cash} from ${name}?`}
+      confirm={`Yes, I have ${cash}`}
+      cancel="Not yet"
+      onConfirm={async () => {
+        await confirmRiderCash(slug, riderId, amount);
+        toast.success(`${cash} from ${name} confirmed`);
+        router.refresh();
+      }}
     >
-      <ButtonSpinner pending={pending} />
-      Cash received
-    </Button>
+      Count it first. After this it&apos;s no longer theirs to hand in, and you can&apos;t undo it.
+    </ConfirmDialog>
   );
 }

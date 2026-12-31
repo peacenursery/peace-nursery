@@ -65,7 +65,8 @@ export const ratingSchema = z
 export const moneySchema = z
   .number()
   .finite("That amount is not a valid number")
-  .positive("That amount must be greater than zero")
+  // Not just above zero: a fraction of a paisa is stored as 0.
+  .min(0.01, "That amount must be greater than zero")
   .max(99_999_999.99, "That amount is too large");
 
 /** Free text with a length ceiling, null bytes removed, trimmed. */

@@ -13,7 +13,7 @@ import { safeQueryString } from "@/lib/validation";
 
 const MAX_DAYS = 366;
 
-export type QrFilter = { from?: string; to?: string; outletId?: string; productId?: string };
+export type QrFilter = { from?: string; to?: string; outletId?: string; productId?: string; asShop?: boolean };
 export type QrPurchase = {
   at: Date;
   visitor: string;
@@ -37,7 +37,11 @@ export function qrFilter(search: Record<string, string | string[] | undefined>):
   return { from: text(search.from), to: text(search.to), outletId: text(search.outlet), productId: text(search.product) };
 }
 
-/** shortcut: reads every purchase in the range; fine to tens of thousands, then total them in SQL. */
+/**
+ * `asShop` leaves out the number of someone who paid online: they gave it to
+ * Peace Nursery, not the shop. At the counter they gave it to the shop.
+ * shortcut: reads every purchase in the range; fine to tens of thousands, then total them in SQL.
+ */
 export async function qrReport(filter: QrFilter) {
   const asked = reportRange(filter.from, filter.to);
   const days = Math.min(MAX_DAYS, Math.max(1, Math.round((asked.end.getTime() - asked.start.getTime()) / 86_400_000)));
@@ -100,7 +104,7 @@ export async function qrReport(filter: QrFilter) {
         total: items.reduce((n, i) => n + i.total, 0),
         ...(sale
           ? { at: sale.createdAt, how: "Counter" as const, number: `CS-${sale.number}`, orderId: null, deliveryId: null, customer: sale.customerName, contact: sale.customerPhone }
-          : { at: order!.createdAt, how: "Online" as const, number: order!.orderNumber, orderId: order!.id, deliveryId: order!.deliveries[0]?.id ?? null, customer: order!.user.name, contact: order!.user.phone }),
+          : { at: order!.createdAt, how: "Online" as const, number: order!.orderNumber, orderId: order!.id, deliveryId: order!.deliveries[0]?.id ?? null, customer: order!.user.name, contact: filter.asShop ? null : order!.user.phone }),
       };
     })
     .filter((p) => p.items.length > 0)

@@ -162,11 +162,12 @@ export async function returnOutletDelivery(slug: string, deliveryId: string) {
 }
 
 /** A manager counted a rider's cash in. Money, so the same managers who accept orders. */
-export async function confirmRiderCash(slug: string, riderId: string) {
+export async function confirmRiderCash(slug: string, riderId: string, counted?: number) {
   const access = await requireOutlet(slug, "outlet_order", "accept");
   const id = parseOrThrow(z.string().min(1).max(64), riderId);
-  const count = await confirmCashDeposit(access.outlet.id, id, access.userId);
-  await recordAudit({ action: "COD_DEPOSIT_CONFIRMED", resource: "cash_collection", resourceId: id, newData: { count } });
+  const cash = parseOrThrow(z.number().finite().nonnegative().optional(), counted);
+  const count = await confirmCashDeposit(access.outlet.id, id, access.userId, cash);
+  await recordAudit({ action: "COD_DEPOSIT_CONFIRMED", resource: "cash_collection", resourceId: id, newData: { count, amount: cash } });
   refresh(slug);
   return count;
 }

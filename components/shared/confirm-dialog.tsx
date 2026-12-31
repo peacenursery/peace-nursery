@@ -18,8 +18,11 @@ export function ConfirmDialog({
   cancel = "Cancel",
   destructive,
   onConfirm,
+  open: shown,
+  onOpenChange,
 }: {
-  trigger: React.ReactElement;
+  /** Left out when a menu opens it: give `open` and `onOpenChange` instead. */
+  trigger?: React.ReactElement;
   title: string;
   /** What happens if they go ahead. */
   children: React.ReactNode;
@@ -28,8 +31,12 @@ export function ConfirmDialog({
   cancel?: string;
   destructive?: boolean;
   onConfirm: () => Promise<unknown>;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = shown ?? own;
+  const setOpen = onOpenChange ?? setOwn;
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   return (
@@ -41,7 +48,7 @@ export function ConfirmDialog({
         setOpen(next);
       }}
     >
-      <DialogTrigger render={trigger} />
+      {trigger && <DialogTrigger render={trigger} />}
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

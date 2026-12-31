@@ -6,6 +6,7 @@ import {
   toggleContentBlock,
 } from "@/lib/actions/content"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ContentForm } from "@/components/admin/content-form"
 import { Pencil, Trash2 } from "lucide-react"
@@ -44,17 +45,6 @@ export function ContentActions({
     }
   }
 
-  async function handleDelete() {
-    if (!confirm("Delete this content block?")) return
-    try {
-      await deleteContentBlock(blockId)
-      router.refresh()
-      toast.success("Content block deleted")
-    } catch {
-      toast.error("Failed to delete content block")
-    }
-  }
-
   if (mode === "toggle") {
     return (
       <Checkbox
@@ -88,14 +78,23 @@ export function ContentActions({
           </Button>
         }
       />
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={handleDelete}
-        aria-label={`Delete ${block.title}`}
+      <ConfirmDialog
+        trigger={
+          <Button variant="ghost" size="icon" aria-label={`Delete ${block.title}`}>
+            <Trash2 className="size-4 text-destructive" aria-hidden />
+          </Button>
+        }
+        title={`Delete ${block.title}?`}
+        confirm="Delete it"
+        destructive
+        onConfirm={async () => {
+          await deleteContentBlock(blockId)
+          router.refresh()
+          toast.success("Content block deleted")
+        }}
       >
-        <Trash2 className="size-4 text-destructive" aria-hidden />
-      </Button>
+        {isActive ? "It's on the site now and comes off straight away." : "It isn't on the site now."} This can&apos;t be undone.
+      </ConfirmDialog>
     </div>
   )
 }

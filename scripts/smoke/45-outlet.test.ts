@@ -310,7 +310,10 @@ describe("review loop", () => {
     const row = await prisma.inventory.findUniqueOrThrow({
       where: { variantId_outletId: { variantId: platformVariantId, outletId: A.id } },
     });
-    const approved = await callAction("lib/actions/approvals.ts", "reviewListing", [row.id, { approve: true }], {
+    // The reviewer was looking at ₹40 when it became ₹50.
+    const stale = await callAction("lib/actions/approvals.ts", "reviewListing", [row.id, { approve: true, seen: "40/" }], { cookie: admin.cookie, ip: IP });
+    expect(stale.error?.message ?? "").toContain("changed this while you were looking");
+    const approved = await callAction("lib/actions/approvals.ts", "reviewListing", [row.id, { approve: true, seen: "50/" }], {
       cookie: admin.cookie,
       ip: IP,
     });

@@ -55,6 +55,7 @@ import { cancelDelivery, cancelOrderDeliveries, reserveForDelivery } from "@/lib
 import {
   releaseOrderInventory,
   sweepStaleReservations,
+  cancelUnpaidOrder,
 } from "@/lib/inventory-reservation";
 import { UserError } from "@/lib/user-error";
 
@@ -483,11 +484,24 @@ export async function updateOrderStatus(id: string, status: string) {
   // is how PACKED/SHIPPED once leaked in and left the customer timeline
   // unable to locate the order's step.
   const nextStatus = parseOrThrow(orderStatusSchema, status);
-  const order = await applyOrderStatus(orderId, nextStatus);
+  const before = await prisma.order.findUnique({ where: { id: orderId }, select: { status: true, deliveries: { select: { status: true } } } });
+  if (!before) throw new UserError("Order not found");
+  if (before.status === ORDER_STATUSES.CANCELLED || before.status === ORDER_STATUSES.REFUNDED) {
+    throw new UserError("This order is closed, so its status can't change");
+  }
+  // Pending means unpaid: a paid order put back there would be cancelled without a refund.
+  if (nextStatus === ORDER_STATUSES.PENDING) throw new UserError("An order can't go back to unpaid");
+  // This only ever changed the word: the customer was told, and no money moved.
+  if (nextStatus === ORDER_STATUSES.REFUNDED) {
+    throw new UserError("Refund it with \"Cancel and refund\" on its delivery, or from its complaint, so the money really goes back");
+  }
+  if (nextStatus === ORDER_STATUSES.CANCELLED && before.deliveries.some((d) => d.status === "OUT_FOR_DELIVERY" || d.status === "DELIVERED")) {
+    throw new UserError("Part of this order has already left. Cancel what hasn't from its delivery, and use a complaint for the rest.");
+  }
+  await applyOrderStatus(orderId, nextStatus);
   // An operator cancelling by hand stops its deliveries too, or an outlet
   // would go on preparing an order the customer was told is cancelled.
   if (nextStatus === ORDER_STATUSES.CANCELLED) await cancelOrderDeliveries(orderId, "Cancelled by Peace Nursery");
-  return order;
 }
 
 export async function getOrderCount() {
@@ -561,7 +575,11 @@ export async function cancelOrder(orderId: string, reason: string) {
   });
 
   if (!order) throw new UserError("Order not found");
-  // Until every outlet that still has a part of it starts packing (plan §9.1).
+  if (order.status === "PENDING" && (await cancelUnpaidOrder(order.id, parsed.reason))) {
+    invalidateOrders(order.id);
+    return;
+  }
+  // Paid (perhaps just now). Until every outlet that still has a part of it starts packing (plan §9.1).
   const closed = ["CANCELLED", "REJECTED"];
   const open = order.deliveries.filter((d) => !closed.includes(d.status));
   if (
@@ -592,13 +610,11 @@ export async function cancelOrder(orderId: string, reason: string) {
     await releaseOrderBenefits(parsed.orderId);
     await closeUnpaidCheckout(parsed.orderId);
   }
-  const updated = await prisma.order.findUniqueOrThrow({ where: { id: parsed.orderId } });
   // Idempotent: no-ops if this order's inventory was already released
   // (e.g. a stale-reservation sweep beat the customer to it).
   await releaseOrderInventory(parsed.orderId);
 
   invalidateOrders(parsed.orderId);
-  return updated;
 }
 
 /**
@@ -613,9 +629,11 @@ export async function cancelMyDelivery(orderId: string, deliveryId: string, reas
 
   const delivery = await prisma.delivery.findFirst({
     where: { id, orderId: parsed.orderId, order: { userId: session.user.id } },
-    select: { status: true, order: { select: { payments: { select: { status: true, method: true } } } } },
+    select: { status: true, order: { select: { status: true, payments: { select: { status: true, method: true } } } } },
   });
   if (!delivery) throw new UserError("Order not found");
+  // The checkout still asks for the whole order, this part included.
+  if (delivery.order.status === "PENDING") throw new UserError("This order isn't paid for yet. Cancel the whole order and place a new one.");
   if (!SELF_CANCELLABLE_DELIVERY_STATUSES.includes(delivery.status)) {
     throw new UserError("The nursery has started packing this one, so it can't be cancelled");
   }

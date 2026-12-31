@@ -13,6 +13,7 @@ import {
 } from "@/lib/home-content"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -420,16 +421,14 @@ export function HomeContentForm({ initial }: { initial: HomeContent }) {
         </div>
 
         <div className="flex items-center gap-2 border-t border-border p-3">
-          <Button
-            variant="outline"
-            onClick={() => {
-              if (confirm("Reset every field to the original copy? Nothing is saved until you press Save.")) {
-                setContent(HOME_DEFAULTS)
-              }
-            }}
+          <ConfirmDialog
+            trigger={<Button variant="outline">Reset</Button>}
+            title="Go back to the original home page?"
+            confirm="Reset every field"
+            onConfirm={async () => setContent(HOME_DEFAULTS)}
           >
-            Reset
-          </Button>
+            Every field here goes back to its first text and pictures. Visitors see no change until you press Save and publish.
+          </ConfirmDialog>
           <Button className="flex-1" onClick={save} disabled={saving}>
             {saving && <Spinner />}
             {dirty ? "Save and publish" : "Saved"}

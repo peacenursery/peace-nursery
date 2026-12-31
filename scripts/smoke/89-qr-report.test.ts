@@ -57,7 +57,7 @@ beforeAll(async () => {
   [admin, stockManager, owner, otherOwner, buyer] = await Promise.all([
     makeActor("qradmin", "SUPER_ADMIN"), makeActor("qrstock", "INVENTORY_MANAGER"), makeActor("qrowner"), makeActor("qrother"), makeActor("qrbuyer"),
   ]);
-  await prisma.user.update({ where: { id: buyer.userId }, data: { name: "pntest_Meera Buyer" } });
+  await prisma.user.update({ where: { id: buyer.userId }, data: { name: "pntest_Meera Buyer", phone: "+919000000089" } });
   A = await shop("qr-a", owner);
   B = await shop("qr-b", otherOwner);
   for (const key of ["rose", "fern"] as const) {
@@ -158,6 +158,10 @@ describe("who sees it", () => {
     expect(mine.visible).toContain("pntest_Ravi");
     expect(mine.visible).toContain("pntest_Meera Buyer");
     expect(mine.visible).toContain("Walk-in");
+    // Paid online: the number was given to Peace Nursery, not to the shop.
+    expect(mine.visible).toContain("9000000001");
+    expect(mine.visible).not.toContain("9000000089");
+    expect(await (await pnFetch(`/api/qr-report?list=purchases&shop=${A.slug}`, as(owner))).text()).not.toContain("9000000089");
     expect(mine.visible).not.toContain("₹999");
     expect((await renderCheck(`/outlet/${B.slug}/qr-report`, as(owner))).kind).not.toBe("ok");
 
@@ -173,6 +177,7 @@ describe("who sees it", () => {
   test("the admin sees every shop; someone who can't open customers gets no contact details", async () => {
     const all = await renderCheck(`/admin/in-shop?outlet=${A.id}`, as(admin));
     expect(all.visible).toContain("9000000001");
+    expect(all.visible).toContain("9000000089");
     expect(await (await pnFetch(`/api/qr-report?list=purchases&outlet=${A.id}`, as(admin))).text()).toContain("9000000001");
 
     const page = await renderCheck(`/admin/in-shop?outlet=${A.id}`, as(stockManager));

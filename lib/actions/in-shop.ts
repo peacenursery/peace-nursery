@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { toPaise } from "@/lib/commerce/money";
-import { cancelOrder } from "@/lib/actions/orders";
-import { closeUnpaidCheckout, openCheckout, type PaymentInitResult } from "@/lib/confirm-payment";
+import { invalidateOrders } from "@/lib/cache/invalidate";
+import { cancelUnpaidOrder } from "@/lib/inventory-reservation";
+import { openCheckout, type PaymentInitResult } from "@/lib/confirm-payment";
 import { addScanned, createPickupOrder, myShopCart, reopenShopCart, setScannedQuantity } from "@/lib/in-shop";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
 import { idSchema } from "@/lib/validation";
@@ -48,9 +49,9 @@ export async function retryShopCart(slug: string) {
   if (cart?.status !== "ORDERED" || !cart.order) return;
   if (cart.order.status === "PENDING") {
     if (cart.order.userId !== session?.user?.id) throw new UserError("Sign in with the account you were paying from");
-    // Money that lands after this is refunded in full (confirmCheckoutPayment).
-    await cancelOrder(cart.order.id, "Payment not completed in the shop");
-    await closeUnpaidCheckout(cart.order.id);
+    // If the payment landed just now this does nothing, and the cart shows as paid.
+    await cancelUnpaidOrder(cart.order.id, "Payment not completed in the shop");
+    invalidateOrders(cart.order.id);
   }
   await reopenShopCart(cart.id);
   revalidatePath(`/q/cart/${cart.outlet.slug}`);

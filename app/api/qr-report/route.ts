@@ -12,6 +12,7 @@ export async function GET(request: NextRequest) {
   let showContact = true;
   try {
     if (params.shop) {
+      filter.asShop = true;
       filter.outletId = (await requireOutlet(params.shop, "outlet_earnings", "read")).outlet.id;
     } else {
       const userId = (await auth())?.user?.id;

@@ -318,6 +318,8 @@ describe("a rider's drop", () => {
   test("staff can't confirm the cash; the owner can, once", async () => {
     const byStaff = await callAction(ORDERS, "confirmRiderCash", [A.slug, rider.userId], as(staff));
     expect(isUnauthorized(byStaff)).toBe(true);
+    // More came in since the page was opened: count again.
+    expect((await callAction(ORDERS, "confirmRiderCash", [A.slug, rider.userId, 1], as(owner))).error?.message ?? "").toContain("count again");
     const byOwner = await callAction(ORDERS, "confirmRiderCash", [A.slug, rider.userId], as(owner));
     expect(byOwner.error, byOwner.raw.slice(0, 300)).toBeNull();
     expect(byOwner.value).toBe(1);

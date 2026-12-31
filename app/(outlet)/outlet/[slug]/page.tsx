@@ -205,7 +205,7 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
                   <span className="font-medium">{riderName(c.riderId) ?? "Former delivery person"}</span> · ₹
                   {Number(c._sum.amount ?? 0).toLocaleString("en-IN")} from {c._count} drop{c._count === 1 ? "" : "s"}
                 </span>
-                {canAccept && <ConfirmCashButton slug={slug} riderId={c.riderId} />}
+                {canAccept && <ConfirmCashButton slug={slug} riderId={c.riderId} name={riderName(c.riderId) ?? "Former delivery person"} amount={Number(c._sum.amount ?? 0)} />}
               </li>
             ))}
           </ul>

@@ -11,6 +11,7 @@
 import { test, expect, beforeAll, afterAll, describe } from "bun:test";
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { cancelUnpaidOrder } from "@/lib/inventory-reservation";
 import { callAction, isUnauthorized } from "../harness/action";
 import { renderCheck } from "../harness/render";
 import { fileIp, pnFetch, pnPostJson } from "../harness/net";
@@ -340,6 +341,12 @@ describe("paying online to collect", () => {
     await add(p, supplied.code);
     expect(JSON.stringify((await pay(p, P, 140)).value)).toContain("only be paid for at the counter");
     expect((await cartOf(p, P))!.status).toBe("OPEN");
+    // Under a paisa is stored as ₹0, which would be "free" to buy and still pay the partner in full.
+    const zero = await callAction(OUTLET, "saveListing", [P.slug, { variantId: supplied.variantId, supplyPrice: 150, shopPrice: 0.001, available: 50 }], as(owner));
+    expect(zero.error?.message ?? "").toContain("greater than zero");
+    await prisma.inventory.update({ where: { variantId_outletId: { variantId: supplied.variantId, outletId: P.id } }, data: { shopPrice: 0 } });
+    await add(p, both.code);
+    expect(JSON.stringify((await pay(p, P, 400)).value)).toContain("only be paid for at the counter");
     await prisma.inventory.update({ where: { variantId_outletId: { variantId: supplied.variantId, outletId: P.id } }, data: { shopPrice: 200 } });
   }, 60_000);
 
@@ -378,6 +385,28 @@ describe("paying online to collect", () => {
     expect((await cartOf(p, P))!.status).toBe("OPEN");
     expect((await stock(both, P)).available).toBe(before);
     expect((await prisma.order.findUniqueOrThrow({ where: { id: orderId } })).status).toBe("CANCELLED");
+  }, 60_000);
+
+  test("money that lands as the cart is reopened keeps the order", async () => {
+    const p = phone(other);
+    await add(p, both.code);
+    await pay(p, P, 400);
+    const orderId = (await cartOf(p, P))!.orderId!;
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: orderId } })).status).toBe("PENDING");
+    await prisma.order.update({ where: { id: orderId }, data: { status: "CONFIRMED" } });
+    expect(await cancelUnpaidOrder(orderId, "test")).toBe(false);
+    expect((await callAction(SHOP, "retryShopCart", [P.slug], p.opts)).error).toBeNull();
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: orderId } })).status).toBe("CONFIRMED");
+    expect((await cartOf(p, P))!.status).toBe("ORDERED");
+  }, 60_000);
+
+  test("the shop can't keep guessing the customer's code", async () => {
+    const { order, delivery } = await pickup(both, P, 400);
+    const wrong = order.deliveryOtp === "1234" ? "4321" : "1234";
+    for (let i = 0; i < 10; i++) await callAction(ORDERS, "handOverOutletPickup", [P.slug, delivery.id, wrong], as(owner));
+    const { deliveryOtp } = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+    expect((await callAction(ORDERS, "handOverOutletPickup", [P.slug, delivery.id, deliveryOtp], as(owner))).error?.message ?? "").toContain("Too many codes tried");
+    expect((await prisma.delivery.findUniqueOrThrow({ where: { id: delivery.id } })).status).not.toBe("DELIVERED");
   }, 60_000);
 
   test("one that can't be handed over is refunded in full and back on the shelf", async () => {

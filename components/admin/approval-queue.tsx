@@ -140,12 +140,13 @@ function Decision({
     startTransition(async () => {
       try {
         const commission = approve && own ? termsOf(terms) : null;
-        await ACTIONS[item.kind](item.id, { approve, note: approve ? undefined : note, ...(commission ? { commission } : {}) });
+        await ACTIONS[item.kind](item.id, { approve, seen: item.seen, note: approve ? undefined : note, ...(commission ? { commission } : {}) });
         toast.success(approve ? `${item.title}: approved` : `${item.title}: declined, and ${item.shop.name} was told why`);
         onDecided();
         router.refresh();
       } catch (e) {
         setError(errorText(e, "Could not save the decision. Nothing was changed."));
+        router.refresh(); // it may have changed underneath
       } finally {
         onBusy(false);
       }

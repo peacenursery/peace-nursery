@@ -26,6 +26,8 @@ export type ApprovalItem = {
   checks: Array<{ ok: boolean; text: string }>;
   /** The shop's commission offer; undefined when commission isn't part of it. */
   offeredCommission?: number | null;
+  /** What was on screen when they decided. Refused if the shop has changed it since. */
+  seen?: string;
   /** What saying yes does. */
   approveLabel: string;
   outcome: string;
@@ -35,6 +37,9 @@ export type ApprovalItem = {
 
 /** Oldest first; the page shows this many and the rest move up as they're decided. */
 const SHOWN = 50;
+
+/** The terms a listing is approved on. */
+export const listingSeen = (l: { supplyPrice: unknown; actualHeightCm: number | null }) => `${Number(l.supplyPrice ?? 0)}/${l.actualHeightCm ?? ""}`;
 
 const rupees = (v: unknown) => formatINR(toPaise(Number(v ?? 0)));
 const days = (min: number, max: number) => (min === max ? `${min} days` : `${min} to ${max} days`);
@@ -192,6 +197,7 @@ export async function approvalQueue(
       kind: "product",
       id: p.id,
       type: "New product",
+      seen: p.updatedAt.toISOString(),
       title: p.name,
       shop: p.ownerOutlet,
       at: p.updatedAt,
@@ -223,6 +229,7 @@ export async function approvalQueue(
       kind: "listing",
       id: l.id,
       type: "Supply price",
+      seen: listingSeen(l),
       title: `${v.product.name}, ${v.name}`,
       shop: l.outlet,
       at: l.updatedAt,

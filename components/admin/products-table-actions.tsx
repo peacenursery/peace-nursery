@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import {
@@ -10,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { MoreHorizontal, Pencil, Eye, EyeOff, Archive } from "lucide-react"
 import { updateProduct, deleteProduct } from "@/lib/actions/products"
 import { toast } from "sonner"
@@ -23,6 +25,7 @@ export function ProductTableActions({
   productStatus: string
 }) {
   const router = useRouter()
+  const [archiving, setArchiving] = useState(false)
 
   async function setStatus(status: string, done: string) {
     try {
@@ -39,18 +42,22 @@ export function ProductTableActions({
       ? setStatus("DRAFT", "Product unpublished")
       : setStatus("PUBLISHED", "Product published")
 
-  async function handleDelete() {
-    if (!confirm("Archive this product? It leaves the shop.")) return
-    try {
-      await deleteProduct(productId)
-      router.refresh()
-      toast.success("Product archived")
-    } catch {
-      toast.error("Failed to archive product")
-    }
-  }
-
   return (
+    <>
+    <ConfirmDialog
+      open={archiving}
+      onOpenChange={setArchiving}
+      title="Archive this product?"
+      confirm="Archive product"
+      destructive
+      onConfirm={async () => {
+        await deleteProduct(productId)
+        router.refresh()
+        toast.success("Product archived")
+      }}
+    >
+      It leaves the website and every shop straight away. Past orders keep it.
+    </ConfirmDialog>
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon" />}>
         <MoreHorizontal aria-hidden />
@@ -75,11 +82,12 @@ export function ProductTableActions({
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onClick={handleDelete}>
+        <DropdownMenuItem variant="destructive" onClick={() => setArchiving(true)}>
           <Archive />
           Archive
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    </>
   )
 }

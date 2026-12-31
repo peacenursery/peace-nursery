@@ -389,7 +389,8 @@ describe("wallet withdrawals, paid offline", () => {
     });
     const w = await walletSummary(P.id);
     expect(w.pending - before.pending).toBe(500_000);
-    expect(w.available).toBe(before.available);
+    // Only what is already released, less any cash owed beyond what's coming.
+    expect(w.available).toBe(before.balance - before.pending);
     expect(w.withdrawable).toBe(Math.max(0, w.available));
     const r = await request(owner, 5_000);
     expect(r.error?.message ?? "").toContain("You can withdraw up to");
@@ -420,6 +421,10 @@ describe("wallet withdrawals, paid offline", () => {
       callAction(FINANCE, "payWithdrawal", [{ requestId: req.id, method: "BANK_TRANSFER", reference: "UTR123", note: "Monday run" }], as(actor));
 
     expect(isUnauthorized(await pay(owner))).toBe(true);
+    // Not before it's approved: until then the shop could take the money and cancel.
+    expect((await pay(admin)).error?.message ?? "").toContain("Approve it first");
+    expect(await outletBalance(P.id)).toBe(before);
+    expect((await callAction(FINANCE, "agreeWithdrawal", [req.id], as(admin))).error).toBeNull();
     const r = await pay(admin);
     expect(r.error, r.raw.slice(0, 300)).toBeNull();
 
@@ -479,6 +484,19 @@ describe("wallet withdrawals, paid offline", () => {
     expect(r.error?.message ?? "").toContain("available now");
     await prisma.outletLedgerEntry.delete({ where: { id: debit.id } });
     await prisma.withdrawalRequest.update({ where: { id }, data: { status: "CANCELLED", decidedAt: new Date() } });
+  }, 60_000);
+
+  test("cash the shop still owes can't be withdrawn while its sale waits", async () => {
+    const before = await walletSummary(P.id);
+    const later = new Date(Date.now() + 86_400_000);
+    await prisma.outletLedgerEntry.createMany({
+      data: [
+        { outletId: P.id, kind: "SALE", amount: 15_000, releaseAt: later, key: "pntest_owed_sale" },
+        { outletId: P.id, kind: "COD_CASH", amount: -20_000, releaseAt: later, key: "pntest_owed_cash" },
+      ],
+    });
+    expect((await walletSummary(P.id)).available).toBe(before.available - 5_000);
+    await prisma.outletLedgerEntry.deleteMany({ where: { key: { in: ["pntest_owed_sale", "pntest_owed_cash"] } } });
   }, 60_000);
 
   test("the ledger's running balance ends on the wallet's, and filters don't change it", async () => {

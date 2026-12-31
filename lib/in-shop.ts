@@ -239,7 +239,7 @@ export async function createPickupOrder(slug: string, userId: string, expectedTo
     // A partner is paid its supply price for our products whatever it charges,
     // so one priced too close to that would cost us the difference.
     const partnerSupply = cart.outlet.type === "PARTNER" && !terms;
-    if (partnerSupply && (l.row.supplyPrice == null || !supplyPriceViable(product, { outletType: cart.outlet.type, supplyPrice: l.row.supplyPrice }, toPaise(l.price)))) {
+    if (partnerSupply && (l.row.supplyPrice == null || toPaise(l.price) <= 0 || !supplyPriceViable(product, { outletType: cart.outlet.type, supplyPrice: l.row.supplyPrice }, toPaise(l.price)))) {
       throw new UserError(`${l.name} (${l.size}) can only be paid for at the counter`);
     }
     return { ...l, terms, unitPaise: toPaise(l.price) };

@@ -246,7 +246,7 @@ export default async function AdminOrderPage(props: {
         actions={
           <>
             <StatusPill status={order.status} label={orderStatusLabel(order.status, order.deliveries.some((d) => d.mode === "PICKUP"))} />
-            {canUpdate && <OrderStatusDropdown orderId={order.id} currentStatus={order.status} />}
+            {canUpdate && order.status !== "CANCELLED" && order.status !== "REFUNDED" && <OrderStatusDropdown orderId={order.id} currentStatus={order.status} />}
             {canSeeUsers && (
               <Button variant="outline" size="sm" asChild>
                 <Link href={`/admin/customers/${order.user.id}`}>

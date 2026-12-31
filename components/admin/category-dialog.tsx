@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -320,33 +321,23 @@ export function DeleteCategoryButton({
 }) {
   const router = useRouter()
 
-  async function handleDelete() {
-    if (
-      !confirm(
-        `Delete ${categoryName ? `"${categoryName}"` : "this category"}? This cannot be undone.`
-      )
-    )
-      return
-    try {
-      await deleteCategory(categoryId)
-      router.refresh()
-      toast.success("Category deleted")
-    } catch (error) {
-      toast.error(
-        errorText(error, "Failed to delete category"))
-    }
-  }
-
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      onClick={handleDelete}
-      aria-label={
-        categoryName ? `Delete ${categoryName}` : "Delete this category"
+    <ConfirmDialog
+      trigger={
+        <Button variant="ghost" size="icon" aria-label={categoryName ? `Delete ${categoryName}` : "Delete this category"}>
+          <Trash2 className="size-4 text-destructive" aria-hidden />
+        </Button>
       }
+      title={`Delete ${categoryName ?? "this category"}?`}
+      confirm="Delete category"
+      destructive
+      onConfirm={async () => {
+        await deleteCategory(categoryId)
+        router.refresh()
+        toast.success("Category deleted")
+      }}
     >
-      <Trash2 className="size-4 text-destructive" aria-hidden />
-    </Button>
+      It leaves the menus and filters. This can&apos;t be undone.
+    </ConfirmDialog>
   )
 }

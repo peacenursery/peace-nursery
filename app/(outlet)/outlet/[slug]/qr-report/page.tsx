@@ -13,7 +13,7 @@ export default async function OutletQrReportPage(props: { params: Promise<{ slug
   if (!outletCan(access, "outlet_earnings", "read")) notFound();
   const outletId = access.outlet.id;
   const [report, products] = await Promise.all([
-    qrReport({ ...qrFilter(search), outletId }),
+    qrReport({ ...qrFilter(search), outletId, asShop: true }),
     qrReportProducts(outletId),
   ]);
   const canOrders = outletCan(access, "outlet_order", "read");

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, requirePermission } from "@/lib/auth-guard";
 import { recordAudit } from "@/lib/audit";
+import { listingSeen } from "@/lib/admin/approvals";
 import { createNotification } from "@/lib/notify";
 import { invalidateLocations, invalidateProducts } from "@/lib/cache/invalidate";
 import { cellsCoveringDisk, DEFAULT_H3_RESOLUTION } from "@/lib/h3";
@@ -36,6 +37,7 @@ const decisionSchema = z
     note: optionalTextSchema(1_000).optional(),
     /** The commission approved — the outlet's offer as-is, or countered. */
     commission: commissionTermsInput.optional(),
+    seen: z.string().max(100).optional(),
   })
   .strip()
   .refine((d) => d.approve || (d.note && d.note.length > 0), {
@@ -43,6 +45,8 @@ const decisionSchema = z
   });
 
 type Decision = z.input<typeof decisionSchema>;
+
+const CHANGED = "The shop changed this while you were looking. Check the new details, then decide again.";
 
 const termsText = (t: CommissionTermsInput) =>
   describeTerms({
@@ -96,11 +100,13 @@ export async function reviewOutletProduct(productId: string, decision: Decision)
       slug: true,
       commissionPercent: true,
       proposedCommissionPercent: true,
+      updatedAt: true,
       ownerOutlet: { select: { id: true, slug: true } },
     },
   });
   if (!product || !product.ownerOutlet) throw new UserError("Nothing waiting for review here");
   await refuseOwnShop(session.user.id, product.ownerOutlet.id);
+  if (d.seen !== undefined && d.seen !== product.updatedAt.toISOString()) throw new UserError(CHANGED);
 
   // Going live means agreeing the commission: the reviewer's counter, else
   // the outlet's offer, else the terms it already has (an edit re-reviewed).
@@ -111,14 +117,15 @@ export async function reviewOutletProduct(productId: string, decision: Decision)
   if (d.approve && !terms) throw new UserError("Set the commission before approving");
 
   const status = d.approve ? "PUBLISHED" : "REJECTED";
-  await prisma.product.update({
-    where: { id: product.id },
+  const won = await prisma.product.updateMany({
+    where: { id: product.id, status: "PENDING_REVIEW", updatedAt: product.updatedAt },
     data: {
       status,
       reviewNote: d.approve ? null : d.note,
       ...(terms ? productCommissionData(terms) : {}),
     },
   });
+  if (won.count === 0) throw new UserError(CHANGED);
   if (terms) {
     await recordProductChange({
       productId: product.id,
@@ -165,16 +172,19 @@ export async function reviewListing(inventoryId: string, decision: Decision) {
     where: { id, listingStatus: "PENDING" },
     select: {
       id: true,
+      supplyPrice: true,
+      actualHeightCm: true,
       outlet: { select: { id: true, slug: true } },
       variant: { select: { name: true, product: { select: { name: true, slug: true } } } },
     },
   });
   if (!row) throw new UserError("Nothing waiting for review here");
   await refuseOwnShop(session.user.id, row.outlet.id);
+  if (d.seen !== undefined && d.seen !== listingSeen(row)) throw new UserError(CHANGED);
 
   const listingStatus = d.approve ? "APPROVED" : "REJECTED";
-  await prisma.inventory.update({
-    where: { id: row.id },
+  const won = await prisma.inventory.updateMany({
+    where: { id: row.id, listingStatus: "PENDING", supplyPrice: row.supplyPrice, actualHeightCm: row.actualHeightCm },
     data: {
       listingStatus,
       reviewNote: d.note ?? null,
@@ -182,6 +192,7 @@ export async function reviewListing(inventoryId: string, decision: Decision) {
       reviewedAt: new Date(),
     },
   });
+  if (won.count === 0) throw new UserError(CHANGED);
 
   const label = `${row.variant.product.name} (${row.variant.name})`;
   await recordAudit({

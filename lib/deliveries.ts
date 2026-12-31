@@ -25,6 +25,7 @@ import { issueRefund, linesValuePaise } from "@/lib/refunds";
 import { formatINR, toPaise } from "@/lib/commerce/money";
 import { invalidateOrders } from "@/lib/cache/invalidate";
 import { isRiderAt } from "@/lib/outlet-guard";
+import { rateLimit } from "@/lib/rate-limit";
 import { settleDelivery } from "@/lib/settlement";
 import { addBusinessHours } from "@/lib/datetime";
 import { sendOrderUpdate, type OrderUpdateEvent } from "@/lib/order-updates";
@@ -384,6 +385,10 @@ export async function handOverPickup(deliveryId: string, outletId: string, code:
     select: { orderId: true, order: { select: { deliveryOtp: true } } },
   });
   if (!d) throw new UserError("This order isn't waiting to be collected");
+  // Five wrong ones only make a new code, so without this a shop could guess for as long as it liked.
+  if (!rateLimit(`pickup:${deliveryId}`, 10, 24 * 3_600_000)) {
+    throw new UserError("Too many codes tried for this order today. Call Peace Nursery and we'll sort it out.");
+  }
   // Spend the try before comparing, so parallel guesses can't get past the limit.
   const tried = await prisma.delivery.updateMany({
     where: { id: deliveryId, otpTries: { lt: DELIVERY_OTP_MAX_TRIES } },
@@ -1557,9 +1562,16 @@ export async function returnFailedDelivery(deliveryId: string, outletId: string,
 }
 
 /** The outlet counted a rider's cash in. Returns how many drops it covered. */
-export async function confirmCashDeposit(outletId: string, riderId: string, actorId: string) {
-  const { count } = await prisma.cashCollection.updateMany({
+export async function confirmCashDeposit(outletId: string, riderId: string, actorId: string, counted?: number) {
+  const open = await prisma.cashCollection.findMany({
     where: { outletId, riderId, mode: "CASH", depositedAt: null },
+    select: { id: true, amount: true },
+  });
+  const total = open.reduce((n, c) => n + toPaise(Number(c.amount)), 0);
+  // They may have collected more since the manager counted.
+  if (counted !== undefined && toPaise(counted) !== total) throw new UserError(`It's ${formatINR(total)} now. Reload the page and count again.`);
+  const { count } = await prisma.cashCollection.updateMany({
+    where: { id: { in: open.map((c) => c.id) }, depositedAt: null },
     data: { depositedAt: new Date(), confirmedBy: actorId },
   });
   return count;

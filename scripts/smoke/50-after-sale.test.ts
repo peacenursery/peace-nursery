@@ -235,6 +235,21 @@ describe("cancel after payment", () => {
     expect(stock.available).toBe(before.available + 2);
   }, 90_000);
 
+  test("the admin's status menu can't pretend to refund, or cancel what has left", async () => {
+    const order = await place([[plant, 1]]);
+    const set = (status: string) => callAction(CUSTOMER_ORDERS, "updateOrderStatus", [order.id, status], { ...as(admin), postTo: `/admin/orders/${order.id}` });
+    expect((await set("REFUNDED")).error?.message ?? "").toContain("Cancel and refund");
+    expect((await set("PENDING")).error?.message ?? "").toContain("back to unpaid");
+    const id = deliveryAt(order, A.id);
+    await prisma.delivery.update({ where: { id }, data: { status: "OUT_FOR_DELIVERY" } });
+    expect((await set("CANCELLED")).error?.message ?? "").toContain("already left");
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe(order.status);
+    await prisma.delivery.update({ where: { id }, data: { status: "OFFERED" } });
+    ok(await set("CANCELLED"));
+    expect((await prisma.delivery.findUniqueOrThrow({ where: { id } })).status).toBe("CANCELLED");
+    expect((await set("DELIVERED")).error?.message ?? "").toContain("closed");
+  }, 90_000);
+
   test("once one outlet is packing, the order can't be cancelled whole; the other delivery still can", async () => {
     const order = await place([
       [plant, 1],

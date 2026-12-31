@@ -273,13 +273,15 @@ export function WithdrawalSheet({ request: r }: { request: WithdrawalView }) {
   const short = r.available < r.amount;
   const amount = inr(r.amount);
 
-  const run = (task: () => Promise<unknown>, done: string) => {
+  const run = (task: () => Promise<unknown>, done?: string) => {
     setError(null);
     startTransition(async () => {
       try {
         await task();
-        toast.success(done);
-        setOpen(false);
+        if (done) {
+          toast.success(done);
+          setOpen(false);
+        }
         router.refresh();
       } catch (e) {
         setError(errorText(e, "Could not save. Nothing was changed."));
@@ -363,22 +365,22 @@ export function WithdrawalSheet({ request: r }: { request: WithdrawalView }) {
               )}
               {error && <FormError>{error}</FormError>}
               <div className="mt-auto grid gap-2">
-                {approved || !short ? (
+                {approved && (
                   <Button size="lg" className="h-12" disabled={pending} onClick={() => setStep("pay")}>
                     I&apos;ve sent the money
                   </Button>
-                ) : null}
+                )}
+                {!approved && !short && <p className="text-sm text-pn-neutral-700">Approve before you send anything. After that the shop can&apos;t cancel it.</p>}
                 {!approved && !short && (
                   <Button
                     size="lg"
-                    variant="outline"
                     className="h-12"
                     disabled={pending}
                     aria-busy={pending}
-                    onClick={() => run(() => agreeWithdrawal(r.id), `Approved. ${r.shop} knows it's coming.`)}
+                    onClick={() => run(() => agreeWithdrawal(r.id))}
                   >
                     <ButtonSpinner pending={pending} />
-                    Approve now, pay later
+                    Approve {amount}
                   </Button>
                 )}
                 <Button size="lg" variant="ghost" className="h-12 text-destructive" disabled={pending} onClick={() => setStep("decline")}>

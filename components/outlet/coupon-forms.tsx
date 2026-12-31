@@ -1,6 +1,7 @@
 "use client";
 
 import { useCloseDialog } from "@/components/shared/action-dialog";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -285,29 +286,25 @@ export function EditCouponDialog({
 
 /** Delete an unused coupon, or retire a used one (its sales stay on record). */
 export function DeleteCouponButton({ remove, used }: { remove: () => Promise<unknown>; used: boolean }) {
-  const [pending, startTransition] = useTransition();
   const router = useRouter();
   return (
-    <Button
-      variant="ghost"
-      className="h-11 text-destructive md:h-8"
-      disabled={pending}
-      onClick={() => {
-        if (!confirm(used ? "Retire this coupon? It stops working; its sales stay on record." : "Delete this coupon?")) return;
-        startTransition(async () => {
-          try {
-            await remove();
-            toast.success(used ? "Coupon retired" : "Coupon deleted");
-            router.refresh();
-          } catch (error) {
-            toast.error(errorText(error, "Could not remove it"));
-          }
-        });
+    <ConfirmDialog
+      trigger={
+        <Button variant="ghost" className="h-11 text-destructive md:h-8">
+          <Trash2 data-icon="inline-start" />
+          {used ? "Retire" : "Delete"}
+        </Button>
+      }
+      title={used ? "Retire this coupon?" : "Delete this coupon?"}
+      confirm={used ? "Retire coupon" : "Delete coupon"}
+      destructive
+      onConfirm={async () => {
+        await remove();
+        toast.success(used ? "Coupon retired" : "Coupon deleted");
+        router.refresh();
       }}
     >
-      <ButtonSpinner pending={pending} />
-      <Trash2 data-icon="inline-start" />
-      {used ? "Retire" : "Delete"}
-    </Button>
+      {used ? "It stops working straight away. Its past sales stay on record." : "Nobody has used it, so nothing else changes. This can't be undone."}
+    </ConfirmDialog>
   );
 }

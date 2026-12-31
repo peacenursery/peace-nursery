@@ -383,7 +383,8 @@ export async function walletSummary(outletId: string, db: Pick<typeof prisma, "o
   ]);
   const balance = all._sum.amount ?? 0;
   const pendingPaise = pending._sum.amount ?? 0;
-  const available = balance - pendingPaise;
+  // Cash it still owes counts now, even before the sale it came from is released.
+  const available = Math.min(balance, balance - pendingPaise);
   const requested = open._sum.amount ?? 0;
   return {
     balance,
@@ -609,7 +610,7 @@ export async function markWithdrawalPaid(input: {
     const req = await tx.withdrawalRequest.findUnique({ where: { id: input.requestId } });
     if (!req) throw new UserError("Request not found");
     const won = await tx.withdrawalRequest.updateMany({
-      where: { id: req.id, status: { in: OPEN_WITHDRAWALS } },
+      where: { id: req.id, status: W.APPROVED },
       data: {
         status: W.PAID,
         decidedBy: input.actorId,
@@ -619,7 +620,9 @@ export async function markWithdrawalPaid(input: {
         adminNote: input.note || null,
       },
     });
-    if (won.count === 0) throw new UserError("That request isn't open any more");
+    if (won.count === 0) {
+      throw new UserError(req.status === W.REQUESTED ? "Approve it first, so the shop can't cancel while you're paying" : "That request isn't open any more");
+    }
     await tx.outletLedgerEntry.create({
       data: {
         outletId: req.outletId,
