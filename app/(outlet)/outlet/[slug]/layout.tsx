@@ -25,6 +25,8 @@ export default async function OutletLayout(props: {
   const { slug } = await props.params;
   const access = await requireOutletPage(slug);
   const permissions = [...access.permissions];
+  // Whoever may see the shop's money may see what its QRs sold.
+  if (permissions.includes("outlet_earnings:read")) permissions.push("qr_report:read");
   // A Peace Nursery outlet has no coupons or wallet of its own: the menu
   // leaves the first out and shows its sales in place of the second.
   const nav =

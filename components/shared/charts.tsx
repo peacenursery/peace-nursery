@@ -15,15 +15,15 @@ const shortDate = (key: string) =>
 
 export type DayPoint = { date: string; value: number };
 
-/** Totals per India day for the last `days` days, oldest first, empty days as 0. */
-export function perDay(rows: Array<{ at: Date | null; value?: number }>, days: number): DayPoint[] {
+/** Totals per India day for the `days` days up to `end` (today), oldest first, empty days as 0. */
+export function perDay(rows: Array<{ at: Date | null; value?: number }>, days: number, end = new Date()): DayPoint[] {
   const totals = new Map<string, number>();
   for (const r of rows) {
     if (!r.at) continue;
     const key = istDay(r.at);
     totals.set(key, (totals.get(key) ?? 0) + (r.value ?? 1));
   }
-  const now = Date.now();
+  const now = end.getTime();
   return Array.from({ length: days }, (_, i) => {
     const key = istDay(new Date(now - (days - 1 - i) * DAY));
     return { date: key, value: totals.get(key) ?? 0 };

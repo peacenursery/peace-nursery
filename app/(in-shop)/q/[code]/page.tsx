@@ -17,7 +17,7 @@ export async function generateMetadata(props: { params: Promise<{ code: string }
 }
 
 /** What someone sees when they scan a size's QR in a shop: that shop's price, no sign-in. */
-export default async function ScannedPage(props: { params: Promise<{ code: string }> }) {
+export default async function ScannedPage(props: { params: Promise<{ code: string }>; searchParams: Promise<{ preview?: string }> }) {
   const { code } = await props.params;
   const item = await scannedItem(code);
   if (!item) notFound();
@@ -74,7 +74,7 @@ export default async function ScannedPage(props: { params: Promise<{ code: strin
         </nav>
       )}
 
-      <AddScanned key={code} code={code} available={item.available} inCart={inCart} />
+      <AddScanned key={code} code={code} available={item.available} inCart={inCart} preview={(await props.searchParams).preview !== undefined} />
 
       {product.careGuide && (
         <section className="mt-8 border-t border-border pt-6">

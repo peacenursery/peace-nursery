@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   Package,
   QrCode,
+  ScanLine,
   ShoppingBag,
   Store,
   Tags,
@@ -56,6 +57,7 @@ export const OUTLET_NAV: { label?: string; items: OutletNavItem[] }[] = [
       { title: "Earnings", path: "/earnings", icon: Wallet, permission: "outlet_earnings:read" },
       // Our own shops have no wallet: the same page shows them what they sold.
       { title: "All sales", path: "/earnings", icon: ChartColumn, permission: "own_shop:sales" },
+      { title: "QR report", path: "/qr-report", icon: ScanLine, permission: "qr_report:read" },
       { title: "Activity", path: "/activity", icon: History, permission: "outlet_profile:update" },
       { title: "Support", path: "/support", icon: LifeBuoy },
     ],

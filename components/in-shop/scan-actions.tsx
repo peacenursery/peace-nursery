@@ -12,8 +12,17 @@ import { addToShopCart, payForPickup, retryShopCart, setShopCartQuantity } from 
 import { payInCashfreeWindow } from "@/lib/cashfree-window";
 import { errorText } from "@/lib/user-error";
 
+/** One per page load, so moving between sizes isn't a scan. */
+let scan: Promise<unknown> | null = null;
+
 /** How many, and into this shop's cart. */
-export function AddScanned({ code, available, inCart }: { code: string; available: number; inCart: number }) {
+export function AddScanned({ code, available, inCart, preview }: { code: string; available: number; inCart: number; preview: boolean }) {
+  useEffect(() => {
+    // Only when this page is what the QR opened, not when a link in the cart did.
+    const opened = performance.getEntriesByType("navigation")[0]?.name;
+    if (preview || scan || !opened || new URL(opened).pathname !== `/q/${code}`) return;
+    scan = fetch("/api/scan", { method: "POST", body: JSON.stringify({ code }), signal: AbortSignal.timeout(4000) }).catch(() => null);
+  }, [code, preview]);
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +43,8 @@ export function AddScanned({ code, available, inCart }: { code: string; availabl
             setError(null);
             start(async () => {
               try {
+                // The scan starts the visit; adding before it answers would start a second one.
+                await scan;
                 await addToShopCart(code, Math.min(quantity, left));
                 setAdded(true);
                 setQuantity(1);

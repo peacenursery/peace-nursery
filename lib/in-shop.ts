@@ -139,12 +139,9 @@ export async function cartForCashier(outletId: string, code: string) {
   return { cart: { code, lines: await shopCartLines(cart) } };
 }
 
-/** Put a scanned size in this phone's cart for that shop, starting one if needed. */
-export async function addScanned(code: string, quantity: number) {
-  const item = await scannedItem(code);
-  if (!item) throw new UserError("This isn't sold here any more");
-  let who = await visitor();
-  if (!who) who = randomBytes(16).toString("hex");
+/** This phone's visit, started or carried on for another four hours. */
+async function keepVisit(): Promise<string> {
+  const who = (await visitor()) ?? randomBytes(16).toString("hex");
   (await cookies()).set(COOKIE, who, {
     httpOnly: true,
     sameSite: "lax",
@@ -152,6 +149,26 @@ export async function addScanned(code: string, quantity: number) {
     path: "/",
     maxAge: VISIT_HOURS * 3600,
   });
+  return who;
+}
+
+/** For the QR report. The same phone and size within 30 minutes counts once. */
+async function noteQrEvent(db: Prisma.TransactionClient, kind: "SCAN" | "ADD", who: string, item: { outletId: string; variantId: string }) {
+  const event = { kind, visitor: who, outletId: item.outletId, variantId: item.variantId };
+  const recent = await db.qrEvent.findFirst({ where: { ...event, createdAt: { gte: new Date(Date.now() - 30 * 60_000) } }, select: { id: true } });
+  if (!recent) await db.qrEvent.create({ data: event });
+}
+
+export async function recordScan(code: string) {
+  const item = await scannedItem(code);
+  if (item) await noteQrEvent(prisma, "SCAN", await keepVisit(), item);
+}
+
+/** Put a scanned size in this phone's cart for that shop, starting one if needed. */
+export async function addScanned(code: string, quantity: number) {
+  const item = await scannedItem(code);
+  if (!item) throw new UserError("This isn't sold here any more");
+  const who = await keepVisit();
   await prisma.$transaction(async (tx) => {
     // Two quick taps must not start two carts.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('shop-cart:' || ${who} || ${item.outletId}))`;
@@ -164,6 +181,7 @@ export async function addScanned(code: string, quantity: number) {
     if (wanted > item.available) {
       throw new UserError(item.available > 0 ? `Only ${item.available} left here${line ? `, and ${line.quantity} ${line.quantity === 1 ? "is" : "are"} in your cart` : ""}` : "Sold out here");
     }
+    await noteQrEvent(tx, "ADD", who, item);
     if (!open) {
       await tx.shopCart.create({
         data: {

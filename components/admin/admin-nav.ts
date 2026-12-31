@@ -21,6 +21,7 @@ import {
   Truck,
   Wallet,
   Bike,
+  QrCode,
   ShieldCheck,
 } from "lucide-react"
 import { SUPPORT_CHAT_ENABLED } from "@/lib/constants"
@@ -80,6 +81,7 @@ export const ADMIN_NAV: AdminNavSection[] = [
     label: "Insights",
     items: [
       { title: "Analytics", href: "/admin/analytics", icon: BarChart3 },
+      { title: "In-shop QR", href: "/admin/in-shop", icon: QrCode },
       { title: "Finance", href: "/admin/finance", icon: Wallet },
     ],
   },

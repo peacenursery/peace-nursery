@@ -71,6 +71,13 @@ export default function PrivacyPage() {
             subscription.
           </li>
           <li>
+            <strong>QR scans in our shops</strong> — which plant&apos;s QR was
+            scanned or added to a cart, in which shop and when, tied to a random
+            number in a cookie that ends 4 hours after you last scan or add
+            something. It doesn&apos;t say who you are. If you buy, the bill or
+            order is kept like any other.
+          </li>
+          <li>
             <strong>Technical logs</strong> — basic request and error data needed
             to run and secure the site.
           </li>
@@ -150,6 +157,10 @@ export default function PrivacyPage() {
         <ul>
           <li>keep you signed in;</li>
           <li>remember your delivery pincode / zone between visits;</li>
+          <li>
+            keep your cart while you scan and buy in one of our shops, and count
+            scans (4 hours);
+          </li>
           <li>rate-limit abusive traffic;</li>
           <li>store a push subscription if you enable notifications.</li>
         </ul>
@@ -166,7 +177,8 @@ export default function PrivacyPage() {
           to fulfil orders, handle returns, meet tax and accounting duties, and
           resolve disputes. Support messages and uploads are kept while they are
           useful for that conversation or claim. You can ask us to delete or
-          correct personal data that we are not required to retain.
+          correct personal data that we are not required to retain. QR scans
+          are deleted after 180 days.
         </p>
       </LegalSection>
 

@@ -500,6 +500,7 @@ model ProductVariant {
   stockLedger         StockMovement[]
   counterSaleItems    CounterSaleItem[]
   shopCartItems       ShopCartItem[]
+  qrEvents QrEvent[]
 
   /// Every product page and listing resolves its variants by productId, and
   /// the price filter / cheapest-variant sort ride along on the second column.
@@ -593,6 +594,26 @@ model ShopCartItem {
   variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
 
   @@unique([cartId, variantId])
+}
+
+/// A QR scanned in a shop, or a scanned size put in the cart. The visitor is
+/// the shop-cart cookie, which ends with the visit, and names nobody. What was
+/// bought comes from the bill or order, so it isn't recorded here.
+model QrEvent {
+  id        String   @id @default(cuid())
+  /// SCAN or ADD
+  kind      String
+  visitor   String
+  outletId  String
+  variantId String
+  createdAt DateTime @default(now())
+
+  outlet  Outlet         @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@index([outletId, createdAt])
+  @@index([createdAt])
+  @@index([visitor, variantId])
 }
 
 model StockMovement {
@@ -785,6 +806,7 @@ model Outlet {
   stockLedger    StockMovement[]
   counterSales   CounterSale[]
   shopCarts ShopCart[]
+  qrEvents QrEvent[]
   changeRequests ChangeRequest[]
   invites        OutletInvite[]
   deliveries     Delivery[]

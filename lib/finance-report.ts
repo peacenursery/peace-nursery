@@ -4,7 +4,7 @@ import { toPaise } from "@/lib/commerce/money";
 
 /** IST calendar dates → [from 00:00, to 24:00) instants; defaults to the last 30 days. */
 export function reportRange(fromParam?: string, toParam?: string) {
-  const day = /^\d{4}-\d{2}-\d{2}$/;
+  const day = { test: (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) };
   const today = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const to = toParam && day.test(toParam) ? toParam : today;
   const from =

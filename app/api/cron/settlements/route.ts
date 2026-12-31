@@ -19,9 +19,8 @@ export async function POST(request: NextRequest) {
   }
   const result = await runSettlements();
   // Funnel events are only read for recent windows; the daily run trims them.
-  const pruned = await prisma.analyticsEvent.deleteMany({
-    where: { createdAt: { lt: new Date(Date.now() - ANALYTICS_RETENTION_DAYS * 86_400_000) } },
-  });
+  const old = { createdAt: { lt: new Date(Date.now() - ANALYTICS_RETENTION_DAYS * 86_400_000) } };
+  const [pruned] = await Promise.all([prisma.analyticsEvent.deleteMany({ where: old }), prisma.qrEvent.deleteMany({ where: old })]);
   return NextResponse.json({ ok: true, ...result, eventsPruned: pruned.count });
 }
 

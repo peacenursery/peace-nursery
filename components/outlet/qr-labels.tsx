@@ -51,7 +51,7 @@ export function QrLabels({ shop, items }: { shop: string; items: Item[] }) {
               <p className="text-sm text-pn-neutral-650">
                 {i.size} · ₹{i.price.toLocaleString("en-IN", { maximumFractionDigits: 2 })} in your shop{i.shopOnly && " · shop only"}
               </p>
-              <a href={i.path} target="_blank" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+              <a href={`${i.path}?preview`} target="_blank" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
                 See what they see
               </a>
             </div>
