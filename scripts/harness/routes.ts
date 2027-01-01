@@ -128,6 +128,8 @@ export const paramResolvers: Record<string, () => Promise<string | null>> = {
   "/outlet/[slug]/orders/[id]": async () => null,
   // A rider sees only their own drops; 58-recent-features covers the rider app.
   "/rider/deliveries/[id]": async () => null,
+  // And only their own questions; 94-support-sides covers who may read them.
+  "/rider/help/[id]": async () => null,
 
   // A city page exists only where an outlet delivers with its own riders.
   "/delivery/[city]": async () => {
