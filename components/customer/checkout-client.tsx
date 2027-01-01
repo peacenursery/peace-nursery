@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { AddressSelector } from "@/components/customer/address-selector";
+import type { NewAddressDefaults } from "@/components/customer/address-form";
 import { CheckoutPayment } from "@/components/customer/checkout-payment";
 import { PointsRedeem } from "@/components/customer/points-redeem";
 import { ChoiceGroup } from "@/components/customer/choice-group";
@@ -85,6 +86,7 @@ interface CheckoutClientProps {
   // the client can tell whether the currently selected address already has
   // an up-to-date quote and skip a redundant re-quote on mount.
   initialAddressId?: string;
+  addressDefaults: NewAddressDefaults;
 }
 
 export function CheckoutClient({
@@ -94,6 +96,7 @@ export function CheckoutClient({
   couponCode,
   buy,
   initialAddressId,
+  addressDefaults,
 }: CheckoutClientProps) {
   const router = useRouter();
   const defaultAddr = addresses.find((a) => a.isDefault);
@@ -210,6 +213,7 @@ export function CheckoutClient({
               selectedId={selectedAddressId}
               onSelect={setSelectedAddressId}
               onAddressAdded={() => router.refresh()}
+              defaults={addressDefaults}
             />
           </div>
         </section>

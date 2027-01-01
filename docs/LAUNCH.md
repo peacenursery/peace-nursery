@@ -15,6 +15,12 @@ C="docker compose -f infra/docker-compose.yml -f infra/docker-compose.server.yml
 - [ ] **Images:** `media.peacenursery.in` is active on the `peacenursery` bucket, `R2_PUBLIC_URL="https://media.peacenursery.in"` in `.env`, and the bucket's `r2.dev` URL is disabled (`docs/DEPLOYMENT.md` "R2" Step 5).
 - [ ] **R2 CORS** on both app buckets has `https://peacenursery.in` and `https://www.peacenursery.in` ("R2" Step 2). Check by uploading a product photo in `/admin`.
 - [ ] **Cashfree live:** `CASHFREE_ENV="production"`, live `CASHFREE_APP_ID` / `CASHFREE_SECRET_KEY`, webhook `https://peacenursery.in/api/cashfree/webhook` set in the dashboard.
+- [ ] **Google Maps:** both keys in the server's `.env` were refused by Google on 2 Jan 2027, so no map or address search works until they are replaced. In Google Cloud, on a project with an Indian billing account:
+  1. Turn on **Maps JavaScript API**, **Places API (New)** and **Geocoding API**.
+  2. Browser key: websites `https://peacenursery.in/*` and `https://www.peacenursery.in/*`, and only those three APIs. It goes in `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`.
+  3. Server key: IP address `129.203.37.151`, Geocoding API only. It goes in `GOOGLE_MAPS_SERVER_API_KEY`.
+  4. Quotas: cap each of the three at 2,000 requests a day, which stays inside India's 70,000 free a month.
+  5. Deploy after changing them: the browser key is built into the site.
 - [ ] **WhatsApp:** the token shared in a chat is rotated; sign-in, delivery-code and order-update templates are approved; `WHATSAPP_ONLY_TO=""`.
 - [ ] **Old shared tokens:** the R2 app token shared on 25 Nov is rolled.
 - [ ] **`.env` has no** `DEV_OTP_CODE` or `S3_ENDPOINT` line.

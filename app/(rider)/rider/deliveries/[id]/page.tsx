@@ -10,7 +10,7 @@ import { DELIVERY_OTP_MAX_TRIES } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { Notice, PageHeader } from "@/components/admin/page-header";
 import { RiderActions } from "@/components/rider/rider-actions";
-import { RunMap } from "@/components/rider/run-map-loader";
+import { RunMap } from "@/components/rider/run-map";
 import { ActionDialog } from "@/components/shared/action-dialog";
 import { DeliveryChat } from "@/components/shared/delivery-chat";
 import { NewSupportTicket } from "@/components/shared/new-support-ticket";

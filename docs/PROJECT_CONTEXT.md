@@ -79,7 +79,7 @@ A plant commerce platform from Hazaribagh, Jharkhand.
 | Email | Resend + React Email | |
 | Maps | Google Geocoding + Places | Distance Matrix **removed** |
 | Geo | Uber H3 (`h3-js`), res 8 | outlet delivery-area coverage |
-| Admin map | Leaflet + OpenStreetMap | no API key needed |
+| Maps | Google Maps, through `components/shared/google-map.tsx` | needs both Google keys |
 | Realtime | Postgres `LISTEN/NOTIFY` → Server-Sent Events | chat and bell nudges, `lib/realtime.ts`, `/api/realtime`, `lib/use-nudge.ts` |
 | Push | Standard Web Push (VAPID, `web-push`) | no vendor; `lib/push.ts`, `public/sw.js` |
 | Hosting | Docker on one Oracle Cloud A1 VM (app + Postgres), Caddy for HTTPS, GitHub Actions CI/CD; R2 for files and offsite backups | `Dockerfile`, `infra/`, `.github/workflows/ci.yml`, `docs/DEPLOYMENT.md`, `docs/CICD.md` |
@@ -177,7 +177,7 @@ Verification is always a typed 6-digit code (5 min, 3 tries, 30 s resend gap, 5 
 | Decision | Reasoning |
 |---|---|
 | **Distance Matrix removed entirely** | It only fed a computed minute ETA; delivery promises are operational commitments (dates), not routing predictions. Geocoding kept — it turns a pincode into coordinates for H3. |
-| **Leaflet + OSM for the admin map** | No key, no billing, no quota; admin-only so no branding cost. Works today, which Google Maps doesn't. |
+| **Google Maps for every map** (2 Jan 2027) | Owner's choice: one map everywhere, with search and the address filled in from the pin. Replaces Leaflet + OSM. |
 | **H3 res 8** (~460 m/hex) | Res 7 too coarse for a delivery boundary; res 9 stores ~3,000 cells for precision nobody can act on. |
 | **Area coverage: RADIUS, MANUAL or PINCODES** | Hand-drawn coverage refuses radius regeneration rather than being silently overwritten; listed pincodes always match, even without a Maps key. |
 | **Delivery fees are OUTLET-scoped DELIVERY_RULEs** (17 Oct 2026) | One fee engine. The nearest local outlet's rule applies; with none, the unscoped courier fee. |

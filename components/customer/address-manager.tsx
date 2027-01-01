@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { deleteAddress } from "@/lib/actions/users";
 import { toast } from "sonner";
-import { AddressForm } from "@/components/customer/address-form";
+import { AddressForm, type NewAddressDefaults } from "@/components/customer/address-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -28,9 +28,10 @@ interface AddressData {
 
 interface AddressManagerProps {
   addresses: AddressData[];
+  defaults: NewAddressDefaults;
 }
 
-export function AddressManager({ addresses }: AddressManagerProps) {
+export function AddressManager({ addresses, defaults }: AddressManagerProps) {
   const router = useRouter();
 
   function handleSaved() {
@@ -59,6 +60,8 @@ export function AddressManager({ addresses }: AddressManagerProps) {
             {addresses.length > 0 ? "Add another address" : "Add an address"}
           </Button>
         }
+        defaults={defaults}
+        first={addresses.length === 0}
         onSaved={handleSaved}
       />
 

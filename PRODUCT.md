@@ -29,7 +29,7 @@ A working nursery selling a modern green lifestyle, not a generic plant marketpl
 
 Customer journey: pincode → discover (home / shop / search, only what reaches that pincode) → product → cart (split into deliveries only when one nursery can't fill it) → checkout (Cashfree; COD per market) → per-delivery tracking with OTP → account (orders, wishlist, My Plants watering reminders, points).
 
-Admin: outlets, catalogue and size standards, price book per market, offers review, stock, orders and routing, finance and settlements, support, CMS. Outlet panel: own products and categories, platform listings, stock, coupons, orders, service area and fees, earnings. Rider PWA: deliveries, OTP, COD. Leaflet + OSM for service-area maps.
+Admin: outlets, catalogue and size standards, price book per market, offers review, stock, orders and routing, finance and settlements, support, CMS. Outlet panel: own products and categories, platform listings, stock, coupons, orders, service area and fees, earnings. Rider PWA: deliveries, OTP, COD. Google Maps for every map.
 
 ## Capabilities and Constraints
 

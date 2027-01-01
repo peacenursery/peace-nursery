@@ -79,7 +79,7 @@ export default async function OutletDeliveryPage(props: {
 
       {/* The areas, drawn. Needs the nursery's own location to centre on. */}
       {areas.length > 0 && outlet.latitude != null && outlet.longitude != null && (
-        <Panel title="On the map" description="Where your delivery people deliver. Hover an area to see its name.">
+        <Panel title="On the map" description="Where your delivery people deliver. Tap an area to see its name.">
           <AreasMapPanel centre={{ lat: outlet.latitude, lng: outlet.longitude }} outletName={access.outlet.name} areas={areas} />
         </Panel>
       )}

@@ -1,19 +1,19 @@
 "use client";
 
-import { CircleMarker, MapContainer, Marker, TileLayer, Tooltip } from "react-leaflet";
-import { divIcon, latLngBounds } from "leaflet";
-import "leaflet/dist/leaflet.css";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { RunStop } from "@/components/rider/run-map-loader";
+import { GoogleMap } from "@/components/shared/google-map";
 
-/** A numbered pin; the number matches the card below the map. */
-const pin = (n: number, onTheWay: boolean) =>
-  divIcon({
-    className: "",
-    iconSize: [30, 30],
-    iconAnchor: [15, 15],
-    html: `<span style="display:flex;width:30px;height:30px;align-items:center;justify-content:center;border-radius:9999px;border:2px solid #fff;font:600 13px/1 system-ui;color:#fff;background:${onTheWay ? "#1c4b38" : "#8a8f8c"};box-shadow:0 1px 4px rgba(0,0,0,.35)">${n}</span>`,
-  });
+export type RunStop = { id: string; n: number; lat: number; lng: number; label: string; onTheWay: boolean; href?: string };
+
+const dot = (fillColor: string, scale: number): google.maps.Symbol => ({
+  path: google.maps.SymbolPath.CIRCLE,
+  scale,
+  fillColor,
+  fillOpacity: 1,
+  strokeColor: "#fff",
+  strokeWeight: 2,
+});
 
 /**
  * Today's drops on one map, numbered like the cards, with the nursery to
@@ -29,33 +29,44 @@ export function RunMap({
   className?: string;
 }) {
   const router = useRouter();
-  const bounds = latLngBounds([...stops, ...nurseries].map((p) => [p.lat, p.lng] as [number, number]));
-  // isolate: keeps Leaflet's z-index 400–1000 panes under the sticky header and tab bar.
-  return (
-    <MapContainer bounds={bounds.pad(0.2)} maxZoom={16} className={`isolate z-0 ${className}`} scrollWheelZoom={false}>
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
-      {nurseries.map((n) => (
-        <CircleMarker key={n.name} center={[n.lat, n.lng]} radius={8} pathOptions={{ color: "#fff", weight: 2, fillColor: "#c9862b", fillOpacity: 1 }}>
-          <Tooltip direction="top" offset={[0, -8]}>Pick up: {n.name}</Tooltip>
-        </CircleMarker>
-      ))}
-      {stops.map((s) => (
-        <Marker
-          key={s.id}
-          position={[s.lat, s.lng]}
-          icon={pin(s.n, s.onTheWay)}
-          eventHandlers={{
-            click: () => (s.href ? router.push(s.href) : document.getElementById(`drop-${s.id}`)?.scrollIntoView({ behavior: "smooth" })),
-          }}
-        >
-          <Tooltip direction="top" offset={[0, -14]}>
-            {s.n}. {s.label}
-          </Tooltip>
-        </Marker>
-      ))}
-    </MapContainer>
-  );
+  const [map, setMap] = useState<google.maps.Map | null>(null);
+  const framed = useRef(false);
+
+  useEffect(() => {
+    if (!map) return;
+    // shortcut: google.maps.Marker is the older marker; the new one needs a Map ID
+    // made in Google Cloud. Move over if Google announces an end date.
+    const markers = [
+      ...nurseries.map((n) => new google.maps.Marker({ map, position: n, title: `Pick up: ${n.name}`, icon: dot("#c9862b", 8) })),
+      ...stops.map((s) => {
+        const marker = new google.maps.Marker({
+          map,
+          position: s,
+          title: `${s.n}. ${s.label}`,
+          label: { text: String(s.n), color: "#fff", fontSize: "13px", fontWeight: "600" },
+          icon: dot(s.onTheWay ? "#1c4b38" : "#6c716e", 15),
+          zIndex: 1000 - s.n,
+        });
+        marker.addListener("click", () =>
+          s.href ? router.push(s.href) : document.getElementById(`drop-${s.id}`)?.scrollIntoView({ behavior: "smooth" })
+        );
+        return marker;
+      }),
+    ];
+    // Only once: a refresh mid-run must not throw away where the rider zoomed to.
+    if (!framed.current) {
+      framed.current = true;
+      const bounds = new google.maps.LatLngBounds();
+      [...stops, ...nurseries].forEach((p) => bounds.extend(p));
+      google.maps.event.addListenerOnce(map, "idle", () => (map.getZoom() ?? 0) > 16 && map.setZoom(16));
+      map.fitBounds(bounds, 40);
+    }
+    return () =>
+      markers.forEach((m) => {
+        google.maps.event.clearInstanceListeners(m);
+        m.setMap(null);
+      });
+  }, [map, stops, nurseries, router]);
+
+  return <GoogleMap options={{}} onMap={setMap} className={className} />;
 }

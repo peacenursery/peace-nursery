@@ -3,7 +3,7 @@
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { AddressForm } from "@/components/customer/address-form";
+import { AddressForm, type NewAddressDefaults } from "@/components/customer/address-form";
 import { MapPin, Plus } from "lucide-react";
 
 interface AddressData {
@@ -24,6 +24,7 @@ interface AddressSelectorProps {
   selectedId: string | null;
   onSelect: (id: string) => void;
   onAddressAdded?: () => void;
+  defaults: NewAddressDefaults;
 }
 
 export function AddressSelector({
@@ -31,6 +32,7 @@ export function AddressSelector({
   selectedId,
   onSelect,
   onAddressAdded,
+  defaults,
 }: AddressSelectorProps) {
   return (
     // A radiogroup, not a stack of buttons: picking a delivery address is a
@@ -92,6 +94,8 @@ export function AddressSelector({
             {addresses.length > 0 ? "Add another address" : "Add an address"}
           </Button>
         }
+        defaults={defaults}
+        first={addresses.length === 0}
         onSaved={(id) => {
           onSelect(id);
           onAddressAdded?.();

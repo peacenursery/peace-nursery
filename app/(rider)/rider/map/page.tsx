@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { MapPinned } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { PageHeader } from "@/components/admin/page-header";
-import { RunMap } from "@/components/rider/run-map-loader";
+import { RunMap } from "@/components/rider/run-map";
 import { DropRow, sheet } from "@/components/rider/delivery-bits";
 import { isPacking, loadRun, mapPoints } from "@/lib/rider-run";
 
@@ -40,7 +40,7 @@ export default async function RiderMapPage() {
                   On the way
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-full bg-[#8a8f8c]" aria-hidden />
+                  <span className="size-2.5 rounded-full bg-[#6c716e]" aria-hidden />
                   To pick up
                 </span>
                 <span className="inline-flex items-center gap-1.5">

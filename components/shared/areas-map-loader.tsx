@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// Kept out of areas-map.tsx: that file pulls in Leaflet, which can't load on the server.
+// Kept out of areas-map.tsx, so the page doesn't load the map code to read a type.
 export type MapArea = {
   id: string;
   name: string;
@@ -16,12 +16,12 @@ export type MapArea = {
   isActive: boolean;
 };
 
-/** One colour per area, in order; paused areas are drawn grey and dashed. */
+/** One colour per area, in order; paused areas are drawn grey. */
 const COLOURS = ["#1c4b38", "#c9862b", "#3f7cac", "#9b4f96", "#5a8f29", "#b5473a"];
 
 export const areaColour = (i: number, active: boolean) => (active ? COLOURS[i % COLOURS.length] : "#8a8f8c");
 
-// Leaflet needs `window`, so the map loads in the browser only.
+// The area maths is a big download, so it loads with the map, in the browser only.
 const AreasMap = dynamic(() => import("@/components/shared/areas-map").then((m) => m.AreasMap), {
   ssr: false,
   loading: () => <Skeleton className="h-80 w-full rounded-lg" />,

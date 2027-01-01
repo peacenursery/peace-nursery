@@ -7,6 +7,7 @@ import { buyLines } from "@/lib/cart-context";
 import { cartLinesSchema } from "@/lib/validation/checkout";
 import { calculateCartTotal, calculateCartTotalForAddress } from "@/lib/actions/commerce";
 import { getCurrentUser } from "@/lib/actions/users";
+import { resolveCustomerLocation } from "@/lib/location";
 import { CheckoutClient } from "@/components/customer/checkout-client";
 import { SectionLoader } from "@/components/ui/loaders";
 import { TrackOnMount } from "@/components/customer/track";
@@ -34,9 +35,10 @@ export default async function CheckoutPage({
   if (guest) return <SectionLoader label="Bringing your cart over" />;
 
   // The items and the customer's addresses don't depend on each other.
-  const [items, user] = await Promise.all([
+  const [items, user, at] = await Promise.all([
     buy ? buyLines(buy) : getCart().then((cart) => cart?.items ?? []),
     getCurrentUser(),
+    resolveCustomerLocation(),
   ]);
   if (items.length === 0) redirect(buy ? "/shop" : "/cart");
 
@@ -110,6 +112,7 @@ export default async function CheckoutPage({
             couponCode={coupon}
             buy={buy}
             initialAddressId={initialAddressId}
+            addressDefaults={{ name: user?.name ?? "", phone: user?.phone ?? "", lat: at?.lat, lng: at?.lng }}
           />
         </div>
       </div>

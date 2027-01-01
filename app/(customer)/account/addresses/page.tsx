@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/actions/users";
+import { resolveCustomerLocation } from "@/lib/location";
 import { AddressManager } from "@/components/customer/address-manager";
 
 export const metadata = { title: "Saved addresses" };
@@ -12,7 +13,7 @@ export const metadata = { title: "Saved addresses" };
  * is not a destination.
  */
 export default async function AddressesPage() {
-  const user = await getCurrentUser();
+  const [user, at] = await Promise.all([getCurrentUser(), resolveCustomerLocation()]);
   if (!user) redirect("/auth/login");
 
   return (
@@ -25,7 +26,10 @@ export default async function AddressesPage() {
       </p>
 
       <div className="mt-8">
-        <AddressManager addresses={user.addresses} />
+        <AddressManager
+          addresses={user.addresses}
+          defaults={{ name: user.name ?? "", phone: user.phone ?? "", lat: at?.lat, lng: at?.lng }}
+        />
       </div>
     </div>
   );

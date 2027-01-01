@@ -1,15 +1,15 @@
 "use client";
 
-import { Circle, CircleMarker, MapContainer, Polygon, TileLayer, Tooltip } from "react-leaflet";
-import { latLng, latLngBounds } from "leaflet";
+import { useEffect, useState } from "react";
 import { cellsToMultiPolygon } from "h3-js";
-import "leaflet/dist/leaflet.css";
 import { areaColour, type MapArea } from "@/components/shared/areas-map-loader";
+import { GoogleMap } from "@/components/shared/google-map";
 
 /**
  * Where an outlet delivers, drawn: a circle for a radius area, the painted
  * hexes for a drawn one, and a dot for the nursery. Read-only; areas listed
- * by pincode alone have no shape to draw (the legend says so).
+ * by pincode alone have no shape to draw (the legend says so). Tapping a
+ * shape names it.
  */
 export function AreasMap({
   centre,
@@ -20,43 +20,68 @@ export function AreasMap({
   outletName: string;
   areas: MapArea[];
 }) {
-  const shapes = areas.map((area, i) => {
-    const colour = areaColour(i, area.isActive);
-    const style = { color: colour, fillColor: colour, fillOpacity: 0.15, weight: 2, dashArray: area.isActive ? undefined : "6 6" };
-    const at = latLng(area.centerLat ?? centre.lat, area.centerLng ?? centre.lng);
-    if (area.h3Cells.length > 0) {
-      const positions = cellsToMultiPolygon(area.h3Cells).map((poly) => poly.map((ring) => ring.map(([lat, lng]) => latLng(lat, lng))));
-      return { area, style, positions, bounds: latLngBounds(positions.flat(2)) };
-    }
-    if (area.radiusKm) return { area, style, circle: { at, radius: area.radiusKm * 1000 }, bounds: at.toBounds(area.radiusKm * 2000) };
-    return { area, style, bounds: null };
-  });
+  const [map, setMap] = useState<google.maps.Map | null>(null);
 
-  const bounds = latLngBounds([latLng(centre.lat, centre.lng)]);
-  shapes.forEach((s) => s.bounds && bounds.extend(s.bounds));
+  useEffect(() => {
+    if (!map) return;
+    const bounds = new google.maps.LatLngBounds(centre);
+    const info = new google.maps.InfoWindow();
+    const drawn: google.maps.MVCObject[] = [];
 
-  return (
-    <MapContainer bounds={bounds.pad(0.1)} className="isolate z-0 h-80 w-full rounded-lg ring-1 ring-border" scrollWheelZoom={false}>
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
-      {shapes.map(({ area, style, positions, circle }) =>
-        positions ? (
-          <Polygon key={area.id} positions={positions} pathOptions={style}>
-            <Tooltip sticky>{area.name}</Tooltip>
-          </Polygon>
-        ) : circle ? (
-          <Circle key={area.id} center={circle.at} radius={circle.radius} pathOptions={style}>
-            <Tooltip sticky>{area.name}</Tooltip>
-          </Circle>
-        ) : null
-      )}
-      <CircleMarker center={[centre.lat, centre.lng]} radius={7} pathOptions={{ color: "#fff", weight: 2, fillColor: "#1c4b38", fillOpacity: 1 }}>
-        <Tooltip permanent direction="top" offset={[0, -8]}>
-          {outletName}
-        </Tooltip>
-      </CircleMarker>
-    </MapContainer>
-  );
+    areas.forEach((area, i) => {
+      const colour = areaColour(i, area.isActive);
+      const style = { map, strokeColor: colour, fillColor: colour, fillOpacity: 0.15, strokeWeight: 2 };
+      let shape: google.maps.Polygon | google.maps.Circle;
+      if (area.h3Cells.length > 0) {
+        const paths = cellsToMultiPolygon(area.h3Cells).flatMap((poly) => poly.map((ring) => ring.map(([lat, lng]) => ({ lat, lng }))));
+        paths.flat().forEach((p) => bounds.extend(p));
+        shape = new google.maps.Polygon({ ...style, paths });
+      } else if (area.radiusKm) {
+        shape = new google.maps.Circle({
+          ...style,
+          center: { lat: area.centerLat ?? centre.lat, lng: area.centerLng ?? centre.lng },
+          radius: area.radiusKm * 1000,
+        });
+        bounds.union(shape.getBounds()!);
+      } else return;
+      shape.addListener("click", (e: google.maps.MapMouseEvent) => {
+        // A node, not a string: Google renders a string as HTML.
+        const name = document.createElement("span");
+        name.textContent = area.name;
+        info.setContent(name);
+        info.setPosition(e.latLng);
+        info.open(map);
+      });
+      drawn.push(shape);
+    });
+
+    drawn.push(
+      new google.maps.Marker({
+        map,
+        position: centre,
+        title: outletName,
+        label: { text: outletName, className: "rounded-md bg-card px-2 py-1 shadow", fontSize: "13px", fontWeight: "600", color: "#202722" },
+        icon: {
+          path: google.maps.SymbolPath.CIRCLE,
+          scale: 7,
+          fillColor: "#1c4b38",
+          fillOpacity: 1,
+          strokeColor: "#fff",
+          strokeWeight: 2,
+          labelOrigin: new google.maps.Point(0, -3.5),
+        },
+      })
+    );
+    if (drawn.length > 1) map.fitBounds(bounds, 24);
+
+    return () => {
+      info.close();
+      drawn.forEach((d) => {
+        google.maps.event.clearInstanceListeners(d);
+        (d as google.maps.Marker).setMap(null);
+      });
+    };
+  }, [map, centre, outletName, areas]);
+
+  return <GoogleMap options={{ center: centre, zoom: 13 }} onMap={setMap} className="h-80 w-full overflow-hidden rounded-lg ring-1 ring-border" />;
 }
