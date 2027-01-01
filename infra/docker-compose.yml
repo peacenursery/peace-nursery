@@ -44,7 +44,7 @@ services:
   # Copies stay on this machine's disk; infra/offsite.sh sends them and the
   # uploads to Cloudflare R2 with rclone.
   #
-  # Restore:  gunzip -c backups/last/<file>.sql.gz | psql "$DATABASE_URL"
+  # Restore:  gunzip -cf backups/last/<file>.sql.gz | psql "$DATABASE_URL"
   backup:
     image: prodrigestivill/postgres-backup-local:17-alpine
     restart: unless-stopped
@@ -59,7 +59,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-peacenursery}
       POSTGRES_USER: ${POSTGRES_USER:-peacenursery}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_EXTRA_OPTS: "--no-owner --no-privileges"
+      # -Z1 is what gzips the file: this setting replaces the image's own default of it.
+      POSTGRES_EXTRA_OPTS: "-Z1 --no-owner --no-privileges"
       SCHEDULE: ${BACKUP_SCHEDULE:-@every 12h}
       # last/ holds every run (one per BACKUP_SCHEDULE); daily/ one per day.
       # Both kept 30 days: 43200 minutes.

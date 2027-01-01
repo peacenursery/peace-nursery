@@ -309,12 +309,12 @@ infra/deploy.sh
 - Uploaded files are already in R2 and aren't in these backups. R2 keeps them durable; deleting a product's photo deletes it for good.
 - **Restore from the server's disk:**
   ```bash
-  gunzip -c infra/backups/last/<file>.sql.gz | $C exec -T postgres psql -U peacenursery -d peacenursery
+  gunzip -cf infra/backups/last/<file>.sql.gz | $C exec -T postgres psql -U peacenursery -d peacenursery
   ```
 - **Restore from R2** (server lost): on a new server with the same rclone remotes (Step 4, same two passwords):
   ```bash
   rclone copy pn-offsite:backups/<file>.sql.gz /tmp/
-  gunzip -c /tmp/<file>.sql.gz | $C exec -T postgres psql -U peacenursery -d peacenursery
+  gunzip -cf /tmp/<file>.sql.gz | $C exec -T postgres psql -U peacenursery -d peacenursery
   ```
 - **Test a restore once a month** into a scratch database. A backup you've never restored isn't a backup.
 - **Oracle boot-volume backups** (optional third layer): Oracle Console → the instance → Boot volume → Backups. 5 are free. They don't protect against losing the Oracle account itself, so they never replace the R2 copies.

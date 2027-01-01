@@ -25,7 +25,7 @@ C="docker compose -f infra/docker-compose.yml -f infra/docker-compose.server.yml
   PN_BASE_URL=https://peacenursery.in USERS=2000 RAMP=60 DURATION=120 bun scripts/load-test.ts
   ```
   Watch `docker stats` on the server meanwhile.
-- [ ] **Restore drill** once ("Backups" → "Restore to a moment" in `docs/DEPLOYMENT.md`), on a copy, not on production.
+- [x] **Restore drill** (done 1 Jan 2027 on a temporary copy: all 74 tables matched live) ("Backups" → "Restore to a moment" in `docs/DEPLOYMENT.md`), on a copy, not on production.
 
 Every `.env` change needs `infra/deploy.sh` afterwards: `NEXT_PUBLIC_*` values and the image host are read at build time.
 
