@@ -21,7 +21,7 @@ import { SITE_URL, SUPPORT_EMAIL } from "@/lib/constants";
  */
 
 const FROM =
-  process.env.EMAIL_FROM ?? "Peace Nursery <noreply@peacenursery.in>";
+  process.env.EMAIL_FROM ?? "Peace Nursery <contact@peacenursery.in>";
 
 /** Reply-To / contact destination. Prefer EMAIL_REPLY_TO when set separately. */
 const REPLY_TO = process.env.EMAIL_REPLY_TO ?? SUPPORT_EMAIL;
@@ -133,7 +133,7 @@ export async function sendOrderStatusEmail(args: {
 
 /**
  * Customer → nursery inquiry from /contact.
- * Delivered TO support@; Reply-To is the customer so staff can answer in-thread.
+ * Delivered TO contact@; Reply-To is the customer so staff can answer in-thread.
  * Returns false when Resend rejects or is unconfigured (caller shows a soft error).
  */
 export async function sendContactInquiryEmail(args: {

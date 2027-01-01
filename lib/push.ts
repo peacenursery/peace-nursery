@@ -28,7 +28,7 @@ function vapidReady(): boolean {
   if (!publicKey || !privateKey) return (configured = false);
   try {
     webpush.setVapidDetails(
-      process.env.VAPID_SUBJECT ?? "mailto:support@peacenursery.in",
+      process.env.VAPID_SUBJECT ?? "mailto:contact@peacenursery.in",
       publicKey,
       privateKey
     );

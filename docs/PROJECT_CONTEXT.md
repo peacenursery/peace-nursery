@@ -200,7 +200,7 @@ Verification is always a typed 6-digit code (5 min, 3 tries, 30 s resend gap, 5 
 | WhatsApp templates and token, Resend domain | Phone codes are refused in production; email codes fail |
 | Offsite backups: `rclone config` (R2 + crypt remote `pn-offsite` on `pn-backups`) | Backups exist only on the VM's own disk |
 | Move data off Supabase if wanted (`infra/migrate-from-supabase.sh`), then delete the Supabase projects; rotate anything that was shared in a chat | Old copies of customer data stay around |
-| Verify peacenursery.in at resend.com/domains; set `EMAIL_FROM` (noreply@) and `EMAIL_REPLY_TO` (support@); ensure Spaceship delivers support@ | Order emails bounce or reply into an empty noreply inbox |
+| Verify peacenursery.in at resend.com/domains; set `EMAIL_FROM` (contact@) and `EMAIL_REPLY_TO` (contact@); ensure Spaceship delivers contact@ | Order emails bounce or reply into an empty noreply inbox |
 | Two Maps keys — server IP-restricted (Geocoding), browser referrer-restricted (Places) | Current key is **rejected as invalid**. H3 fallback matching and Places autocomplete stay dormant |
 | Enable **Payment Links** and **Order Pay (UPI QR)** on the Cashfree account (COD paid online at the door) | Old COD debt never switches COD off; the rider's "Online (scan QR)" fails and only the texted payment link works |
 | VAPID keys in each environment (`bunx web-push generate-vapid-keys`) | Push logs `[PUSH:dry-run]` and the opt-in button hides |

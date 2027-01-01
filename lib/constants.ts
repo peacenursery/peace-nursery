@@ -61,7 +61,7 @@ export const COD_MAX_ORDER_RUPEES = 3000;
 export const SUPPORT_EMAIL =
   process.env.NEXT_PUBLIC_SUPPORT_EMAIL ??
   process.env.EMAIL_REPLY_TO ??
-  "support@peacenursery.in";
+  "contact@peacenursery.in";
 
 /** Digits or +91… — empty means the UI omits the phone line. */
 export const SUPPORT_PHONE = process.env.NEXT_PUBLIC_SUPPORT_PHONE ?? "";
