@@ -112,7 +112,7 @@ export function SalesInsightsSection({
           </h2>
           <p className="mt-0.5 max-w-[68ch] text-[0.8125rem] text-pn-neutral-650">
             Placed orders only — unpaid checkouts never count. Cancelled and refunded orders are listed but left out of
-            the totals.{data.restricted ? " Only what your outlet fulfilled." : ""}
+            the totals.{data.restricted ? " Only what your shop fulfilled." : ""}
           </p>
         </div>
         <FilterTabs
@@ -170,9 +170,9 @@ export function SalesInsightsSection({
 
       <div className={data.restricted ? "grid gap-4" : "grid gap-4 lg:grid-cols-2"}>
         {!data.restricted && (
-          <Panel title="By outlet" description="The outlet that fulfilled each line.">
+          <Panel title="By shop" description="The shop that fulfilled each line.">
             {data.byOutlet.length === 0 ? (
-              <EmptyRow message="No outlet has sold this yet" />
+              <EmptyRow message="No shop has sold this yet" />
             ) : (
               <BarList
                 rows={data.byOutlet.map((o) => ({

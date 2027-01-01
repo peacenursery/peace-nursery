@@ -99,9 +99,9 @@ async function main() {
     { name: "Content Manager", slug: "CONTENT_MANAGER", scope: "PLATFORM", description: "CMS and content" },
     { name: "Finance Manager", slug: "FINANCE_MANAGER", scope: "PLATFORM", description: "Payments, refunds, reconciliation" },
     { name: "Analyst", slug: "ANALYST", scope: "PLATFORM", description: "Read-only analytics" },
-    { name: "Outlet Owner", slug: "OUTLET_OWNER", scope: "OUTLET", description: "Runs one outlet" },
-    { name: "Outlet Manager", slug: "OUTLET_MANAGER", scope: "OUTLET", description: "Day-to-day outlet operations" },
-    { name: "Outlet Staff", slug: "OUTLET_STAFF", scope: "OUTLET", description: "Packing and stock" },
+    { name: "Shop Owner", slug: "OUTLET_OWNER", scope: "OUTLET", description: "Runs one shop" },
+    { name: "Shop Manager", slug: "OUTLET_MANAGER", scope: "OUTLET", description: "Day-to-day shop operations" },
+    { name: "Shop Staff", slug: "OUTLET_STAFF", scope: "OUTLET", description: "Packing and stock" },
     { name: "Delivery person", slug: "RIDER", scope: "OUTLET", description: "Delivers for one outlet" },
   ];
   const roles = await Promise.all(

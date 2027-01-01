@@ -48,7 +48,7 @@ export function DeliveryOverride({
       try {
         if (mode === "assign") await reassignDelivery({ deliveryId, outletId, reason });
         else await cancelDeliveryAndRefund({ deliveryId, reason });
-        toast.success(mode === "assign" ? "Offered to the outlet" : "Cancelled and refunded");
+        toast.success(mode === "assign" ? "Offered to the shop" : "Cancelled and refunded");
         setMode(null);
         setReason("");
         router.refresh();
@@ -73,7 +73,7 @@ export function DeliveryOverride({
             {showAssign && (
               <DropdownMenuItem onClick={() => setMode("assign")}>
                 <Store />
-                Give to an outlet…
+                Give to a shop…
               </DropdownMenuItem>
             )}
             {canCancel && (
@@ -88,7 +88,7 @@ export function DeliveryOverride({
         <div className="flex flex-wrap gap-2">
           {showAssign && (
             <Button size="sm" onClick={() => setMode("assign")}>
-              Give to an outlet
+              Give to a shop
             </Button>
           )}
           {canCancel && (
@@ -102,11 +102,11 @@ export function DeliveryOverride({
       <Dialog open={mode !== null} onOpenChange={(open) => !open && setMode(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{mode === "cancel" ? `Cancel and refund${of}` : `Give${of} to an outlet`}</DialogTitle>
+            <DialogTitle>{mode === "cancel" ? `Cancel and refund${of}` : `Give${of} to a shop`}</DialogTitle>
             <DialogDescription>
               {mode === "cancel"
                 ? "The customer is refunded for this delivery's items. This can't be undone."
-                : "The outlet is offered the delivery and has to accept it. Only outlets that reach the address are listed."}
+                : "The shop is offered the delivery and has to accept it. Only shops that reach the address are listed."}
             </DialogDescription>
           </DialogHeader>
           <form
@@ -118,7 +118,7 @@ export function DeliveryOverride({
           >
             {mode === "assign" && (
               <div className="space-y-2">
-                <Label htmlFor={`${id}-outlet`}>Outlet</Label>
+                <Label htmlFor={`${id}-outlet`}>Shop</Label>
                 <Select
                   items={Object.fromEntries(outlets.map((o) => [o.id, o.label]))}
                   value={outletId}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,13 @@ export function BulkOrdersBar({
   const [rider, setRider] = useState(riders[0]?.id ?? "");
   const [asking, setAsking] = useState<{ step: Step; ids: string[] } | null>(null);
   const router = useRouter();
+  // The boxes live on the cards below (form="bulk-orders"), so listen for them here.
+  const [ticked, setTicked] = useState(0);
+  const recount = () => setTicked(document.querySelectorAll('input[form="bulk-orders"][name="deliveryId"]:checked').length);
+  useEffect(() => {
+    document.addEventListener("change", recount);
+    return () => document.removeEventListener("change", recount);
+  }, []);
 
   function ask(step: Step, form: HTMLFormElement) {
     const ids = new FormData(form).getAll("deliveryId").map(String);
@@ -67,6 +74,8 @@ export function BulkOrdersBar({
     }
     if (ok) toast.success(`${LABEL[step]}: ${ok} order${ok === 1 ? "" : "s"}`);
     if (failed.length) toast.error(`${failed.length} couldn't: ${failed[0]}`);
+    document.querySelectorAll<HTMLInputElement>('input[form="bulk-orders"][name="deliveryId"]').forEach((box) => (box.checked = false));
+    recount();
     router.refresh();
   }
 
@@ -76,13 +85,23 @@ export function BulkOrdersBar({
   return (
     <form
       id="bulk-orders"
-      className="flex flex-wrap items-center gap-2 border-b px-5 py-3"
+      className="flex flex-wrap items-center gap-2 rounded-3xl bg-pn-ivory px-5 py-3"
       onSubmit={(e) => e.preventDefault()}
     >
-      <span className="mr-auto text-sm text-muted-foreground">Tick orders (or all with the box in the header), then:</span>
-      {steps.includes("pack") && riders.length > 0 && (
+      <label className="mr-auto flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold">
+        <input
+          type="checkbox"
+          className="size-6 accent-pn-green-700"
+          onChange={(e) => {
+            const on = e.currentTarget.checked;
+            document.querySelectorAll<HTMLInputElement>('input[form="bulk-orders"][name="deliveryId"]').forEach((box) => (box.checked = on));
+          }}
+        />
+        {ticked > 0 ? `${ticked} ticked` : "Tick orders to do several at once"}
+      </label>
+      {ticked > 0 && steps.includes("pack") && riders.length > 0 && (
         <Select items={Object.fromEntries(riders.map((r) => [r.id, r.label]))} value={rider} onValueChange={(v) => v && setRider(v)}>
-          <SelectTrigger aria-label="Delivery person for all" className="h-11 w-48 md:h-8">
+          <SelectTrigger aria-label="Delivery person for all" className="h-11! w-48">
             <SelectValue placeholder="Delivery person" />
           </SelectTrigger>
           <SelectContent>
@@ -94,15 +113,15 @@ export function BulkOrdersBar({
           </SelectContent>
         </Select>
       )}
-      {steps.map((s) => (
+      {ticked > 0 && steps.map((s) => (
         <Button
           key={s}
           type="button"
           variant={s === steps[0] ? "default" : "outline"}
-          className="h-11 md:h-8"
+          className="h-11 rounded-xl px-4 font-bold"
           onClick={(e) => ask(s, e.currentTarget.form!)}
         >
-          {LABEL[s]} selected
+          {LABEL[s]}
         </Button>
       ))}
       {asking && (
@@ -123,21 +142,5 @@ export function BulkOrdersBar({
         </ConfirmDialog>
       )}
     </form>
-  );
-}
-
-/** The header checkbox: tick or clear every order on this page. */
-export function SelectAllOrders() {
-  return (
-    <input
-      type="checkbox"
-      aria-label="Select every order on this page"
-      className="size-4 accent-pn-green-700"
-      onChange={(e) => {
-        document
-          .querySelectorAll<HTMLInputElement>('input[form="bulk-orders"][name="deliveryId"]')
-          .forEach((box) => (box.checked = e.currentTarget.checked));
-      }}
-    />
   );
 }

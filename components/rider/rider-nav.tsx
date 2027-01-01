@@ -59,20 +59,19 @@ export function RiderNav({ active }: { active: number }) {
                 href={t.href}
                 aria-current={current(t) ? "page" : undefined}
                 className={cn(
-                  "relative flex h-16 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium",
-                  current(t) ? "text-pn-green-700" : "text-pn-neutral-650"
+                  "flex h-[4.25rem] flex-col items-center justify-center gap-0.5 text-xs",
+                  current(t) ? "font-bold text-pn-green-700" : "font-medium text-pn-neutral-700"
                 )}
               >
-                <span className="relative">
+                <span className={cn("relative grid h-8 w-14 place-items-center rounded-full", current(t) && "bg-pn-green-100")}>
                   <t.icon className="size-5" strokeWidth={current(t) ? 2.25 : 1.75} aria-hidden />
                   {t.href === "/rider/deliveries" && active > 0 && (
-                    <span className="absolute -top-1.5 -right-2.5 grid min-w-4 place-items-center rounded-full bg-pn-green-700 px-1 text-[0.625rem] leading-4 font-semibold text-pn-neutral-0 tabular-nums">
+                    <span className="absolute -top-0.5 right-1 grid min-w-4.5 place-items-center rounded-full bg-pn-marigold px-1 text-[0.6875rem] leading-4.5 font-bold text-pn-charcoal tabular-nums">
                       {active}
                     </span>
                   )}
                 </span>
                 {t.label}
-                {current(t) && <span aria-hidden className="absolute inset-x-6 top-0 h-0.5 rounded-full bg-pn-green-700" />}
               </Link>
             </li>
           ))}

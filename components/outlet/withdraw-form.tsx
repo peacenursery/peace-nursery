@@ -95,7 +95,7 @@ export function WithdrawForm({
         setTried(false);
       }}
       trigger={
-        <Button size="lg" className="h-12 w-full sm:w-auto">
+        <Button size="lg" className="h-13 w-full rounded-[0.875rem] bg-pn-green-900 px-7 font-bold hover:bg-pn-green-700 sm:w-auto">
           <Banknote data-icon="inline-start" aria-hidden />
           Withdraw money
         </Button>

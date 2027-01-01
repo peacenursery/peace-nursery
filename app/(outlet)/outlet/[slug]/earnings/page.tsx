@@ -19,6 +19,7 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { CancelWithdrawalButton, WithdrawForm } from "@/components/outlet/withdraw-form";
 import { DailyBars, perDay } from "@/components/shared/charts";
 import { OwnShopSales } from "@/components/outlet/own-shop-sales";
+import { cn } from "@/lib/utils";
 import { Ledger } from "@/components/shared/ledger";
 
 const rupees = (paise: number) => `₹${(Math.abs(paise) / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -79,11 +80,11 @@ export default async function OutletEarningsPage(props: {
         description="Online payments go to Peace Nursery, and your share of each delivered order is added here after commission, taxes and fees. Cash your delivery people keep comes off."
       />
 
-      <section className="rounded-[1.25rem] bg-pn-ivory p-5 ring-1 ring-pn-neutral-200 sm:p-6">
+      <section className={cn("rounded-3xl p-5 sm:p-7", wallet.balance < 0 ? "bg-pn-danger-tint" : "bg-pn-marigold")}>
         <div className="flex flex-wrap items-end justify-between gap-5">
           <div>
-            <h2 className="text-sm font-medium text-pn-neutral-700">{wallet.balance < 0 ? "You owe Peace Nursery" : "You can withdraw"}</h2>
-            <p className={`mt-1 text-4xl font-bold tracking-tight tabular-nums ${wallet.balance < 0 ? "text-pn-danger-ink" : "text-pn-charcoal"}`}>
+            <h2 className="text-[0.9375rem] font-semibold">{wallet.balance < 0 ? "You owe Peace Nursery" : "You can withdraw"}</h2>
+            <p className={`mt-2 text-5xl leading-none font-extrabold tracking-[-0.03em] tabular-nums sm:text-6xl ${wallet.balance < 0 ? "text-pn-danger-ink" : "text-pn-charcoal"}`}>
               {rupees(wallet.balance < 0 ? wallet.balance : wallet.withdrawable)}
             </p>
           </div>
@@ -95,7 +96,7 @@ export default async function OutletEarningsPage(props: {
               savedDetails={outlet.payoutDetails}
             />
           ) : (
-            <p className="max-w-[40ch] text-sm text-pn-neutral-650">
+            <p className="max-w-[40ch] text-sm">
               {open
                 ? "You can ask again once the open request is paid, declined or cancelled."
                 : !canWithdraw
@@ -106,7 +107,7 @@ export default async function OutletEarningsPage(props: {
             </p>
           )}
         </div>
-        <dl className="mt-6 grid gap-4 border-t border-pn-neutral-200 pt-5 text-sm sm:grid-cols-3">
+        <dl className="mt-6 grid gap-4 border-t border-pn-charcoal/15 pt-5 text-sm sm:grid-cols-3">
           {(
             [
               ["Whole balance", signedOrZero(wallet.balance), "Everything in your wallet"],
@@ -115,9 +116,9 @@ export default async function OutletEarningsPage(props: {
             ] as const
           ).map(([label, value, hint]) => (
             <div key={label}>
-              <dt className="text-pn-neutral-650">{label}</dt>
-              <dd className="mt-0.5 text-lg font-semibold tabular-nums">{value}</dd>
-              <dd className="text-[0.8125rem] text-pn-neutral-650">{hint}</dd>
+              <dt className="font-medium">{label}</dt>
+              <dd className="mt-0.5 text-xl font-extrabold tracking-tight tabular-nums">{value}</dd>
+              <dd className="text-[0.8125rem]">{hint}</dd>
             </div>
           ))}
         </dl>

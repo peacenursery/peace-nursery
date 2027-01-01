@@ -46,7 +46,7 @@ function useRun() {
   return { busy, run };
 }
 
-/** Who takes it, picked in the row. Only while that can still change. */
+/** Who takes it, picked on the card. Only while that can still change. */
 export function RowRiderPicker({
   slug,
   deliveryId,
@@ -67,8 +67,8 @@ export function RowRiderPicker({
       onValueChange={(v) => v && v !== riderId && run("rider", () => assignOutletRider(slug, { deliveryId, riderId: v }), "Delivery person set")}
       disabled={busy !== null}
     >
-      <SelectTrigger aria-label="Delivery person" className="w-36">
-        <SelectValue placeholder="Choose…" />
+      <SelectTrigger aria-label="Delivery person" className="h-11! w-full">
+        <SelectValue placeholder="Who will deliver it?" />
       </SelectTrigger>
       <SelectContent>
         {riders.map((r) => (
@@ -82,8 +82,8 @@ export function RowRiderPicker({
 }
 
 /**
- * The row's action cell: the next step as one button, or a link into the
- * order when the step needs more (an AWB, a reason it failed).
+ * A card's next step as one button, or a link into the order when the step
+ * needs more (an AWB, a reason it failed).
  */
 export function DeliveryRowActions({
   slug,
@@ -109,7 +109,7 @@ export function DeliveryRowActions({
   const [reason, setReason] = useState<string>(DELIVERY_REJECT_REASONS[0]);
   const [note, setNote] = useState("");
   const open = (
-    <Button variant="ghost" size="sm" asChild>
+    <Button variant="outline" size="lg" className="w-full rounded-[0.875rem] font-bold" asChild>
       <Link href={`/outlet/${slug}/orders/${deliveryId}`}>Open</Link>
     </Button>
   );
@@ -117,13 +117,13 @@ export function DeliveryRowActions({
   if (status === "OFFERED") {
     if (!canAccept) return open;
     return (
-      <div className="flex items-center justify-end gap-1.5">
-        <Button size="sm" disabled={busy !== null} onClick={() => run("accept", () => acceptOutletDelivery(slug, deliveryId), `${orderNumber} accepted`)}>
+      <div className="flex items-center gap-2">
+        <Button size="lg" className="flex-[1.6] rounded-[0.875rem] font-bold" disabled={busy !== null} onClick={() => run("accept", () => acceptOutletDelivery(slug, deliveryId), `${orderNumber} accepted`)}>
           <ButtonSpinner pending={busy === "accept"} />
           Accept
         </Button>
         <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
-          <DialogTrigger render={<Button variant="outline" size="sm" disabled={busy !== null}>Can&apos;t</Button>} />
+          <DialogTrigger render={<Button variant="outline" size="lg" className="flex-1 rounded-[0.875rem] bg-pn-ivory font-bold" disabled={busy !== null}>Can&apos;t</Button>} />
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Can&apos;t do {orderNumber}?</DialogTitle>
@@ -183,9 +183,10 @@ export function DeliveryRowActions({
   if (!canUpdate || !step) return open;
   const needsRider = step.to === "OUT_FOR_DELIVERY" && !riderId;
   return (
-    <div className="flex items-center justify-end gap-1.5">
+    <div className="flex items-center gap-2">
       <Button
-        size="sm"
+        size="lg"
+        className="flex-1 rounded-[0.875rem] font-bold"
         disabled={busy !== null || needsRider}
         title={needsRider ? "Choose the delivery person first" : undefined}
         onClick={() => run(step.to, () => advanceOutletDelivery(slug, { deliveryId, to: step.to }), `${orderNumber}: ${step.label.toLowerCase()}`)}

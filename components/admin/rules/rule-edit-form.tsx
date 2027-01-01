@@ -70,7 +70,7 @@ const SCOPE_TYPES = [
   { value: "CATEGORY", label: "Category" },
   { value: "COLLECTION", label: "Collection" },
   { value: "MARKET", label: "Market (city prices)" },
-  { value: "OUTLET", label: "Outlet (nearest local)" },
+  { value: "OUTLET", label: "Shop (nearest local)" },
   { value: "PINCODE", label: "Pincode" },
   { value: "CITY", label: "City" },
   { value: "REGION", label: "Region" },

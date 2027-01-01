@@ -51,7 +51,7 @@ export default async function EditOutletProductPage(props: {
     <>
       <PageHeader
         title={product.name}
-        back={{ href: `/outlet/${slug}/products`, label: "My products" }}
+        back={{ href: `/outlet/${slug}/products`, label: "Products" }}
         actions={<StatusPill status={product.status} />}
       />
       {canSeeSales && (

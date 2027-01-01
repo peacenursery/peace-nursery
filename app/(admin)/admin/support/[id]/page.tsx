@@ -106,7 +106,7 @@ export default async function TicketPage(props: PageProps<"/admin/support/[id]">
                   </span>,
                 ],
                 [
-                  "Outlet",
+                  "Shop",
                   ticket.outlet && ticket.outletId ? (
                     canSeeOutlets ? (
                       <TextLink href={`/admin/outlets/${ticket.outletId}`} peek={{ kind: "outlet", id: ticket.outletId }}>

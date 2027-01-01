@@ -39,7 +39,7 @@ export default async function OutletSupportPage(props: {
       <>
         <PageHeader title="Support" />
         <Notice>
-          This outlet&apos;s conversations with Peace Nursery are in the admin, under{" "}
+          This shop&apos;s conversations with Peace Nursery are in the admin, under{" "}
           <Link href="/admin/support" className="underline underline-offset-2">Support</Link>.
         </Notice>
       </>

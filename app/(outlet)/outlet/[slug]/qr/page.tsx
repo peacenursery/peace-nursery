@@ -30,7 +30,7 @@ export default async function OutletQrPage(props: { params: Promise<{ slug: stri
   return (
     <>
       <PageHeader
-        title="QR codes"
+        title="QR labels"
         description="Print a label for each plant and pot. Customers scan it to see your shop price, then pay you at the counter or pay online and collect."
       />
       {outlet.status !== "ACTIVE" && <Notice title="Your shop isn't live yet">You can print now. The codes start working once Peace Nursery opens your shop.</Notice>}

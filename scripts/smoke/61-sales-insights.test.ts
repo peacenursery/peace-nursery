@@ -16,7 +16,9 @@
 import { test, expect, beforeAll, afterAll, describe } from "bun:test";
 import { prisma } from "@/lib/prisma";
 import { salesInsights } from "@/lib/sales-insights";
+import { salesBetween, topProducts } from "@/lib/reports";
 import { renderCheck, explain } from "../harness/render";
+import { callAction } from "../harness/action";
 import { fileIp } from "../harness/net";
 import { makeActor, destroyActor, type Actor } from "../harness/session";
 import { testId } from "../harness/env";
@@ -150,7 +152,7 @@ describe("pages", () => {
   test("admin product sales tab renders", async () => {
     const r = await renderCheck(`/admin/products/${productId}?tab=sales&range=all`, { cookie: admin.cookie, ip: IP });
     expect(r.kind, explain(r)).toBe("ok");
-    expect(r.visible).toContain("By outlet");
+    expect(r.visible).toContain("By shop");
   }, 120_000);
 
   test("the outlet's product page shows its own sales, not the other outlet's", async () => {
@@ -159,5 +161,40 @@ describe("pages", () => {
     expect(r.visible).toContain("Sales");
     expect(r.visible).not.toContain("sales-b");
     expect(r.visible).not.toContain("salescustomer");
+  }, 120_000);
+});
+
+describe("reports and previews", () => {
+  test("a report counts a counter bill in its own window only, and a picked day opens", async () => {
+    const at = new Date("2020-03-10T20:00:00Z"); // 11 March, 1:30 am in India
+    const variant = await prisma.productVariant.findFirstOrThrow({ where: { productId, name: "S" } });
+    const bill = await prisma.counterSale.create({
+      data: { outletId: A.id, recordedBy: owner.userId, total: 300, paymentMode: "CASH", createdAt: at, items: { create: { variantId: variant.id, name: "pntest S", quantity: 3, unitPrice: 100 } } },
+    });
+    try {
+      const day = (d: string) => new Date(`${d}T00:00:00+05:30`);
+      const on = await salesBetween(day("2020-03-11"), day("2020-03-12"));
+      expect(on.counter.map((b) => b.value)).toEqual([300]);
+      expect(topProducts(on.sold)).toMatchObject([{ id: productId, units: 3, value: 300 }]);
+      expect((await salesBetween(day("2020-03-10"), day("2020-03-11"))).counter).toEqual([]);
+    } finally {
+      await prisma.counterSale.delete({ where: { id: bill.id } });
+    }
+    const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+    for (const q of [`?day=${today}`, "?days=7&show=views", "?day=not-a-day&days=x&show=y"]) {
+      const r = await renderCheck(`/admin/analytics${q}`, { cookie: admin.cookie, ip: IP });
+      expect(r.kind, explain(r)).toBe("ok");
+    }
+  }, 120_000);
+
+  test("previews open for staff and never for a shop or a customer", async () => {
+    for (const [kind, id] of [["product", productId], ["outlet", A.id], ["rider", owner.userId]]) {
+      const ok = await callAction("lib/actions/staff-search.ts", "peekAdmin", [kind, id], { cookie: admin.cookie, ip: IP });
+      expect((ok.value as { facts: unknown[] } | null)?.facts.length, `${kind}: ${JSON.stringify(ok)}`).toBeGreaterThan(2);
+      for (const who of [owner, customer]) {
+        const no = await callAction("lib/actions/staff-search.ts", "peekAdmin", [kind, id], { cookie: who.cookie, ip: IP });
+        expect((no.value as { facts?: unknown } | null | undefined)?.facts).toBeUndefined();
+      }
+    }
   }, 120_000);
 });

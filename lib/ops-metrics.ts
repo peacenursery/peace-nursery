@@ -18,12 +18,13 @@ export function istMidnight(now = Date.now()): Date {
  */
 export async function opsCounts() {
   const today = istMidnight();
-  const [ordersToday, offered, onHold, toDispatch, deliveredToday, cancelledToday, complaints, refunds] =
+  const [ordersToday, offered, onHold, toDispatch, onTheWay, deliveredToday, cancelledToday, complaints, refunds] =
     await Promise.all([
       prisma.order.count({ where: { createdAt: { gte: today } } }),
       prisma.delivery.count({ where: { status: D.OFFERED } }),
       prisma.delivery.count({ where: { status: D.ON_HOLD } }),
       prisma.delivery.count({ where: { status: { in: [D.ACCEPTED, D.PREPARING, D.READY] } } }),
+      prisma.delivery.count({ where: { status: D.OUT_FOR_DELIVERY } }),
       prisma.delivery.count({ where: { status: D.DELIVERED, deliveredAt: { gte: today } } }),
       prisma.delivery.count({ where: { status: D.CANCELLED, updatedAt: { gte: today } } }),
       prisma.returnRequest.count({ where: { status: "PENDING" } }),
@@ -35,6 +36,7 @@ export async function opsCounts() {
     offered,
     onHold,
     toDispatch,
+    onTheWay,
     deliveredToday,
     cancelledToday,
     complaints,

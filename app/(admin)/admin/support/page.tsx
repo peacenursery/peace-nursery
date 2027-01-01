@@ -68,12 +68,12 @@ export default async function SupportPage(props: PageProps<"/admin/support">) {
     <>
       <PageHeader
         title="Support"
-        description="Customer and outlet conversations. Replies reach the customer's chat instantly."
+        description="Customer and shop conversations. Replies reach the customer's chat instantly."
       />
 
       <Panel bodyClassName="p-0">
         <div className="space-y-3 border-b border-border px-5 py-4">
-          <SearchInput placeholder="Subject, customer, order or outlet…" label="Search conversations" />
+          <SearchInput placeholder="Subject, customer, order or shop…" label="Search conversations" />
           {/* "All" means everything not closed: getSupportQueue hides closed ones. */}
           <FilterTabs
             param="who"

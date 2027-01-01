@@ -81,7 +81,7 @@ export function OutletProfileForm({
       {/* The top of the store page, as it will look with these details. */}
       <Panel title="Your store page" description="How the top of your store page looks to shoppers, as you edit." bodyClassName="p-5">
         <ScaledPreview width={1100}>
-          <StoreHeader name={p.name || "Your nursery"} logo={p.logo} banner={p.banner} own={place.own} city={place.city} state={place.state} />
+          <StoreHeader preview name={p.name || "Your nursery"} logo={p.logo} banner={p.banner} own={place.own} city={place.city} state={place.state} />
         </ScaledPreview>
         <a href={`/store/${slug}`} target="_blank" rel="noreferrer" className="mt-3 inline-block text-sm font-medium text-primary underline underline-offset-4">
           Open your store page

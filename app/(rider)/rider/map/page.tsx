@@ -3,11 +3,10 @@ export const dynamic = "force-dynamic";
 import type { Metadata } from "next";
 import { MapPinned } from "lucide-react";
 import { auth } from "@/lib/auth";
-import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/admin/page-header";
 import { RunMap } from "@/components/rider/run-map-loader";
-import { DropRow, MoneyBadge, sheet } from "@/components/rider/delivery-bits";
-import { isPacking, loadRun, mapPoints, paidBy } from "@/lib/rider-run";
+import { DropRow, sheet } from "@/components/rider/delivery-bits";
+import { isPacking, loadRun, mapPoints } from "@/lib/rider-run";
 
 export const metadata: Metadata = { title: "Map" };
 
@@ -30,7 +29,7 @@ export default async function RiderMapPage() {
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <div className={sheet}>
           {stops.length + nurseries.length > 0 ? (
             <>
@@ -61,18 +60,11 @@ export default async function RiderMapPage() {
         </div>
 
         {onMap.length > 0 && (
-          <section aria-label="Stops in order" className={cn(sheet, "self-start")}>
-            <h2 className="border-b border-pn-neutral-200 px-4 py-3 text-base font-semibold">Stops in order</h2>
-            <ul className="divide-y divide-pn-neutral-200">
+          <section aria-labelledby="stops-title" className="space-y-3">
+            <h2 id="stops-title" className="text-[1.0625rem] font-bold">Stops in order</h2>
+            <ul className="space-y-2.5">
               {onMap.map((d) => (
-                <DropRow
-                  key={d.id}
-                  id={d.id}
-                  n={numberOf.get(d.id)}
-                  orderNumber={d.order.orderNumber}
-                  line={d.order.address ? `${d.order.address.name} · ${d.order.address.city}` : d.outlet?.name}
-                  right={<MoneyBadge cod={due.get(d.id) ?? 0} paidBy={paidBy(d)} className="px-2.5 py-1 text-xs" />}
-                />
+                <DropRow key={d.id} d={d} n={numberOf.get(d.id)} cod={due.get(d.id) ?? 0} />
               ))}
             </ul>
           </section>

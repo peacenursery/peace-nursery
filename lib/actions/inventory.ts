@@ -263,7 +263,7 @@ export async function updateOutlet(id: string, data: OutletInput) {
   const fields = guardInput(outletInputSchema, data ?? {});
 
   const existing = await prisma.outlet.findUnique({ where: { id: outletId } });
-  if (!existing) throw new UserError("Outlet not found");
+  if (!existing) throw new UserError("Shop not found");
 
   // Suspending or reinstating an outlet takes it off (or puts it back on)
   // every customer's shelf at once — its own permission, so a role that

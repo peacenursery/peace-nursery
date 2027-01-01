@@ -122,7 +122,7 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
                   {d.outlet.name}
                 </EntityPeek>
               ) : (
-                "No outlet"
+                "No shop"
               )}{" "}
               · {deliveryWay(d.mode)}{d.order.address && ` · ${d.order.address.pincode}`}
               {d.rider && (
@@ -138,7 +138,7 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
           </p>
           {/* One line of items: the list was a row each, which made 30 deliveries a 5,000px page. */}
           <p className="truncate text-sm text-muted-foreground">
-            {d.items.map((i) => `${i.quantity} × ${i.name}${i.kind === "OUTLET" ? " (outlet product)" : ""}`).join(", ")}
+            {d.items.map((i) => `${i.quantity} × ${i.name}${i.kind === "OUTLET" ? " (shop product)" : ""}`).join(", ")}
           </p>
           {note && <p className="text-sm text-pn-warning-ink">{note}</p>}
         </div>
@@ -160,27 +160,27 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
     <>
       <PageHeader
         title="Deliveries"
-        description="One delivery per outlet per order. What no outlet accepts in time waits here, then is cancelled and refunded."
+        description="One delivery per shop per order. What no shop accepts in time waits here, then is cancelled and refunded."
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Nobody could take" value={held.length} tone={held.length ? "warning" : "default"} hint="Cancelled and refunded if left" />
-        <StatTile label="Waiting to accept" value={offered.length} hint="Offered to an outlet" />
+        <StatTile label="Waiting to accept" value={offered.length} hint="Offered to a shop" />
         <StatTile label="On their way" value={liveTotal} hint="Accepted, packing or out" />
         <StatTile
           label="Cash not handed in"
           value={`₹${cashTotal.toLocaleString("en-IN")}`}
           tone={cashTotal ? "warning" : "default"}
-          hint={cash.length ? `${cash.length} outlet${cash.length > 1 ? "s" : ""}` : "All settled"}
+          hint={cash.length ? `${cash.length} shop${cash.length > 1 ? "s" : ""}` : "All settled"}
         />
       </div>
 
       {held.length === 0 && offered.length === 0 && refunds.length === 0 ? (
-        <Notice tone="success">Nothing needs you right now: every delivery has an outlet.</Notice>
+        <Notice tone="success">Nothing needs you right now: every delivery has a shop.</Notice>
       ) : null}
 
       {held.length > 0 && (
-        <Panel className="scroll-mt-20" title={`Nobody could take these (${held.length})`} description="Give each to another outlet, or cancel and refund." bodyClassName="p-0">
+        <Panel className="scroll-mt-20" title={`Nobody could take these (${held.length})`} description="Give each to another shop, or cancel and refund." bodyClassName="p-0">
           <ul className="divide-y">
             {held.map((d) =>
               row(d, d.holdExpiresAt ? `Cancelled and refunded automatically at ${time.format(d.holdExpiresAt)}` : undefined)
@@ -190,7 +190,7 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
       )}
 
       {offered.length > 0 && (
-        <Panel title={`Waiting for an outlet to accept (${offered.length})`} bodyClassName="p-0">
+        <Panel title={`Waiting for a shop to accept (${offered.length})`} bodyClassName="p-0">
           <ul className="divide-y">
             {offered.map((d) => row(d, d.offerExpiresAt ? `Moves on at ${time.format(d.offerExpiresAt)}` : undefined))}
           </ul>
@@ -200,7 +200,7 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
       {cash.length > 0 && (
         <Panel
           title="Cash on delivery not handed in"
-          description="Collected by delivery people and not yet confirmed by their outlet."
+          description="Collected by delivery people and not yet confirmed by their shop."
           bodyClassName="p-0"
         >
           <ul className="divide-y">
@@ -264,7 +264,7 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
             <TableHeader>
               <TableRow>
                 <SortableHead label="Order" sortKey="order" {...sortProps} />
-                <SortableHead label="Outlet" sortKey="outlet" {...sortProps} className="hidden md:table-cell" />
+                <SortableHead label="Shop" sortKey="outlet" {...sortProps} className="hidden md:table-cell" />
                 <TableHead className="hidden lg:table-cell">Items</TableHead>
                 <TableHead className="hidden xl:table-cell">Delivery person</TableHead>
                 <SortableHead label="Status" sortKey="status" {...sortProps} />
@@ -277,7 +277,7 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
             </TableHeader>
             <TableBody>
               {live.map((d) => {
-                const items = d.items.map((i) => `${i.quantity} × ${i.name}${i.kind === "OUTLET" ? " (outlet product)" : ""}`).join(", ");
+                const items = d.items.map((i) => `${i.quantity} × ${i.name}${i.kind === "OUTLET" ? " (shop product)" : ""}`).join(", ");
                 const count = d.items.reduce((n, i) => n + i.quantity, 0);
                 return (
                   <TableRow key={d.id}>
@@ -290,7 +290,7 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
                       </p>
                       {/* Outlet and age hide on a phone; keep them here. */}
                       <p className="text-xs whitespace-normal text-muted-foreground md:hidden">
-                        {d.outlet?.name ?? "No outlet"} · {timeAgo(d.updatedAt)}
+                        {d.outlet?.name ?? "No shop"} · {timeAgo(d.updatedAt)}
                       </p>
                     </TableCell>
                     <TableCell className="hidden max-w-48 md:table-cell">
@@ -299,7 +299,7 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
                           {d.outlet.name}
                         </TextLink>
                       ) : (
-                        <span className="text-muted-foreground">No outlet</span>
+                        <span className="text-muted-foreground">No shop</span>
                       )}
                     </TableCell>
                     <TableCell className="hidden max-w-56 lg:table-cell">
@@ -312,7 +312,7 @@ export default async function DeliveriesPage(props: PageProps<"/admin/deliveries
                     </TableCell>
                     <TableCell className="hidden text-sm xl:table-cell">
                       {d.rider ? (
-                        <TextLink href={`/admin/riders/${d.rider.id}`}>{d.rider.name ?? "Unnamed"}</TextLink>
+                        <TextLink href={`/admin/riders/${d.rider.id}`} peek={{ kind: "rider", id: d.rider.id }}>{d.rider.name ?? "Unnamed"}</TextLink>
                       ) : (
                         <span className="text-muted-foreground">{d.mode === "COURIER" ? (d.courierName ?? "Courier") : d.mode === "PICKUP" ? "None needed" : "Not yet"}</span>
                       )}

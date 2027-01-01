@@ -1,13 +1,14 @@
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { OutletSidebar, OutletTabBar } from "@/components/outlet/outlet-sidebar";
 import { StatusPill } from "@/components/shared/status-pill";
-import { WORK_SHEET, WorkHeader } from "@/components/shared/work-header";
+import { WorkAccount, WorkHeader } from "@/components/shared/work-header";
 import { prisma } from "@/lib/prisma";
-import { requireOutletPage } from "@/lib/outlet-guard";
+import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
 import { auth } from "@/lib/auth";
 import { OUTLET_NAV } from "@/components/outlet/outlet-nav";
 import { Notice } from "@/components/admin/page-header";
-import { Eye } from "lucide-react";
+import { TakingOrdersSwitch } from "@/components/outlet/taking-orders-switch";
+import { Eye, Store } from "lucide-react";
 import Link from "next/link";
 
 /**
@@ -34,19 +35,25 @@ export default async function OutletLayout(props: {
       ? permissions
       : permissions.filter((p) => p !== "outlet_coupon:manage").map((p) => (p === "outlet_earnings:read" ? "own_shop:sales" : p));
   const user = (await auth())?.user;
-  const offers = permissions.includes("outlet_order:read")
-    ? await prisma.delivery.count({ where: { outletId: access.outlet.id, status: "OFFERED" } })
-    : 0;
+  const [offers, paused] = await Promise.all([
+    permissions.includes("outlet_order:read") ? prisma.delivery.count({ where: { outletId: access.outlet.id, status: "OFFERED" } }) : 0,
+    prisma.outlet.findUnique({ where: { id: access.outlet.id }, select: { pausedUntil: true } }),
+  ]);
 
   return (
-    <SidebarProvider className="pn-admin pn-work [--sidebar:var(--pn-cream)]">
-      <OutletSidebar slug={access.outlet.slug} permissions={nav} offers={offers} />
-      <SidebarInset className={WORK_SHEET}>
+    <SidebarProvider className="pn-admin pn-work">
+      <OutletSidebar
+        slug={access.outlet.slug}
+        permissions={nav}
+        offers={offers}
+        account={user && <WorkAccount dark user={{ name: user.name, email: user.email, image: user.image, role: access.viewer ? "Peace Nursery staff (viewing)" : access.outlet.name }} />}
+      />
+      <SidebarInset className="min-w-0">
         <WorkHeader
           title={access.outlet.name}
           badge={access.outlet.status !== "ACTIVE" && <StatusPill status={access.outlet.status} />}
-          external={{ href: `/store/${access.outlet.slug}`, label: "Store page" }}
-          user={user ? { name: user.name, email: user.email, image: user.image, role: access.viewer ? "Peace Nursery staff (viewing)" : access.outlet.name } : null}
+          external={{ href: `/store/${access.outlet.slug}`, label: "Shop page" }}
+          user={user}
           palette={{
             outlet: access.outlet.slug,
             pages: OUTLET_NAV.flatMap((s) =>
@@ -55,12 +62,20 @@ export default async function OutletLayout(props: {
                 .map((i) => ({ title: i.title, href: `/outlet/${access.outlet.slug}${i.path}`, group: s.label ?? "Today" }))
             ),
           }}
-        />
+        >
+          <span className="hidden items-center gap-2 text-sm font-semibold lg:inline-flex">
+            <Store className="size-4 text-pn-green-700" aria-hidden />
+            {access.outlet.name}
+          </span>
+          {access.outlet.status === "ACTIVE" && outletCan(access, "outlet_delivery", "update") && (
+            <TakingOrdersSwitch slug={access.outlet.slug} pausedUntil={paused?.pausedUntil && paused.pausedUntil > new Date() ? paused.pausedUntil : null} />
+          )}
+        </WorkHeader>
         {/* Bottom padding on phones clears the tab bar. */}
-        <div className="flex-1 p-4 pb-24 md:p-8">
-          <div className="mx-auto w-full max-w-[1200px] space-y-6">
+        <div className="flex-1 p-4 pt-2 pb-28 md:px-8 md:pt-3 md:pb-10">
+          <div className="mx-auto w-full max-w-[1400px] space-y-6">
             {access.viewer && (
-              <Notice tone="info" icon={Eye} title="You're viewing this outlet as Peace Nursery staff.">
+              <Notice tone="info" icon={Eye} title="You're viewing this shop as Peace Nursery staff.">
                 Read-only: you see what its owner sees, but nothing you try here is saved.{" "}
                 <Link href={`/admin/outlets/${access.outlet.id}`} className="font-medium underline underline-offset-2">
                   Back to the admin

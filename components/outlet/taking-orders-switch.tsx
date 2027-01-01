@@ -3,12 +3,10 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { PauseCircle, PlayCircle } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { ButtonSpinner } from "@/components/ui/loaders";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { setOutletPause } from "@/lib/actions/outlet";
 import { errorText } from "@/lib/user-error";
+import { cn } from "@/lib/utils";
 
 const until = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", day: "numeric", month: "short" });
 
@@ -20,18 +18,16 @@ const PAUSES = [
 ];
 
 /**
- * The shop's "open for orders" switch, in the Today header. Paused, new
+ * The shop's "open for orders" switch, in the top bar. Paused, new
  * orders and ones still waiting for an answer go to other nurseries; orders
  * already accepted carry on. It switches itself back on when the time runs out.
  */
 export function TakingOrdersSwitch({
   slug,
   pausedUntil,
-  reason,
 }: {
   slug: string;
   pausedUntil: Date | null;
-  reason: string | null;
 }) {
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -52,33 +48,35 @@ export function TakingOrdersSwitch({
     });
   }
 
-  if (pausedUntil) {
-    const forever = isLongPause(pausedUntil);
-    return (
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-pn-warning-tint px-3 py-1 text-sm font-medium text-pn-warning-ink">
-          <PauseCircle className="size-4" aria-hidden />
-          Paused{forever ? "" : ` until ${until.format(pausedUntil)}`}
-          {reason ? ` · ${reason}` : ""}
-        </span>
-        <Button size="sm" disabled={pending} onClick={() => set(null)}>
-          {pending ? <ButtonSpinner pending /> : <PlayCircle data-icon="inline-start" />}
-          Take orders again
-        </Button>
-      </div>
-    );
-  }
-
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={pending} />}>
-        {pending ? <ButtonSpinner pending /> : <span aria-hidden className="size-2 rounded-full bg-pn-green-600" />}
-        Taking orders
+      <DropdownMenuTrigger
+        disabled={pending}
+        className={cn(
+          "inline-flex h-11 items-center gap-2.5 rounded-2xl px-3 text-sm font-bold whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-primary/30 disabled:opacity-60",
+          pausedUntil ? "bg-pn-warning-tint text-pn-warning-ink" : "bg-pn-green-100 text-pn-green-700"
+        )}
+      >
+        <span aria-hidden className={cn("relative h-5 w-9 rounded-full", pausedUntil ? "bg-pn-warning-ink/50" : "bg-pn-green-700")}>
+          <span className={cn("absolute top-0.5 size-4 rounded-full bg-pn-neutral-0", pausedUntil ? "left-0.5" : "right-0.5")} />
+        </span>
+        {pausedUntil ? "Paused" : <span>Taking<span className="max-sm:hidden"> orders</span></span>}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <p className="px-2 py-1.5 text-xs text-muted-foreground">Pause new orders</p>
+      <DropdownMenuContent align="end" className="w-64">
+        <p className="px-2 py-1.5 text-xs text-muted-foreground">
+          {pausedUntil
+            ? isLongPause(pausedUntil)
+              ? "Paused until you switch back. New orders go to other nurseries."
+              : `Paused until ${until.format(pausedUntil)}. New orders go to other nurseries.`
+            : "Pause new orders. They go to other nurseries meanwhile."}
+        </p>
+        {pausedUntil && (
+          <DropdownMenuItem className="min-h-11 font-semibold" onClick={() => set(null)}>
+            Take orders again
+          </DropdownMenuItem>
+        )}
         {PAUSES.map((p) => (
-          <DropdownMenuItem key={p.label} onClick={() => set(p.hours)}>
+          <DropdownMenuItem key={p.label} className="min-h-11" onClick={() => set(p.hours)}>
             {p.label}
           </DropdownMenuItem>
         ))}

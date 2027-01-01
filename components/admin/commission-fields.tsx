@@ -73,7 +73,7 @@ export function ProductCommissionForm({
       <p className="text-sm text-muted-foreground">
         {kind === "PLATFORM"
           ? "With no commission set, partner nurseries are paid their supply price for this product. With one, they keep the sale and Peace Nursery takes this cut."
-          : "What Peace Nursery keeps when the outlet sells this. Orders already placed keep the terms they were placed under."}
+          : "What Peace Nursery keeps when the shop sells this. Orders already placed keep the terms they were placed under."}
       </p>
       <div className="flex flex-wrap gap-2">
         <EditSheet

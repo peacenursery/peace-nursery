@@ -166,7 +166,7 @@ export default async function StockHistoryPage(props: {
           <div className="overflow-x-auto">
             <Table className="min-w-[56rem]">
               <TableHeader>
-                <TableRow className="bg-pn-neutral-50/70 hover:bg-pn-neutral-50/70">
+                <TableRow className="bg-pn-cream/70 hover:bg-pn-cream/70">
                   <SortableHead label="When" sortKey="when" current={sort} pathname={pathname} searchParams={search} className="pl-5" />
                   <TableHead>Item</TableHead>
                   <SortableHead label="Change" sortKey="change" current={sort} pathname={pathname} searchParams={search} align="right" />

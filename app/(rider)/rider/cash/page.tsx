@@ -8,7 +8,7 @@ import { auth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { daysAgo } from "@/lib/outlet-products";
 import { pageSlice } from "@/lib/validation";
-import { EmptyRow, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
+import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { AdminPagination, FilterTabs } from "@/components/admin/admin-pagination";
 import { DailyBars, perDay } from "@/components/shared/charts";
 import { sheet } from "@/components/rider/delivery-bits";
@@ -24,7 +24,7 @@ const VIEWS: Record<string, { label: string; where: object }> = {
 };
 
 /**
- * Money collected at the door: what's still in hand (per nursery, to hand in
+ * Money collected at the door: what's still with them (per shop, to hand in
  * there), every collection with whether it's been handed in, and how the
  * last two weeks went.
  */
@@ -50,7 +50,7 @@ export default async function RiderCashPage(props: { searchParams: Promise<Recor
         createdAt: true,
         depositedAt: true,
         outlet: { select: { name: true } },
-        delivery: { select: { id: true, order: { select: { orderNumber: true } } } },
+        delivery: { select: { id: true, order: { select: { orderNumber: true, address: { select: { name: true } } } } } },
       },
       orderBy: { createdAt: "desc" },
       skip: at.skip,
@@ -68,25 +68,37 @@ export default async function RiderCashPage(props: { searchParams: Promise<Recor
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Cash" description="Money collected at the door. Hand cash in at the nursery; they confirm it here." />
+      <PageHeader title="Cash with you" description="Give it to the shop when you're back. They count it and it clears here." />
 
-      <section aria-label="Summary" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <StatTile
-          label="Cash in hand"
-          value={rupees(heldTotal)}
-          icon={<Banknote aria-hidden />}
-          tone={heldTotal > 0 ? "warning" : "default"}
-          hint={heldTotal > 0 ? "Hand this in at the nursery" : "Nothing to hand in"}
-        />
-        <StatTile label="Collected, 14 days" value={rupees(collected14)} icon={<QrCode aria-hidden />} hint={`${fortnight.length} collections`} />
-        <StatTile label="Delivered, 14 days" value={done.length} icon={<CheckCircle2 aria-hidden />} href="/rider/deliveries?view=done" />
-      </section>
-
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[24rem_minmax(0,1fr)]">
+        <div className="space-y-5">
+          <section aria-label="Cash with you" className="rounded-3xl bg-pn-marigold p-5 sm:p-6">
+            <p className="text-6xl leading-none font-extrabold tracking-[-0.03em] tabular-nums">{rupees(heldTotal)}</p>
+            <p className="mt-3 font-semibold">{held.length === 0 ? "Nothing to hand in" : `from ${held.length} ${held.length === 1 ? "delivery" : "deliveries"}`}</p>
+            {inHand.size > 0 && (
+              <ul className="mt-5 space-y-2 rounded-2xl bg-pn-gold-100 p-4 text-[0.9375rem]">
+                {[...inHand].map(([outlet, p]) => (
+                  <li key={outlet} className="flex items-center justify-between gap-3">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Store className="size-4 shrink-0" aria-hidden />
+                      <span className="truncate">Give to {outlet}</span>
+                    </span>
+                    <span className="font-bold tabular-nums">{rupees(p)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          {done.length > 0 && (
+            <Panel title="Your deliveries, last 14 days" description={`${done.length} delivered, ${rupees(collected14)} collected at the door.`} className="max-lg:hidden">
+              <DailyBars label="Deliveries" points={perDay(done.map((d) => ({ at: d.deliveredAt })), 14)} />
+            </Panel>
+          )}
+        </div>
         <section className={cn(sheet, "self-start")} aria-label="Collections">
-          <div className="space-y-3 border-b border-pn-neutral-200 p-4">
-            <h2 className="text-base font-semibold">Collections</h2>
-            <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] [&_a]:shrink-0 [&_nav]:flex-nowrap">
+          <div className="space-y-3 border-b border-pn-neutral-200 p-4 sm:px-5">
+            <h2 className="text-[1.0625rem] font-bold">Money from the door</h2>
+            <div className="overflow-x-auto [scrollbar-width:none] [&_a]:shrink-0 [&_nav]:flex-nowrap">
               <FilterTabs param="view" label="Collection type" active={viewKey} pathname="/rider/cash" searchParams={search} options={Object.entries(VIEWS).filter(([k]) => k).map(([value, v]) => ({ value, label: v.label }))} />
             </div>
           </div>
@@ -101,16 +113,16 @@ export default async function RiderCashPage(props: { searchParams: Promise<Recor
                       {c.mode === "UPI" ? <QrCode className="size-4" aria-hidden /> : <Banknote className="size-4" aria-hidden />}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block font-semibold">{c.delivery.order.orderNumber}</span>
+                      <span className="block truncate font-bold">{c.delivery.order.address?.name ?? c.delivery.order.orderNumber}</span>
                       <span className="block truncate text-xs text-pn-neutral-650">
-                        {shortDate(c.createdAt)} · {c.outlet.name}
+                        {c.delivery.order.orderNumber} · {shortDate(c.createdAt)}
                       </span>
                     </span>
                     <span className="shrink-0 text-right">
-                      <span className="block font-semibold tabular-nums">{rupees(paise(c.amount))}</span>
+                      <span className="block font-bold tabular-nums">{rupees(paise(c.amount))}</span>
                       <span className="inline-flex items-center gap-1 text-xs text-pn-neutral-650">
                         {c.mode === "UPI" ? (
-                          "UPI, paid in"
+                          "UPI, went to the shop"
                         ) : c.depositedAt ? (
                           <>
                             <CheckCircle2 className="size-3 text-pn-green-700" aria-hidden />
@@ -119,7 +131,7 @@ export default async function RiderCashPage(props: { searchParams: Promise<Recor
                         ) : (
                           <>
                             <Clock3 className="size-3 text-pn-warning-ink" aria-hidden />
-                            In hand
+                            With you
                           </>
                         )}
                       </span>
@@ -131,34 +143,6 @@ export default async function RiderCashPage(props: { searchParams: Promise<Recor
           )}
           <AdminPagination page={at.page} totalPages={at.pages(total)} total={total} pathname="/rider/cash" searchParams={search} noun={["collection", "collections"]} />
         </section>
-
-        <div className="space-y-5">
-          <Panel title="Hand in at" description={inHand.size ? "Cash still with you, by nursery." : "All cash handed in."}>
-            {inHand.size === 0 ? (
-              <p className="flex items-center gap-2 text-sm text-pn-neutral-650">
-                <CheckCircle2 className="size-4 text-pn-green-700" aria-hidden />
-                Nothing in hand.
-              </p>
-            ) : (
-              <ul className="space-y-2 text-sm">
-                {[...inHand].map(([outlet, p]) => (
-                  <li key={outlet} className="flex items-center justify-between gap-3">
-                    <span className="flex items-center gap-2">
-                      <Store className="size-4 text-pn-neutral-650" aria-hidden />
-                      {outlet}
-                    </span>
-                    <span className="font-semibold tabular-nums">{rupees(p)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
-          {done.length > 0 && (
-            <Panel title="Your deliveries, last 14 days">
-              <DailyBars label="Deliveries" points={perDay(done.map((d) => ({ at: d.deliveredAt })), 14)} />
-            </Panel>
-          )}
-        </div>
       </div>
     </div>
   );

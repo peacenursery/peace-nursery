@@ -10,10 +10,11 @@ import { Label } from "@/components/ui/label";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { recordCounterSale, voidCounterSale } from "@/lib/actions/counter-sales";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { ItemThumb } from "@/components/shared/item-thumb";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/lib/user-error";
 
-export type CounterItem = { variantId: string; label: string; sku: string; available: number; price: number };
+export type CounterItem = { variantId: string; label: string; sku: string; available: number; price: number; image: string | null; group: string };
 type Line = CounterItem & { quantity: number; unitPrice: string };
 
 const MODES = [
@@ -23,10 +24,14 @@ const MODES = [
   { value: "OTHER", label: "Other" },
 ] as const;
 
+/** Tiles before "Show all": enough to fill the screen. */
+const TILES = 24;
+
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 /**
- * The till: find an item by name or SKU, tap it in, set how many, record.
+ * The till: tap a tile (or find it by name or SKU), set how many, take the
+ * money. The bill sits beside the tiles, under them on a phone.
  * Every item comes off the shelf count the moment the sale is saved.
  *
  * ponytail: every stocked line is sent to the browser and filtered here;
@@ -57,11 +62,17 @@ export function CounterSaleForm({
   const router = useRouter();
   const findRef = useRef<HTMLInputElement>(null);
 
-  const matches = useMemo(() => {
+  const groups = useMemo(() => [...new Set(items.map((i) => i.group))].sort(), [items]);
+  const [group, setGroup] = useState("");
+  const [all, setAll] = useState(false);
+  const found = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return [];
-    return items.filter((i) => i.label.toLowerCase().includes(q) || i.sku.toLowerCase().includes(q)).slice(0, 8);
-  }, [items, query]);
+    return items
+      .filter((i) => (!group || i.group === group) && (!q || i.label.toLowerCase().includes(q) || i.sku.toLowerCase().includes(q)))
+      .sort((a, b) => Number(b.available > 0) - Number(a.available > 0));
+  }, [items, query, group]);
+  const shown = all ? found : found.slice(0, TILES);
+  const units = lines.reduce((n, l) => n + l.quantity, 0);
 
   function add(item: CounterItem) {
     setLines((ls) => {
@@ -70,7 +81,6 @@ export function CounterSaleForm({
       return ls.map((l, i) => (i === at ? { ...l, quantity: Math.min(l.quantity + 1, l.available) } : l));
     });
     setQuery("");
-    findRef.current?.focus();
   }
 
   const setLine = (id: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.variantId === id ? { ...l, ...patch } : l)));
@@ -105,141 +115,159 @@ export function CounterSaleForm({
   }
 
   return (
-    <div className="grid grid-cols-1 gap-0 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="min-w-0 space-y-4 p-5">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_23rem]">
+      <div className={cn("min-w-0 space-y-3", cart && "max-lg:order-last")}>
         <div className="relative">
           <Label htmlFor="counter-find" className="sr-only">
             Find an item
           </Label>
-          <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
             id="counter-find"
             ref={findRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && matches[0]) {
+              if (e.key === "Enter" && query.trim() && found[0]) {
                 e.preventDefault();
-                if (matches[0].available > 0) add(matches[0]);
+                if (found[0].available > 0) add(found[0]);
               }
             }}
             placeholder="Type a plant, pot or SKU, then Enter"
-            className="h-11 pl-9 md:pl-9"
+            className="h-12 rounded-2xl bg-pn-ivory pl-10 md:h-12 md:pl-10"
             autoComplete="off"
           />
-          {matches.length > 0 && (
-            <ul className="absolute inset-x-0 top-full z-20 mt-1 max-h-80 overflow-auto rounded-xl border bg-popover p-1 shadow-lg" role="listbox">
-              {matches.map((m) => (
-                <li key={m.variantId}>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={false}
-                    disabled={m.available <= 0}
-                    onClick={() => add(m)}
-                    className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-pn-sage-100 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">{m.label}</span>
-                      <span className="font-mono text-xs text-muted-foreground">{m.sku}</span>
-                    </span>
-                    <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-                      {rupees(m.price)}
-                      <br />
-                      {m.available > 0 ? `${m.available} on shelf` : "Out of stock"}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
-
-        {lines.length === 0 ? (
-          <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-            Nothing added yet. Find what was sold above; each item comes off your shelf count when you record the sale.
-          </p>
-        ) : (
-          <div className="overflow-x-auto rounded-xl border">
-            {/* Each item is a small block on a phone, so its price is never off screen. */}
-            <table className="block w-full text-sm sm:table sm:min-w-[36rem]">
-              <thead className="hidden bg-pn-neutral-50 text-left sm:table-header-group text-xs text-pn-neutral-650">
-                <tr>
-                  <th className="px-3 py-2 font-medium">Item</th>
-                  <th className="px-3 py-2 font-medium">How many</th>
-                  <th className="px-3 py-2 font-medium">Price each</th>
-                  <th className="px-3 py-2 text-right font-medium">Amount</th>
-                  <th className="w-10" />
-                </tr>
-              </thead>
-              <tbody className="block divide-y sm:table-row-group">
-                {lines.map((l) => (
-                  <tr key={l.variantId} className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 p-3 sm:table-row">
-                    <td className="col-span-2 max-sm:p-0! sm:px-3 sm:py-2">
-                      <p className="font-medium">{l.label}</p>
-                      <p className={cn("text-xs", l.quantity > l.available ? "font-medium text-destructive" : "text-muted-foreground")}>
-                        {l.available} on shelf{l.quantity > l.available ? " — not enough" : ""}
-                      </p>
-                    </td>
-                    <td className="max-sm:p-0! sm:px-3 sm:py-2">
-                      <div className="inline-flex items-center rounded-lg border">
-                        <button
-                          type="button"
-                          aria-label={`One fewer ${l.label}`}
-                          className="grid size-9 place-items-center hover:bg-pn-sage-100"
-                          onClick={() => setLine(l.variantId, { quantity: Math.max(1, l.quantity - 1) })}
-                        >
-                          <Minus className="size-3.5" aria-hidden />
-                        </button>
-                        <input
-                          aria-label={`How many ${l.label}`}
-                          inputMode="numeric"
-                          value={l.quantity}
-                          onChange={(e) => setLine(l.variantId, { quantity: Math.max(1, Number(e.target.value.replace(/\D/g, "")) || 1) })}
-                          className="h-9 w-12 border-x bg-transparent text-center tabular-nums outline-none"
-                        />
-                        <button
-                          type="button"
-                          aria-label={`One more ${l.label}`}
-                          className="grid size-9 place-items-center hover:bg-pn-sage-100"
-                          onClick={() => setLine(l.variantId, { quantity: l.quantity + 1 })}
-                        >
-                          <Plus className="size-3.5" aria-hidden />
-                        </button>
-                      </div>
-                    </td>
-                    <td className="max-sm:p-0! sm:px-3 sm:py-2">
-                      <Input
-                        aria-label={`Price each, ${l.label}`}
-                        inputMode="decimal"
-                        value={l.unitPrice}
-                        onChange={(e) => setLine(l.variantId, { unitPrice: e.target.value.replace(/[^\d.]/g, "") })}
-                        className="h-9 w-24"
-                      />
-                    </td>
-                    <td className="text-right tabular-nums max-sm:p-0! sm:px-3 sm:py-2">{rupees(l.quantity * (Number(l.unitPrice) || 0))}</td>
-                    <td className="col-start-3 row-start-1 justify-self-end max-sm:p-0! sm:px-1 sm:py-2">
-                      <button
-                        type="button"
-                        aria-label={`Remove ${l.label}`}
-                        className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-pn-sage-100 hover:text-foreground"
-                        onClick={() => setLines((ls) => ls.filter((x) => x.variantId !== l.variantId))}
-                      >
-                        <X className="size-4" aria-hidden />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {groups.length > 1 && (
+          <div role="group" aria-label="Kind" className="flex gap-2 max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-4 max-sm:[scrollbar-width:none] sm:flex-wrap">
+            {["", ...groups].map((g) => (
+              <button
+                key={g || "all"}
+                type="button"
+                aria-pressed={group === g}
+                onClick={() => setGroup(g)}
+                className={cn(
+                  "h-11 shrink-0 rounded-full border px-4 text-sm transition-colors",
+                  group === g ? "border-primary bg-primary font-bold text-primary-foreground" : "border-pn-neutral-300 bg-pn-ivory font-semibold hover:border-pn-sage-400"
+                )}
+              >
+                {g || "All"}
+              </button>
+            ))}
           </div>
+        )}
+        {found.length === 0 && <p className="rounded-3xl bg-pn-ivory px-5 py-10 text-center text-sm text-pn-neutral-650">Nothing matches that.</p>}
+        <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
+          {shown.map((m) => {
+            const inBill = lines.find((l) => l.variantId === m.variantId)?.quantity ?? 0;
+            const [name, size] = m.label.split(" — ");
+            return (
+              <li key={m.variantId}>
+                <button
+                  type="button"
+                  disabled={m.available <= 0}
+                  onClick={() => add(m)}
+                  aria-label={`Add ${name}, ${size}, ${rupees(m.price)}${inBill ? `. ${inBill} on the bill` : ""}`}
+                  className={cn(
+                    "flex h-full w-full flex-col gap-2 rounded-3xl bg-pn-ivory p-2.5 text-left transition-shadow hover:shadow-pn-sm disabled:cursor-not-allowed disabled:opacity-55",
+                    inBill > 0 && "ring-2 ring-primary"
+                  )}
+                >
+                  <span className="relative w-full">
+                    <ItemThumb src={m.image} className="aspect-[4/3] size-auto! w-full! rounded-2xl" sizes="(min-width: 1280px) 200px, 45vw" />
+                    {inBill > 0 && <span className="absolute top-2 right-2 grid h-7 min-w-7 place-items-center rounded-full bg-primary px-2 text-sm font-bold text-primary-foreground">{inBill}</span>}
+                  </span>
+                  <span className="line-clamp-2 flex-1 px-1 text-sm leading-snug font-bold">{name}</span>
+                  <span className="flex items-baseline justify-between gap-2 px-1 pb-1">
+                    <span className="truncate text-xs text-pn-neutral-650">{m.available > 0 ? `${size} · ${m.available}` : "Sold out"}</span>
+                    <span className="shrink-0 font-extrabold tracking-tight tabular-nums">{rupees(m.price)}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {found.length > shown.length && (
+          <Button variant="outline" className="h-11 w-full rounded-[0.875rem] bg-pn-ivory font-bold" onClick={() => setAll(true)}>
+            Show all {found.length}
+          </Button>
+        )}
+        {lines.length > 0 && (
+          <a href="#counter-bill" className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-10 flex h-13 items-center justify-between rounded-2xl bg-pn-green-900 px-5 font-bold text-pn-neutral-0 shadow-pn-sm md:bottom-4 lg:hidden">
+            <span>
+              {units} item{units === 1 ? "" : "s"} · {rupees(total)}
+            </span>
+            See the bill
+          </a>
         )}
       </div>
 
-      <div className="space-y-4 border-t bg-pn-neutral-50/60 p-5 lg:border-t-0 lg:border-l">
+      <div id="counter-bill" className="scroll-mt-20 space-y-4 rounded-3xl bg-pn-ivory p-5 shadow-pn-xs lg:sticky lg:top-20">
+        <h3 className="text-[1.0625rem] font-bold">The bill</h3>
+        {lines.length === 0 ? (
+          <p className="text-sm text-pn-neutral-650">Nothing on it yet. Tap what they&apos;re buying.</p>
+        ) : (
+          <ul className="divide-y divide-pn-neutral-200">
+            {lines.map((l) => {
+              const [name, size] = l.label.split(" — ");
+              const over = l.quantity > l.available;
+              return (
+                <li key={l.variantId} className="space-y-2 py-3 first:pt-0">
+                  <div className="flex items-start gap-3">
+                    <ItemThumb src={l.image} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold">{name}</p>
+                      <p className={cn("text-xs", over ? "font-semibold text-destructive" : "text-pn-neutral-650")}>{over ? `Only ${l.available} on the shelf` : size}</p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${l.label}`}
+                      className="-mt-1 -mr-2 grid size-10 place-items-center rounded-xl text-pn-neutral-650 hover:bg-pn-sage-100 hover:text-foreground"
+                      onClick={() => setLines((ls) => ls.filter((x) => x.variantId !== l.variantId))}
+                    >
+                      <X className="size-4" aria-hidden />
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="inline-flex items-center rounded-xl bg-pn-cream">
+                      <button type="button" aria-label={`One fewer ${l.label}`} className="grid size-11 place-items-center rounded-xl hover:bg-pn-sage-100" onClick={() => setLine(l.variantId, { quantity: Math.max(1, l.quantity - 1) })}>
+                        <Minus className="size-4" aria-hidden />
+                      </button>
+                      <input
+                        aria-label={`How many ${l.label}`}
+                        inputMode="numeric"
+                        value={l.quantity}
+                        onChange={(e) => setLine(l.variantId, { quantity: Math.max(1, Number(e.target.value.replace(/\D/g, "")) || 1) })}
+                        className="h-11 w-9 bg-transparent text-center font-bold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      />
+                      <button type="button" aria-label={`One more ${l.label}`} className="grid size-11 place-items-center rounded-xl hover:bg-pn-sage-100" onClick={() => setLine(l.variantId, { quantity: l.quantity + 1 })}>
+                        <Plus className="size-4" aria-hidden />
+                      </button>
+                    </div>
+                    <span className="text-sm text-pn-neutral-650">× ₹</span>
+                    <Input
+                      aria-label={`Price each, ${l.label}`}
+                      inputMode="decimal"
+                      value={l.unitPrice}
+                      onChange={(e) => setLine(l.variantId, { unitPrice: e.target.value.replace(/[^\d.]/g, "") })}
+                      className="h-11 w-20 md:h-11"
+                    />
+                    <span className="ml-auto font-bold tabular-nums">{rupees(l.quantity * (Number(l.unitPrice) || 0))}</span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div className="flex items-baseline justify-between border-t border-pn-neutral-200 pt-4">
+          <span className="text-sm font-semibold">
+            {units} item{units === 1 ? "" : "s"} to pay
+          </span>
+          <span className="text-4xl font-extrabold tracking-[-0.03em] tabular-nums">{rupees(total)}</span>
+        </div>
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Paid by</legend>
-          <div className="grid grid-cols-4 gap-1 rounded-xl border bg-background p-1">
+          <div className="grid grid-cols-4 gap-1 rounded-2xl bg-pn-cream p-1">
             {MODES.map((m) => (
               <button
                 key={m.value}
@@ -247,8 +275,8 @@ export function CounterSaleForm({
                 aria-pressed={mode === m.value}
                 onClick={() => setMode(m.value)}
                 className={cn(
-                  "h-9 rounded-lg text-sm transition-colors",
-                  mode === m.value ? "bg-primary font-semibold text-primary-foreground" : "hover:bg-pn-sage-100"
+                  "h-11 rounded-xl text-sm transition-colors",
+                  mode === m.value ? "bg-primary font-bold text-primary-foreground" : "font-semibold hover:bg-pn-sage-100"
                 )}
               >
                 {m.label}
@@ -256,8 +284,11 @@ export function CounterSaleForm({
             ))}
           </div>
         </fieldset>
+        <details className="group">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-pn-green-700 underline-offset-4 hover:underline">Customer and note (optional)</summary>
+          <div className="space-y-3 pt-2">
         <div className="space-y-1.5">
-          <Label htmlFor="counter-name">Customer (optional)</Label>
+          <Label htmlFor="counter-name">Customer </Label>
           <Input id="counter-name" value={customerName} maxLength={120} onChange={(e) => setCustomerName(e.target.value)} placeholder="Name" />
           <Input
             aria-label="Customer phone (optional)"
@@ -269,18 +300,14 @@ export function CounterSaleForm({
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="counter-note">Note (optional)</Label>
+          <Label htmlFor="counter-note">Note </Label>
           <Input id="counter-note" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="e.g. bulk order for a school" />
         </div>
-        <div className="flex items-baseline justify-between border-t pt-4">
-          <span className="text-sm text-muted-foreground">
-            {lines.reduce((n, l) => n + l.quantity, 0)} item{lines.reduce((n, l) => n + l.quantity, 0) === 1 ? "" : "s"}
-          </span>
-          <span className="text-2xl font-bold tabular-nums">{rupees(total)}</span>
-        </div>
-        <Button className="h-11 w-full" onClick={submit} disabled={pending || lines.length === 0} aria-busy={pending}>
+          </div>
+        </details>
+        <Button className="h-14 w-full rounded-[0.875rem] bg-pn-marigold text-base font-bold text-pn-charcoal hover:bg-pn-gold-500" onClick={submit} disabled={pending || lines.length === 0} aria-busy={pending}>
           <ButtonSpinner pending={pending} />
-          {total > 0 ? `Record ${rupees(total)} sale` : "Record sale"}
+          {total > 0 ? `Take ${rupees(total)} and finish` : "Take the money and finish"}
         </Button>
       </div>
     </div>

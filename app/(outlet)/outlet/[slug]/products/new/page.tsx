@@ -16,7 +16,7 @@ export default async function NewOutletProductPage(props: { params: Promise<{ sl
     <>
       <PageHeader
         title="New product"
-        back={{ href: `/outlet/${slug}/products`, label: "My products" }}
+        back={{ href: `/outlet/${slug}/products`, label: "Products" }}
         description="Customers see it under your nursery's name once our catalogue team approves it."
       />
       <OutletProductForm

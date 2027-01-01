@@ -62,7 +62,7 @@ export default async function ReturnsPage(props: PageProps<"/admin/returns">) {
     <>
       <PageHeader
         title="Complaints"
-        description="Problems reported with a delivered parcel, inside the return window. The outlet sees them too. Outlet at fault counts against its quality score; a partner is charged back."
+        description="Problems reported with a delivered parcel, inside the return window. The shop sees them too. Shop at fault counts against its quality score; a partner is charged back."
       />
 
       <Panel bodyClassName="p-0">
@@ -161,7 +161,7 @@ export default async function ReturnsPage(props: PageProps<"/admin/returns">) {
                           <span className="mt-1 block text-xs text-muted-foreground">
                             {RESOLUTION_LABELS[req.resolution]}
                             {req.refundAmount && ` ₹${Number(req.refundAmount).toLocaleString("en-IN")}`}
-                            {req.outletAtFault && " · outlet at fault"}
+                            {req.outletAtFault && " · shop at fault"}
                             {req.recoveredAmount && ` · ₹${Number(req.recoveredAmount).toLocaleString("en-IN")} charged back`}
                           </span>
                         )}

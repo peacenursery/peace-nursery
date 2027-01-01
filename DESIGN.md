@@ -175,7 +175,7 @@ Palette is **locked**: botanical greens on cream, with a sliver of marigold sun.
 - **Marigold** (#F2AD35) with **Gold 100** (#FFF0C9): the delivery-promise chip (Gold 100 ground, Marigold disc around the truck), star glyphs and rating meters, count and discount badges (nav counts, cart, chat), and the hover/current underline on text links. Always a surface, never ink on cream (1.78:1).
 
 ### Neutral
-- **Cream** (#F8F5ED): page canvas, staff sidebar ground, tinted table header row.
+- **Cream** (#F8F5ED): page canvas, tinted table header row.
 - **Ivory** (#FFFDF8): cards, panels, the staff work sheet, the seal disc.
 - **Charcoal** (#202722): ink. Shadows are tinted from it, never pure black.
 - **Neutral 200 / 300** (#EEEAE0 / #DDD8CC): hairlines and control borders. **Neutral 650** (#6E6A62): secondary text, the lightest text allowed.
@@ -207,13 +207,13 @@ Palette is **locked**: botanical greens on cream, with a sliver of marigold sun.
 
 **The Bare Heading Rule.** Nothing above a title: no eyebrow, no tracked-caps kicker, no marigold rule. Put the facet in the title.
 
-**The Sans At Work Rule.** Staff shells (`.pn-admin`) force Jakarta on every heading; display type stays on the storefront.
+**The One Serif At Work Rule.** In staff shells (`.pn-admin`) only the page title (h1) is Fraunces. Every other heading, label and number is Jakarta.
 
 ## Layout
 
 Storefront: centred container (1200px, wide 1440px), one vertical rhythm for every band (`--pn-section-y`), one heading-to-content gap (`--pn-heading-gap`). The hero bench sits inside the container: copy left (~55%), plant cluster right (~45%) with a vertical stack of three real counters on large screens; on phones the plants lead the panel and copy and counters follow. Product rows and the photo strip swipe sideways with snap on phones and sit side by side from md up.
 
-Staff: sidebar on the cream canvas (no border), work in an inset ivory sheet (12px margin, 20px radius, hairline ring, small shadow) from md up. 64px sticky top bar in a fixed order: menu trigger, page title, view-shop link, avatar + name, sign out. Dashboard: greeting line + date, a row of four stat tiles, then area chart (2/3) beside recent activity (1/3). Tables: 44px tinted header row, ~52px body rows, tabular numerals, sideways scroll inside the panel on phones.
+Staff: dark green sidebar (Green 900, no border) beside a cream page with ivory cards directly on it (24px radius, no outline). Sticky top bar: search or jump (Ctrl/Cmd+K), then the shop's name and "Taking orders" switch in the shop panel, the page customers see, and alerts. Home and Today open with what needs someone now, then today's money on a dark green card. Phones: the shop panel has bottom tabs with a raised marigold Counter button in the middle; tables drop columns before they scroll sideways.
 
 ## Elevation & Depth
 
@@ -256,10 +256,10 @@ Real reviews on ivory cards (28px radius, hairline): Sage 100 quote chip, Marigo
 A circular ivory seal with CMS words ("Grown in Hazaribagh · packed by hand ·") in tracked caps on a path around the logo mark, turning once a minute. Decorative and `aria-hidden`.
 
 ### Staff navigation
-Grouped `WorkNav`: search field (Ctrl/Cmd+K focuses, Enter opens first match), sentence-case group labels in Neutral 650, 40px items with 18px icons, Sage 100 hover, active item a filled Botanical Green pill with white semibold text. Count badges are Marigold pills (ivory on the active item). `SidebarBrand`: logo mark tile + "Peace Nursery" in Green 700.
+Grouped `WorkNav` on Green 900: sentence-case group labels, 40px items with 18px icons, and the current page as an ivory pill with dark text. Count badges are Marigold pills. `SidebarBrand`: logo mark tile + "Peace Nursery" in ivory. The account card at the bottom switches panels.
 
 ### Staff panels, tiles and tables
-- **Panel:** ivory, 20px radius, Neutral 200 ring, 20px padding, flush table bodies aligned to the title.
+- **Panel:** ivory, 24px radius, no outline, 20px padding, flush table bodies aligned to the title.
 - **StatTile:** Sage 100 icon chip (Warning tint when it needs someone) + label, large tabular value, hint line with an optional delta (arrow + success/danger ink).
 - **StatusPill:** functional tint + ink, inset 15% current-colour ring, icon always paired with the label.
 - **Pagination:** Previous / numbered pages / Next; current page a filled green 36px square, count of records beside it.
@@ -295,7 +295,7 @@ Grouped `WorkNav`: search field (Ctrl/Cmd+K focuses, Enter opens first match), s
 
 - **Persuade:** home, our-story, marketing bands.
 - **Operate:** shop, PDP, cart, checkout, account — same world, quieter chrome, task clarity first.
-- **Work:** `/admin`, `/outlet`, `/rider` — staff tools. Shared shell (`pn-admin pn-work`): sidebar on the cream canvas on desktop, inset ivory sheet, sans only, no nature accents or motion beyond state feedback. Density over decoration.
+- **Work:** `/admin`, `/outlet`, `/rider` — staff tools. Shared shell (`pn-admin pn-work`): dark green sidebar on desktop, ivory cards on the cream page, Fraunces page titles only, one marigold main action per page, no nature accents or motion beyond state feedback. Density over decoration.
 
 ## Location and delivery promise
 

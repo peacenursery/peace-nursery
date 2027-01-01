@@ -6,15 +6,16 @@ import type { Prisma } from "@/generated/prisma/client";
 import { outletCan, outletRiders, requireOutletPage } from "@/lib/outlet-guard";
 import { expireDeliveryDeadlines } from "@/lib/deliveries";
 import { daysAgo } from "@/lib/outlet-products";
-import { EmptyRow, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
+import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { ConfirmCashButton } from "@/components/outlet/confirm-cash-button";
 import { PrivateImageGallery } from "@/components/customer/private-image-gallery";
 import { AdminPagination, FilterTabs } from "@/components/admin/admin-pagination";
 import { SearchInput } from "@/components/admin/search-input";
-import { OUTLET_DELIVERY_INCLUDE } from "@/components/outlet/delivery-card";
+import { OUTLET_DELIVERY_INCLUDE } from "@/components/outlet/delivery-row";
+import { BoardCard } from "@/components/outlet/orders-board";
 import { BulkOrdersBar } from "@/components/outlet/bulk-orders-bar";
-import { OutletOrdersTable } from "@/components/outlet/orders-table";
+import { DeliveredTable } from "@/components/outlet/orders-table";
 import { readSort, SortableHead } from "@/components/admin/sortable-head";
 import { pageSlice, safeQueryString } from "@/lib/validation";
 
@@ -147,19 +148,8 @@ export default async function OutletOrdersPage(props: {
     <>
       <PageHeader
         title="Orders"
-        description="Accept each new order before its deadline, pack it, hand it to a delivery person. One you can't do goes to another nursery, so the customer still gets it."
+        description={`${nNew} to answer, ${nPack} to pack or send, ${nOut} on the way. ${doneThisWeek} delivered this week.`}
       />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="New, to accept" value={nNew} tone={nNew ? "warning" : "default"} href={`${pathname}?view=new`} />
-        <StatTile label="To pack" value={nPack} href={`${pathname}?view=pack`} />
-        <StatTile label="Delivered this week" value={doneThisWeek} href={`${pathname}?view=done`} />
-        <StatTile
-          label="Cash with delivery people"
-          value={`₹${cashTotal.toLocaleString("en-IN")}`}
-          hint={cash.length ? "Confirm below once counted" : "All handed in"}
-          tone={cash.length ? "warning" : "default"}
-        />
-      </div>
 
       {cash.length > 0 && (
         <Panel
@@ -181,8 +171,7 @@ export default async function OutletOrdersPage(props: {
         </Panel>
       )}
 
-      <Panel bodyClassName="p-0">
-        <div className="space-y-3 border-b px-5 py-4">
+      <div className="space-y-3">
           {view !== "complaints" && <SearchInput placeholder="Order number, customer name or phone" label="Search orders" />}
           <FilterTabs
             param="view"
@@ -191,7 +180,7 @@ export default async function OutletOrdersPage(props: {
             options={[
               { value: "new", label: "New", count: nNew },
               { value: "pack", label: "To pack", count: nPack },
-              { value: "out", label: "Out for delivery", count: nOut },
+              { value: "out", label: "On the way", count: nOut },
               { value: "done", label: "Delivered", count: nDone },
               { value: "complaints", label: "Complaints", count: nComplaints },
             ]}
@@ -201,8 +190,8 @@ export default async function OutletOrdersPage(props: {
           />
         </div>
 
-        {view === "complaints" ? (
-          <>
+      {view === "complaints" ? (
+          <Panel bodyClassName="p-0">
             {complaints.length === 0 ? (
               <EmptyRow message="No complaints" hint="Good. Customers' reports about your deliveries in the last 60 days show up here." />
             ) : (
@@ -226,7 +215,7 @@ export default async function OutletOrdersPage(props: {
                     {c.resolution && (
                       <p className="text-muted-foreground">
                         Decided: {c.resolution.toLowerCase()}
-                        {c.outletAtFault ? ", your outlet at fault" : ""}
+                        {c.outletAtFault ? ", your shop at fault" : ""}
                         {c.adminNotes ? `. ${c.adminNotes}` : ""}
                       </p>
                     )}
@@ -235,40 +224,48 @@ export default async function OutletOrdersPage(props: {
               </ul>
             )}
             <AdminPagination page={at.page} totalPages={at.pages(total)} total={total} pathname={pathname} searchParams={search} noun={["complaint", "complaints"]} />
-          </>
-        ) : (
-          <>
-            {bulkSteps.length > 0 && <BulkOrdersBar slug={slug} steps={[...bulkSteps]} riders={riderOptions} />}
+          </Panel>
+        ) : view === "done" ? (
+          <Panel bodyClassName="p-0">
             {deliveries.length === 0 ? (
-              <EmptyRow
-                message={q ? "No order matches that" : view === "" ? "Nothing needs you right now" : "Nothing here"}
-                hint={view === "" && !q ? "New orders show up here with the time you have to answer them." : undefined}
-              />
+              <EmptyRow message={q ? "No order matches that" : "Nothing delivered yet"} />
             ) : (
-              <OutletOrdersTable
+              <DeliveredTable
                 deliveries={deliveries}
                 slug={slug}
                 riders={riderOptions}
-                canAccept={canAccept}
-                canUpdate={canUpdate}
-                done={view === "done"}
-                selectable={bulkSteps.length > 0}
                 heads={{
-                  order: <SortableHead label="Order" sortKey="order" current={sort} pathname={pathname} searchParams={search} className={bulkSteps.length ? undefined : "pl-5"} />,
-                  due:
-                    view === "done" ? (
-                      <SortableHead label="Delivered" sortKey="placed" current={sort} pathname={pathname} searchParams={search} />
-                    ) : (
-                      <SortableHead label="Due" sortKey="due" current={sort} pathname={pathname} searchParams={search} />
-                    ),
-                  status: <SortableHead label="Status" sortKey="status" current={sort} pathname={pathname} searchParams={search} />,
+                  order: <SortableHead label="Order" sortKey="order" current={sort} pathname={pathname} searchParams={search} className="pl-5" />,
+                  due: <SortableHead label="Delivered" sortKey="placed" current={sort} pathname={pathname} searchParams={search} />,
                 }}
               />
             )}
             <AdminPagination page={at.page} totalPages={at.pages(total)} total={total} pathname={pathname} searchParams={search} noun={["order", "orders"]} />
+          </Panel>
+        ) : (
+          <>
+            {bulkSteps.length > 0 && <BulkOrdersBar slug={slug} steps={[...bulkSteps]} riders={riderOptions} />}
+            {deliveries.length === 0 ? (
+              <Panel bodyClassName="p-0">
+                <EmptyRow
+                  message={q ? "No order matches that" : view === "" ? "Nothing needs you right now" : "Nothing here"}
+                  hint={view === "" && !q ? "New orders show up here with the time you have to answer them." : undefined}
+                />
+              </Panel>
+            ) : (
+              <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {deliveries.map((d) => (
+                  <BoardCard key={d.id} d={d} slug={slug} riders={riderOptions} canAccept={canAccept} canUpdate={canUpdate} selectable={bulkSteps.length > 0} />
+                ))}
+              </ul>
+            )}
+            {at.pages(total) > 1 && (
+              <Panel bodyClassName="p-0">
+                <AdminPagination page={at.page} totalPages={at.pages(total)} total={total} pathname={pathname} searchParams={search} noun={["order", "orders"]} />
+              </Panel>
+            )}
           </>
         )}
-      </Panel>
     </>
   );
 }

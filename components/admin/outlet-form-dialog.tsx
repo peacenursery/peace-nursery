@@ -89,10 +89,10 @@ export function OutletFormDialog({ outlet }: { outlet?: EditableOutlet }) {
     };
     if (outlet) {
       await updateOutlet(outlet.id, data);
-      return "Outlet updated";
+      return "Shop updated";
     }
     await createOutlet(data);
-    return "Outlet added. Add a delivery area next.";
+    return "Shop added. Add a delivery area next.";
   }
 
   const text = (key: keyof OutletInput, label: string, props: React.ComponentProps<typeof Input> = {}) => (
@@ -116,17 +116,17 @@ export function OutletFormDialog({ outlet }: { outlet?: EditableOutlet }) {
           ) : (
             <>
               <Plus data-icon="inline-start" />
-              Add outlet
+              Add shop
             </>
           )}
         </Button>
       }
-      title={editing ? `Edit ${outlet?.name}` : "Add outlet"}
-      description="An outlet holds stock and delivers. Only Peace Nursery's own outlets can ship by courier."
+      title={editing ? `Edit ${outlet?.name}` : "Add shop"}
+      description="A shop holds stock and delivers. Only Peace Nursery's own shops can ship by courier."
       dirty={dirty}
       reset={reset}
       save={save}
-      label={closing ? (form.status === "SUSPENDED" ? "Save and suspend this outlet" : "Save and reject this outlet") : editing ? "Save changes" : "Add outlet"}
+      label={closing ? (form.status === "SUSPENDED" ? "Save and suspend this shop" : "Save and reject this shop") : editing ? "Save changes" : "Add shop"}
       destructive={closing}
     >
       <div className="grid gap-4 sm:grid-cols-2">
@@ -191,7 +191,7 @@ export function OutletFormDialog({ outlet }: { outlet?: EditableOutlet }) {
             </SelectContent>
           </Select>
           <p className="text-xs text-muted-foreground">
-            Only active outlets appear to customers.
+            Only active shops appear to customers.
           </p>
         </div>
       </div>

@@ -65,14 +65,14 @@ export default async function OutletsPage(props: PageProps<"/admin/outlets">) {
   return (
     <>
       <PageHeader
-        title="Outlets"
-        description="Every nursery that holds stock and delivers: Peace Nursery's own and partners."
+        title="Shops"
+        description="Every shop that holds stock and delivers: your own and partners."
         actions={<OutletFormDialog />}
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatTile label="Live" value={statusCount("ACTIVE")} hint="Taking orders" />
-        <StatTile label="Own nurseries" value={typeCount("OWN")} />
+        <StatTile label="Your own" value={typeCount("OWN")} />
         <StatTile label="Partners" value={typeCount("PARTNER")} />
         <StatTile
           label="Applications"
@@ -85,12 +85,12 @@ export default async function OutletsPage(props: PageProps<"/admin/outlets">) {
 
       <Panel bodyClassName="p-0">
         <div className="space-y-3 border-b border-border px-5 py-4">
-          <SearchInput placeholder="Outlet name or city…" label="Search outlets" />
+          <SearchInput placeholder="Shop name or city…" label="Search shops" />
           <div className="flex items-baseline gap-3">
             <span className="w-12 shrink-0 text-xs text-muted-foreground">Type</span>
             <FilterTabs
               param="type"
-              label="Filter by outlet type"
+              label="Filter by shop type"
               options={[
                 { value: "OWN", label: "Own", count: typeCount("OWN") },
                 { value: "PARTNER", label: "Partner", count: typeCount("PARTNER") },
@@ -114,18 +114,18 @@ export default async function OutletsPage(props: PageProps<"/admin/outlets">) {
         </div>
         {outlets.length === 0 ? (
           !anyOutlets ? (
-            <EmptyRow message="No outlets yet" hint="Add Peace Nursery's own nursery first." />
+            <EmptyRow message="No shops yet" hint="Add Peace Nursery's own nursery first." />
           ) : (
-            <EmptyRow message="No outlets match that" hint="Clear the search or filters to see them all." />
+            <EmptyRow message="No shops match that" hint="Clear the search or filters to see them all." />
           )
         ) : (
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Outlet</TableHead>
+                  <TableHead>Shop</TableHead>
                   <TableHead className="hidden md:table-cell">Type</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead className="hidden sm:table-cell">Status</TableHead>
                   <TableHead className="hidden md:table-cell">City</TableHead>
                   <TableHead className="hidden md:table-cell">Delivers</TableHead>
                   <TableHead className="hidden text-right md:table-cell">Stock lines</TableHead>
@@ -136,13 +136,14 @@ export default async function OutletsPage(props: PageProps<"/admin/outlets">) {
               <TableBody>
                 {outlets.map((outlet) => (
                   <TableRow key={outlet.id}>
-                    <TableCell className="min-w-44 font-medium whitespace-normal">
+                    <TableCell className="min-w-36 font-medium whitespace-normal">
                       <Link href={`/admin/outlets/${outlet.id}`} className="hover:underline">
                         {outlet.name}
                       </Link>
                       <span className="block text-xs font-normal text-muted-foreground md:hidden">
                         {outlet.type === "OWN" ? "Own" : "Partner"} · {outlet.city}
                       </span>
+                      <StatusPill className="mt-1 flex w-fit sm:hidden" status={outlet.status} />
                     </TableCell>
                     <TableCell className="hidden md:table-cell">
                       <StatusPill
@@ -151,7 +152,7 @@ export default async function OutletsPage(props: PageProps<"/admin/outlets">) {
                         label={outlet.type === "OWN" ? "Own" : "Partner"}
                       />
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden sm:table-cell">
                       <StatusPill status={outlet.status} />
                     </TableCell>
                     <TableCell className="hidden md:table-cell">{outlet.city}</TableCell>
@@ -184,7 +185,7 @@ export default async function OutletsPage(props: PageProps<"/admin/outlets">) {
           total={total}
           pathname="/admin/outlets"
           searchParams={searchParams}
-          noun={["outlet", "outlets"]}
+          noun={["shop", "shops"]}
         />
       </Panel>
     </>

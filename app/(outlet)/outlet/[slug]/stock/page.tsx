@@ -82,7 +82,7 @@ export default async function OutletStockPage(props: {
     <>
       <PageHeader
         title="Stock"
-        description="Count everything on the shelf, including plants packed or waiting for paid orders: we keep those aside and sell the rest. Lines nobody has counted for three days are flagged. Choose which products you take cash on delivery for: one switched off means an order with it must be paid online."
+        description="Count everything on the shelf, packed orders too: we keep those aside and sell the rest. Switch COD off for anything that must be paid online."
         actions={
           <>
             <Button variant="outline" size="sm" asChild>

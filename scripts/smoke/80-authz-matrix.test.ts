@@ -59,7 +59,6 @@ const EMPTY = [{}];
  */
 const ADMIN_GUARDED: Array<[string, string, unknown[]]> = [
   ["lib/actions/analytics.ts", "getOrderAnalytics", NONE],
-  ["lib/actions/analytics.ts", "getProductAnalytics", NONE],
   ["lib/actions/analytics.ts", "getCouponAnalytics", NONE],
   ["lib/actions/analytics.ts", "getRevenueByDay", NONE],
   ["lib/actions/analytics.ts", "getSearchAnalytics", NONE],
@@ -115,7 +114,6 @@ const ADMIN_GUARDED: Array<[string, string, unknown[]]> = [
 
   ["lib/actions/orders.ts", "getOrders", EMPTY],
   ["lib/actions/orders.ts", "getOrderCount", NONE],
-  ["lib/actions/orders.ts", "getRecentOrders", NONE],
   ["lib/actions/orders.ts", "getOrderById", ID],
   ["lib/actions/orders.ts", "updateOrderStatus", [BOGUS_ID, "DELIVERED"]],
 

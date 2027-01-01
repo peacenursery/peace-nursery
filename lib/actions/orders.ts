@@ -101,7 +101,7 @@ export async function getOrders(
       where,
       include: {
         user: { select: { id: true, name: true, email: true, image: true } },
-        items: { include: { variant: true } },
+        items: { include: { variant: { include: { product: { select: { media: { where: { isPrimary: true }, take: 1, select: { url: true } } } } } } } },
         payments: true,
         // Who is sending each part, and how far along: the list's Outlet column.
         deliveries: {
@@ -641,21 +641,5 @@ export async function cancelMyDelivery(orderId: string, deliveryId: string, reas
   const done = await cancelDelivery(id, `You cancelled it (${parsed.reason})`, session.user.id, paid, SELF_CANCELLABLE_DELIVERY_STATUSES);
   if (!done) throw new UserError("The nursery has started packing this one, so it can't be cancelled");
   invalidateOrders(parsed.orderId);
-}
-
-export async function getRecentOrders(limit = 5) {
-  await requirePermission("order", "read");
-  const take = Math.min(
-    Math.max(1, typeof limit === "number" && Number.isFinite(limit) ? Math.trunc(limit) : 5),
-    50
-  );
-  return prisma.order.findMany({
-    include: {
-      user: { select: { id: true, name: true, email: true } },
-      _count: { select: { items: true } },
-    },
-    orderBy: { createdAt: "desc" },
-    take,
-  });
 }
 

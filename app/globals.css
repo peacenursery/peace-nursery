@@ -181,14 +181,14 @@
   --chart-5: #b87a12;
 
   /* Sidebar */
-  --sidebar: var(--pn-ivory);
-  --sidebar-foreground: var(--pn-charcoal);
-  --sidebar-primary: var(--pn-botanical-green);
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: var(--pn-sage-100);
-  --sidebar-accent-foreground: var(--pn-charcoal);
-  --sidebar-border: var(--pn-neutral-300);
-  --sidebar-ring: var(--pn-botanical-green);
+  --sidebar: var(--pn-green-900);
+  --sidebar-foreground: var(--pn-green-100);
+  --sidebar-primary: var(--pn-ivory);
+  --sidebar-primary-foreground: var(--pn-green-900);
+  --sidebar-accent: var(--pn-green-800);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: var(--pn-green-800);
+  --sidebar-ring: var(--pn-marigold);
 
   /* ---------------------------------------------------------
      LAYOUT / SHAPE / MOTION
@@ -639,10 +639,10 @@
     letter-spacing: -0.01em;
   }
 
-  /* Guide §3: display type never touches admin. The heading rule above is a
-     global element selector; `.pn-admin` opts the subtree back to Jakarta.
-     Storefront previews inside the admin (`.pn-storefront`) keep shop type. */
-  .pn-admin :is(h1, h2, h3, h4, h5, h6):not(.pn-storefront *),
+  /* Guide §3: in staff tools only the page title (h1) wears the display face;
+     every other heading goes back to Jakarta. Storefront previews inside the
+     admin (`.pn-storefront`) keep shop type. */
+  .pn-admin :is(h2, h3, h4, h5, h6):not(.pn-storefront *),
   .pn-admin .font-display:not(.pn-storefront *) {
     font-family: var(--font-sans);
     font-variation-settings: normal;
@@ -661,22 +661,32 @@
   }
 }
 
+@keyframes pn-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes pn-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
 /* ---------------------------------------------------------
    STAFF WORK SURFACES (admin, outlet, rider)
-   The menu sits on the cream canvas; the work sits on one inset ivory
-   sheet. Tables everywhere share one header tint, row height and hover so
-   every list reads the same without each page restyling its markup.
+   A forest-green menu beside a cream page of ivory cards. Tables everywhere
+   share one header, row height and hover so every list reads the same
+   without each page restyling its markup.
    --------------------------------------------------------- */
 
 @layer components {
-  .pn-work-sheet {
-    background: var(--pn-ivory);
+  .pn-sidebar :focus-visible {
+    outline-color: var(--pn-marigold);
   }
   .pn-work table {
     font-variant-numeric: tabular-nums;
   }
   .pn-work table thead tr {
-    background: var(--pn-cream);
     border-bottom: 1px solid var(--pn-neutral-200);
   }
   .pn-work table thead th {
@@ -710,6 +720,17 @@
     .pn-work .overflow-x-auto {
       scrollbar-width: thin;
       scrollbar-color: var(--pn-sage-500) transparent;
+    }
+  }
+  /* Chart bars grow in once; never for someone who turned motion off. */
+  @media (prefers-reduced-motion: no-preference) {
+    .pn-grow-y {
+      transform-origin: bottom;
+      animation: pn-grow-y 700ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    }
+    .pn-grow-x {
+      transform-origin: left;
+      animation: pn-grow-x 800ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
     }
   }
   .pn-work ::selection {

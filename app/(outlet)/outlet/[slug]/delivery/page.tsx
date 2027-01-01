@@ -58,7 +58,7 @@ export default async function OutletDeliveryPage(props: {
   return (
     <>
       <PageHeader
-        title="Delivery"
+        title="Delivery areas"
         description="Where your own delivery people deliver, and what you charge. Areas decide which customers see you, so new ones and changes wait for our approval. Fees are yours to set."
       />
 

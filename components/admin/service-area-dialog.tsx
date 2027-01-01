@@ -246,7 +246,7 @@ export function ServiceAreaDialog({
           <DialogDescription>
             {area
               ? `${area.name} · ${area.mode === "MANUAL" ? "hand-drawn" : area.mode === "RADIUS" ? "radius" : "pincodes only"} · ${area.h3Cells.length} cells`
-              : "Where this outlet delivers with its own delivery people."}
+              : "Where this shop delivers with its own delivery people."}
           </DialogDescription>
         </DialogHeader>
 

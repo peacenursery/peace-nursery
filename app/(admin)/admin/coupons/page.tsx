@@ -43,7 +43,7 @@ export default async function CouponsPage(props: PageProps<"/admin/coupons">) {
   return (
     <>
       <PageHeader
-        title="Coupons & gift cards"
+        title="Offers"
         description="A coupon takes money off an order. A gift card is money the shopper already has, spent at checkout."
         actions={
           <Button variant="outline" size="sm" asChild>

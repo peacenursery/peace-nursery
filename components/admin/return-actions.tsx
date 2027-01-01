@@ -112,7 +112,7 @@ export function ReturnActions({
       {resolution !== "REJECT" && (
         <label className="flex items-center gap-2 text-sm">
           <Checkbox checked={atFault} onCheckedChange={(checked: boolean) => setAtFault(checked)} />
-          The outlet was at fault{partner ? " (they're charged it back)" : ""}
+          The shop was at fault{partner ? " (they're charged it back)" : ""}
         </label>
       )}
       <div className="space-y-1.5">

@@ -8,7 +8,7 @@ import { loadRun } from "@/lib/rider-run";
 
 export const metadata: Metadata = { title: "Deliveries" };
 
-/** Every delivery this person has had: the same table as Today, on its own page. */
+/** Every delivery this person has had: open ones first. */
 export default async function RiderDeliveriesPage(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const session = await auth();
   const riderId = session!.user!.id!;
@@ -16,7 +16,7 @@ export default async function RiderDeliveriesPage(props: { searchParams: Promise
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Deliveries" description="Everything assigned to you. Filter by stage, place, payment or price." />
+      <PageHeader title="Deliveries" description="Everything given to you, in the order you ride it." />
       <DeliveriesTable riderId={riderId} search={search ?? {}} pathname="/rider/deliveries" run={run} />
     </div>
   );

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { AdminPagination, FilterTabs } from "@/components/admin/admin-pagination";
+import { ProductTabs } from "@/components/outlet/product-tabs";
 import { SearchInput } from "@/components/admin/search-input";
 import { SortableHead, readSort } from "@/components/admin/sortable-head";
 import { Thumb } from "@/components/admin/detail-blocks";
@@ -119,10 +120,10 @@ export default async function OutletProductsPage(props: {
   const anyProducts = [...counts.entries()].some(([s, n]) => s !== "ARCHIVED" && n > 0);
 
   const newProduct = outletCan(access, "outlet_product", "create") && (
-    <Button className="h-11 md:h-8" asChild>
+    <Button className="h-13 rounded-2xl bg-pn-marigold px-5! text-[0.9375rem] font-bold text-pn-charcoal hover:bg-pn-gold-500" asChild>
       <Link href={`/outlet/${slug}/products/new`}>
         <Plus data-icon="inline-start" />
-        New product
+        Add your own product
       </Link>
     </Button>
   );
@@ -131,10 +132,11 @@ export default async function OutletProductsPage(props: {
   return (
     <>
       <PageHeader
-        title="My products"
-        description="Plants and things only your nursery sells. Each one is checked by our catalogue team before customers see it; your price and stock are yours to change any time."
+        title="Products"
+        description="Things only your shop sells. Peace Nursery checks each one before customers see it. Price and stock are yours to change any time."
         actions={anyProducts && newProduct}
       />
+      <ProductTabs slug={slug} outletId={outletId} active="own" />
       <Panel bodyClassName="p-0">
         {anyProducts && (
           <div className="space-y-3 border-b border-border px-5 py-4">

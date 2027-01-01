@@ -30,7 +30,7 @@ export function PickupActions({
   status: string;
   canUpdate: boolean;
   canRefund: boolean;
-  /** In a table row: the next step only. */
+  /** On a card: the next step only, filling its width. */
   compact?: boolean;
 }) {
   const [open, setOpen] = useState<"hand" | "refund" | null>(null);
@@ -39,8 +39,8 @@ export function PickupActions({
   const [pending, start] = useTransition();
   const router = useRouter();
   if (!canUpdate || !["ACCEPTED", "PREPARING", "READY"].includes(status)) return null;
-  const size = compact ? ("sm" as const) : ("default" as const);
-  const tap = compact ? undefined : "h-11 md:h-9";
+  const size = compact ? ("lg" as const) : ("default" as const);
+  const tap = compact ? "flex-1 rounded-[0.875rem] font-bold" : "h-11 md:h-9";
   const what = orderNumber ?? "this order";
 
   const run = (task: () => Promise<unknown>, done: string) =>
@@ -75,7 +75,7 @@ export function PickupActions({
   );
 
   return (
-    <div className={compact ? "flex items-center justify-end gap-1.5" : "flex flex-wrap items-center gap-2"}>
+    <div className={compact ? "flex items-center justify-end gap-2" : "flex flex-wrap items-center gap-2"}>
       {status !== "READY" && (
         <Button
           variant="outline"

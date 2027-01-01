@@ -7,6 +7,7 @@ import { formatDate } from "@/lib/utils";
 
 import { SearchInput } from "@/components/admin/search-input";
 import { PageHeader, Panel, EmptyRow } from "@/components/admin/page-header";
+import { ItemThumb } from "@/components/shared/item-thumb";
 import { StatusPill } from "@/components/shared/status-pill";
 import { TextLink } from "@/components/admin/detail-blocks";
 import {
@@ -54,7 +55,7 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
     <>
       <PageHeader
         title="Orders"
-        description="Each order's status follows its deliveries. Open an order to move a delivery to another outlet, cancel it or change its status by hand."
+        description="Open one to move it to another shop, refund it or cancel it."
       />
 
       <Panel bodyClassName="p-0">
@@ -91,58 +92,41 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Order</TableHead>
-                    <TableHead className="hidden md:table-cell">Customer</TableHead>
-                    <TableHead className="hidden text-right md:table-cell">Items</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead className="hidden sm:table-cell">Where it is</TableHead>
+                    <TableHead className="hidden lg:table-cell">Shop</TableHead>
+                    <TableHead className="hidden md:table-cell">Ordered</TableHead>
                     <TableHead className="text-right">Total</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="hidden lg:table-cell">Outlet</TableHead>
-                    <TableHead className="hidden md:table-cell">Placed</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {result.data.map((order) => (
                     <TableRow key={order.id}>
-                      <TableCell className="whitespace-nowrap">
-                        <span className="text-sm">
-                          <TextLink href={`/admin/orders/${order.id}`} mono peek={{ kind: "order", id: order.id }}>
-                            {order.orderNumber}
-                          </TextLink>
-                        </span>
-                        {/* Customer and date columns hide on a phone; keep them here. */}
-                        <p className="text-xs text-muted-foreground md:hidden">
-                          {order.user.name ?? order.user.email} · {formatDate(order.createdAt)}
-                        </p>
-                      </TableCell>
-                      <TableCell className="hidden md:table-cell">
-                        <p className="text-sm font-medium">
-                          {canSeeUsers ? (
-                            <TextLink href={`/admin/customers/${order.user.id}`} peek={{ kind: "customer", id: order.user.id }}>
-                              {order.user.name ?? "No name given"}
-                            </TextLink>
-                          ) : (
-                            (order.user.name ?? "—")
-                          )}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {order.user.email}
-                        </p>
-                      </TableCell>
-                      <TableCell className="hidden text-right tabular-nums md:table-cell">
-                        {order._count.items}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums whitespace-nowrap">
-                        {formatCurrency(Number(order.total))}
-                        {order.payments.some((p) => p.method === "COD") && (
-                          <p className="text-xs text-muted-foreground">
-                            COD
-                            {order.payments.some(
-                              (p) => p.method === "COD" && p.status === "PENDING"
-                            ) && " · to collect"}
-                          </p>
-                        )}
-                      </TableCell>
                       <TableCell>
+                        <span className="flex items-center gap-3">
+                          <ItemThumb src={order.items[0]?.variant.product.media[0]?.url} className="max-sm:hidden" />
+                          <span className="min-w-0">
+                            <span className="block font-bold">
+                              {canSeeUsers ? (
+                                <TextLink href={`/admin/customers/${order.user.id}`} peek={{ kind: "customer", id: order.user.id }}>
+                                  {order.user.name ?? order.user.email ?? "No name given"}
+                                </TextLink>
+                              ) : (
+                                (order.user.name ?? "No name given")
+                              )}
+                            </span>
+                            <span className="block text-[0.8125rem] text-pn-neutral-650">
+                              <TextLink href={`/admin/orders/${order.id}`} peek={{ kind: "order", id: order.id }}>
+                                {order.orderNumber}
+                              </TextLink>{" "}
+                              · {order._count.items} item{order._count.items === 1 ? "" : "s"}
+                              <span className="md:hidden"> · {formatDate(order.createdAt)}</span>
+                            </span>
+                            <StatusPill className="mt-1 sm:hidden" status={order.status} label={orderStatusLabel(order.status)} />
+                          </span>
+                        </span>
+                      </TableCell>
+                      <TableCell className="hidden sm:table-cell">
                         <StatusPill
                           status={order.status}
                           label={orderStatusLabel(order.status)}
@@ -158,7 +142,7 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                                 Date.now() - d.updatedAt.getTime() > 2 * 3_600_000);
                             return (
                               <li key={d.id} className={stuck ? "font-medium text-pn-warning-ink" : ""}>
-                                {d.outlet?.name ?? "No outlet yet"}
+                                {d.outlet?.name ?? "No shop yet"}
                                 <span className="text-muted-foreground"> · {DELIVERY_STATUS_LABELS[d.status] ?? d.status}</span>
                                 {stuck && <span className="sr-only"> (needs a look)</span>}
                               </li>
@@ -166,8 +150,14 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                           })}
                         </ul>
                       </TableCell>
-                      <TableCell className="hidden text-sm whitespace-nowrap text-muted-foreground md:table-cell">
-                        {formatDate(order.createdAt)}
+                      <TableCell className="hidden text-sm whitespace-nowrap text-pn-neutral-650 md:table-cell">{formatDate(order.createdAt)}</TableCell>
+                      <TableCell className="text-right font-bold whitespace-nowrap tabular-nums">
+                        {formatCurrency(Number(order.total))}
+                        {order.payments.some((p) => p.method === "COD") && (
+                          <span className="block text-xs font-medium text-pn-warning-ink">
+                            {order.payments.some((p) => p.method === "COD" && p.status === "PENDING") ? "Cash to collect" : "Cash on delivery"}
+                          </span>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}

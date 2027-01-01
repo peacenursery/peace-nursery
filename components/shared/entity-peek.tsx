@@ -7,7 +7,7 @@ import { ArrowUpRight } from "lucide-react";
 import { peekAdmin, type Peek } from "@/lib/actions/staff-search";
 
 /**
- * A linked order, customer, product or shop that previews itself on hover
+ * A linked order, customer, product, shop or delivery person that previews itself on hover
  * or keyboard focus — the facts that tell staff which one it is, and an
  * "Open" link — so checking something never costs a page change. The link
  * still works as a plain link (click, middle-click, screen readers).
@@ -19,7 +19,7 @@ export function EntityPeek({
   children,
   className,
 }: {
-  kind: "order" | "customer" | "product" | "outlet";
+  kind: "order" | "customer" | "product" | "outlet" | "rider";
   id: string;
   href: string;
   children: React.ReactNode;

@@ -468,7 +468,7 @@ export default async function AdminCustomerPage(props: {
                   ),
                 ],
                 [
-                  "Outlets",
+                  "Shops",
                   canSeeOutlets && outletRoles.length > 0 ? (
                     <span className="flex flex-col">
                       {[...new Map(outletRoles.map((m) => [m.outlet!.id, m.outlet!])).values()].map((o) => (

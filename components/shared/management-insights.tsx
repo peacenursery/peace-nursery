@@ -13,7 +13,7 @@ export async function OutletPerformancePanel({ days = 30 }: { days?: number }) {
   const rows = await outletPerformance(days);
   return (
     <Panel
-      title="Outlets: how they handle orders"
+      title="Shops: how they handle orders"
       description={`Last ${days} days, lowest acceptance first. Passed on = turned down; failed = delivery attempts that didn't land.`}
       bodyClassName="p-0"
     >
@@ -24,7 +24,7 @@ export async function OutletPerformancePanel({ days = 30 }: { days?: number }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Outlet</TableHead>
+                <TableHead>Shop</TableHead>
                 <TableHead className="text-right">Offers</TableHead>
                 <TableHead className="text-right">Accepted</TableHead>
                 <TableHead className="text-right">Time to accept</TableHead>
@@ -120,7 +120,7 @@ export async function MoneyMixPanels({ days = 30 }: { days?: number }) {
         <StatTile label="Points redeemed" value={inr(m.points)} />
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
-        <Panel title="Commission by outlet">
+        <Panel title="Commission by shop">
           {m.byOutlet.length ? (
             <BarList rows={m.byOutlet.map((r) => ({ label: r.name, value: r.commission, note: `on ${inr(r.sales)} sold` }))} format={inr} />
           ) : (

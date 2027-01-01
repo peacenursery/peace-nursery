@@ -81,7 +81,7 @@ export default async function RidersPage(props: { searchParams: Promise<Record<s
 
   return (
     <>
-      <PageHeader title="Delivery people" description="Everyone who delivers for an outlet, what they're carrying and the cash they hold." />
+      <PageHeader title="Delivery people" description="Everyone who delivers for a shop, what they're carrying and the cash they hold." />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
         <StatTile label="Delivery people" value={allRiders} icon={<Bike aria-hidden />} />
@@ -102,7 +102,7 @@ export default async function RidersPage(props: { searchParams: Promise<Record<s
         {riders.length === 0 ? (
           <EmptyRow
             message={search ? "No delivery people match that" : "No delivery people yet"}
-            hint={search ? "Clear the search to see everyone." : "An outlet adds delivery people from its Team page."}
+            hint={search ? "Clear the search to see everyone." : "A shop adds delivery people from its Team page."}
           />
         ) : (
           <>
@@ -111,7 +111,7 @@ export default async function RidersPage(props: { searchParams: Promise<Record<s
                 <TableHeader>
                   <TableRow>
                     <TableHead>Delivery person</TableHead>
-                    <TableHead>Outlet</TableHead>
+                    <TableHead>Shop</TableHead>
                     <TableHead className="text-right">Delivered</TableHead>
                     <TableHead>Now</TableHead>
                     <TableHead className="text-right">Cash held</TableHead>
@@ -125,12 +125,12 @@ export default async function RidersPage(props: { searchParams: Promise<Record<s
                     return (
                       <TableRow key={r.id}>
                         <TableCell className="min-w-40">
-                          <TextLink href={`/admin/riders/${r.id}`}>{r.name ?? "No name given"}</TextLink>
+                          <TextLink href={`/admin/riders/${r.id}`} peek={{ kind: "rider", id: r.id }}>{r.name ?? "No name given"}</TextLink>
                           <span className="block text-xs text-muted-foreground">{r.phone ?? r.loginPhone ?? "No phone"}</span>
                         </TableCell>
                         <TableCell className="text-sm">
                           {outlets.length === 0 ? (
-                            <span className="text-muted-foreground">No longer at an outlet</span>
+                            <span className="text-muted-foreground">No longer at a shop</span>
                           ) : (
                             outlets.map((o) => (
                               <span key={o.id} className="block">
@@ -162,7 +162,7 @@ export default async function RidersPage(props: { searchParams: Promise<Record<s
               total={total}
               pathname="/admin/riders"
               searchParams={searchParams}
-              noun={["rider", "riders"]}
+              noun={["delivery person", "delivery people"]}
             />
           </>
         )}

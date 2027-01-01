@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { ItemThumb } from "@/components/shared/item-thumb";
+import { cn } from "@/lib/utils";
 
 /**
  * Two small charts, plain markup so they render on the server with no
@@ -43,12 +45,21 @@ export function DailyBars({
   points,
   label,
   money = false,
+  split,
+  hrefFor,
+  selected,
 }: {
   points: DayPoint[];
   /** What one bar is, for the accessible name: "Orders delivered". */
   label: string;
   /** Values are rupees. */
   money?: boolean;
+  /** `points` is the total; `upper` is the part of it drawn on top, in gold, with both parts named. */
+  split?: { names: [string, string]; upper: DayPoint[] };
+  /** Makes each day a link (Reports: it filters everything below). */
+  hrefFor?: (date: string) => string;
+  /** The day that's picked; the rest step back. */
+  selected?: string;
 }) {
   const format = (n: number) => `${money ? "₹" : ""}${Math.round(n).toLocaleString("en-IN")}`;
   const tick = (n: number) => `${money ? "₹" : ""}${compact.format(n)}`;
@@ -65,7 +76,19 @@ export function DailyBars({
 
   return (
     <figure className="space-y-3">
-      <div role="img" aria-label={summary} className="flex gap-2 pt-6">
+      {split && (
+        <figcaption className="flex gap-4 text-[0.8125rem] text-pn-neutral-700">
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden className="size-2.5 rounded-[3px] bg-chart-1" />
+            {split.names[0]}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden className="size-2.5 rounded-[3px] bg-pn-gold-500" />
+            {split.names[1]}
+          </span>
+        </figcaption>
+      )}
+      <div role={hrefFor ? "group" : "img"} aria-label={summary} className="flex gap-2 pt-6">
         {/* Ticks: 0, half and the top; hairline gridlines behind the bars. */}
         <div aria-hidden className="relative w-12 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
           {ticks.map((f) => (
@@ -74,34 +97,58 @@ export function DailyBars({
             </span>
           ))}
         </div>
-        <div aria-hidden className="relative h-40 flex-1">
+        <div aria-hidden={!hrefFor} className={cn("relative flex-1", hrefFor ? "h-56" : "h-40")}>
           {ticks.map((f) => (
             <div key={f} className="absolute inset-x-0 border-t border-border" style={{ bottom: `${f * 100}%` }} />
           ))}
           <div className="absolute inset-0 flex items-end gap-0.5">
-            {points.map((p, i) => (
-              <div key={p.date} className="group relative flex h-full flex-1 items-end justify-center rounded-sm hover:bg-muted/60">
+            {points.map((p, i) => {
+              const column = cn(
+                "group relative flex h-full flex-1 items-end justify-center rounded-md hover:bg-muted/60",
+                selected && selected !== p.date && "opacity-35 hover:opacity-100"
+              );
+              const body = (
+              <>
                 {p.value > 0 && (
-                  <div className="w-full max-w-6 rounded-t-[4px] bg-chart-1" style={{ height: `${(p.value / top) * 100}%` }} />
+                  <div className="pn-grow-y flex w-full max-w-9 flex-col gap-0.5" style={{ height: `${(p.value / top) * 100}%`, animationDelay: `${i * 15}ms` }}>
+                    {split && split.upper[i].value > 0 && <div className="min-h-0.5 rounded-md bg-pn-gold-500" style={{ flexGrow: split.upper[i].value, flexBasis: 0 }} />}
+                    {p.value - (split?.upper[i].value ?? 0) > 0 && <div className="min-h-0.5 rounded-md bg-chart-1" style={{ flexGrow: p.value - (split?.upper[i].value ?? 0), flexBasis: 0 }} />}
+                  </div>
                 )}
                 {/* The one direct label: the busiest day. */}
                 {i === peak && (
                   <span
-                    className="absolute whitespace-nowrap text-xs font-medium tabular-nums group-hover:invisible"
+                    className="absolute whitespace-nowrap text-xs font-medium tabular-nums group-hover:invisible group-focus:invisible"
                     style={{ bottom: `calc(${(p.value / top) * 100}% + 2px)` }}
                   >
                     {format(p.value)}
                   </span>
                 )}
                 <span
-                  className={`pointer-events-none absolute -top-1 z-10 hidden -translate-y-full whitespace-nowrap rounded-md bg-popover px-2 py-1 text-xs text-popover-foreground shadow-pn-sm ring-1 ring-border group-hover:block ${
+                  className={`pointer-events-none absolute -top-1 z-10 hidden -translate-y-full whitespace-nowrap rounded-md bg-popover px-2 py-1 text-xs text-popover-foreground shadow-pn-sm ring-1 ring-border group-hover:block group-focus:block ${
                     i < n / 3 ? "left-0" : i > (2 * n) / 3 ? "right-0" : "left-1/2 -translate-x-1/2"
                   }`}
                 >
                   {shortDate(p.date)} · <span className="font-semibold tabular-nums">{format(p.value)}</span>
+                  {split && (
+                    <span className="block text-muted-foreground tabular-nums">
+                      {split.names[0]} {format(p.value - split.upper[i].value)}, {split.names[1]} {format(split.upper[i].value)}
+                    </span>
+                  )}
                 </span>
-              </div>
-            ))}
+              </>
+              );
+              return hrefFor ? (
+                <Link key={p.date} href={hrefFor(p.date)} scroll={false} aria-label={`${shortDate(p.date)}: ${format(p.value)}`} aria-current={selected === p.date ? "true" : undefined} className={column}>
+                  {body}
+                </Link>
+              ) : (
+                // A tap shows the day's value (hover never fires on touch); keyboards have the table below.
+                <div key={p.date} tabIndex={-1} className={cn(column, "outline-none")}>
+                  {body}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -116,13 +163,22 @@ export function DailyBars({
           <thead>
             <tr className="text-left text-xs text-muted-foreground">
               <th className="py-1 font-medium">Day</th>
+              {split?.names.map((name) => (
+                <th key={name} className="py-1 text-right font-medium">{name}</th>
+              ))}
               <th className="py-1 text-right font-medium">{label}</th>
             </tr>
           </thead>
           <tbody>
-            {points.map((p) => (
+            {points.map((p, i) => (
               <tr key={p.date} className="border-t border-border">
                 <td className="py-1">{shortDate(p.date)}</td>
+                {split && (
+                  <>
+                    <td className="py-1 text-right tabular-nums">{format(p.value - split.upper[i].value)}</td>
+                    <td className="py-1 text-right tabular-nums">{format(split.upper[i].value)}</td>
+                  </>
+                )}
                 <td className="py-1 text-right tabular-nums">{format(p.value)}</td>
               </tr>
             ))}
@@ -138,15 +194,17 @@ export function BarList({
   rows,
   format = (n) => n.toLocaleString("en-IN"),
 }: {
-  /** `href` makes the name a link. */
-  rows: Array<{ label: string; value: number; note?: string; href?: string }>;
+  /** `href` makes the name a link; `gold` is the second kind in a mixed list (its note says which); `image` puts a photo beside it. */
+  rows: Array<{ label: string; value: number; note?: string; href?: string; gold?: boolean; image?: string | null }>;
   format?: (n: number) => string;
 }) {
   const max = Math.max(...rows.map((r) => r.value), 1);
   return (
     <ul className="space-y-3">
       {rows.map((r, i) => (
-        <li key={`${r.label}-${i}`} className="space-y-1">
+        <li key={`${r.label}-${i}`} className={cn(r.image !== undefined && "flex items-center gap-3")}>
+          {r.image !== undefined && <ItemThumb src={r.image} />}
+          <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-baseline justify-between gap-3 text-sm">
             <span className="min-w-0 truncate" title={r.label}>
               {r.href ? (
@@ -161,7 +219,8 @@ export function BarList({
             <span className="shrink-0 font-medium tabular-nums">{format(r.value)}</span>
           </div>
           <div aria-hidden className="h-2.5 rounded-full bg-pn-sage-100">
-            {r.value > 0 && <div className="h-2.5 rounded-full bg-primary" style={{ width: `${(r.value / max) * 100}%` }} />}
+            {r.value > 0 && <div className={cn("pn-grow-x h-2.5 rounded-full", r.gold ? "bg-pn-gold-500" : "bg-primary")} style={{ width: `${(r.value / max) * 100}%`, animationDelay: `${i * 60}ms` }} />}
+          </div>
           </div>
         </li>
       ))}
@@ -263,22 +322,22 @@ export function DailyArea({
             {points.map((p, i) => {
               const y = (p.value / top) * 100;
               return (
-                <div key={p.date} className="group relative h-full flex-1">
-                  <div className="absolute inset-y-0 left-1/2 hidden w-px bg-pn-green-300 group-hover:block" />
+                <div key={p.date} tabIndex={-1} className="group relative h-full flex-1 outline-none">
+                  <div className="absolute inset-y-0 left-1/2 hidden w-px bg-pn-green-300 group-hover:block group-focus:block" />
                   <span
-                    className={`absolute left-1/2 size-2.5 -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-pn-ivory bg-primary shadow-pn-xs ${i === peak ? "block" : "hidden group-hover:block"}`}
+                    className={`absolute left-1/2 size-2.5 -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-pn-ivory bg-primary shadow-pn-xs ${i === peak ? "block" : "hidden group-hover:block group-focus:block"}`}
                     style={{ bottom: `${y}%` }}
                   />
                   {i === peak && (
                     <span
-                      className="absolute left-1/2 -translate-x-1/2 rounded-md bg-pn-charcoal px-1.5 py-0.5 text-[0.6875rem] font-semibold whitespace-nowrap text-pn-ivory tabular-nums group-hover:invisible"
+                      className="absolute left-1/2 -translate-x-1/2 rounded-md bg-pn-charcoal px-1.5 py-0.5 text-[0.6875rem] font-semibold whitespace-nowrap text-pn-ivory tabular-nums group-hover:invisible group-focus:invisible"
                       style={{ bottom: `calc(${y}% + 12px)` }}
                     >
                       {format(p.value)}
                     </span>
                   )}
                   <span
-                    className={`pointer-events-none absolute z-10 hidden -translate-y-full rounded-lg bg-pn-charcoal px-2.5 py-1.5 text-xs whitespace-nowrap text-pn-ivory shadow-pn-sm group-hover:block ${
+                    className={`pointer-events-none absolute z-10 hidden -translate-y-full rounded-lg bg-pn-charcoal px-2.5 py-1.5 text-xs whitespace-nowrap text-pn-ivory shadow-pn-sm group-hover:block group-focus:block ${
                       i < n / 3 ? "left-0" : i > (2 * n) / 3 ? "right-0" : "left-1/2 -translate-x-1/2"
                     }`}
                     style={{ bottom: `calc(${y}% + 14px)` }}

@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useId, useState, useTransition } from "react";
-import { CheckCircle2, KeyRound, Loader2, QrCode } from "lucide-react";
+import { CheckCircle2, KeyRound, Loader2, Phone, QrCode } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ButtonSpinner } from "@/components/ui/loaders";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { BagList, type BagItem } from "@/components/outlet/pack-order";
 import { ChoiceGroup } from "@/components/customer/choice-group";
 import { ImageUpload } from "@/components/customer/image-upload";
 import { EditSheet } from "@/components/shared/edit-sheet";
@@ -22,26 +22,48 @@ import {
 } from "@/lib/actions/rider";
 import { DELIVERY_FAIL_REASONS, DELIVERY_PROOF_REASONS, MEDIA_FOLDERS } from "@/lib/constants";
 import { errorText } from "@/lib/user-error";
+import { cn } from "@/lib/utils";
 
 /** DESIGN.md "Rider app": 56px primary actions — one hand, outdoors, on the move. */
-const PRIMARY = "h-14 w-full text-base";
+const PRIMARY = "h-14 w-full rounded-[0.875rem] text-base font-bold";
 
-const asItems = (list: readonly string[]) => Object.fromEntries(list.map((r) => [r, r]));
-
-function ReasonSelect({ label, reasons, value, onChange }: { label: string; reasons: readonly string[]; value: string; onChange: (v: string) => void }) {
+/** Every reason in the open, one big row each: no list to open with a bag in one hand. */
+function ReasonList({ label, reasons, value, onChange }: { label: string; reasons: readonly string[]; value: string; onChange: (v: string) => void }) {
+  const name = useId();
   return (
-    <Select items={asItems(reasons)} value={value} onValueChange={(v) => v && onChange(v)}>
-      <SelectTrigger aria-label={label} className="w-full data-[size=default]:h-11 md:data-[size=default]:h-11">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
+    <fieldset>
+      <legend className="mb-2 font-bold">{label}</legend>
+      <div className="space-y-2">
         {reasons.map((r) => (
-          <SelectItem key={r} value={r}>
+          <label
+            key={r}
+            className={cn(
+              "flex min-h-13 cursor-pointer items-center justify-between gap-3 rounded-2xl border-2 px-4 font-semibold has-focus-visible:ring-3 has-focus-visible:ring-primary/40",
+              r === value ? "border-primary bg-pn-green-100" : "border-pn-neutral-300 bg-pn-ivory hover:bg-pn-sage-100"
+            )}
+          >
             {r}
-          </SelectItem>
+            <input type="radio" name={name} value={r} checked={r === value} onChange={() => onChange(r)} className="size-5 shrink-0 accent-pn-green-700" />
+          </label>
         ))}
-      </SelectContent>
-    </Select>
+      </div>
+    </fieldset>
+  );
+}
+
+/** "1 Take the money", "2 Ask for the code": the order things happen in at the door. */
+function Step({ n, title, aside, children }: { n: number; title: string; aside?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="space-y-4 rounded-3xl bg-pn-ivory p-4 shadow-pn-xs sm:p-5">
+      <h2 className="flex flex-wrap items-center gap-3 text-[1.0625rem] font-bold">
+        <span aria-hidden className="grid size-7 place-items-center rounded-full bg-primary text-sm text-primary-foreground">
+          {n}
+        </span>
+        {title}
+        {aside}
+      </h2>
+      {children}
+    </section>
   );
 }
 
@@ -51,11 +73,19 @@ export function RiderActions({
   status,
   codDue,
   codLinkUrl,
+  triesLeft,
+  phone,
+  bag,
 }: {
   deliveryId: string;
   status: string;
   codDue: number;
   codLinkUrl: string | null;
+  /** Set once a wrong OTP has been typed. */
+  triesLeft: number | null;
+  /** tel: link, for one more call before giving up. */
+  phone: string | null;
+  bag: BagItem[];
 }) {
   const [otp, setOtp] = useState("");
   const [photo, setPhoto] = useState<string[]>([]);
@@ -65,6 +95,7 @@ export function RiderActions({
   const [link, setLink] = useState(codLinkUrl);
   const [paidOnline, setPaidOnline] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [ticked, setTicked] = useState<string[]>([]);
   const router = useRouter();
   const otpId = useId();
 
@@ -82,10 +113,14 @@ export function RiderActions({
 
   if (status === "READY") {
     return (
-      <Button className={PRIMARY} disabled={pending} onClick={() => run(() => startRiderDelivery(deliveryId), "On the way")}>
-        <ButtonSpinner pending={pending} />
-        Picked up, start delivery
-      </Button>
+      <section className="space-y-4 rounded-3xl bg-pn-ivory p-4 shadow-pn-xs sm:p-5">
+        <BagList items={bag} title="Check the bag" ticked={ticked} onTick={setTicked} />
+        <Button className={PRIMARY} disabled={pending} onClick={() => run(() => startRiderDelivery(deliveryId), "On the way")}>
+          <ButtonSpinner pending={pending} />
+          Picked up, start delivery
+        </Button>
+        <p className="text-center text-sm text-pn-neutral-650">Something missing or damaged? Tell the shop before you leave.</p>
+      </section>
     );
   }
   if (status !== "OUT_FOR_DELIVERY") return null;
@@ -103,10 +138,10 @@ export function RiderActions({
         run(() => completeRiderDelivery(deliveryId, { otp, ...(codDue > 0 ? { cod } : {}) }), "Delivered");
       }}
     >
-      {codDue > 0 && (
-        <div className="space-y-3">
+      {codDue > 0 ? (
+        <Step n={1} title="Take the money">
+          <p className="text-5xl leading-none font-extrabold tracking-[-0.03em] tabular-nums">{rupees(codDue)}</p>
           <ChoiceGroup
-            // The amount is in the cash notice right above; this asks the question.
             label="How are they paying?"
             value={cod}
             // Once the money has come in online, it can't become cash too.
@@ -119,23 +154,33 @@ export function RiderActions({
           {cod === "UPI" && (
             <CodOnline deliveryId={deliveryId} amountPaise={codDue} initialLink={link} onLink={setLink} onPaid={setPaidOnline} />
           )}
-        </div>
+        </Step>
+      ) : (
+        <p className="flex items-center gap-3 rounded-2xl bg-pn-green-100 px-4 py-3.5 font-semibold text-pn-green-900">
+          <CheckCircle2 className="size-5 shrink-0" aria-hidden />
+          Already paid. Don&apos;t collect any money.
+        </p>
       )}
 
+      <Step
+        n={codDue > 0 ? 2 : 1}
+        title="Ask for the 4-digit code"
+        aside={triesLeft !== null && <span className="ml-auto text-sm font-semibold text-pn-warning-ink">{triesLeft} {triesLeft === 1 ? "try" : "tries"} left</span>}
+      >
       <div className="space-y-2">
         {/* Right above the box it's about (it used to sit above the payment choice). */}
         <label htmlFor={otpId} className="flex gap-2 text-sm text-muted-foreground">
           <KeyRound className="mt-0.5 size-4 shrink-0" aria-hidden />
-          Ask for their 4-digit delivery OTP. It came on WhatsApp with their order, and it&apos;s on their order page.
+          It came on their WhatsApp with the order, and it&apos;s on their order page.
         </label>
         <Input
           id={otpId}
-          placeholder="OTP from the customer"
+          placeholder="Code from the customer"
           inputMode="numeric"
           autoComplete="one-time-code"
           pattern="\d{4}"
           maxLength={4}
-          className="h-14 bg-pn-neutral-0 text-center text-2xl tracking-[0.5em] placeholder:text-base placeholder:tracking-normal md:h-14 md:text-2xl md:[body:has(.pn-admin)_&]:h-14"
+          className="h-16 rounded-2xl bg-pn-cream text-center text-3xl font-bold tracking-[0.5em] placeholder:text-base placeholder:font-normal placeholder:tracking-normal md:h-16 md:text-3xl md:[body:has(.pn-admin)_&]:h-16"
           value={otp}
           onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
           required
@@ -149,6 +194,7 @@ export function RiderActions({
           They can&apos;t find it? Resend the code
         </button>
       </div>
+      </Step>
 
       <Button
         type="submit"
@@ -158,11 +204,11 @@ export function RiderActions({
         <ButtonSpinner pending={pending} />
         {doneLabel}
       </Button>
-      <div className="flex justify-between text-sm">
+      <div className="flex flex-wrap justify-between gap-x-4 text-[0.9375rem]">
         <EditSheet
           trigger={
             <button type="button" className="min-h-11 px-1 font-medium text-primary underline underline-offset-4">
-              Can&apos;t get the OTP?
+              No code? Take a photo
             </button>
           }
           title="Deliver with a photo instead"
@@ -180,10 +226,7 @@ export function RiderActions({
           }}
         >
           <ImageUpload folder={MEDIA_FOLDERS.PROOFS} value={photo} onChange={setPhoto} max={1} label="Photo at the door" />
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Why no OTP?</p>
-            <ReasonSelect label="Why no OTP" reasons={DELIVERY_PROOF_REASONS} value={proofReason} onChange={setProofReason} />
-          </div>
+          <ReasonList label="Why no code?" reasons={DELIVERY_PROOF_REASONS} value={proofReason} onChange={setProofReason} />
           {codDue > 0 && (
             <p className="rounded-xl bg-pn-sage-100 px-4 py-3 text-sm">
               {cod === "CASH" ? (
@@ -200,25 +243,28 @@ export function RiderActions({
         </EditSheet>
         <EditSheet
           trigger={
-            <button type="button" className="min-h-11 px-1 text-muted-foreground underline underline-offset-4">
+            <button type="button" className="min-h-11 px-1 font-medium text-pn-danger-ink underline underline-offset-4">
               Couldn&apos;t deliver
             </button>
           }
-          title="Couldn't deliver?"
+          title="What went wrong?"
           description="Take the order back to the nursery. They decide whether to send it again."
           dirty={false}
           reset={() => setFailReason(DELIVERY_FAIL_REASONS[0])}
-          label="Report: couldn't deliver"
+          label="Take it back to the nursery"
           destructive
           save={async () => {
             await failRiderDelivery(deliveryId, { reason: failReason });
             return "Reported. Take it back to the nursery.";
           }}
         >
-          <div className="space-y-2">
-            <p className="text-sm font-medium">What happened?</p>
-            <ReasonSelect label="What happened" reasons={DELIVERY_FAIL_REASONS} value={failReason} onChange={setFailReason} />
-          </div>
+          {phone && (
+            <a href={phone} className="flex min-h-14 items-center gap-3 rounded-2xl bg-pn-gold-100 px-4 font-semibold">
+              <Phone className="size-5 shrink-0" aria-hidden />
+              Call them once more first
+            </a>
+          )}
+          <ReasonList label="What happened?" reasons={DELIVERY_FAIL_REASONS} value={failReason} onChange={setFailReason} />
         </EditSheet>
       </div>
     </form>

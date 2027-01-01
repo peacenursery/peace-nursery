@@ -19,8 +19,8 @@ import { cn } from "@/lib/utils";
  * `text-xl font-semibold` and Fraunces, at three different top margins. This
  * is the one shape, for admin, outlet and rider alike.
  *
- * Plus Jakarta Sans throughout: Guide §3 keeps display type off admin, and
- * §30 says admin prioritises function over expression.
+ * The title is the one line of display type on a staff page (Guide §3);
+ * everything under it is Plus Jakarta Sans.
  *
  * `back` is the one way out of a sub-page: same place, same look on every
  * detail, new and edit screen.
@@ -51,13 +51,13 @@ export function PageHeader({
       )}
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-pn-charcoal">{title}</h1>
+          <h1 className="text-[1.75rem] leading-[1.1] font-semibold text-pn-charcoal md:text-[2.25rem]">{title}</h1>
           {description && (
-            <p className="mt-1.5 max-w-[68ch] text-sm text-pn-neutral-650">{description}</p>
+            <p className="mt-2 max-w-[68ch] text-[0.9375rem] wrap-anywhere text-pn-neutral-650">{description}</p>
           )}
         </div>
         {actions && (
-          <div className="flex min-h-9 flex-wrap items-center gap-2">{actions}</div>
+          <div className="flex flex-wrap items-center gap-2">{actions}</div>
         )}
       </div>
     </div>
@@ -123,9 +123,9 @@ export function Notice({
 }
 
 /**
- * The panel every staff table and form group sits in: ivory card on the
- * ivory sheet, told apart by a hairline and a 20px radius, not by shadow —
- * a page of elevated cards is noise in a dense tool. A flush table body
+ * The panel every staff table and form group sits in: an ivory card on the
+ * cream page, told apart by its ground and a 24px radius, not by shadow or
+ * outline — a page of elevated cards is noise in a dense tool. A flush table body
  * (`bodyClassName="p-0"`) runs edge to edge under the title.
  */
 export function Panel({
@@ -146,14 +146,14 @@ export function Panel({
   return (
     <section
       className={cn(
-        "overflow-hidden rounded-[1.25rem] bg-pn-ivory ring-1 ring-pn-neutral-200",
+        "overflow-hidden rounded-3xl bg-pn-ivory",
         className
       )}
     >
       {(title || actions) && (
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-4">
           <div className="min-w-0">
-            {title && <h2 className="text-base font-semibold tracking-tight text-pn-charcoal">{title}</h2>}
+            {title && <h2 className="text-[1.0625rem] font-bold tracking-tight text-pn-charcoal">{title}</h2>}
             {description && (
               <p className="mt-0.5 text-[0.8125rem] text-pn-neutral-650">
                 {description}
@@ -186,7 +186,8 @@ export function Panel({
  *
  * With `href` the whole tile is the way to the list behind the number.
  * `tone="warning"` marks a number that needs someone (only when it's > 0 —
- * the caller decides).
+ * the caller decides). `"hero"` (forest green) and `"gold"` are for the one
+ * or two numbers a money page is about.
  */
 export function StatTile({
   label,
@@ -201,12 +202,15 @@ export function StatTile({
   value: string | number;
   hint?: React.ReactNode;
   icon?: React.ReactNode;
-  tone?: "default" | "warning";
+  tone?: "default" | "warning" | "hero" | "gold";
   href?: string;
   /** A change worth reading first: "+12%" with whether up is good news. */
   delta?: { value: string; direction: "up" | "down" | "flat"; good?: boolean };
 }) {
   const warn = tone === "warning";
+  const hero = tone === "hero";
+  const loud = hero || tone === "gold";
+  const quiet = hero ? "text-pn-green-200" : tone === "gold" ? "text-pn-charcoal" : "text-pn-neutral-650";
   const chipIcon = icon ?? (warn ? <AlertTriangle aria-hidden /> : null);
   const deltaTone =
     delta?.direction === "flat" || delta?.good === undefined
@@ -222,18 +226,18 @@ export function StatTile({
           <span
             className={cn(
               "grid size-9 shrink-0 place-items-center rounded-xl [&_svg]:size-[1.125rem]",
-              warn ? "bg-pn-warning-tint text-pn-warning-ink" : "bg-pn-sage-100 text-pn-green-700"
+              warn ? "bg-pn-gold-100 text-pn-warning-ink" : hero ? "bg-pn-green-800 text-pn-neutral-0" : tone === "gold" ? "bg-pn-gold-200 text-pn-charcoal" : "bg-pn-sage-100 text-pn-green-700"
             )}
           >
             {chipIcon}
           </span>
         )}
-        <p className="min-w-0 text-sm font-medium text-pn-neutral-700">{label}</p>
+        <p className={cn("min-w-0 text-sm font-semibold", hero ? "text-pn-green-100" : "text-pn-neutral-700", tone === "gold" && "text-pn-charcoal")}>{label}</p>
       </div>
-      <p className="mt-3.5 text-2xl leading-none font-bold tracking-tight text-pn-charcoal tabular-nums sm:text-[1.75rem]">{value}</p>
+      <p className={cn("mt-3 leading-none font-extrabold tracking-[-0.03em] tabular-nums", loud ? "text-[2rem] sm:text-[2.5rem]" : "text-2xl sm:text-[1.75rem]", hero ? "text-pn-neutral-0" : "text-pn-charcoal")}>{value}</p>
       {(delta || hint) && (
         // Clear of the corner chevron on a linked tile.
-        <p className={cn("mt-2.5 text-[0.8125rem] text-pn-neutral-650", href && "pr-6")}>
+        <p className={cn("mt-2.5 text-[0.8125rem]", quiet, href && "pr-6")}>
           {delta && (
             <span className={cn("mr-1 inline-flex items-center gap-0.5 font-semibold tabular-nums", deltaTone)}>
               <DeltaIcon className="size-3.5" aria-hidden />
@@ -245,15 +249,17 @@ export function StatTile({
       )}
       {href && (
         <ChevronRight
-          className="absolute top-4 right-3 size-4 text-pn-neutral-500 sm:top-5 sm:right-4 transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+          className="absolute top-4 right-3 size-4 opacity-60 transition-transform group-hover:translate-x-0.5 sm:top-5 sm:right-4"
           aria-hidden
         />
       )}
     </>
   );
   const cls = cn(
-    "relative rounded-[1.25rem] bg-pn-ivory p-4 ring-1 ring-pn-neutral-200 sm:p-5",
-    warn && "bg-pn-gold-50/60 ring-pn-gold-300"
+    "relative rounded-3xl bg-pn-ivory p-4 sm:p-5",
+    warn && "bg-pn-gold-100",
+    hero && "bg-pn-green-900 text-pn-neutral-0",
+    tone === "gold" && "bg-pn-marigold"
   );
 
   return href ? (
@@ -261,7 +267,7 @@ export function StatTile({
       href={href}
       className={cn(
         cls,
-        "group block transition-[box-shadow,background-color] duration-200 ease-out hover:shadow-pn-sm hover:ring-pn-sage-400"
+        "group block transition-shadow duration-200 ease-out hover:shadow-pn-sm"
       )}
     >
       {body}

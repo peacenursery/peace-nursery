@@ -47,7 +47,7 @@ export default async function OutletCouponsPage(props: {
     return (
       <>
         <PageHeader title="Coupons" />
-        <Notice>This is a Peace Nursery outlet: it uses Peace Nursery&apos;s coupons.</Notice>
+        <Notice>This is a Peace Nursery shop: it uses Peace Nursery&apos;s coupons.</Notice>
       </>
     );
   }

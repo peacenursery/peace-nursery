@@ -323,10 +323,10 @@ export default async function AdminOrderPage(props: {
                             {owner ? (
                               outletHref(owner) ? (
                                 <TextLink href={outletHref(owner)!} peek={{ kind: "outlet", id: owner }}>
-                                  {outletName.get(owner) ?? "Outlet"}
+                                  {outletName.get(owner) ?? "Shop"}
                                 </TextLink>
                               ) : (
-                                (outletName.get(owner) ?? "Outlet")
+                                (outletName.get(owner) ?? "Shop")
                               )
                             ) : (
                               "Peace Nursery"
@@ -359,14 +359,14 @@ export default async function AdminOrderPage(props: {
               order.deliveries.map((d) => (
                 <Panel
                   key={d.id}
-                  title={`${order.deliveries.length > 1 ? `Parcel ${parcelNo.get(d.id)} · ` : "Delivery · "}${d.outlet?.name ?? "No outlet yet"}`}
+                  title={`${order.deliveries.length > 1 ? `Parcel ${parcelNo.get(d.id)} · ` : "Delivery · "}${d.outlet?.name ?? "No shop yet"}`}
                   description={`${d.mode === "LOCAL" ? "Local delivery person" : deliveryWay(d.mode)} · created ${dateTime(d.createdAt)}`}
                   actions={<StatusPill status={d.status} label={deliveryStatusLabel(d)} />}
                 >
                   <Facts
                     items={[
                       [
-                        "Outlet",
+                        "Shop",
                         d.outlet ? (
                           outletHref(d.outlet.id) ? (
                             <TextLink href={outletHref(d.outlet.id)!} peek={{ kind: "outlet", id: d.outlet.id }}>
@@ -382,7 +382,7 @@ export default async function AdminOrderPage(props: {
                         d.rider ? (
                           <>
                             {canSeeOutlets ? (
-                              <TextLink href={`/admin/riders/${d.rider.id}`}>{d.rider.name ?? "Delivery person"}</TextLink>
+                              <TextLink href={`/admin/riders/${d.rider.id}`} peek={{ kind: "rider", id: d.rider.id }}>{d.rider.name ?? "Delivery person"}</TextLink>
                             ) : (
                               (d.rider.name ?? "Delivery person")
                             )}
@@ -509,7 +509,7 @@ export default async function AdminOrderPage(props: {
                           {dateTime(r.createdAt)}
                           {r.resolution && ` · ${r.resolution.toLowerCase()}`}
                           {r.refundAmount && ` · ${inr(r.refundAmount)} refunded`}
-                          {r.outletAtFault && " · outlet at fault"}
+                          {r.outletAtFault && " · shop at fault"}
                         </span>
                       </span>
                       <StatusPill status={r.status} />

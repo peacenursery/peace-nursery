@@ -21,7 +21,7 @@ export default async function MarketsPage() {
   return (
     <>
       <PageHeader
-        title="Markets"
+        title="Cities"
         description="Cities with their own platform-product prices. Set a city's prices on each product's page."
         actions={<MarketDialog />}
       />

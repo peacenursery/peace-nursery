@@ -15,7 +15,7 @@ export default async function OutletProfilePage(props: { params: Promise<{ slug:
   return (
     <>
       <PageHeader
-        title="Store profile"
+        title="Shop profile"
         description={`Shown on your store page and next to your own products. Your address (${o.addressLine1}, ${o.city} ${o.pincode}) is set by Peace Nursery — ask us to change it.`}
       />
       <OutletProfileForm

@@ -65,7 +65,7 @@ export default async function CounterSalesPage(props: {
   const [stock, sales, total, today, week, month, nVoided] = await Promise.all([
     prisma.inventory.findMany({
       where: { outletId },
-      select: { variantId: true, available: true, shopPrice: true, variant: { select: { name: true, sku: true, price: true, shopPrice: true, product: { select: { name: true } } } } },
+      select: { variantId: true, available: true, shopPrice: true, variant: { select: { name: true, sku: true, price: true, shopPrice: true, product: { select: { name: true, media: { where: { isPrimary: true }, take: 1, select: { url: true } }, categories: { where: { isPrimary: true }, take: 1, select: { category: { select: { name: true, parent: { select: { name: true } } } } } } } } } } },
       orderBy: [{ variant: { product: { name: "asc" } } }, { variant: { sortOrder: "asc" } }],
     }),
     prisma.counterSale.findMany({
@@ -92,6 +92,8 @@ export default async function CounterSalesPage(props: {
     sku: s.variant.sku,
     available: s.available,
     price: shopPriceOf(s),
+    image: s.variant.product.media[0]?.url ?? null,
+    group: s.variant.product.categories[0]?.category.parent?.name ?? s.variant.product.categories[0]?.category.name ?? "Other",
   }));
   const canRecord = !access.viewer;
   const typed = canRecord && typeof search.cart === "string" ? search.cart.trim().toUpperCase().slice(0, 12) : "";
@@ -103,8 +105,8 @@ export default async function CounterSalesPage(props: {
   return (
     <>
       <PageHeader
-        title="Counter sales"
-        description="Sold something in the shop? Record it here. The items come off your shelf count at once, so nobody online buys what's already gone, and every unit shows in the stock history."
+        title="Counter"
+        description="Open the customer's cart by its code, or tap what they're buying. Stock goes down by itself."
         actions={
           <Button variant="outline" size="sm" asChild>
             <Link href={`/outlet/${slug}/stock/history`}>
@@ -115,9 +117,9 @@ export default async function CounterSalesPage(props: {
         }
       />
       {canRecord && (
-        <Panel
-          title={cart ? `Cart ${cart.code}` : "Record a sale"}
-          description={cart ? "From the customer's phone. Check it, take the payment, then record it." : "Find each item, set how many, choose how they paid."}
+        <CounterShell
+          title={cart ? `Cart ${cart.code}` : "What are they buying?"}
+          description={cart ? "From the customer's phone. Check it, then take the payment." : undefined}
           actions={
             cart ? (
               <Button variant="outline" size="sm" asChild>
@@ -132,10 +134,9 @@ export default async function CounterSalesPage(props: {
               </form>
             )
           }
-          bodyClassName="p-0"
         >
           {found && "error" in found && (
-            <p role="alert" className="mx-5 mb-4 rounded-xl bg-pn-warning-tint px-4 py-3 text-sm font-medium text-pn-warning-ink">
+            <p role="alert" className="rounded-2xl bg-pn-gold-100 px-4 py-3 text-sm font-medium text-pn-warning-ink">
               {found.error}
             </p>
           )}
@@ -144,7 +145,7 @@ export default async function CounterSalesPage(props: {
           ) : (
             <CounterSaleForm key={cart?.code ?? "new"} slug={slug} items={items} cart={cart && { code: cart.code, lines: cart.lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity, price: l.price })) }} />
           )}
-        </Panel>
+        </CounterShell>
       )}
 
       {/* After the till: the cashier has someone waiting. */}
@@ -176,7 +177,7 @@ export default async function CounterSalesPage(props: {
           <div className="overflow-x-auto">
             <Table className="min-w-[52rem]">
               <TableHeader>
-                <TableRow className="bg-pn-neutral-50/70 hover:bg-pn-neutral-50/70">
+                <TableRow className="bg-pn-cream/70 hover:bg-pn-cream/70">
                   <TableHead className="pl-5">Sale</TableHead>
                   <SortableHead label="When" sortKey="when" current={sort} pathname={pathname} searchParams={search} />
                   <TableHead>Items</TableHead>
@@ -229,5 +230,21 @@ export default async function CounterSalesPage(props: {
         <AdminPagination page={at.page} totalPages={at.pages(total)} total={total} pathname={pathname} searchParams={search} noun={["sale", "sales"]} />
       </Panel>
     </>
+  );
+}
+
+/** The till isn't a card: its tiles and its bill are. */
+function CounterShell({ title, description, actions, children }: { title: string; description?: string; actions: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-[1.0625rem] font-bold">{title}</h2>
+          {description && <p className="text-sm text-pn-neutral-650">{description}</p>}
+        </div>
+        {actions}
+      </div>
+      {children}
+    </section>
   );
 }

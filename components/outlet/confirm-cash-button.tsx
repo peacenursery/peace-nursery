@@ -7,12 +7,12 @@ import { Button } from "@/components/ui/button";
 import { confirmRiderCash } from "@/lib/actions/outlet-orders";
 
 /** The manager counted a rider's cash in. */
-export function ConfirmCashButton({ slug, riderId, name, amount }: { slug: string; riderId: string; name: string; amount: number }) {
+export function ConfirmCashButton({ slug, riderId, name, amount, className = "h-11 md:h-8" }: { slug: string; riderId: string; name: string; amount: number; className?: string }) {
   const router = useRouter();
   const cash = `₹${amount.toLocaleString("en-IN")}`;
   return (
     <ConfirmDialog
-      trigger={<Button className="h-11 md:h-8">Cash received</Button>}
+      trigger={<Button className={className}>Count and confirm {cash}</Button>}
       title={`Got ${cash} from ${name}?`}
       confirm={`Yes, I have ${cash}`}
       cancel="Not yet"

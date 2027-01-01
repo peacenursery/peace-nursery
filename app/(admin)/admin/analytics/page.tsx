@@ -3,7 +3,6 @@ export const dynamic = "force-dynamic";
 import { MoneyMixPanels, OutletPerformancePanel, StockHealthPanels } from "@/components/shared/management-insights";
 import {
   getOrderAnalytics,
-  getProductAnalytics,
   getCouponAnalytics,
   getSearchAnalytics,
   getDeliverySlaAnalytics,
@@ -17,16 +16,21 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { IndianRupee, ShoppingBag, TrendingUp } from "lucide-react";
+import Link from "next/link";
+import { X } from "lucide-react";
 import { statusBarClass } from "@/components/shared/status-pill";
 import {
   EmptyRow,
   PageHeader,
   Panel,
-  StatTile,
 } from "@/components/admin/page-header";
 import { orderStatusLabel } from "@/lib/constants";
-import { requirePermissionOrRedirect } from "@/lib/auth-guard";
+import { can, requirePermissionOrRedirect } from "@/lib/auth-guard";
+import { istDayStart } from "@/lib/datetime";
+import { salesBetween, topProducts } from "@/lib/reports";
+import { soldByShop } from "@/lib/shop-sales";
+import { cn } from "@/lib/utils";
+import { FilterTabs } from "@/components/admin/admin-pagination";
 import { BarList, DailyBars, perDay } from "@/components/shared/charts";
 
 function formatCurrency(amount: number) {
@@ -37,7 +41,17 @@ function formatCurrency(amount: number) {
   }).format(amount);
 }
 
-export default async function AnalyticsPage() {
+const DAYS = [7, 30, 90] as const;
+const SHOWS = ["money", "sales", "average", "views"] as const;
+const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
+const longDate = (day: string) => new Date(`${day}T12:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
+
+/**
+ * Reports: pick a number to see it over time, pick a day and everything
+ * below it is about that day. All of it lives in the URL, so a view can be
+ * shared and Back undoes a click.
+ */
+export default async function AnalyticsPage(props: PageProps<"/admin/analytics">) {
   // every analytics action on this page calls requirePermission("analytics","read"), which throws.
   // A throw during render
   // lands in the error boundary, so a staff member missing just this one grant
@@ -45,87 +59,143 @@ export default async function AnalyticsPage() {
   // up front bounces them to /admin instead.
   await requirePermissionOrRedirect("analytics", "read");
 
-  const [
-    orderAnalytics,
-    productAnalytics,
-    couponAnalytics,
-    searchAnalytics,
-    deliverySla,
-    funnel,
-  ] = await Promise.all([
-    getOrderAnalytics(30),
-    getProductAnalytics(10),
+  const search = (await props.searchParams) ?? {};
+  const days = DAYS.find((d) => String(d) === search.days) ?? 30;
+  const show = SHOWS.find((s) => s === search.show) ?? "money";
+  const now = new Date().getTime();
+  const since = istDayStart(now, days - 1);
+  const dayStart = /^\d{4}-\d{2}-\d{2}$/.test(one(search.day)) ? new Date(`${one(search.day)}T00:00:00+05:30`) : null;
+  const day = dayStart && dayStart >= since && dayStart.getTime() <= now ? one(search.day) : undefined;
+  const end = new Date(now + 60_000);
+  const from = day ? dayStart! : since;
+  const until = day ? new Date(from.getTime() + 86_400_000) : end;
+  const link = (next: Record<string, string | undefined>) => {
+    const q = new URLSearchParams(Object.entries({ days: days === 30 ? undefined : String(days), show: show === "money" ? undefined : show, day, ...next }).filter((e): e is [string, string] => !!e[1]));
+    return `/admin/analytics${q.size ? `?${q}` : ""}`;
+  };
+
+  const [orderAnalytics, couponAnalytics, searchAnalytics, deliverySla, sales, shops, funnel, canOutlets, canProducts] = await Promise.all([
+    getOrderAnalytics(days),
     getCouponAnalytics(),
-    getSearchAnalytics(30, 10),
-    getDeliverySlaAnalytics(30),
-    getFunnel(30),
+    getSearchAnalytics(days, 10),
+    getDeliverySlaAnalytics(days),
+    salesBetween(since, end),
+    soldByShop(from, until),
+    getFunnel(days, day),
+    can("outlet", "read"),
+    can("product", "read"),
   ]);
 
-  const coupons = [...couponAnalytics].sort(
-    (a, b) => b.totalDiscount - a.totalDiscount
-  );
-
+  const coupons = [...couponAnalytics].sort((a, b) => b.totalDiscount - a.totalDiscount);
   const byStatus = Object.entries(orderAnalytics.ordersByStatus).map(([status, count]) => ({ status, count }));
-  const totalOrders = byStatus.reduce((sum, s) => sum + s.count, 0);
-  const dailyOrders = orderAnalytics.dailyOrders;
-  const totalRevenue = dailyOrders.reduce((sum, d) => sum + d.revenue, 0);
-  const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
   const maxStatusCount = Math.max(...byStatus.map((s) => s.count), 1);
-  // Days with no orders are missing from dailyOrders; perDay fills them in.
-  const byDay = new Map(dailyOrders.map((d) => [d.date, d]));
-  const days = perDay([], 30);
-  const ordersPerDay = days.map((d) => ({ ...d, value: byDay.get(d.date)?.count ?? 0 }));
-  const salesPerDay = days.map((d) => ({ ...d, value: Number(byDay.get(d.date)?.revenue ?? 0) }));
+
+  // The four numbers: one series each, and what the picked day (or the whole range) adds up to.
+  const all = [...sales.online, ...sales.counter];
+  const money = perDay(all, days);
+  const count = perDay(all.map((s) => ({ at: s.at })), days);
+  const viewsOn = new Map(sales.views.map((v) => [v.day, v.n]));
+  const series = {
+    money,
+    sales: count,
+    average: money.map((m, i) => ({ date: m.date, value: count[i].value ? m.value / count[i].value : 0 })),
+    views: money.map((m) => ({ date: m.date, value: viewsOn.get(m.date) ?? 0 })),
+  };
+  const sum = (points: typeof money) => points.reduce((n, p) => n + (!day || p.date === day ? p.value : 0), 0);
+  const plain = (n: number) => Math.round(n).toLocaleString("en-IN");
+  const online = sales.online.filter((s) => s.at >= from && s.at < until).length;
+  const bills = sales.counter.filter((s) => s.at >= from && s.at < until).length;
+  const tiles = {
+    money: { label: "Money", value: formatCurrency(sum(series.money)), note: "delivered orders and counter bills" },
+    sales: { label: "Orders and bills", value: plain(sum(series.sales)), note: `${online} delivered, ${bills} at the counter` },
+    average: { label: "Average bill", value: formatCurrency(sum(series.sales) ? sum(series.money) / sum(series.sales) : 0), note: "money divided by orders and bills" },
+    views: { label: "Product views", value: plain(sum(series.views)), note: "times a product page was opened" },
+  };
+  const counterPart = { money: perDay(sales.counter, days), sales: perDay(sales.counter.map((s) => ({ at: s.at })), days) };
+  const top = topProducts(sales.sold.filter((s) => s.at >= from && s.at < until));
+  const scope = day ? longDate(day) : `The last ${days} days`;
 
   return (
     <>
-      <PageHeader title="Analytics" description="The last 30 days." />
+      <PageHeader
+        title="Reports"
+        description="Pick a number to see it over time. Pick a day and everything below changes with it."
+        actions={
+          <FilterTabs
+            param="days"
+            label="How far back"
+            active={days === 30 ? "" : String(days)}
+            allLabel="30 days"
+            pathname="/admin/analytics"
+            searchParams={{ show: show === "money" ? undefined : show }}
+            options={[
+              { value: "7", label: "7 days" },
+              { value: "90", label: "90 days" },
+            ]}
+          />
+        }
+      />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <StatTile
-          label="Orders"
-          value={totalOrders}
-          icon={<ShoppingBag aria-hidden />}
-        />
-        <StatTile
-          label="Revenue"
-          value={formatCurrency(totalRevenue)}
-          icon={<IndianRupee aria-hidden />}
-        />
-        <StatTile
-          label="Avg order value"
-          value={formatCurrency(avgOrderValue)}
-          icon={<TrendingUp aria-hidden />}
-        />
-      </div>
+      <nav aria-label="Number to show" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {SHOWS.map((key) => {
+          const on = key === show;
+          return (
+            <Link
+              key={key}
+              href={link({ show: key === "money" ? undefined : key })}
+              scroll={false}
+              aria-current={on ? "true" : undefined}
+              className={cn("rounded-3xl p-5 transition-colors", on ? "bg-pn-green-900 text-pn-neutral-0" : "bg-pn-ivory shadow-pn-xs hover:bg-pn-sage-100")}
+            >
+              <span className={cn("block text-sm font-semibold", on && "text-pn-green-100")}>{tiles[key].label}</span>
+              <span className="mt-2 block text-[1.75rem] leading-none font-extrabold tracking-[-0.03em] tabular-nums sm:text-[2.25rem]">{tiles[key].value}</span>
+              <span className={cn("mt-2 block text-[0.8125rem]", on ? "text-pn-green-200" : "text-pn-neutral-650")}>{tiles[key].note}</span>
+            </Link>
+          );
+        })}
+      </nav>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Panel title="Orders per day">
-          <DailyBars label="Orders" points={ordersPerDay} />
-        </Panel>
-        <Panel title="Sales per day" description="Order value, by the day it was placed.">
-          <DailyBars label="Sales" money points={salesPerDay} />
-        </Panel>
-      </div>
-
-      <Panel title="Shopping funnel">
-        <ol className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {funnel.map((f, i) => (
-            <li key={f.step}>
-              <p className="text-sm text-muted-foreground">{f.step}</p>
-              <p className="text-2xl font-semibold tabular-nums">{f.count.toLocaleString("en-IN")}</p>
-              {i > 0 && funnel[i - 1].count > 0 && (
-                <p className="text-xs text-muted-foreground">
-                  {Math.round((f.count / funnel[i - 1].count) * 100)}% of the step before
-                </p>
-              )}
-            </li>
-          ))}
-        </ol>
+      <Panel title={`${tiles[show].label} per day`}>
+        <DailyBars
+          key={`${show}-${days}`}
+          label={tiles[show].label}
+          money={show === "money" || show === "average"}
+          points={series[show]}
+          split={show === "money" || show === "sales" ? { names: ["Online", "At the counter"], upper: counterPart[show] } : undefined}
+          hrefFor={(d) => link({ day: d === day ? undefined : d })}
+          selected={day}
+        />
       </Panel>
 
+      <div className="flex flex-wrap items-center gap-3 pt-2">
+        <h2 className="text-[1.5rem] font-semibold">{scope}</h2>
+        {day && (
+          <Link href={link({ day: undefined })} scroll={false} className="inline-flex h-11 items-center gap-2 rounded-xl border border-pn-neutral-300 bg-pn-ivory px-4 text-sm font-bold hover:bg-pn-sage-100">
+            <X className="size-4" aria-hidden />
+            Show all days
+          </Link>
+        )}
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <Panel title="What sold" bodyClassName={top.length ? undefined : "p-0"}>
+          {top.length === 0 ? (
+            <EmptyRow message="Nothing sold" />
+          ) : (
+            <BarList format={formatCurrency} rows={top.map((p) => ({ label: p.name, note: `${p.units}`, value: p.value, image: p.image, href: canProducts ? `/admin/products/${p.id}?tab=sales` : undefined }))} />
+          )}
+        </Panel>
+        <Panel title="Which shop">
+          <BarList format={formatCurrency} rows={shops.map((s) => ({ label: s.name, note: s.own ? "Yours" : "Partner", value: s.value, gold: !s.own, href: canOutlets ? `/admin/outlets/${s.id}` : undefined }))} />
+        </Panel>
+        <Panel title="From looking to ordering">
+          <BarList rows={funnel.map((f) => ({ label: f.step, value: f.count }))} />
+        </Panel>
+      </div>
+
+      <h2 className="pt-2 text-[1.5rem] font-semibold">Orders, offers and searches</h2>
       <div className="grid gap-6 lg:grid-cols-2">
-        <Panel title="Orders by status" bodyClassName={byStatus.length ? "space-y-3 p-5" : "p-0"}>
+        <Panel title="Orders by status" description={`Placed in the last ${days} days.`} bodyClassName={byStatus.length ? "space-y-3 p-5" : "p-0"}>
           {byStatus.length === 0 ? (
             <EmptyRow message="No orders yet" />
           ) : (
@@ -187,18 +257,7 @@ export default async function AnalyticsPage() {
           )}
         </Panel>
 
-        <Panel title="Top products" description="By sales." bodyClassName={productAnalytics.length ? undefined : "p-0"}>
-          {productAnalytics.length === 0 ? (
-            <EmptyRow message="No products sold yet" />
-          ) : (
-            <BarList
-              format={formatCurrency}
-              rows={productAnalytics.map((p) => ({ label: p.name, note: `${p.unitsSold} sold`, value: Number(p.revenue) }))}
-            />
-          )}
-        </Panel>
-
-        <Panel title="Coupons" bodyClassName="p-0">
+        <Panel title="Coupons" description="Since you opened." bodyClassName="p-0">
           {coupons.length === 0 ? (
             <EmptyRow message="No coupon has been redeemed yet" />
           ) : (
@@ -286,11 +345,10 @@ export default async function AnalyticsPage() {
         </Panel>
       </div>
 
-
-      <h2 className="pt-2 text-lg font-semibold tracking-tight">Outlets, stock and money</h2>
-      <OutletPerformancePanel days={30} />
+      <h2 className="pt-2 text-[1.5rem] font-semibold">Shops, stock and money</h2>
+      <OutletPerformancePanel days={days} />
       <StockHealthPanels stockHref={(id) => `/admin/stock?outlet=${id}&level=low`} />
-      <MoneyMixPanels days={30} />
+      <MoneyMixPanels days={days} />
     </>
   );
 }

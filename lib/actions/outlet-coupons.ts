@@ -98,7 +98,7 @@ async function askToApprove(outletName: string, code: string, actorId: string) {
 export async function createOutletCoupon(slug: string, input: SimpleCouponInput) {
   const access = await requireOutlet(slug, "outlet_coupon", "manage");
   const data = parseOrThrow(simpleCouponSchema, input);
-  if (access.outlet.type !== "PARTNER") throw new UserError("Peace Nursery's own outlets use Peace Nursery's coupons");
+  if (access.outlet.type !== "PARTNER") throw new UserError("Peace Nursery's own shops use Peace Nursery's coupons");
   if (access.outlet.status !== "ACTIVE") throw new UserError("Your shop has to be live to run coupons");
   if (await prisma.couponCode.findUnique({ where: { code: data.code } })) {
     throw new UserError("That code is taken. Try another.");

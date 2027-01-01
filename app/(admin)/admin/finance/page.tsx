@@ -10,7 +10,9 @@ import { can, requirePermissionOrRedirect } from "@/lib/auth-guard";
 import { walletSummary } from "@/lib/settlement";
 import { pageSlice } from "@/lib/validation";
 import { AdminPagination } from "@/components/admin/admin-pagination";
-import { byOutlet, reportLines, reportRange } from "@/lib/finance-report";
+import { byOutlet, deliveredLines, reportLines, reportRange } from "@/lib/finance-report";
+import { moneySplit } from "@/lib/ops-metrics";
+import { soldByShop, sumOf } from "@/lib/shop-sales";
 import {
   ADMIN_ITEMS_PER_PAGE,
   DEFAULT_COMMISSION_PERCENT,
@@ -26,6 +28,7 @@ import { AdjustForm, CategoryCommissionSheet, WithdrawalSheet } from "@/componen
 // Paise in, rupees out: two decimals only when there are any.
 const rupees = (paise: number) =>
   `₹${(paise / 100).toLocaleString("en-IN", paise % 100 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {})}`;
+const whole = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const date = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
 
 const TABS = [
@@ -37,7 +40,7 @@ const TABS = [
 type Tab = (typeof TABS)[number]["value"];
 
 const num = "px-4 py-2.5 text-right tabular-nums";
-const select = "h-8 rounded-lg border border-input bg-transparent px-2 text-sm";
+const select = "h-11 rounded-xl border border-input bg-transparent px-3 text-sm md:h-10";
 
 /**
  * Money with partner outlets (plan §8, §9.2): where each partner's balance
@@ -92,6 +95,8 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
       : [],
     tab === "payouts" ? prisma.withdrawalRequest.count({ where: { status: { in: ["PAID", "REJECTED"] } } }) : 0,
   ]);
+  const month = reportRange();
+  const [sold, partnerLines] = await Promise.all([soldByShop(month.start, month.end), deliveredLines(month.start, month.end)]);
   const summaries = new Map(await Promise.all(partners.map(async (p) => [p.id, await walletSummary(p.id)] as const)));
   // Requests can come from an outlet that is no longer listed above (closed).
   for (const r of openRequests) {
@@ -100,9 +105,9 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
 
   const wallets = partners.map((p) => summaries.get(p.id)!);
   const asked = openRequests.reduce((t, r) => t + r.amount, 0);
-  const withdrawable = wallets.reduce((t, w) => t + Math.max(0, w.available), 0);
   const held = wallets.reduce((t, w) => t + w.pending, 0);
-  const inDebt = wallets.filter((w) => w.balance < 0).length;
+  const owed = wallets.reduce((t, w) => t + Math.max(0, w.balance), 0);
+  const kept = moneySplit(partnerLines.filter((l) => l.outletType === "PARTNER")).contribution;
 
   const report = byOutlet(lines);
   const total = report.reduce(
@@ -116,25 +121,18 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
   return (
     <>
       <PageHeader
-        title="Finance"
-        description="Each partner has a wallet: delivered orders add their share after commission and fees, cash their delivery people kept comes off, and earnings become withdrawable once the return window closes."
+        title="Money"
+        description="The last 30 days, and what you owe partner shops now."
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid gap-3 md:grid-cols-[1.3fr_1fr_1fr]">
+        <StatTile tone="hero" label="Your own shops sold" value={whole(sumOf(sold.filter((s) => s.own)))} hint="No commission, no payout. It's already yours." />
+        <StatTile label="Partner shops sold" value={whole(sumOf(sold.filter((s) => !s.own)))} hint={`You keep ${whole(kept / 100)} of what was delivered`} />
         <StatTile
-          label="Waiting to be paid"
-          value={rupees(asked)}
-          hint={`${openRequests.length} withdrawal request${openRequests.length === 1 ? "" : "s"}`}
-          tone={openRequests.length ? "warning" : "default"}
-          href={tab === "payouts" ? undefined : "/admin/finance"}
-        />
-        <StatTile label="Withdrawable" value={rupees(withdrawable)} hint="Partners could ask for this now" />
-        <StatTile label="In return window" value={rupees(held)} hint="Becomes withdrawable later" />
-        <StatTile
-          label="Partners in debt"
-          value={inDebt}
-          hint="Cash their delivery people kept is more than they earned"
-          tone={inDebt ? "warning" : "default"}
+          tone="gold"
+          label="You owe partners"
+          value={rupees(owed)}
+          hint={asked ? `${rupees(asked)} asked for, ${rupees(held)} on hold until the return window closes` : `${rupees(held)} on hold until the return window closes`}
         />
       </div>
 
@@ -148,8 +146,8 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
       {tab === "payouts" && (
         <>
           <Panel
-            title="Withdrawal requests"
-            description="Oldest first. You pay outside the app, by cash, bank transfer or UPI, then record it here."
+            title="Waiting for you to pay"
+            description="You pay outside the app, by cash, bank transfer or UPI, then record it here."
             bodyClassName="p-0"
           >
             {openRequests.length === 0 ? (
@@ -287,15 +285,15 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
       {tab === "report" && (
         <Panel
           title="Delivered in a date range"
-          description={`${range.from} to ${range.to}, by outlet. Sales are what customers paid; supply and commission are frozen when a partner delivers.`}
+          description={`${range.from} to ${range.to}, by shop. Sales are what customers paid; supply and commission are frozen when a partner delivers.`}
           bodyClassName="p-0"
         >
           <form className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">
             <input type="hidden" name="tab" value="report" />
-            <Input type="date" name="from" defaultValue={range.from} aria-label="From" className="h-8 w-36" />
-            <Input type="date" name="to" defaultValue={range.to} aria-label="To" className="h-8 w-36" />
-            <select name="outlet" defaultValue={filters.outlet} aria-label="Outlet" className={select}>
-              <option value="">All outlets</option>
+            <Input type="date" name="from" defaultValue={range.from} aria-label="From" className="h-11 w-40 md:h-10" />
+            <Input type="date" name="to" defaultValue={range.to} aria-label="To" className="h-11 w-40 md:h-10" />
+            <select name="outlet" defaultValue={filters.outlet} aria-label="Shop" className={select}>
+              <option value="">All shops</option>
               {outlets.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name}
@@ -332,7 +330,7 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-muted-foreground">
                   <tr className="border-b">
-                    <th className="px-4 py-2 font-medium">Outlet</th>
+                    <th className="px-4 py-2 font-medium">Shop</th>
                     <th className="px-4 py-2 text-right font-medium">Sales</th>
                     <th className="px-4 py-2 text-right font-medium">Delivery fees</th>
                     <th className="px-4 py-2 text-right font-medium">Supply owed</th>
@@ -370,7 +368,7 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
       {tab === "commission" && (
         <Panel
           title="Category commission (the fallback)"
-          description={`Each product can have its own terms (percent, flat ₹, min and max), agreed on Approvals or set on the product page. These rates apply to outlet products without their own terms: a subcategory left blank uses its parent's, and blank everywhere is ${DEFAULT_COMMISSION_PERCENT}%. Orders keep the terms they were placed under.`}
+          description={`Each product can have its own terms (percent, flat ₹, min and max), agreed on Approvals or set on the product page. These rates apply to shop products without their own terms: a subcategory left blank uses its parent's, and blank everywhere is ${DEFAULT_COMMISSION_PERCENT}%. Orders keep the terms they were placed under.`}
           bodyClassName="p-0"
         >
           <ul className="divide-y text-sm">

@@ -32,7 +32,7 @@ const FIELD_OPTIONS = [
   { value: "location.city", label: "City", type: "string" as const },
   { value: "location.pincode", label: "Pincode", type: "string" as const },
   { value: "location.market", label: "Market", type: "string" as const },
-  { value: "location.outlet", label: "Nearest outlet", type: "string" as const },
+  { value: "location.outlet", label: "Nearest shop", type: "string" as const },
   { value: "user.isNew", label: "New User", type: "boolean" as const },
   { value: "user.isFirstOrder", label: "First Order", type: "boolean" as const },
   { value: "user.orderCount", label: "Order Count", type: "number" as const },

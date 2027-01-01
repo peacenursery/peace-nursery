@@ -114,9 +114,15 @@ export function pageWindow(page: number, total: number): Array<number | null> {
   return out;
 }
 
+/** A filter chip, or a tab between two lists. */
+export const filterPill = (on: boolean) =>
+  on
+    ? "inline-flex h-10 shrink-0 items-center rounded-full border border-primary bg-primary px-4 text-sm font-bold text-primary-foreground"
+    : "inline-flex h-10 shrink-0 items-center rounded-full border border-pn-neutral-300 bg-pn-ivory px-4 text-sm font-semibold text-foreground transition-colors hover:border-pn-sage-400";
+
 /**
- * Filter chips backed by a search param. Selection is carried by border and
- * weight as well as fill, and by `aria-current`.
+ * Filter chips backed by a search param. Selection is carried by weight as
+ * well as fill, and by `aria-current`.
  */
 export function FilterTabs({
   param,
@@ -141,7 +147,7 @@ export function FilterTabs({
   delete base.page;
 
   return (
-    <nav aria-label={label} className="flex flex-wrap gap-1.5">
+    <nav aria-label={label} className="flex min-w-0 gap-2 max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-4 max-sm:[scrollbar-width:none] sm:flex-wrap [&>a]:shrink-0">
       {[{ value: "", label: allLabel }, ...options].map((option) => {
         const isActive = (active ?? "") === option.value;
         const query = { ...base };
@@ -150,14 +156,10 @@ export function FilterTabs({
 
         return (
           <Link
-            key={option.value || "all"}
+            key={option.value || "(default)"}
             href={{ pathname, query }}
             aria-current={isActive ? "true" : undefined}
-            className={
-              isActive
-                ? "inline-flex h-8 items-center rounded-full border border-primary bg-pn-green-50 px-3 text-xs font-semibold text-primary"
-                : "inline-flex h-8 items-center rounded-full border border-border bg-pn-ivory px-3 text-xs text-foreground transition-colors hover:border-pn-sage-400"
-            }
+            className={filterPill(isActive)}
           >
             {option.label}
             {"count" in option && option.count !== undefined && (

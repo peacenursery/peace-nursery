@@ -27,7 +27,7 @@ export default async function SettingsPage() {
     <>
       <PageHeader
         title="Settings"
-        description="Platform roles open the admin. Outlet roles are held per outlet."
+        description="Platform roles open the admin. Shop roles are held per shop."
       />
 
       <Panel title="Roles and permissions" bodyClassName="p-0">
@@ -51,7 +51,7 @@ export default async function SettingsPage() {
                     <StatusPill
                       status={role.scope}
                       tone={role.scope === "PLATFORM" ? "info" : "neutral"}
-                      label={role.scope === "PLATFORM" ? "Platform" : "Outlet"}
+                      label={role.scope === "PLATFORM" ? "Platform" : "Shop"}
                     />
                   </TableCell>
                   <TableCell className="hidden font-mono text-xs md:table-cell">{role.slug}</TableCell>

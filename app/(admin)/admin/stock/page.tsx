@@ -52,7 +52,7 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Stock lines" value={inventory.lines} hint={outletId ? "At this outlet" : "Across all outlets"} />
+        <StatTile label="Stock lines" value={inventory.lines} hint={outletId ? "At this shop" : "Across all shops"} />
         <StatTile label="Units available" value={units.toLocaleString("en-IN")} />
         <StatTile label="Running low" value={lowCount} tone={lowCount ? "warning" : "default"} hint="At or under the threshold" href={`/admin/stock?level=low${outletId ? `&outlet=${outletId}` : ""}`} />
         <StatTile label="Out of stock" value={outCount} tone={outCount ? "warning" : "default"} hint="Can't be sold here" href={`/admin/stock?level=out${outletId ? `&outlet=${outletId}` : ""}`} />
@@ -76,10 +76,10 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
             />
           </div>
           <div className="flex items-baseline gap-3">
-            <span className="w-12 shrink-0 text-xs text-muted-foreground">Outlet</span>
+            <span className="w-12 shrink-0 text-xs text-muted-foreground">Shop</span>
           <FilterTabs
             param="outlet"
-            label="Filter by outlet"
+            label="Filter by shop"
             options={outlets.map((outlet) => ({
               value: outlet.id,
               label: outlet.name,
@@ -98,8 +98,8 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
               level || search
                 ? "Clear the search or the level filter to see every line."
                 : outletId
-                ? "This outlet holds nothing yet. Clear the filter to see the rest."
-                : "An outlet gets a stock line for each variant it holds."
+                ? "This shop holds nothing yet. Clear the filter to see the rest."
+                : "A shop gets a stock line for each variant it holds."
             }
           />
         ) : (
@@ -109,7 +109,7 @@ export default async function StockPage(props: PageProps<"/admin/stock">) {
                 <TableRow>
                   <TableHead>Product</TableHead>
                   <TableHead className="hidden md:table-cell">SKU</TableHead>
-                  <TableHead className="hidden md:table-cell">Outlet</TableHead>
+                  <TableHead className="hidden md:table-cell">Shop</TableHead>
                   <TableHead className="text-right">Available</TableHead>
                   <TableHead className="hidden text-right md:table-cell">Reserved</TableHead>
                   <TableHead className="hidden text-right md:table-cell">Damaged</TableHead>

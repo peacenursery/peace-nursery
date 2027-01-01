@@ -45,7 +45,7 @@ export default async function ContentPage() {
   return (
     <>
       <PageHeader
-        title="Content"
+        title="Website content"
         description="Editable copy and banners on existing pages."
         actions={
           <>

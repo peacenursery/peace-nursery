@@ -326,7 +326,7 @@ export async function recoverFromOutlet(input: {
     where: { id: input.deliveryId },
     select: { outletId: true, outlet: { select: { type: true } } },
   });
-  if (!d?.outletId || d.outlet?.type !== OUTLET_TYPES.PARTNER) throw new UserError("Only a partner outlet's delivery can be recovered");
+  if (!d?.outletId || d.outlet?.type !== OUTLET_TYPES.PARTNER) throw new UserError("Only a partner shop's delivery can be recovered");
   if (!Number.isInteger(input.amountPaise) || input.amountPaise <= 0) throw new UserError("Enter an amount");
 
   await prisma.outletLedgerEntry.create({
@@ -345,7 +345,7 @@ export async function recoverFromOutlet(input: {
 /** An operator's correction: cash the outlet paid back (+), a goodwill credit (+), a charge (−). */
 export async function adjustOutletLedger(input: { outletId: string; amountPaise: number; note: string; actorId: string }) {
   const outlet = await prisma.outlet.findUnique({ where: { id: input.outletId }, select: { type: true } });
-  if (outlet?.type !== OUTLET_TYPES.PARTNER) throw new UserError("Only partner outlets have a wallet");
+  if (outlet?.type !== OUTLET_TYPES.PARTNER) throw new UserError("Only partner shops have a wallet");
   if (!Number.isInteger(input.amountPaise) || input.amountPaise === 0) throw new UserError("Enter an amount");
   const entry = await prisma.outletLedgerEntry.create({
     data: {
@@ -514,7 +514,7 @@ export async function requestWithdrawal(input: {
   const request = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Outlet" WHERE id = ${input.outletId} FOR UPDATE`;
     const outlet = await tx.outlet.findUnique({ where: { id: input.outletId }, select: { type: true } });
-    if (outlet?.type !== OUTLET_TYPES.PARTNER) throw new UserError("Only partner outlets have a wallet");
+    if (outlet?.type !== OUTLET_TYPES.PARTNER) throw new UserError("Only partner shops have a wallet");
     const open = await tx.withdrawalRequest.count({ where: { outletId: input.outletId, status: { in: OPEN_WITHDRAWALS } } });
     if (open > 0) throw new UserError("You already have a request open. It has to be paid, declined or cancelled before you can ask again.");
     const wallet = await walletSummary(input.outletId, tx);
@@ -537,7 +537,7 @@ export async function requestWithdrawal(input: {
     "finance:update",
     {
       type: "WITHDRAWAL",
-      title: `${outlet?.name ?? "An outlet"} asked for ${rupees(input.amountPaise)}`,
+      title: `${outlet?.name ?? "A shop"} asked for ${rupees(input.amountPaise)}`,
       // Payout details stay on the finance page, off lock-screen pushes.
       message: "Pay it by cash, bank transfer or UPI, then record how it went.",
       link: "/admin/finance",

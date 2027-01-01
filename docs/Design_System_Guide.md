@@ -948,8 +948,9 @@ Mobile:
 
 Staff tools (`/admin`, `/outlet`, `/rider`):
 
-- One shared shell: sidebar on desktop, bottom tabs on mobile
-- Sans only, cream canvas, no nature accents, motion only for state feedback
+- One shared shell: dark green sidebar on desktop, bottom tabs on mobile, ivory
+  cards on cream, Fraunces for the page title only, one marigold main action
+- Everything else is Sans, no nature accents, motion only for state feedback
 - Outlet panel is phone-first: today's orders with an accept countdown at the top
 - Rider app is a field tool: 56px primary actions, one primary action per
   screen, Charcoal on Ivory (never sage text), large OTP and COD amount

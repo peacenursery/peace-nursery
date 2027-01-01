@@ -13,6 +13,7 @@ export function StoreHeader({
   city,
   state,
   meta,
+  preview = false,
 }: {
   name: string;
   logo: string | null;
@@ -21,7 +22,10 @@ export function StoreHeader({
   city: string;
   state: string;
   meta?: React.ReactNode;
+  /** Shown inside another page (the shop's profile form), whose own title is the h1. */
+  preview?: boolean;
 }) {
+  const Title = preview ? "h2" : "h1";
   return (
     <section className="relative isolate overflow-hidden bg-pn-sage-100">
       {banner && (
@@ -39,7 +43,7 @@ export function StoreHeader({
         )}
         <div className="min-w-0">
           <p className="pn-eyebrow text-pn-green-700">{own ? "Peace Nursery's own nursery" : "Partner nursery"}</p>
-          <h1 className="mt-1">{name}</h1>
+          <Title className={preview ? "mt-1 text-3xl" : "mt-1"}>{name}</Title>
           <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <MapPin className="size-4" aria-hidden />

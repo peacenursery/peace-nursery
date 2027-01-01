@@ -1,30 +1,33 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
-import { ArrowRight, ChevronRight, Clock, ShoppingBag } from "lucide-react";
+import { ChevronRight, Clock, ScanLine } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { qualityScore } from "@/lib/quality";
 import { QUALITY_MIN_DELIVERIES, QUALITY_WINDOW_DAYS } from "@/lib/constants";
 import { outletCan, outletRiders, requireOutletPage } from "@/lib/outlet-guard";
 import { daysAgo, staleStockCutoff } from "@/lib/outlet-products";
 import { expireDeliveryDeadlines } from "@/lib/deliveries";
-import { Notice, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
+import { Notice, PageHeader, Panel } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { DailyBars, perDay } from "@/components/shared/charts";
-import { OUTLET_DELIVERY_INCLUDE } from "@/components/outlet/delivery-card";
-import { OutletOrdersTable } from "@/components/outlet/orders-table";
+import { OUTLET_DELIVERY_INCLUDE } from "@/components/outlet/delivery-row";
 import { ConfirmCashButton } from "@/components/outlet/confirm-cash-button";
-import { StockTable } from "@/components/outlet/stock-table";
-import { TakingOrdersSwitch } from "@/components/outlet/taking-orders-switch";
+import { BoardCard, BoardColumn } from "@/components/outlet/orders-board";
+import { CountSheet } from "@/components/outlet/count-sheet";
+import { ItemThumb } from "@/components/shared/item-thumb";
+import { shopSales, sumOf } from "@/lib/shop-sales";
+import { istMidnight } from "@/lib/ops-metrics";
 import { committedStock } from "@/lib/stock-ledger";
 
 /** How many of each queue Today shows before "See all". */
-const SHOW = 5;
+const SHOW = 3;
 
 /**
- * Today: everything that needs the nursery now, each with its button right
- * there — accept the new orders, pack and hand over, confirm the cash, fix
- * the low counts. Nothing on this page needs another page to finish.
+ * Today: everything that needs the shop now, each with its button right
+ * there. Orders move left to right across the board (new, to pack, ready);
+ * under it, what sold, what runs low and the cash to count.
  */
 export default async function OutletDashboard(props: { params: Promise<{ slug: string }> }) {
   const { slug } = await props.params;
@@ -47,9 +50,9 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
       ORDER BY available ASC LIMIT 50`
   ).map((r) => r.id);
 
-  const [outlet, offers, toPack, nOffers, nToPack, cash, riders, lowLines, stale, requests, areas, rejected, quality, delivered, products] =
+  const [outlet, offers, toPack, ready, nOffers, nToPack, nReady, cash, riders, lowLines, stale, requests, areas, rejected, quality, delivered, products, sold] =
     await Promise.all([
-      prisma.outlet.findUniqueOrThrow({ where: { id: outletId }, select: { pausedUntil: true, pauseReason: true, autoAccept: true, codEnabled: true } }),
+      prisma.outlet.findUniqueOrThrow({ where: { id: outletId }, select: { autoAccept: true } }),
       canSeeOrders
         ? prisma.delivery.findMany({
             where: { outletId, status: "OFFERED" },
@@ -60,14 +63,18 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
         : [],
       canSeeOrders
         ? prisma.delivery.findMany({
-            where: { outletId, status: { in: ["ACCEPTED", "PREPARING", "READY", "DELIVERY_FAILED"] } },
+            where: { outletId, status: { in: ["ACCEPTED", "PREPARING", "DELIVERY_FAILED"] } },
             include: OUTLET_DELIVERY_INCLUDE,
             orderBy: [{ offerExpiresAt: "asc" }, { createdAt: "asc" }],
             take: SHOW,
           })
         : [],
+      canSeeOrders
+        ? prisma.delivery.findMany({ where: { outletId, status: "READY" }, include: OUTLET_DELIVERY_INCLUDE, orderBy: { createdAt: "asc" }, take: SHOW })
+        : [],
       prisma.delivery.count({ where: { outletId, status: "OFFERED" } }),
-      prisma.delivery.count({ where: { outletId, status: { in: ["ACCEPTED", "PREPARING", "READY", "DELIVERY_FAILED"] } } }),
+      prisma.delivery.count({ where: { outletId, status: { in: ["ACCEPTED", "PREPARING", "DELIVERY_FAILED"] } } }),
+      prisma.delivery.count({ where: { outletId, status: "READY" } }),
       canSeeOrders
         ? prisma.cashCollection.groupBy({
             by: ["riderId"],
@@ -79,8 +86,8 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
       canSeeOrders ? outletRiders(outletId) : [],
       canStock
         ? prisma.inventory.findMany({
-            where: { id: { in: lowIds.slice(0, 8) } },
-            include: { variant: { select: { name: true, product: { select: { name: true } } } } },
+            where: { id: { in: lowIds.slice(0, 4) } },
+            include: { variant: { select: { name: true, product: { select: { name: true, media: { where: { isPrimary: true }, take: 1, select: { url: true } } } } } } },
             orderBy: { available: "asc" },
           })
         : [],
@@ -109,6 +116,7 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
         where: { ownerOutletId: outletId, kind: "OUTLET" },
         _count: { _all: true },
       }),
+      outletCan(access, "outlet_earnings", "read") ? shopSales(outletId, daysAgo(14)) : null,
     ]);
 
   const committed = lowLines.length ? await committedStock(outletId, lowLines.map((r) => r.variantId)) : new Map<string, number>();
@@ -116,28 +124,38 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
   const riderName = (id: string | null) => riderOptions.find((r) => r.id === id)?.label ?? null;
   const cashTotal = cash.reduce((n, c) => n + Number(c._sum.amount ?? 0), 0);
   const productCount = (status: string) => products.find((p) => p.status === status)?._count._all ?? 0;
-  const paused = outlet.pausedUntil && outlet.pausedUntil > new Date();
-  const allClear = nOffers + nToPack + cash.length + lowIds.length + stale + rejected.length === 0;
+  const waiting = nOffers + nToPack + nReady;
+  const say = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const title = !canSeeOrders
+    ? "Today"
+    : nOffers
+      ? say(nOffers, "order needs your answer", "orders need your answer")
+      : nToPack
+        ? `${say(nToPack, "order", "orders")} to pack`
+        : nReady
+          ? `${say(nReady, "order", "orders")} ready to go`
+          : "All caught up";
+  const midnight = istMidnight();
+  const soldToday = sold && sumOf([...sold.online, ...sold.counter].filter((r) => r.at && r.at >= midnight));
+  const date = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
+  const card = (d: (typeof offers)[number]) => <BoardCard key={d.id} d={d} slug={slug} riders={riderOptions} canAccept={canAccept} canUpdate={canUpdate} />;
 
   return (
     <>
       <PageHeader
-        title="Today"
-        description={allClear ? "All caught up. New orders show up here the moment they come in." : "What needs you at the nursery, in order."}
+        title={title}
+        description={`${date}.${soldToday === null ? "" : ` Sold so far today: ₹${Math.round(soldToday).toLocaleString("en-IN")}`}`}
+        className="max-md:rounded-[1.75rem] max-md:bg-pn-green-900 max-md:p-5 max-md:[&_h1]:text-pn-neutral-0 max-md:[&_p]:text-pn-green-200"
         actions={
-          <>
-            {outletCan(access, "outlet_stock", "update") && !access.viewer && (
-              <Button variant="outline" size="sm" asChild>
-                <Link href={`${base}/sales`}>
-                  <ShoppingBag data-icon="inline-start" />
-                  Record a counter sale
-                </Link>
-              </Button>
-            )}
-            {access.outlet.status === "ACTIVE" && canDelivery && (
-              <TakingOrdersSwitch slug={slug} pausedUntil={paused ? outlet.pausedUntil : null} reason={outlet.pauseReason} />
-            )}
-          </>
+          canStock && !access.viewer ? (
+            <Link
+              href={`${base}/sales`}
+              className="inline-flex h-13 items-center gap-2 rounded-2xl bg-pn-marigold px-5 text-[0.9375rem] font-bold text-pn-charcoal transition-colors hover:bg-pn-gold-500 max-md:hidden"
+            >
+              <ScanLine className="size-5" aria-hidden />
+              Open the counter
+            </Link>
+          ) : undefined
         }
       />
 
@@ -167,77 +185,103 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
         </Notice>
       )}
 
-      <section aria-label="Needs you" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="New orders to accept" value={nOffers} href={`${base}/orders?view=new`} tone={nOffers ? "warning" : "default"} />
-        <StatTile label="To pack and send" value={nToPack} href={`${base}/orders?view=pack`} />
-        <StatTile label="Running low" value={lowIds.length} href={`${base}/stock?level=low`} tone={lowIds.length ? "warning" : "default"} />
-        <StatTile label="Not counted in 3 days" value={stale} href={`${base}/stock?level=stale`} tone={stale ? "warning" : "default"} />
-      </section>
+      {canSeeOrders &&
+        (waiting > 0 ? (
+          <div className="grid items-start gap-4 lg:grid-cols-3">
+            <BoardColumn title="New" count={nOffers} note={outlet.autoAccept ? "auto-accept is on" : "accept or pass"} more={`${base}/orders?view=new`}>
+              {offers.map(card)}
+            </BoardColumn>
+            <BoardColumn title="To pack" count={nToPack} note="pack, then mark it" more={`${base}/orders?view=pack`}>
+              {toPack.map(card)}
+            </BoardColumn>
+            <BoardColumn title="Ready" count={nReady} note="waiting to leave" more={`${base}/orders?view=pack`}>
+              {ready.map(card)}
+            </BoardColumn>
+          </div>
+        ) : (
+          <p className="rounded-[1.75rem] bg-pn-sage-200 px-6 py-10 text-center text-[0.9375rem]">No orders waiting. New ones show up here the moment they come in.</p>
+        ))}
 
-      {canSeeOrders && nOffers > 0 && (
-        <Panel
-          title={`New orders (${nOffers})`}
-          description={outlet.autoAccept ? "Auto-accept is on, but these were missing stock when they came in." : "Answer each before its deadline, or it goes to another nursery."}
-          actions={nOffers > SHOW ? <SeeAll href={`${base}/orders?view=new`} n={nOffers} /> : undefined}
-          bodyClassName="p-0"
-        >
-          <OutletOrdersTable deliveries={offers} slug={slug} riders={riderOptions} canAccept={canAccept} canUpdate={canUpdate} />
-        </Panel>
-      )}
-
-      {canSeeOrders && nToPack > 0 && (
-        <Panel
-          title={`To pack and send (${nToPack})`}
-          description="Pick who takes each one, then move it to the next step."
-          actions={nToPack > SHOW ? <SeeAll href={`${base}/orders?view=pack`} n={nToPack} /> : undefined}
-          bodyClassName="p-0"
-        >
-          <OutletOrdersTable deliveries={toPack} slug={slug} riders={riderOptions} canAccept={canAccept} canUpdate={canUpdate} />
-        </Panel>
-      )}
-
-      {cash.length > 0 && (
-        <Panel title={`Cash to confirm · ₹${cashTotal.toLocaleString("en-IN")}`} description="Collected at the door, not handed in yet. Confirm once you've counted it." bodyClassName="p-0">
-          <ul className="divide-y">
-            {cash.map((c) => (
-              <li key={c.riderId} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm">
-                <span>
-                  <span className="font-medium">{riderName(c.riderId) ?? "Former delivery person"}</span> · ₹
-                  {Number(c._sum.amount ?? 0).toLocaleString("en-IN")} from {c._count} drop{c._count === 1 ? "" : "s"}
-                </span>
-                {canAccept && <ConfirmCashButton slug={slug} riderId={c.riderId} name={riderName(c.riderId) ?? "Former delivery person"} amount={Number(c._sum.amount ?? 0)} />}
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
-
-      {lowLines.length > 0 && (
-        <Panel
-          title={`Running low (${lowIds.length})`}
-          description="Restocked? Type the new count and save."
-          actions={lowIds.length > lowLines.length ? <SeeAll href={`${base}/stock?level=low`} n={lowIds.length} /> : undefined}
-          bodyClassName="p-0"
-        >
-          <StockTable
-            searchable={false}
-            slug={slug}
-            canSetCod={canDelivery}
-            outletCod={outlet.codEnabled}
-            lines={lowLines.map((r) => ({
-              variantId: r.variantId,
-              label: `${r.variant.product.name} — ${r.variant.name}`,
-              available: r.available,
-              reserved: r.reserved,
-              committed: committed.get(r.variantId) ?? 0,
-              stale: !r.confirmedAt || r.confirmedAt < staleBefore,
-              low: true,
-              listingStatus: r.listingStatus,
-              codEnabled: r.codEnabled,
-            }))}
-          />
-        </Panel>
-      )}
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.85fr)]">
+        {sold ? (
+          <Panel title="Sold in the last 14 days" className="lg:max-xl:col-span-2">
+            <DailyBars
+              label="Sold"
+              money
+              points={perDay([...sold.online, ...sold.counter], 14)}
+              split={{ names: ["Online", "At the counter"], upper: perDay(sold.counter, 14) }}
+            />
+          </Panel>
+        ) : (
+          delivered && (
+            <Panel title="Orders delivered, last 30 days" className="lg:max-xl:col-span-2">
+              <DailyBars label="Orders delivered" points={perDay(delivered.map((d) => ({ at: d.deliveredAt })), 30)} />
+            </Panel>
+          )
+        )}
+        {canStock && (
+          <Panel
+            title="Running low"
+            actions={
+              <Link href={lowIds.length ? `${base}/stock?level=low` : `${base}/stock`} className="inline-flex min-h-9 items-center text-sm font-bold text-pn-green-700 underline-offset-4 hover:underline">
+                {lowIds.length > lowLines.length ? `All ${lowIds.length}` : "All stock"}
+              </Link>
+            }
+          >
+            {lowLines.length === 0 ? (
+              <p className="text-sm text-pn-neutral-650">Nothing is running low.</p>
+            ) : (
+              <ul className="divide-y divide-pn-neutral-200">
+                {lowLines.map((r) => (
+                  <li key={r.variantId} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                    <ItemThumb src={r.variant.product.media[0]?.url} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-bold">{r.variant.product.name}</span>
+                      <span className="block truncate text-[0.8125rem] font-semibold text-pn-warning-ink">
+                        {r.variant.name} · {r.available > 0 ? `${r.available} left` : "sold out"}
+                      </span>
+                    </span>
+                    {!access.viewer && (
+                      <CountSheet
+                        slug={slug}
+                        variantId={r.variantId}
+                        label={`${r.variant.product.name}, ${r.variant.name}`}
+                        available={r.available}
+                        held={r.reserved + (committed.get(r.variantId) ?? 0)}
+                      />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {stale > 0 && (
+              <Link href={`${base}/stock?level=stale`} className="mt-4 flex min-h-11 items-center justify-between gap-3 rounded-xl bg-pn-cream px-4 text-sm font-semibold hover:bg-pn-sage-100">
+                {say(stale, "size", "sizes")} not counted in 3 days
+                <ChevronRight className="size-4 shrink-0" aria-hidden />
+              </Link>
+            )}
+          </Panel>
+        )}
+        {canSeeOrders && (
+          <section aria-labelledby="cash-title" className={cn("flex flex-col gap-3 rounded-3xl p-5", cash.length ? "bg-pn-marigold" : "bg-pn-ivory")}>
+            <h2 id="cash-title" className="text-[1.0625rem] font-bold">Cash to count</h2>
+            <p className="text-[2.5rem] leading-none font-extrabold tracking-[-0.03em] tabular-nums">₹{cashTotal.toLocaleString("en-IN")}</p>
+            {cash.length === 0 && <p className="text-sm text-pn-neutral-650">Delivery people have handed in everything they collected.</p>}
+            {cash.map((c) => {
+              const name = riderName(c.riderId) ?? "Former delivery person";
+              const amount = Number(c._sum.amount ?? 0);
+              return (
+                <div key={c.riderId} className="space-y-3">
+                  <p className="text-[0.9375rem]">
+                    {name} has ₹{amount.toLocaleString("en-IN")} from {say(c._count, "delivery", "deliveries")}.
+                  </p>
+                  {canAccept && <ConfirmCashButton slug={slug} riderId={c.riderId} name={name} amount={amount} className="h-12 w-full rounded-2xl bg-pn-green-900 font-bold text-pn-neutral-0 hover:bg-pn-green-700" />}
+                </div>
+              );
+            })}
+          </section>
+        )}
+      </div>
 
       {rejected.length > 0 && (
         <Panel title="Sent back by the catalogue team" description="Fix these and send them for review again." bodyClassName="p-0">
@@ -257,13 +301,7 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
         </Panel>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        {delivered && (
-          <Panel title="Orders delivered, last 30 days">
-            <DailyBars label="Orders delivered" points={perDay(delivered.map((d) => ({ at: d.deliveredAt })), 30)} />
-          </Panel>
-        )}
-        <Panel title="At a glance" bodyClassName="p-0">
+        <Panel title="Your shop" bodyClassName="p-0">
           <ul className="divide-y text-sm">
             {[
               { label: "Products live", value: productCount("PUBLISHED"), href: `${base}/products` },
@@ -299,18 +337,6 @@ export default async function OutletDashboard(props: { params: Promise<{ slug: s
             </li>
           </ul>
         </Panel>
-      </div>
     </>
-  );
-}
-
-function SeeAll({ href, n }: { href: string; n: number }) {
-  return (
-    <Button variant="ghost" size="sm" asChild>
-      <Link href={href}>
-        See all {n}
-        <ArrowRight data-icon="inline-end" />
-      </Link>
-    </Button>
   );
 }

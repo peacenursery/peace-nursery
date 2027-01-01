@@ -38,56 +38,6 @@ export async function getOrderAnalytics(days = 30) {
   return { ordersByStatus, dailyOrders };
 }
 
-export async function getProductAnalytics(limit = 20) {
-  await requirePermission("analytics", "read");
-  const items = await prisma.orderItem.findMany({
-    where: { order: { status: { notIn: ["CANCELLED"] } } },
-    select: {
-      quantity: true,
-      total: true,
-      variant: {
-        select: {
-          id: true,
-          name: true,
-          product: {
-            select: {
-              id: true,
-              name: true,
-              slug: true,
-              media: { where: { isPrimary: true }, take: 1 },
-            },
-          },
-        },
-      },
-    },
-  });
-
-  const productMap: Record<
-    string,
-    { productId: string; name: string; slug: string; image?: string; revenue: number; unitsSold: number }
-  > = {};
-
-  for (const item of items) {
-    const pid = item.variant.product.id;
-    if (!productMap[pid]) {
-      productMap[pid] = {
-        productId: pid,
-        name: item.variant.product.name,
-        slug: item.variant.product.slug,
-        image: item.variant.product.media[0]?.url,
-        revenue: 0,
-        unitsSold: 0,
-      };
-    }
-    productMap[pid].revenue += Number(item.total);
-    productMap[pid].unitsSold += item.quantity;
-  }
-
-  return Object.values(productMap)
-    .sort((a, b) => b.revenue - a.revenue)
-    .slice(0, limit);
-}
-
 export async function getCouponAnalytics() {
   await requirePermission("analytics", "read");
   const orders = await prisma.order.findMany({
@@ -255,14 +205,17 @@ export async function getDeliverySlaAnalytics(days = 30) {
  * The storefront funnel (PRD §13): product views → cart additions →
  * checkouts started (beacons from app/api/events) → orders placed, which
  * are counted from the orders themselves: paid online, or cash on delivery.
+ * `day` (YYYY-MM-DD, India) narrows it to that one day.
  */
-export async function getFunnel(days = 30) {
+export async function getFunnel(days = 30, day?: string) {
   await requirePermission("analytics", "read");
-  const since = new Date(Date.now() - days * 86_400_000);
+  const one = typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T00:00:00+05:30`) : null;
+  const since = one ?? new Date(Date.now() - days * 86_400_000);
+  const until = one ? new Date(one.getTime() + 86_400_000) : undefined;
   const [events, purchases] = await Promise.all([
-    prisma.analyticsEvent.groupBy({ by: ["name"], where: { createdAt: { gte: since } }, _count: true }),
+    prisma.analyticsEvent.groupBy({ by: ["name"], where: { createdAt: { gte: since, lt: until } }, _count: true }),
     prisma.order.count({
-      where: { createdAt: { gte: since }, payments: { some: { OR: [{ status: "CAPTURED" }, { method: "COD" }] } } },
+      where: { createdAt: { gte: since, lt: until }, payments: { some: { OR: [{ status: "CAPTURED" }, { method: "COD" }] } } },
     }),
   ]);
   const n = (name: string) => events.find((e) => e.name === name)?._count ?? 0;

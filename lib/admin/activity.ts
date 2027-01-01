@@ -165,7 +165,7 @@ export function describeAudit(row: AuditRow, about?: string) {
     case "DELIVERY_RETURNED":
       return `took the failed delivery${on} back`;
     case "DELIVERY_REASSIGNED":
-      return `moved the delivery${on} to another outlet`;
+      return `moved the delivery${on} to another shop`;
     case "DELIVERY_CANCELLED":
       return `cancelled the delivery${on}${why}`;
     case "COD_DEPOSIT_CONFIRMED":
@@ -306,7 +306,7 @@ export function deliveryActivity<D extends DeliveryRow>({
   );
   const out: Activity[] = [];
   for (const d of deliveries) {
-    const outlet = d.outlet?.name ?? "No outlet";
+    const outlet = d.outlet?.name ?? "No shop";
     const link = href?.(d);
     out.push({
       id: `dc-${d.id}`,

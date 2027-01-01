@@ -171,7 +171,7 @@ export default async function AdminRiderPage(props: {
       <PageHeader
         title={rider.name ?? "No name given"}
         back={{ href: "/admin/riders", label: "Delivery people" }}
-        description={`Delivery person${outlets.length ? ` for ${outlets.map((m) => m.outlet!.name).join(", ")}` : ", no longer at an outlet"}`}
+        description={`Delivery person${outlets.length ? ` for ${outlets.map((m) => m.outlet!.name).join(", ")}` : ", no longer at a shop"}`}
         actions={
           <>
             {outlets[0]?.outlet && (
@@ -242,7 +242,7 @@ export default async function AdminRiderPage(props: {
                     <TableHeader>
                       <TableRow>
                         <TableHead>Order</TableHead>
-                        <TableHead>Outlet</TableHead>
+                        <TableHead>Shop</TableHead>
                         <TableHead>Status</TableHead>
                         <TableHead>Since</TableHead>
                       </TableRow>
@@ -276,7 +276,7 @@ export default async function AdminRiderPage(props: {
                       <TableHeader>
                         <TableRow>
                           <TableHead>Order</TableHead>
-                          <TableHead>Outlet</TableHead>
+                          <TableHead>Shop</TableHead>
                           <TableHead>Handed over</TableHead>
                           <TableHead className="text-right">Cash on delivery</TableHead>
                           <TableHead>Delivered</TableHead>
@@ -315,7 +315,7 @@ export default async function AdminRiderPage(props: {
           )}
 
           {tab === "cash" && (
-            <Panel title="Cash on delivery" description="What they collected at the door, and when the outlet counted it in." bodyClassName="p-0">
+            <Panel title="Cash on delivery" description="What they collected at the door, and when the shop counted it in." bodyClassName="p-0">
               {cash.length === 0 ? (
                 <EmptyRow message="No cash on delivery collected" />
               ) : (
@@ -325,7 +325,7 @@ export default async function AdminRiderPage(props: {
                       <TableHeader>
                         <TableRow>
                           <TableHead>Order</TableHead>
-                          <TableHead>Outlet</TableHead>
+                          <TableHead>Shop</TableHead>
                           <TableHead className="text-right">Amount</TableHead>
                           <TableHead>Handed in</TableHead>
                           <TableHead>Collected</TableHead>
@@ -381,7 +381,7 @@ export default async function AdminRiderPage(props: {
                       <TextLink href={orderHref(d)} mono peek={{ kind: "order", id: d.order.id }}>
                         {d.order.orderNumber}
                       </TextLink>
-                      <span className="text-muted-foreground"> · {d.outlet?.name ?? "No outlet"}</span>
+                      <span className="text-muted-foreground"> · {d.outlet?.name ?? "No shop"}</span>
                       <span className="block text-pn-danger-ink">{d.failReason}</span>
                       <span className="block text-xs text-muted-foreground">
                         {d.attempts} {d.attempts === 1 ? "attempt" : "attempts"} · {dateTime(d.updatedAt)}
@@ -416,7 +416,7 @@ export default async function AdminRiderPage(props: {
                       ))}
                     </span>
                   ) : (
-                    "No outlet now"
+                    "No shop now"
                   ),
                 ],
               ]}

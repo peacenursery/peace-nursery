@@ -134,7 +134,7 @@ export async function reviewOutletProduct(productId: string, decision: Decision)
       to: termsText(terms),
       changedBy: session.user.id,
       source: "APPROVAL",
-      note: offered != null && Number(offered) !== terms.percent ? `Outlet offered ${Number(offered)}%` : null,
+      note: offered != null && Number(offered) !== terms.percent ? `Shop offered ${Number(offered)}%` : null,
     });
   }
 
@@ -317,7 +317,7 @@ export async function reviewChangeRequest(requestId: string, decision: Decision)
         to: termsText(terms),
         changedBy: session.user.id,
         source: "APPROVAL",
-        note: offered !== terms.percent ? `Outlet offered ${offered}%` : null,
+        note: offered !== terms.percent ? `Shop offered ${offered}%` : null,
       });
       invalidateProducts(product.slug);
     }

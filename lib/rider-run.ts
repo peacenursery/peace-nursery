@@ -38,7 +38,17 @@ export function riderScope(riderId: string): Prisma.DeliveryWhereInput {
 
 export const deliveryInclude = {
   outlet: { select: { name: true, phone: true, addressLine1: true, city: true, pincode: true, latitude: true, longitude: true } },
-  items: { where: { cancelledAt: null }, select: { id: true, name: true, quantity: true, price: true, total: true } },
+  items: {
+    where: { cancelledAt: null },
+    select: {
+      id: true,
+      name: true,
+      quantity: true,
+      price: true,
+      total: true,
+      variant: { select: { product: { select: { media: { where: { isPrimary: true }, take: 1, select: { url: true } } } } } },
+    },
+  },
   cashCollection: { select: { amount: true, mode: true, depositedAt: true } },
   order: {
     select: {
@@ -65,7 +75,7 @@ export const deliveryInclude = {
 
 export type RunDelivery = Prisma.DeliveryGetPayload<{ include: typeof deliveryInclude }>;
 
-/** Today's open drops in working order, numbered 1..n like their map pins, with cash due on each. */
+/** Today's open drops in working order, numbered 1..n like their map pins, with cash due on each (none once it's going back). */
 export async function loadRun(riderId: string) {
   const run = await prisma.delivery.findMany({
     where: { ...riderScope(riderId), status: { in: OPEN_STATUSES } },
@@ -73,7 +83,7 @@ export async function loadRun(riderId: string) {
     orderBy: { createdAt: "asc" },
   });
   const ordered = STAGES.flatMap((st) => run.filter((d) => (st.statuses as readonly string[]).includes(d.status)));
-  const due = new Map(await Promise.all(ordered.map(async (d) => [d.id, await codDuePaise(d.id)] as const)));
+  const due = new Map(await Promise.all(ordered.map(async (d) => [d.id, d.status === "DELIVERY_FAILED" ? 0 : await codDuePaise(d.id)] as const)));
   const numberOf = new Map(ordered.map((d, i) => [d.id, i + 1]));
   return { run: ordered, due, numberOf };
 }
@@ -106,6 +116,15 @@ export function mapPoints(run: RunDelivery[], numberOf: Map<string, number>) {
   ];
   return { stops, nurseries };
 }
+
+/** The customer's name once it's packed (before that the rider isn't shown them), else the nursery's. */
+export const dropName = (d: RunDelivery) => (isPacking(d.status) ? undefined : d.order.address?.name) ?? d.outlet?.name ?? "Nursery";
+export const itemCount = (d: RunDelivery) => d.items.reduce((s, i) => s + i.quantity, 0);
+export const photoOf = (i: RunDelivery["items"][number] | undefined) => i?.variant.product.media[0]?.url;
+/** "House 14, Matwari (near the water tank), Ranchi 834001" */
+export const addressLine = (a: NonNullable<RunDelivery["order"]["address"]>) =>
+  `${a.addressLine1}${a.addressLine2 ? `, ${a.addressLine2}` : ""}${a.landmark ? ` (near ${a.landmark})` : ""}, ${a.city} ${a.pincode}`;
+export const telLink = (phone: string) => `tel:+91${phone.replace(/\D/g, "").slice(-10)}`;
 
 export const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 export const paise = (d: unknown) => Math.round(Number(d) * 100);

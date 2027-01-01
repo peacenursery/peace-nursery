@@ -1,6 +1,9 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { daysAgo } from "@/lib/outlet-products";
+import { OPEN_STATUSES } from "@/lib/rider-run";
+import { shopSales, sumOf } from "@/lib/shop-sales";
 import { can, requireAdmin } from "@/lib/auth-guard";
 import { requireOutletMember, outletCan } from "@/lib/outlet-guard";
 
@@ -197,7 +200,7 @@ export type Peek = {
 };
 
 /**
- * The hover preview behind a linked order, customer, product or shop in the
+ * The hover preview behind a linked order, customer, product, shop or delivery person in the
  * admin: a few facts so staff can tell which one it is without leaving the
  * page. Same permission per kind as the palette; null when not allowed.
  */
@@ -258,10 +261,15 @@ export async function peekAdmin(kind: unknown, id: unknown): Promise<Peek | null
         status: true,
         ownerOutlet: { select: { name: true } },
         media: { take: 1, orderBy: { sortOrder: "asc" }, select: { url: true } },
-        variants: { select: { price: true }, where: { isActive: true } },
+        variants: { select: { price: true, inventory: { select: { available: true } } }, where: { isActive: true } },
       },
     });
     if (!p) return null;
+    const since = daysAgo(30);
+    const [online, counter] = await Promise.all([
+      prisma.orderItem.aggregate({ where: { cancelledAt: null, variant: { productId: id }, delivery: { status: "DELIVERED", deliveredAt: { gte: since } } }, _sum: { quantity: true } }),
+      prisma.counterSaleItem.aggregate({ where: { variant: { productId: id }, sale: { voidedAt: null, createdAt: { gte: since } } }, _sum: { quantity: true } }),
+    ]);
     const prices = p.variants.map((v) => Number(v.price));
     return {
       title: p.name,
@@ -270,7 +278,8 @@ export async function peekAdmin(kind: unknown, id: unknown): Promise<Peek | null
       facts: [
         { label: "Status", value: p.status.replace(/_/g, " ").toLowerCase() },
         { label: "Price", value: prices.length ? `${prices.length > 1 ? "from " : ""}${rupees(Math.min(...prices))}` : "—" },
-        { label: "Sizes", value: String(p.variants.length) },
+        { label: "Sold, 30 days", value: String((online._sum.quantity ?? 0) + (counter._sum.quantity ?? 0)) },
+        { label: "Left in all shops", value: String(p.variants.reduce((n, v) => n + v.inventory.reduce((m, i) => m + i.available, 0), 0)) },
       ],
       href: `/admin/products/${id}`,
     };
@@ -278,19 +287,48 @@ export async function peekAdmin(kind: unknown, id: unknown): Promise<Peek | null
   if (kind === "outlet" && (await can("outlet", "read"))) {
     const o = await prisma.outlet.findUnique({
       where: { id },
-      select: { name: true, city: true, type: true, status: true, codEnabled: true, _count: { select: { memberships: true, deliveries: true } } },
+      select: { name: true, city: true, type: true, status: true, _count: { select: { deliveries: { where: { status: { in: ["OFFERED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY"] } } } } } },
     });
     if (!o) return null;
+    const [money, low, sold, balance] = await Promise.all([
+      can("finance", "read"),
+      prisma.inventory.count({ where: { outletId: id, available: { lte: prisma.inventory.fields.lowStockThreshold } } }),
+      shopSales(id, daysAgo(30)),
+      prisma.outletLedgerEntry.aggregate({ where: { outletId: id }, _sum: { amount: true } }),
+    ]);
+    const owed = (balance._sum.amount ?? 0) / 100;
     return {
       title: o.name,
       subtitle: `${o.type === "OWN" ? "Own nursery" : "Partner"} · ${o.city}`,
       facts: [
         { label: "Status", value: o.status.toLowerCase() },
-        { label: "Team", value: String(o._count.memberships) },
-        { label: "Deliveries", value: o._count.deliveries.toLocaleString("en-IN") },
-        { label: "Cash on delivery", value: o.codEnabled ? "on" : "off" },
+        ...(money ? [{ label: "Sold, 30 days", value: rupees(sumOf([...sold.online, ...sold.counter])) }] : []),
+        { label: "Open orders", value: String(o._count.deliveries) },
+        { label: "Running low", value: String(low) },
+        ...(money && o.type === "PARTNER" ? [{ label: owed < 0 ? "Owes you" : "You owe them", value: rupees(Math.abs(owed)) }] : []),
       ],
       href: `/admin/outlets/${id}`,
+    };
+  }
+  if (kind === "rider" && (await can("outlet", "read"))) {
+    const [u, done, open, cash] = await Promise.all([
+      prisma.user.findUnique({ where: { id }, select: { name: true, phone: true, image: true, memberships: { select: { outlet: { select: { name: true } } } } } }),
+      prisma.delivery.count({ where: { riderId: id, status: "DELIVERED", deliveredAt: { gte: daysAgo(30) } } }),
+      prisma.delivery.count({ where: { riderId: id, status: { in: OPEN_STATUSES } } }),
+      prisma.cashCollection.aggregate({ where: { riderId: id, mode: "CASH", depositedAt: null }, _sum: { amount: true } }),
+    ]);
+    if (!u) return null;
+    return {
+      title: u.name ?? "Delivery person",
+      subtitle: [...new Set(u.memberships.flatMap((m) => m.outlet?.name ?? []))].join(", ") || "No shop now",
+      image: u.image,
+      facts: [
+        { label: "With them now", value: String(open) },
+        { label: "Delivered, 30 days", value: String(done) },
+        { label: "Cash with them", value: rupees(cash._sum.amount ?? 0) },
+        ...(u.phone ? [{ label: "Phone", value: u.phone }] : []),
+      ],
+      href: `/admin/riders/${id}`,
     };
   }
   return null;

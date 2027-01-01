@@ -1,24 +1,17 @@
 import Link from "next/link";
-import { ArrowRight, Search, SlidersHorizontal } from "lucide-react";
+import { Search, SlidersHorizontal } from "lucide-react";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { cn } from "@/lib/utils";
 import { pageSlice } from "@/lib/validation";
 import { EmptyRow } from "@/components/admin/page-header";
 import { AdminPagination, FilterTabs } from "@/components/admin/admin-pagination";
-import { DeliveryStatus, DropNumber, DropRow, MoneyBadge, sheet } from "@/components/rider/delivery-bits";
+import { DropRow, sheet } from "@/components/rider/delivery-bits";
 import {
   OPEN_STATUSES,
   PACKING_STATUSES,
   deliveryInclude,
-  isOpen,
-  isPacking,
-  paidBy,
-  paise,
   riderScope,
-  rupees,
-  shortDate,
-  type RunDelivery,
   type loadRun,
 } from "@/lib/rider-run";
 
@@ -52,8 +45,7 @@ const field =
   "h-11 w-full rounded-xl bg-pn-ivory px-3 text-sm ring-1 ring-pn-neutral-300 outline-none focus:ring-2 focus:ring-pn-green-700";
 
 /**
- * Every delivery assigned to this person, as a table on a desk and a list on
- * a phone: stage tabs, search (order ID, customer, phone, address, PIN),
+ * Every delivery assigned to this person: stage tabs, search (order ID, customer, phone, address, PIN),
  * location, payment, price range and sort, paged. The customer's address and
  * phone are never shown or searchable while the nursery is still packing.
  */
@@ -138,19 +130,6 @@ export async function DeliveriesTable({
     statuses.length ? statuses.reduce((s, st) => s + (byStatus[st] ?? 0), 0) : counts.reduce((s, c) => s + c._count, 0);
   const filters = [city, pay, min, max, sortKey].filter((v) => v !== "" && v !== undefined).length;
 
-  const money = (d: RunDelivery) => {
-    if (isOpen(d.status)) return <MoneyBadge cod={run.due.get(d.id) ?? 0} paidBy={paidBy(d)} className="px-2.5 py-1 text-xs" />;
-    if (d.cashCollection)
-      return (
-        <span className="text-sm font-medium whitespace-nowrap tabular-nums">
-          {rupees(paise(d.cashCollection.amount))} {d.cashCollection.mode === "UPI" ? "UPI" : "cash"}
-        </span>
-      );
-    return <span className="text-sm text-pn-neutral-650">Prepaid</span>;
-  };
-  const shown = (d: RunDelivery) => !isPacking(d.status) && d.order.address;
-  const when = (d: RunDelivery) => shortDate(d.deliveredAt ?? d.createdAt);
-
   return (
     <div className="space-y-3">
       <form action={pathname} className="space-y-3">
@@ -161,13 +140,13 @@ export async function DeliveriesTable({
             type="search"
             name="q"
             defaultValue={q}
-            placeholder="Order ID, customer, phone, address or PIN"
+            placeholder="Name, phone, address or order number"
             aria-label="Search deliveries"
-            className="h-12 w-full rounded-xl bg-pn-ivory pr-4 pl-10 text-base ring-1 ring-pn-neutral-300 outline-none placeholder:text-pn-neutral-650 focus:ring-2 focus:ring-pn-green-700 md:h-11 md:text-sm"
+            className="h-12 w-full rounded-2xl bg-pn-ivory pr-4 pl-10 text-base ring-1 ring-pn-neutral-300 outline-none placeholder:text-pn-neutral-650 focus:ring-2 focus:ring-pn-green-700 md:text-sm"
           />
         </div>
         <details className="group" open={filters > 0}>
-          <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-xl px-3 text-sm font-medium ring-1 ring-pn-neutral-300 hover:bg-pn-sage-50 [&::-webkit-details-marker]:hidden">
+          <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-full bg-pn-ivory px-4 text-sm font-semibold ring-1 ring-pn-neutral-300 hover:bg-pn-sage-50 [&::-webkit-details-marker]:hidden">
             <SlidersHorizontal className="size-4" aria-hidden />
             Filters{filters > 0 ? ` · ${filters}` : ""}
           </summary>
@@ -244,98 +223,18 @@ export async function DeliveriesTable({
         />
       </div>
 
-      <section className={sheet} aria-label="Deliveries">
-        {rows.length === 0 ? (
+      {rows.length === 0 ? (
+        <section className={sheet}>
           <EmptyRow message={q || filters ? "Nothing matches these filters." : viewKey === "done" ? "Nothing delivered yet." : "Nothing here right now."} />
-        ) : (
-          <>
-            {/* Phone: a list of tappable rows. */}
-            <ul className="divide-y divide-pn-neutral-200 md:hidden">
-              {rows.map((d) => (
-                <DropRow
-                  key={d.id}
-                  id={d.id}
-                  n={run.numberOf.get(d.id)}
-                  muted={isPacking(d.status)}
-                  orderNumber={d.order.orderNumber}
-                  line={`${shown(d) ? `${d.order.address!.name} · ${d.order.address!.city}` : (d.outlet?.name ?? "Nursery")} · ${when(d)}`}
-                  right={
-                    <span className="flex shrink-0 flex-col items-end gap-1">
-                      <span className="text-sm font-semibold tabular-nums">{rupees(paise(d.order.total))}</span>
-                      {money(d)}
-                    </span>
-                  }
-                />
-              ))}
-            </ul>
-
-            {/* Desk: a table. */}
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full text-sm">
-                <thead className="bg-pn-cream text-left text-xs text-pn-neutral-650">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Order ID</th>
-                    <th className="px-4 py-3 font-medium">Status</th>
-                    <th className="px-4 py-3 font-medium">Customer &amp; address</th>
-                    <th className="px-4 py-3 font-medium">Location</th>
-                    <th className="px-4 py-3 text-right font-medium">Total</th>
-                    <th className="px-4 py-3 font-medium">Payment</th>
-                    <th className="px-4 py-3 font-medium">Date</th>
-                    <th className="px-4 py-3">
-                      <span className="sr-only">Open</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-pn-neutral-200">
-                  {rows.map((d) => {
-                    const a = shown(d) ? d.order.address : null;
-                    return (
-                      <tr key={d.id} className="transition-colors hover:bg-pn-sage-50">
-                        <td className="px-4 py-3 font-semibold whitespace-nowrap">
-                          <span className="flex items-center gap-2.5">
-                            {run.numberOf.get(d.id) && <DropNumber n={run.numberOf.get(d.id)!} muted={isPacking(d.status)} small />}
-                            <Link href={`/rider/deliveries/${d.id}`} className="hover:underline">
-                              {d.order.orderNumber}
-                            </Link>
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <DeliveryStatus status={d.status} />
-                        </td>
-                        <td className={cn("max-w-60 px-4 py-3", !isOpen(d.status) && "text-pn-neutral-650")}>
-                          {a ? (
-                            <>
-                              <span className="block truncate font-medium text-foreground">{a.name}</span>
-                              <span className="block truncate text-xs text-pn-neutral-650">
-                                {a.addressLine1}
-                                {a.landmark ? ` (near ${a.landmark})` : ""}
-                              </span>
-                            </>
-                          ) : (
-                            <span className="text-pn-neutral-650">Shown once packed</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">{a ? `${a.city} ${a.pincode}` : (d.outlet?.city ?? "—")}</td>
-                        <td className="px-4 py-3 text-right font-medium tabular-nums">{rupees(paise(d.order.total))}</td>
-                        <td className="px-4 py-3">{money(d)}</td>
-                        <td className="px-4 py-3 whitespace-nowrap text-pn-neutral-650">{when(d)}</td>
-                        <td className="px-4 py-3 text-right">
-                          <Link
-                            href={`/rider/deliveries/${d.id}`}
-                            className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 font-medium text-pn-green-700 ring-1 ring-pn-neutral-300 hover:bg-pn-sage-100"
-                          >
-                            View
-                            <ArrowRight className="size-3.5" aria-hidden />
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
+        </section>
+      ) : (
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-2.5 lg:grid-cols-2">
+          {rows.map((d) => (
+            <DropRow key={d.id} d={d} n={run.numberOf.get(d.id)} cod={run.due.get(d.id) ?? 0} showStatus={view.statuses.length !== 1} />
+          ))}
+        </ul>
+      )}
+      <section className={cn(sheet, at.pages(total) <= 1 && "hidden")}>
         <AdminPagination
           page={at.page}
           totalPages={at.pages(total)}

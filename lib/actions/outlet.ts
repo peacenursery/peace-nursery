@@ -218,7 +218,7 @@ async function checkCategories(outletId: string, content: ProductContent) {
       where: { id: content.outletCategoryId, ownerOutletId: outletId },
       select: { id: true },
     });
-    if (!own) throw new UserError("That store category does not belong to this outlet");
+    if (!own) throw new UserError("That store category does not belong to this shop");
   }
 }
 
@@ -671,7 +671,7 @@ export async function setOutletStock(slug: string, variantId: string, shelf: num
   const row = await prisma.inventory.findUnique({
     where: { variantId_outletId: { variantId: id, outletId: access.outlet.id } },
   });
-  if (!row) throw new UserError("This outlet does not stock that item");
+  if (!row) throw new UserError("This shop does not stock that item");
   if (seen !== undefined && seen !== row.available) throw new UserError(recount);
 
   const held = row.reserved + ((await committedStock(access.outlet.id, [id])).get(id) ?? 0);

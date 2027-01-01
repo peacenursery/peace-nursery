@@ -793,7 +793,7 @@ async function holdNeedsOperator(orderId: string) {
   const order = await prisma.order.findUnique({ where: { id: orderId }, select: { orderNumber: true } });
   await notifyStaff("order:reassign", {
     type: "DELIVERY",
-    title: `Order ${order?.orderNumber ?? orderId} needs an outlet`,
+    title: `Order ${order?.orderNumber ?? orderId} needs a shop`,
     message: `No nursery could take it. Assign one within ${DELIVERY_HOLD_HOURS} hours or it's cancelled and refunded.`,
     link: "/admin/deliveries",
     actions: [{ label: "Reassign", href: "/admin/deliveries" }],
@@ -942,17 +942,17 @@ export async function assignDelivery(deliveryId: string, outletId: string, actor
     },
   });
   if (!delivery) throw new UserError("Delivery not found");
-  if (delivery.outletId === outletId) throw new UserError("It is already with that outlet");
+  if (delivery.outletId === outletId) throw new UserError("It is already with that shop");
   if (delivery.mode === "PICKUP") throw new UserError("The customer bought this in the shop, so it can't move to another one");
   if (delivery.items.some((i) => i.kind === PRODUCT_KINDS.OUTLET)) {
-    throw new UserError("Outlet products can only come from their own outlet");
+    throw new UserError("Shop products can only come from their own shop");
   }
 
   const coverage = await coverageFor(delivery.orderId);
   const outlet = coverage
     ? (coverage.local.find((o) => o.id === outletId) ?? coverage.courier.find((o) => o.id === outletId))
     : undefined;
-  if (!outlet) throw new UserError(`That outlet doesn't deliver to ${coverage?.pincode ?? "this address"}`);
+  if (!outlet) throw new UserError(`That shop doesn't deliver to ${coverage?.pincode ?? "this address"}`);
   const mode = coverage!.local.some((o) => o.id === outletId) ? "LOCAL" : "COURIER";
 
   const live = delivery.status !== S.ON_HOLD;
@@ -1169,7 +1169,7 @@ export async function expireDeliveryDeadlines(limit = 25) {
 
 /** Before it leaves, the outlet picks who takes it (or changes its mind). */
 export async function assignRider(deliveryId: string, outletId: string, riderId: string) {
-  if (!(await isRiderAt(riderId, outletId))) throw new UserError("That person doesn't deliver for this outlet");
+  if (!(await isRiderAt(riderId, outletId))) throw new UserError("That person doesn't deliver for this shop");
   const won = await prisma.delivery.updateMany({
     where: {
       id: deliveryId,

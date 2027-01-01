@@ -579,12 +579,6 @@ describe("lib/actions/orders.ts", () => {
     expect(typeof r.value).toBe("number");
   }, T);
 
-  test.skipIf(!hasAction(file, "getRecentOrders"))("getRecentOrders() admin", async () => {
-    const r = await callAction(file, "getRecentOrders", [], { cookie: admin.cookie, ip: IP });
-    assertOk(file, "getRecentOrders", r);
-    expect(Array.isArray(r.value), JSON.stringify(r.value)).toBe(true);
-  }, T);
-
   test.skipIf(!hasAction(file, "getOrderById") || !orderId)("getOrderById() admin, real id", async () => {
     const r = await callAction(file, "getOrderById", [orderId], { cookie: admin.cookie, ip: IP });
     assertOk(file, "getOrderById", r);
@@ -787,12 +781,6 @@ describe("lib/actions/analytics.ts", () => {
     assertOk(file, "getOrderAnalytics", r);
     expect(r.value, JSON.stringify(r.value)).toHaveProperty("ordersByStatus");
     expect(r.value, JSON.stringify(r.value)).toHaveProperty("dailyOrders");
-  }, TL);
-
-  test.skipIf(!hasAction(file, "getProductAnalytics"))("getProductAnalytics() admin", async () => {
-    const r = await callAction(file, "getProductAnalytics", [], { cookie: admin.cookie, ip: IP });
-    assertOk(file, "getProductAnalytics", r);
-    expect(Array.isArray(r.value), JSON.stringify(r.value)).toBe(true);
   }, TL);
 
   test.skipIf(!hasAction(file, "getCouponAnalytics"))("getCouponAnalytics() admin", async () => {

@@ -101,7 +101,7 @@ export const outletInputSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["courierEnabled"],
-        message: "Only own outlets can ship by courier",
+        message: "Only own shops can ship by courier",
       });
     }
     if (data.courierEtaDaysMax < data.courierEtaDaysMin) {

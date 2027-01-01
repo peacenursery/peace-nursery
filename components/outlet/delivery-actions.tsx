@@ -27,6 +27,8 @@ import { DELIVERY_FAIL_REASONS, DELIVERY_REJECT_REASONS } from "@/lib/constants"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { PickupActions } from "@/components/outlet/pickup-actions";
 import { errorText } from "@/lib/user-error";
+import { cn } from "@/lib/utils";
+import { Check } from "lucide-react";
 
 const STEP_LABELS: Record<string, string> = {
   PREPARING: "Start preparing",
@@ -36,10 +38,8 @@ const STEP_LABELS: Record<string, string> = {
   DELIVERED: "Mark delivered",
 };
 
-/** 44px to tap on a phone, the usual compact size on a desk. */
-const tap = "h-11 md:h-8";
-/** Full width on a phone so the choice is readable; a fixed column on a desk. */
-const field = "w-full sm:w-60";
+/** The order page's own buttons: big, side by side, full width on a phone. */
+const tap = "h-13 rounded-[0.875rem] px-6 text-[0.9375rem] font-bold max-sm:w-full";
 
 const REASONS = Object.fromEntries(DELIVERY_REJECT_REASONS.map((r) => [r, r]));
 const FAIL_REASONS = Object.fromEntries(DELIVERY_FAIL_REASONS.map((r) => [r, r]));
@@ -54,6 +54,7 @@ export function DeliveryActions({
   canUpdate,
   riders,
   riderId,
+  left,
 }: {
   slug: string;
   deliveryId: string;
@@ -61,8 +62,10 @@ export function DeliveryActions({
   mode: string;
   canAccept: boolean;
   canUpdate: boolean;
-  riders: Array<{ id: string; label: string }>;
+  riders: Array<{ id: string; label: string; note: string }>;
   riderId: string | null;
+  /** Items not ticked into the bag yet: "packed" waits for them. */
+  left: number;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState(false);
@@ -180,42 +183,62 @@ export function DeliveryActions({
   const canPickRider = mode === "LOCAL" && ["ACCEPTED", "PREPARING", "READY", "DELIVERY_FAILED"].includes(status);
   const canFail = status === "OUT_FOR_DELIVERY" || status === "SHIPPED";
 
-  // The rider and the next step sit on one row: choose who, then send it.
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="space-y-5">
       {canPickRider &&
         (riders.length === 0 ? (
           <p className="text-sm text-muted-foreground">Invite a delivery person from Team to send this out.</p>
         ) : (
-          <Select
-            items={Object.fromEntries(riders.map((r) => [r.id, r.label]))}
-            value={riderId ?? ""}
-            onValueChange={(v) =>
-              v && v !== riderId && run("rider", () => assignOutletRider(slug, { deliveryId, riderId: v }), "Delivery person set")
-            }
-          >
-            <SelectTrigger aria-label="Delivery person" className={field}>
-              <SelectValue placeholder="Choose the delivery person" />
-            </SelectTrigger>
-            <SelectContent>
-              {riders.map((r) => (
-                <SelectItem key={r.id} value={r.id}>
-                  {r.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <fieldset disabled={busy !== null}>
+            <legend className="mb-3 text-[1.0625rem] font-bold">Who will deliver it?</legend>
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {riders.map((r) => {
+                const on = r.id === riderId;
+                return (
+                  <label
+                    key={r.id}
+                    className={cn(
+                      "flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border-2 px-3 py-2 transition-colors has-focus-visible:ring-3 has-focus-visible:ring-primary/40",
+                      on ? "border-primary bg-pn-green-100" : "border-transparent bg-pn-cream hover:bg-pn-sage-100"
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name={`rider-${deliveryId}`}
+                      className="sr-only"
+                      checked={on}
+                      onChange={() => run("rider", () => assignOutletRider(slug, { deliveryId, riderId: r.id }), `${r.label} takes it`)}
+                    />
+                    <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
+                      {r.label.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-bold">{r.label}</span>
+                      <span className="block text-[0.8125rem] text-pn-neutral-650">{r.note}</span>
+                    </span>
+                    {on && <Check className="size-5 shrink-0 text-primary" aria-hidden />}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
         ))}
       {(next || canFail || status === "DELIVERY_FAILED") && (
         <div className="flex flex-wrap items-center gap-2">
           {next && next !== "SHIPPED" && (
             <Button
               className={tap}
-              disabled={busy !== null}
+              disabled={busy !== null || left > 0 || (next === "OUT_FOR_DELIVERY" && !riderId)}
               onClick={() => run(next, () => advanceOutletDelivery(slug, { deliveryId, to: next }), "Updated")}
             >
               <ButtonSpinner pending={busy === next} />
-              {status === "DELIVERY_FAILED" ? "Send it again" : STEP_LABELS[next]}
+              {status === "DELIVERY_FAILED"
+                ? "Send it again"
+                : left > 0
+                  ? `Tick ${left} more item${left === 1 ? "" : "s"} to finish`
+                  : next === "OUT_FOR_DELIVERY" && !riderId
+                    ? "Choose who delivers it"
+                    : STEP_LABELS[next]}
             </Button>
           )}
           {next === "SHIPPED" && (

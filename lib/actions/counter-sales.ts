@@ -152,7 +152,7 @@ export async function voidCounterSale(slug: string, saleId: string, reason: stri
       where: { id, outletId: access.outlet.id, voidedAt: null },
       data: { voidedAt: new Date(), voidedBy: access.userId, voidReason: why },
     });
-    if (won.count === 0) throw new UserError("That sale is already voided or isn't this outlet's");
+    if (won.count === 0) throw new UserError("That sale is already voided or isn't this shop's");
     const items = await tx.counterSaleItem.findMany({ where: { saleId: id }, select: { variantId: true, quantity: true } });
     for (const i of items) {
       await tx.inventory.updateMany({

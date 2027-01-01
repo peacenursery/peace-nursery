@@ -134,10 +134,10 @@ export async function updateProduct(
     before.status !== "PUBLISHED" &&
     (before.status === "PENDING_REVIEW" || before.commissionPercent == null)
   ) {
-    throw new UserError("Approve outlet products on the Approvals page, where the commission is agreed");
+    throw new UserError("Approve shop products on the Approvals page, where the commission is agreed");
   }
   if (before.kind === "OUTLET" && productData.status === "REJECTED" && before.status === "PENDING_REVIEW") {
-    throw new UserError("Reject outlet products on the Approvals page, with a note for the outlet");
+    throw new UserError("Reject shop products on the Approvals page, with a note for the shop");
   }
 
   // The main category stays the main one while it's still ticked.
@@ -352,7 +352,7 @@ export async function setProductCommission(productId: string, raw: CommissionTer
   });
   if (!before) throw new UserError("Product not found");
   await refuseOwnShop(session.user.id, before.ownerOutletId);
-  if (!terms && before.kind === "OUTLET") throw new UserError("An outlet product always has a commission");
+  if (!terms && before.kind === "OUTLET") throw new UserError("A shop product always has a commission");
 
   await prisma.product.update({
     where: { id },

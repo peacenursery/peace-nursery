@@ -115,8 +115,8 @@ export default async function OutletPage(props: {
     <>
       <PageHeader
         title={outlet.name}
-        back={{ href: "/admin/outlets", label: "Outlets" }}
-        description={`${outlet.type === "OWN" ? "Own outlet" : "Partner nursery"} · ${outlet.addressLine1}, ${outlet.city} ${outlet.pincode} · ${_count.inventory} stock lines · ${_count.products} own ${_count.products === 1 ? "product" : "products"}`}
+        back={{ href: "/admin/outlets", label: "Shops" }}
+        description={`${outlet.type === "OWN" ? "Own shop" : "Partner nursery"} · ${outlet.addressLine1}, ${outlet.city} ${outlet.pincode} · ${_count.inventory} stock lines · ${_count.products} own ${_count.products === 1 ? "product" : "products"}`}
         actions={
           <>
             <StatusPill status={outlet.status} />
@@ -133,7 +133,7 @@ export default async function OutletPage(props: {
             <Button variant="outline" size="sm" asChild>
               <Link href={`/outlet/${outlet.slug}`}>
                 <Eye aria-hidden />
-                View as outlet
+                View as shop
               </Link>
             </Button>
             <Button variant="outline" size="sm" asChild>
@@ -216,7 +216,7 @@ export default async function OutletPage(props: {
           {tab === "areas" && (
             <Panel
               title="Delivery areas"
-              description="Where this outlet delivers with its own delivery people. A pincode in any active area sees this outlet's products."
+              description="Where this shop delivers with its own delivery people. A pincode in any active area sees this shop's products."
               actions={<ServiceAreaDialog outletId={outlet.id} outletCentre={centre} />}
               bodyClassName="p-0"
             >
@@ -230,8 +230,8 @@ export default async function OutletPage(props: {
                   message="No delivery areas"
                   hint={
                     outlet.courierEnabled
-                      ? "This outlet ships by courier only."
-                      : "Customers won't see this outlet until it has one."
+                      ? "This shop ships by courier only."
+                      : "Customers won't see this shop until it has one."
                   }
                 />
               ) : (
@@ -282,7 +282,7 @@ export default async function OutletPage(props: {
           {(tab === "overview" || tab === "deliveries") && (
             <Panel
               title={tab === "overview" ? "Latest deliveries" : "Recent deliveries"}
-              description={tab === "overview" ? undefined : "The latest 30 given to this outlet."}
+              description={tab === "overview" ? undefined : "The latest 30 given to this shop."}
               actions={
                 tab === "overview" && deliveryCount > deliveries.length ? (
                   <TextLink href={`/admin/outlets/${outlet.id}?tab=deliveries`}>See more</TextLink>
@@ -322,7 +322,7 @@ export default async function OutletPage(props: {
                             <span className="mt-1 block text-xs text-muted-foreground">{deliveryWay(d.mode)}</span>
                           </TableCell>
                           <TableCell className="text-sm whitespace-nowrap">
-                            {d.rider ? <TextLink href={`/admin/riders/${d.rider.id}`}>{d.rider.name ?? "Delivery person"}</TextLink> : "—"}
+                            {d.rider ? <TextLink href={`/admin/riders/${d.rider.id}`} peek={{ kind: "rider", id: d.rider.id }}>{d.rider.name ?? "Delivery person"}</TextLink> : "—"}
                           </TableCell>
                           <TableCell className="text-right whitespace-nowrap tabular-nums">{inr(d.fee)}</TableCell>
                           <TableCell className="text-sm whitespace-nowrap text-muted-foreground">{dateTime(d.createdAt)}</TableCell>
@@ -338,7 +338,7 @@ export default async function OutletPage(props: {
           {(tab === "overview" || tab === "money") && wallet && (
             <Panel
               title="Wallet"
-              description="What Peace Nursery owes this outlet, from its ledger."
+              description="What Peace Nursery owes this shop, from its ledger."
               actions={<TextLink href={`/admin/finance?tab=ledger&outlet=${outlet.id}`}>Open the ledger</TextLink>}
             >
               <Facts
@@ -355,7 +355,7 @@ export default async function OutletPage(props: {
           {tab === "money" && (
             <Panel
               title="Withdrawals"
-              description="The latest 20 this outlet asked for."
+              description="The latest 20 this shop asked for."
               actions={<TextLink href="/admin/finance?tab=payouts">Payouts</TextLink>}
               bodyClassName="p-0"
             >

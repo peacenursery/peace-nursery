@@ -106,7 +106,7 @@ export default async function ProductsPage(
                     <TableHead className="hidden md:table-cell">Category</TableHead>
                     <TableHead className="hidden md:table-cell">Sold as</TableHead>
                     <TableHead className="text-right">From</TableHead>
-                    <TableHead>Status</TableHead>
+                    <TableHead className="hidden sm:table-cell">Status</TableHead>
                     <TableHead className="w-[1%]" />
                   </TableRow>
                 </TableHeader>
@@ -139,13 +139,13 @@ export default async function ProductsPage(
                                 <LeafMark className="size-4" />
                               </span>
                             )}
-                            <Link
-                              href={`/admin/products/${product.id}`}
-                              // Cells don't wrap; a long name ran into the SKU column.
-                              className="min-w-40 font-medium whitespace-normal hover:underline"
-                            >
-                              {product.name}
-                            </Link>
+                            {/* Cells don't wrap; a long name ran into the SKU column. */}
+                            <div className="min-w-36 whitespace-normal">
+                              <Link href={`/admin/products/${product.id}`} className="font-medium hover:underline">
+                                {product.name}
+                              </Link>
+                              <StatusPill className="mt-1 flex w-fit sm:hidden" status={product.status} />
+                            </div>
                           </div>
                         </TableCell>
                         <TableCell className="hidden font-mono text-xs md:table-cell">
@@ -157,7 +157,7 @@ export default async function ProductsPage(
                         <TableCell className="hidden md:table-cell">
                           {product.kind === "OUTLET" ? (
                             <span className="text-sm">
-                              Sold by {product.ownerOutlet?.name ?? "an outlet"}
+                              Sold by {product.ownerOutlet?.name ?? "a shop"}
                             </span>
                           ) : (
                             <StatusPill status="PLATFORM" tone="neutral" label="Platform" />
@@ -168,7 +168,7 @@ export default async function ProductsPage(
                             ? formatCurrency(Number(firstVariant.price))
                             : "—"}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="hidden sm:table-cell">
                           <StatusPill status={product.status} />
                         </TableCell>
                         <TableCell>

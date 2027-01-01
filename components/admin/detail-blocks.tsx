@@ -229,7 +229,7 @@ export function TextLink({
   href: string;
   children: React.ReactNode;
   mono?: boolean;
-  peek?: { kind: "order" | "customer" | "product" | "outlet"; id: string };
+  peek?: { kind: "order" | "customer" | "product" | "outlet" | "rider"; id: string };
 }) {
   const className = `${mono ? "font-mono " : ""}font-medium text-pn-green-700 underline-offset-4 hover:underline`;
   return peek ? (

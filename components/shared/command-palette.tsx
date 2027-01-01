@@ -120,17 +120,17 @@ export function CommandPalette({ pages, outlet }: { pages: PaletteLink[]; outlet
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="hidden h-9 w-64 items-center gap-2 rounded-xl border border-pn-neutral-300 bg-pn-ivory px-3 text-sm text-pn-neutral-650 transition-colors hover:border-pn-sage-400 md:flex lg:w-80"
+        className="hidden h-11 w-full max-w-[28rem] min-w-0 items-center gap-2.5 rounded-2xl border border-pn-neutral-300 bg-pn-ivory px-4 text-sm text-pn-neutral-650 transition-colors hover:border-pn-sage-400 md:flex"
       >
         <Search className="size-4" aria-hidden />
-        <span className="flex-1 text-left">{outlet ? "Search orders, products…" : "Search orders, customers, shops…"}</span>
+        <span className="min-w-0 flex-1 truncate text-left">{outlet ? "Order, product or cart code" : "Order, customer, product or shop"}</span>
         <kbd className="rounded-md border border-pn-neutral-300 bg-pn-cream px-1.5 py-0.5 font-sans text-[0.6875rem]">Ctrl K</kbd>
       </button>
       <button
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Search"
-        className="grid size-9 place-items-center rounded-xl text-pn-neutral-700 hover:bg-pn-sage-100 md:hidden"
+        className="grid size-10 shrink-0 place-items-center rounded-xl text-pn-neutral-700 hover:bg-pn-sage-100 md:hidden"
       >
         <Search className="size-[1.125rem]" aria-hidden />
       </button>

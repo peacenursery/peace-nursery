@@ -55,7 +55,7 @@ export function TeamPanel({ slug, members, invites }: { slug: string; members: M
             icon={<UserPlus data-icon="inline-start" />}
             variant="default"
             title="Invite someone"
-            description="They get a WhatsApp message with a link to join your outlet."
+            description="They get a WhatsApp message with a link to join your shop."
           >
             <InviteForm slug={slug} />
           </ActionDialog>

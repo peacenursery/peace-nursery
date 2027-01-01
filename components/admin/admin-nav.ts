@@ -35,9 +35,9 @@ export type AdminNavSection = { label: string; items: Array<{ title: string; hre
 
 export const ADMIN_NAV: AdminNavSection[] = [
   {
-    label: "Main",
+    label: "",
     items: [
-      { title: "Dashboard", href: "/admin", icon: LayoutDashboard },
+      { title: "Home", href: "/admin", icon: LayoutDashboard },
     ],
   },
   {
@@ -53,17 +53,17 @@ export const ADMIN_NAV: AdminNavSection[] = [
     items: [
       { title: "Orders", href: "/admin/orders", icon: ShoppingBag },
       { title: "Deliveries", href: "/admin/deliveries", icon: Truck },
-      { title: "Coupons & gift cards", href: "/admin/coupons", icon: Gift },
+      { title: "Offers", href: "/admin/coupons", icon: Gift },
       { title: "Pricing rules", href: "/admin/rules", icon: Scale },
     ],
   },
   {
     label: "Network",
     items: [
-      { title: "Outlets", href: "/admin/outlets", icon: MapPin },
+      { title: "Shops", href: "/admin/outlets", icon: MapPin },
       { title: "Delivery people", href: "/admin/riders", icon: Bike },
       { title: "Stock", href: "/admin/stock", icon: Warehouse },
-      { title: "Markets", href: "/admin/markets", icon: Tags },
+      { title: "Cities", href: "/admin/markets", icon: Tags },
     ],
   },
   {
@@ -80,15 +80,15 @@ export const ADMIN_NAV: AdminNavSection[] = [
   {
     label: "Insights",
     items: [
-      { title: "Analytics", href: "/admin/analytics", icon: BarChart3 },
+      { title: "Reports", href: "/admin/analytics", icon: BarChart3 },
       { title: "In-shop QR", href: "/admin/in-shop", icon: QrCode },
-      { title: "Finance", href: "/admin/finance", icon: Wallet },
+      { title: "Money", href: "/admin/finance", icon: Wallet },
     ],
   },
   {
     label: "Site",
     items: [
-      { title: "Content", href: "/admin/content", icon: FileText },
+      { title: "Website content", href: "/admin/content", icon: FileText },
       { title: "Team and access", href: "/admin/team", icon: ShieldCheck },
       { title: "Settings", href: "/admin/settings", icon: Settings },
       { title: "Activity", href: "/admin/audit", icon: History },

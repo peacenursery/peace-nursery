@@ -11,22 +11,28 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 import type { Panel } from "@/lib/panels";
 
 export const PANEL_ICONS = { shop: Leaf, admin: ShieldCheck, outlet: Store, rider: Bike };
 
 /** Who is signed in, and everywhere else that login works: one tap to change panel. */
-export function PanelSwitcher({ panels, children }: { panels: Panel[]; children: React.ReactNode }) {
+export function PanelSwitcher({ panels, dark = false, children }: { panels: Panel[]; dark?: boolean; children: React.ReactNode }) {
   const pathname = usePathname();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Switch panel"
         title="Switch panel"
-        className="ml-1 flex min-h-11 items-center gap-2.5 rounded-xl py-1 pr-2 pl-1 outline-none hover:bg-pn-sage-100 focus-visible:ring-3 focus-visible:ring-primary/20 data-[popup-open]:bg-pn-sage-100"
+        className={cn(
+          "flex min-h-11 min-w-0 items-center gap-2.5 rounded-xl py-1 pr-2 pl-1 outline-none focus-visible:ring-3",
+          dark
+            ? "flex-1 text-pn-neutral-0 hover:bg-pn-green-700 focus-visible:ring-pn-marigold data-[popup-open]:bg-pn-green-700"
+            : "ml-1 hover:bg-pn-sage-100 focus-visible:ring-primary/20 data-[popup-open]:bg-pn-sage-100"
+        )}
       >
         {children}
-        <ChevronsUpDown className="size-4 text-pn-neutral-650" aria-hidden />
+        <ChevronsUpDown className={cn("size-4 shrink-0", dark ? "text-pn-green-200" : "text-pn-neutral-650")} aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72 p-1.5">
         <DropdownMenuGroup>

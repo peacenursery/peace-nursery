@@ -338,8 +338,8 @@ export function ProductForm({
 
         <TabsContent value="general" className="space-y-6 pt-4">
           {initialData?.kind === "OUTLET" && (
-            <Notice title={`Sold by ${initialData.ownerOutlet?.name ?? "an outlet"}`}>
-              Its price is the outlet&apos;s. Review the content, then publish
+            <Notice title={`Sold by ${initialData.ownerOutlet?.name ?? "a shop"}`}>
+              Its price is the shop&apos;s. Review the content, then publish
               or reject it from the products list.
             </Notice>
           )}

@@ -263,7 +263,7 @@ describe("a rider's drop", () => {
     const noRider = await callAction(ORDERS, "advanceOutletDelivery", [A.slug, { deliveryId: id, to: "OUT_FOR_DELIVERY" }], as(staff));
     expect(noRider.error?.message).toContain("Choose the delivery person");
     const wrong = await callAction(ORDERS, "assignOutletRider", [A.slug, { deliveryId: id, riderId: stranger.userId }], as(staff));
-    expect(wrong.error?.message).toContain("doesn't deliver for this outlet");
+    expect(wrong.error?.message).toContain("doesn't deliver for this shop");
     const right = await callAction(ORDERS, "assignOutletRider", [A.slug, { deliveryId: id, riderId: rider.userId }], as(staff));
     expect(right.error, right.raw.slice(0, 300)).toBeNull();
     d = { orderId: order.id, deliveryId: id };

@@ -9,7 +9,7 @@ import { formatINR, toPaise } from "@/lib/commerce/money";
 /** Roles that must always have someone, and what to say when the last one is being removed. */
 const NEVER_EMPTY: Record<string, string> = {
   SUPER_ADMIN: "Peace Nursery needs at least one Super Admin. Give someone else that role first.",
-  OUTLET_OWNER: "An outlet needs at least one owner",
+  OUTLET_OWNER: "A shop needs at least one owner",
 };
 
 /** Holds the role's row, so two people changing who has it take turns. */

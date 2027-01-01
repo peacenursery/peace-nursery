@@ -104,7 +104,7 @@ export function MarketDialog({ market }: { market?: Market }) {
       </label>
       <label className="flex items-center gap-2.5 text-sm">
         <Checkbox checked={codEnabled} onCheckedChange={(checked: boolean) => setCodEnabled(checked)} />
-        Cash on delivery (where the outlet takes it too)
+        Cash on delivery (where the shop takes it too)
       </label>
     </EditSheet>
   );
