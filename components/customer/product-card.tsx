@@ -1,6 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, Star } from "lucide-react";
+import { Star } from "lucide-react";
+import { AddToCartButton } from "@/components/customer/add-to-cart-button";
+import { Button } from "@/components/ui/button";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { StatusBadges } from "@/components/customer/status-badges";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
@@ -16,7 +18,7 @@ interface ProductCardProps {
     petSafe?: boolean | null;
     /** Set on outlet products: the seller is named, platform products never are. */
     ownerOutlet?: { name: string } | null;
-    variants: { price: unknown; comparePrice?: unknown | null; isActive?: boolean }[];
+    variants: { id: string; name?: string; price: unknown; comparePrice?: unknown | null; isActive?: boolean }[];
     media: { url: string; alt?: string | null }[];
   };
   className?: string;
@@ -26,8 +28,9 @@ interface ProductCardProps {
 }
 
 /**
- * Catalogue card — imagery leads, soft 3D tilt on hover, one link for the
- * whole tile. Rounded image well (not the arch) so grids stay aligned.
+ * Catalogue card — imagery leads, one link for the photo and words, then the
+ * two buy buttons. They buy the size whose price is shown. Rounded image well
+ * (not the arch) so grids stay aligned.
  */
 export function ProductCard({
   product,
@@ -48,19 +51,20 @@ export function ProductCard({
     ? Number(firstVariant.comparePrice)
     : undefined;
   const sizeCount = sellable.length;
+  // With several sizes, say which one the buttons are about.
+  const itemName = sizeCount > 1 && firstVariant?.name ? `${product.name}, ${firstVariant.name}` : product.name;
 
   return (
-    // `h-full`: the link inside already stretches and pins the price row to
-    // the bottom, but only if this wrapper fills the grid cell — without it,
-    // cards in one row ended at different heights with their buttons
-    // staggered.
-    <div className={cn("h-full", className)}>
-      <Link
-        href={`/shop/${product.slug}`}
-        className={cn(
-          "group flex h-full flex-col overflow-hidden rounded-[1.75rem] bg-pn-ivory p-2 ring-1 ring-pn-neutral-200 transition-[box-shadow,transform] duration-300 hover:-translate-y-1 hover:shadow-pn-md hover:ring-pn-sage-300 motion-reduce:hover:translate-y-0"
-        )}
-      >
+    // `h-full`: the link stretches and pins the price row to the bottom, but
+    // only if the card fills the grid cell — without it, cards in one row
+    // ended at different heights with their buttons staggered.
+    <div
+      className={cn(
+        "group @container flex h-full flex-col overflow-hidden rounded-[1.75rem] bg-pn-ivory p-2 ring-1 ring-pn-neutral-200 transition-[box-shadow,transform] duration-300 hover:-translate-y-1 hover:shadow-pn-md hover:ring-pn-sage-300 motion-reduce:hover:translate-y-0",
+        className
+      )}
+    >
+      <Link href={`/shop/${product.slug}`} className="flex flex-1 flex-col rounded-[1.35rem]">
         <div className="relative aspect-square overflow-hidden rounded-[1.35rem] bg-pn-sage-50">
           {primaryImage ? (
             <Image
@@ -127,25 +131,32 @@ export function ProductCard({
           )}
 
           {firstVariant && (
-            <div className="mt-auto flex items-end justify-between gap-3 pt-4">
-              <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
-                {sizeCount > 1 && (
-                  <span className="text-xs text-muted-foreground">From</span>
-                )}
-                <PriceDisplay price={price} comparePrice={comparePrice} />
-              </span>
-
-              {/* The whole card is the link; this is its visible handle. */}
-              <span
-                aria-hidden
-                className="grid size-10 shrink-0 place-items-center rounded-2xl border border-pn-green-200 text-pn-green-700 transition-colors duration-300 group-hover:border-primary group-hover:bg-primary group-hover:text-primary-foreground"
-              >
-                <ArrowUpRight className="size-[1.125rem]" />
-              </span>
-            </div>
+            <span className="mt-auto flex flex-wrap items-baseline gap-x-1.5 pt-4">
+              {sizeCount > 1 && (
+                <span className="text-xs text-muted-foreground">From</span>
+              )}
+              <PriceDisplay price={price} comparePrice={comparePrice} />
+            </span>
           )}
         </div>
       </Link>
+
+      {firstVariant && (
+        // Side by side where both labels fit, stacked on a two-up phone grid.
+        <div className="grid gap-2 px-1 pb-1 @min-[15rem]:grid-cols-2">
+          <AddToCartButton
+            variantId={firstVariant.id}
+            itemName={itemName}
+            variant="outline"
+            className="gap-1.5 px-2 text-sm"
+          />
+          <Button size="lg" asChild className="px-2 text-sm">
+            <Link href={`/checkout?buy=${firstVariant.id}:1`} prefetch={false} aria-label={`Buy now: ${itemName}`}>
+              Buy now
+            </Link>
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

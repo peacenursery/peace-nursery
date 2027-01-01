@@ -33,16 +33,8 @@ export default function GlobalError({
         }}
       >
         <main style={{ maxWidth: "26rem", textAlign: "center" }}>
-          <div
-            style={{
-              width: "4rem",
-              height: "4rem",
-              margin: "0 auto",
-              borderRadius: "50% 50% 1rem 1rem / 34% 34% 1rem 1rem",
-              background: "#EAF1E7",
-            }}
-            aria-hidden
-          />
+          {/* eslint-disable-next-line @next/next/no-img-element -- next/image may be what broke */}
+          <img src="/assets/logo-small.png" alt="Peace Nursery" width={144} height={76} style={{ margin: "0 auto", display: "block" }} />
           <h1
             style={{
               margin: "1.5rem 0 0",

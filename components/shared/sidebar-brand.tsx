@@ -18,20 +18,17 @@ export function SidebarBrand({ href, subtitle }: { href: string; subtitle?: stri
       <Link
         href={href}
         onClick={() => setOpenMobile(false)}
-        className="flex min-h-11 items-center gap-3 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-pn-marigold"
+        className="flex min-h-11 flex-col items-start gap-1 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-pn-marigold"
       >
         <Image
-          src="/assets/logo-mark.png"
-          alt=""
-          width={629}
-          height={900}
-          aria-hidden
-          className="size-10 shrink-0 rounded-xl bg-pn-ivory object-contain p-1"
+          src="/assets/logo-reverse.png"
+          alt="Peace Nursery"
+          width={2400}
+          height={1266}
+          sizes="120px"
+          className="h-14 w-auto"
         />
-        <span className="flex min-w-0 flex-col leading-tight">
-          <span className="truncate font-heading text-lg leading-tight font-semibold text-pn-neutral-0">Peace Nursery</span>
-          {subtitle && <span className="truncate text-[0.8125rem] text-pn-green-200">{subtitle}</span>}
-        </span>
+        {subtitle && <span className="max-w-full truncate text-[0.8125rem] text-pn-green-200">{subtitle}</span>}
       </Link>
     </SidebarHeader>
   );

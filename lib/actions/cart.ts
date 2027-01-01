@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { idSchema, parseOrThrow, quantitySchema } from "@/lib/validation";
+import { cartLinesSchema } from "@/lib/validation/checkout";
+import { buyLines } from "@/lib/cart-context";
 import { soldOnline } from "@/lib/constants";
 import { UserError } from "@/lib/user-error";
 
@@ -48,10 +50,11 @@ export async function getCartItemCount() {
   return total._sum.quantity ?? 0;
 }
 
-export async function addToCart(variantId: string, quantity = 1) {
-  const session = await auth();
-  if (!session?.user?.id) throw new UserError("Not authenticated");
-
+/**
+ * Adds to the account's cart. For a visitor it only checks that the size is
+ * sold: `guest: true` tells the browser to keep the line itself.
+ */
+export async function addToCart(variantId: string, quantity = 1): Promise<{ guest: boolean }> {
   // Validated rather than trusted: this is a public POST endpoint, and the
   // arguments arrive as JSON. Without this, a quantity of -5 is stored happily
   // (it is a valid integer) and goes on to make a cart subtotal smaller than it
@@ -71,6 +74,9 @@ export async function addToCart(variantId: string, quantity = 1) {
   if (!variant?.isActive || !soldOnline(variant.product)) {
     throw new UserError("That item is no longer available");
   }
+
+  const session = await auth();
+  if (!session?.user?.id) return { guest: true };
 
   const cart = await prisma.cart.upsert({
     where: { userId: session.user.id },
@@ -95,6 +101,39 @@ export async function addToCart(variantId: string, quantity = 1) {
       data: { cartId: cart.id, variantId: id, quantity: qty },
     });
   }
+
+  revalidatePath("/cart");
+  revalidatePath("/");
+  return { guest: false };
+}
+
+/**
+ * After sign-in: puts what the browser was holding into the account's cart.
+ * An item in both keeps the larger quantity, so running it twice, or signing
+ * in again, never doubles anything.
+ */
+export async function mergeGuestCart(lines: string) {
+  const session = await auth();
+  if (!session?.user?.id) throw new UserError("Not authenticated");
+  const userId = session.user.id;
+  const sold = await buyLines(parseOrThrow(cartLinesSchema, lines));
+
+  await prisma.$transaction(async (tx) => {
+    const cart = await tx.cart.upsert({
+      where: { userId },
+      create: { userId },
+      update: {},
+      include: { items: true },
+    });
+    for (const { variantId, quantity } of sold) {
+      const mine = cart.items.find((i) => i.variantId === variantId)?.quantity ?? 0;
+      await tx.cartItem.upsert({
+        where: { cartId_variantId: { cartId: cart.id, variantId } },
+        create: { cartId: cart.id, variantId, quantity },
+        update: { quantity: Math.max(mine, quantity) },
+      });
+    }
+  });
 
   revalidatePath("/cart");
   revalidatePath("/");

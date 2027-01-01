@@ -82,6 +82,8 @@ export function QrLabels({ shop, items }: { shop: string; items: Item[] }) {
             {items.flatMap((i) =>
               Array.from({ length: copies[i.url] ?? 0 }, (_, n) => (
                 <div key={`${i.url}-${n}`} className="pn-print-label">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- printed, not served at a size */}
+                  <img src="/assets/logo-small.png" alt="" className="pn-print-logo" />
                   <Qr value={i.url} label="" />
                   <p className="pn-print-name">{i.name}</p>
                   <p>{i.size}</p>

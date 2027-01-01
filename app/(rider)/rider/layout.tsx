@@ -26,7 +26,7 @@ export default async function RiderLayout({ children }: { children: React.ReactN
   return (
     <div className="pn-admin pn-work pn-rider min-h-dvh bg-pn-cream">
       <WorkHeader
-        title="Peace Nursery · Delivery"
+        title="Delivery"
         sidebar={false}
         user={{ name: session.user.name, email: session.user.email, image: session.user.image }}
       />

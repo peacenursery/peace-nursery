@@ -206,7 +206,7 @@ export function CanopyHero({ pincode, arrival, local, counts, spotlight, content
               <Plant src={content.plants.side} sizes="130px" />
             </div>
 
-            {/* The seal: brand words on a slow turn around the logo mark. */}
+            {/* The seal: brand words on a slow turn around the logo. */}
             <div aria-hidden className="absolute bottom-[34%] left-[3%] hidden size-28 sm:block lg:size-32">
               <svg viewBox="0 0 120 120" className="pn-seal-turn size-full">
                 <defs>
@@ -219,8 +219,8 @@ export function CanopyHero({ pincode, arrival, local, counts, spotlight, content
                   </textPath>
                 </text>
               </svg>
-              <span className="absolute inset-0 m-auto grid size-12 place-items-center rounded-full bg-pn-sage-100">
-                <Image src="/assets/logo-mark.png" alt="" width={28} height={40} className="size-8 object-contain" />
+              <span className="absolute inset-0 m-auto grid size-[3.75rem] place-items-center rounded-full bg-pn-sage-100 lg:size-[4.5rem]">
+                <Image src="/assets/logo.png" alt="" width={2400} height={1266} sizes="64px" className="w-[3.1rem] lg:w-[3.75rem]" />
               </span>
             </div>
 

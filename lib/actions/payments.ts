@@ -27,6 +27,7 @@ export async function initiatePayment(raw: {
   giftCardCode?: string;
   paymentMethod?: "ONLINE" | "COD";
   expectedTotal?: number;
+  buy?: string;
 }): Promise<PaymentInitResult | PaymentInitFailure> {
   const session = await auth();
   if (!session?.user?.id) throw new UserError("Not authenticated");
@@ -42,6 +43,7 @@ export async function initiatePayment(raw: {
       ...(data.giftCardCode ? { giftCardCode: data.giftCardCode } : {}),
       ...(data.expectedTotal !== undefined ? { expectedTotal: data.expectedTotal } : {}),
       ...(cod ? { paymentMethod: "COD" as const } : {}),
+      ...(data.buy ? { buy: data.buy } : {}),
     });
   } catch (error) {
     // Only our own messages are for the customer; a database or library

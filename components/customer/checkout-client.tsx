@@ -17,6 +17,7 @@ import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import { Truck, Lock, PackageCheck } from "lucide-react";
 import { InlineLoader } from "@/components/ui/loaders";
 import { calculateCartTotalForAddress } from "@/lib/actions/commerce";
+import { CouponInput } from "@/components/customer/coupon-input";
 import { toCheckoutData } from "@/lib/checkout-data";
 
 interface Address {
@@ -78,6 +79,8 @@ interface CheckoutClientProps {
   items: CartItem[];
   checkout: CheckoutData;
   couponCode?: string;
+  /** "Buy now": this line is being bought, not the cart. */
+  buy?: string;
   // The address (if any) that `checkout` was quoted for on the server, so
   // the client can tell whether the currently selected address already has
   // an up-to-date quote and skip a redundant re-quote on mount.
@@ -89,6 +92,7 @@ export function CheckoutClient({
   items,
   checkout,
   couponCode,
+  buy,
   initialAddressId,
 }: CheckoutClientProps) {
   const router = useRouter();
@@ -104,7 +108,10 @@ export function CheckoutClient({
   // recompute the fee itself. `quote` is what's actually displayed and
   // handed to CheckoutPayment; it starts as the SSR value so there's no
   // flash of a stale figure on mount.
-  const [quote, setQuote] = useState<CheckoutData>(checkout);
+  const [addressQuote, setQuote] = useState<CheckoutData>(checkout);
+  // With no address yet there is nothing to re-quote: the page's own quote
+  // is the current one, including a coupon just applied.
+  const quote = selectedAddressId ? addressQuote : checkout;
 
   // What `quote` was actually quoted for. Comparing this against the
   // current selection (during render, not via an effect-driven setState)
@@ -146,14 +153,14 @@ export function CheckoutClient({
     }
 
     const id = ++requestId.current;
-    calculateCartTotalForAddress(selectedAddressId, couponCode, redeemPoints).then(
+    calculateCartTotalForAddress(selectedAddressId, couponCode, redeemPoints, buy).then(
       (result) => {
         if (requestId.current !== id) return; // superseded by a newer selection
         if (result) setQuote(toCheckoutData(result));
         setQuotedFor({ addressId: selectedAddressId, couponCode, redeemPoints });
       }
     );
-  }, [selectedAddressId, couponCode, redeemPoints, quotedFor]);
+  }, [selectedAddressId, couponCode, redeemPoints, buy, quotedFor]);
 
   const unavailable = new Map(quote.unavailable?.map((u) => [u.variantId, u.reason]) ?? []);
   // One box per delivery once the address is known; lines nobody can send
@@ -177,7 +184,7 @@ export function CheckoutClient({
                 {
                   key: "unavailable",
                   title: "Can't be delivered to this address",
-                  detail: "Remove these from your cart to pay",
+                  detail: buy ? "Choose another address to pay" : "Remove these from your cart to pay",
                   items: items.filter((item) => unavailable.has(item.variantId)),
                 },
               ]
@@ -338,6 +345,8 @@ export function CheckoutClient({
           </div>
 
           <div className="mt-5 space-y-3 border-t border-border pt-5">
+            {/* Coupons are entered in the cart, which "Buy now" skips. */}
+            {buy && <CouponInput appliedCoupon={quote.couponDiscount > 0 ? couponCode : undefined} buy={buy} />}
             <GiftCardInput
               applied={giftCard}
               onChange={setGiftCard}
@@ -394,6 +403,7 @@ export function CheckoutClient({
             <CheckoutPayment
               addressId={selectedAddressId}
               couponCode={couponCode}
+              buy={buy}
               redeemPoints={quote.pointsRedeemed}
               giftCardCode={giftCard?.code}
               total={quote.grandTotal}

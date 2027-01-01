@@ -6,6 +6,7 @@ import { Home, Leaf, Search, ShoppingBag, User } from "lucide-react";
 import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { CartBadge } from "@/components/customer/cart-badge";
+import { useCartCount } from "@/components/customer/guest-cart";
 
 /**
  * One-thumb bottom navigation (Guide §25/§26). Phone only — from md up the
@@ -22,7 +23,8 @@ const ITEMS = [
   { href: "/account", label: "Account", icon: User, exact: false },
 ] as const;
 
-export function MobileNav({ cartCount }: { cartCount: number }) {
+export function MobileNav({ cartCount: saved }: { cartCount: number }) {
+  const cartCount = useCartCount(saved);
   const pathname = usePathname();
 
   return (

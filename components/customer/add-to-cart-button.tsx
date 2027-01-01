@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { toast } from "sonner";
 import { Check, ShoppingBag } from "lucide-react";
 import { addToCart } from "@/lib/actions/cart";
+import { addGuestLine } from "@/components/customer/guest-cart";
 import { Button } from "@/components/ui/button";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { track } from "@/components/customer/track";
@@ -18,6 +19,7 @@ export function AddToCartButton({
   variant,
   className,
   disabled = false,
+  itemName,
   children,
 }: {
   size?: "lg" | "default" | "sm";
@@ -30,6 +32,8 @@ export function AddToCartButton({
   className?: string;
   /** Can't be bought here (out of stock, not delivered); the label says why. */
   disabled?: boolean;
+  /** In a list of products, where "Add to cart" alone doesn't say what. */
+  itemName?: string;
   /** Visible label. Must start with the action ("Add…") so the name matches what is read. */
   children?: React.ReactNode;
 }) {
@@ -49,18 +53,16 @@ export function AddToCartButton({
       className={className}
       disabled={disabled || isPending}
       aria-busy={isPending}
+      aria-label={itemName && `Add to cart: ${itemName}`}
       onClick={() => {
         startTransition(async () => {
           try {
-            await addToCart(variantId, quantity);
-            if (addOnVariantId) await addToCart(addOnVariantId, quantity);
+            for (const id of [variantId, ...(addOnVariantId ? [addOnVariantId] : [])]) {
+              const { guest } = await addToCart(id, quantity);
+              if (guest) addGuestLine(id, quantity);
+            }
           } catch (error) {
-            const message = errorText(error, "");
-            toast.error(
-              message === "Not authenticated"
-                ? "Sign in to add this to your cart"
-                : message || "Could not add this to your cart. Try again."
-            );
+            toast.error(errorText(error, "Could not add this to your cart. Try again."));
             return;
           }
           track("ADD_TO_CART");
@@ -68,7 +70,9 @@ export function AddToCartButton({
           // Adding from a sticky bar can happen with the cart icon off screen,
           // so the confirmation has to be said out loud rather than implied by
           // a badge the shopper cannot see.
-          toast.success(addOnVariantId ? "Both added to your cart" : "Added to your cart");
+          toast.success(
+            addOnVariantId ? "Both added to your cart" : itemName ? `${itemName} added to your cart` : "Added to your cart"
+          );
         });
       }}
     >

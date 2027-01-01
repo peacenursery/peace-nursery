@@ -1,3 +1,4 @@
+import { CART_LINES } from "@/lib/cart-lines";
 import { z } from "zod";
 import {
   idSchema,
@@ -68,6 +69,9 @@ export const redeemPointsSchema = z
   .min(0, "Points cannot be negative")
   .max(1_000_000, "That points amount is too large");
 
+/** "Buy now" or a visitor's cart, as text (lib/cart-lines.ts). */
+export const cartLinesSchema = z.string().regex(CART_LINES, "Pick the items again");
+
 export const checkoutInputSchema = z
   .object({
     addressId: idSchema,
@@ -78,6 +82,8 @@ export const checkoutInputSchema = z
     redeemPoints: redeemPointsSchema.optional(),
     giftCardCode: optionalGiftCardCodeSchema.optional(),
     paymentMethod: z.enum(["ONLINE", "COD"]).optional(),
+    /** Buy only this, not the cart. */
+    buy: cartLinesSchema.optional(),
     /** The total (rupees) the customer was shown. Placing refuses if it moved. */
     expectedTotal: z.number().finite().nonnegative().max(10_000_000).optional(),
   })
@@ -152,6 +158,7 @@ export const cartTotalQuerySchema = z
   .object({
     couponCode: optionalCheckoutCouponSchema.optional(),
     redeemPoints: redeemPointsSchema.optional(),
+    buy: cartLinesSchema.optional(),
   })
   .strip();
 
@@ -160,6 +167,7 @@ export const cartTotalForAddressSchema = z
     addressId: idSchema,
     couponCode: optionalCheckoutCouponSchema.optional(),
     redeemPoints: redeemPointsSchema.optional(),
+    buy: cartLinesSchema.optional(),
   })
   .strip();
 

@@ -158,6 +158,10 @@ export default function PrivacyPage() {
           <li>keep you signed in;</li>
           <li>remember your delivery pincode / zone between visits;</li>
           <li>
+            keep your online cart before you sign in (only in your browser, until
+            you sign in or empty it);
+          </li>
+          <li>
             keep your cart while you scan and buy in one of our shops, and count
             scans (4 hours);
           </li>
@@ -166,8 +170,8 @@ export default function PrivacyPage() {
         </ul>
         <p>
           These are needed for the shop to work as described. Clearing cookies
-          signs you out and forgets your saved delivery check until you set it
-          again.
+          and site data signs you out, empties a cart you made without signing in,
+          and forgets your saved delivery check until you set it again.
         </p>
       </LegalSection>
 

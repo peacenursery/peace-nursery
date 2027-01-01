@@ -3,9 +3,12 @@ export const dynamic = "force-dynamic";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getCart } from "@/lib/actions/cart";
+import { buyLines } from "@/lib/cart-context";
+import { cartLinesSchema } from "@/lib/validation/checkout";
 import { calculateCartTotal, calculateCartTotalForAddress } from "@/lib/actions/commerce";
 import { getCurrentUser } from "@/lib/actions/users";
 import { CheckoutClient } from "@/components/customer/checkout-client";
+import { SectionLoader } from "@/components/ui/loaders";
 import { TrackOnMount } from "@/components/customer/track";
 import { toCheckoutData } from "@/lib/checkout-data";
 
@@ -14,19 +17,28 @@ export const metadata = { title: "Checkout" };
 export default async function CheckoutPage({
   searchParams,
 }: {
-  searchParams: Promise<{ coupon?: string }>;
+  searchParams: Promise<{ coupon?: string; buy?: string; guest?: string }>;
 }) {
-  const session = await auth();
-  if (!session?.user) redirect("/auth/login");
+  const [session, { coupon, buy: rawBuy, guest }] = await Promise.all([auth(), searchParams]);
+  // "Buy now" brings its own line; without it this is the cart's checkout.
+  const buy = cartLinesSchema.safeParse(rawBuy).data;
+  if (rawBuy && !buy) redirect("/shop");
 
-  // The cart and the customer's addresses don't depend on each other.
-  const [cart, user, { coupon }] = await Promise.all([
-    getCart(),
+  if (!session?.user) {
+    const query = new URLSearchParams({ ...(buy ? { buy } : {}), ...(coupon ? { coupon } : {}), ...(guest ? { guest } : {}) });
+    redirect(`/auth/login?next=${encodeURIComponent(query.size ? `/checkout?${query}` : "/checkout")}`);
+  }
+
+  // Just signed in with a cart still in the browser: GuestCartMerge, in the
+  // layout, moves it to the account and comes back without `guest`.
+  if (guest) return <SectionLoader label="Bringing your cart over" />;
+
+  // The items and the customer's addresses don't depend on each other.
+  const [items, user] = await Promise.all([
+    buy ? buyLines(buy) : getCart().then((cart) => cart?.items ?? []),
     getCurrentUser(),
-    searchParams,
   ]);
-  const items = cart?.items ?? [];
-  if (items.length === 0) redirect("/cart");
+  if (items.length === 0) redirect(buy ? "/shop" : "/cart");
 
   const addresses = (user?.addresses ?? []).map((a) => ({
     id: a.id,
@@ -49,8 +61,8 @@ export default async function CheckoutPage({
   const initialAddressId =
     addresses.find((a) => a.isDefault)?.id ?? addresses[0]?.id;
   const checkout = initialAddressId
-    ? await calculateCartTotalForAddress(initialAddressId, coupon)
-    : await calculateCartTotal(coupon);
+    ? await calculateCartTotalForAddress(initialAddressId, coupon, undefined, buy)
+    : await calculateCartTotal(coupon, undefined, buy);
 
   const subtotal =
     checkout?.subtotal ??
@@ -79,6 +91,9 @@ export default async function CheckoutPage({
     // Guide §15: checkout is the calmest page on the site. No promotions, no
     // cross-sell, no banner — just the three things being confirmed.
     <section className="pn-section-tight">
+      {/* Skipping the cart still counts as choosing something, or the funnel
+          would show more checkouts than carts. */}
+      {buy && <TrackOnMount name="ADD_TO_CART" />}
       <TrackOnMount name="BEGIN_CHECKOUT" />
       <div className="pn-container">
         <h1>
@@ -93,6 +108,7 @@ export default async function CheckoutPage({
             items={serializedItems}
             checkout={checkoutData}
             couponCode={coupon}
+            buy={buy}
             initialAddressId={initialAddressId}
           />
         </div>

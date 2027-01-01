@@ -4,7 +4,12 @@ import Image from "next/image";
 import { EmptyState } from "@/components/customer/empty-state";
 import Link from "next/link";
 import { Check, CircleAlert, Truck } from "lucide-react";
+import { auth } from "@/lib/auth";
 import { getCart } from "@/lib/actions/cart";
+import { buyLines } from "@/lib/cart-context";
+import { parseLines } from "@/lib/cart-lines";
+import { cartLinesSchema } from "@/lib/validation/checkout";
+import { GuestCart } from "@/components/customer/guest-cart";
 import { calculateCartTotal, getEligibleCouponsForCart } from "@/lib/actions/commerce";
 import { Button } from "@/components/ui/button";
 import { CartItemControls } from "@/components/customer/cart-item-controls";
@@ -27,14 +32,30 @@ import { Reveal, Stagger, StaggerItem } from "@/components/customer/reveal";
 
 export const metadata = { title: "Cart" };
 
+type Line = Pick<
+  NonNullable<Awaited<ReturnType<typeof getCart>>>["items"][number],
+  "id" | "variantId" | "quantity" | "variant"
+>;
+
 export default async function CartPage(props: PageProps<"/cart">) {
-  const { coupon: couponParam } = await props.searchParams;
+  const [session, { coupon: couponParam, buy }] = await Promise.all([auth(), props.searchParams]);
   const coupon = typeof couponParam === "string" ? couponParam : undefined;
-  const cart = await getCart();
-  const items = cart?.items ?? [];
+  // A visitor's cart is in their browser; GuestCart puts its lines in the URL.
+  const guest = !session?.user;
+  const lines = (guest && cartLinesSchema.safeParse(buy).data) || undefined;
+  const items: Line[] = guest ? (lines ? await buyLines(lines) : []) : ((await getCart())?.items ?? []);
+  const gone = [...parseLines(lines ?? "").keys()].filter((id) => !items.some((i) => i.variantId === id));
+  const framed = (page: React.ReactNode) =>
+    guest ? (
+      <GuestCart shown={lines ?? ""} coupon={coupon} gone={gone.join(",")}>
+        {page}
+      </GuestCart>
+    ) : (
+      page
+    );
 
   if (items.length === 0) {
-    return (
+    return framed(
       <Reveal className="pn-container pn-section">
         <EmptyState
           className="mx-auto max-w-md"
@@ -54,9 +75,9 @@ export default async function CartPage(props: PageProps<"/cart">) {
   // A planter is offered beside each plant only while the cart holds none:
   // once the customer has chosen one, suggesting another is noise.
   const [checkout, planters, coupons] = await Promise.all([
-    calculateCartTotal(coupon),
+    calculateCartTotal(coupon, undefined, lines),
     !hasPlanter && items.some(isPlantLine) ? getPlanterOffers(1) : Promise.resolve([]),
-    getEligibleCouponsForCart(),
+    getEligibleCouponsForCart(lines),
   ]);
   // Every code that applied: Peace Nursery's and shops' own (stacked).
   const appliedCodes = [...new Set([...(checkout?.shopCouponCodes ?? []), ...(checkout?.couponCode ? [checkout.couponCode] : [])])].join(",");
@@ -124,7 +145,9 @@ export default async function CartPage(props: PageProps<"/cart">) {
         )
       : null;
 
-  return (
+  const checkoutQuery = new URLSearchParams({ ...(appliedCodes ? { coupon: appliedCodes } : {}), ...(guest ? { guest: "1" } : {}) });
+
+  return framed(
     <Reveal className="pn-container pn-section-tight relative isolate overflow-x-clip">
       <h1 className="pn-rise">
         {itemCount} {itemCount === 1 ? "thing" : "things"} on the way to you
@@ -197,6 +220,7 @@ export default async function CartPage(props: PageProps<"/cart">) {
                             <CartItemControls
                               itemId={item.id}
                               quantity={item.quantity}
+                              guest={guest}
                             />
                             {reasonFor.has(item.variantId) ? (
                               <span className="text-sm text-muted-foreground">Not in your total</span>
@@ -336,6 +360,7 @@ export default async function CartPage(props: PageProps<"/cart">) {
               appliedCoupon={appliedCodes || undefined}
               rejected={coupon ? checkout?.rejectedRules.find((r) => r.ruleType === "COUPON_RULE")?.reason : undefined}
               offers={coupons?.eligible}
+              buy={lines}
             />
           </div>
 
@@ -359,7 +384,7 @@ export default async function CartPage(props: PageProps<"/cart">) {
           ) : (
           <Button className="mt-5 w-full" size="lg" asChild>
             <Link
-              href={appliedCodes ? `/checkout?coupon=${encodeURIComponent(appliedCodes)}` : "/checkout"}
+              href={checkoutQuery.size ? `/checkout?${checkoutQuery}` : "/checkout"}
             >
               Checkout
               <span className="font-normal opacity-85">

@@ -20,7 +20,7 @@ export const panelsFor = cache(async (userId: string): Promise<Panel[]> => {
     }),
     prisma.membership.count({ where: { userId, role: RIDER_ROLE } }),
   ]);
-  const panels: Panel[] = [{ kind: "shop", label: "Shop", detail: "What customers see", href: "/" }];
+  const panels: Panel[] = [{ kind: "shop", label: "Customer website", detail: "What customers see", href: "/" }];
   if (memberships.some((m) => !m.outlet && m.role.scope === "PLATFORM")) {
     panels.push({ kind: "admin", label: "Admin", detail: "All of Peace Nursery", href: "/admin" });
   }

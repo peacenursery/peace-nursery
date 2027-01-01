@@ -1,10 +1,12 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
+import { parseLines } from "@/lib/cart-lines";
+import { prisma } from "@/lib/prisma";
 import { decimalToPaise } from "@/lib/commerce";
 import type { CartItemContext, DeliveryGroupContext } from "@/lib/commerce";
 import type { RouteLine, RoutePlan } from "@/lib/routing";
 import { marketPrices } from "@/lib/market-prices";
-import { soldOnline } from "@/lib/constants";
+import { SOLD_ONLINE, soldOnline } from "@/lib/constants";
 
 /** What every cart read includes, so the engine sees the same lines everywhere. */
 export const CART_ITEMS_INCLUDE = {
@@ -26,7 +28,35 @@ export const CART_ITEMS_INCLUDE = {
   },
 } satisfies Prisma.CartItemInclude;
 
-type CartRow = Prisma.CartItemGetPayload<{ include: typeof CART_ITEMS_INCLUDE }>;
+type CartRow = Pick<
+  Prisma.CartItemGetPayload<{ include: typeof CART_ITEMS_INCLUDE }>,
+  "variantId" | "quantity" | "variant"
+>;
+
+/**
+ * Lines that aren't in an account's cart — "Buy now", or a visitor's cart —
+ * in the shape of cart lines. `buy` has passed cartLinesSchema. Anything not
+ * on sale online is left out.
+ */
+export async function buyLines(buy: string) {
+  const wanted = parseLines(buy);
+  const variants = await prisma.productVariant.findMany({
+    where: { id: { in: [...wanted.keys()] }, isActive: true, product: SOLD_ONLINE },
+    include: {
+      product: {
+        include: {
+          ...CART_ITEMS_INCLUDE.variant.include.product.include,
+          media: { where: { isPrimary: true }, take: 1 },
+          productType: { select: { slug: true } },
+        },
+      },
+    },
+  });
+  return [...wanted].flatMap(([variantId, quantity]) => {
+    const variant = variants.find((v) => v.id === variantId);
+    return variant ? [{ id: variantId, variantId, quantity, variant }] : [];
+  });
+}
 
 /**
  * Engine lines for a cart, priced for the customer's market.

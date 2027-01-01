@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { SiteHeader } from "@/components/customer/site-header";
 import { SiteFooter } from "@/components/customer/site-footer";
 import { MobileNav } from "@/components/customer/mobile-nav";
+import { GuestCartMerge } from "@/components/customer/guest-cart";
 import { auth } from "@/lib/auth";
 import { getCartItemCount } from "@/lib/actions/cart";
 import {
@@ -70,6 +71,7 @@ export default async function CustomerLayout({
       />
 
       <MobileNav cartCount={cartCount} />
+      {session?.user && <GuestCartMerge />}
 
       {/* Signed-in only: a ticket needs an owner, and the actions reject
           anonymous callers anyway. Deferred past first launch — flip

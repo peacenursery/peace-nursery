@@ -44,7 +44,7 @@ import {
   resolveLocationContext,
 } from "@/lib/commerce";
 import type { CommerceContext } from "@/lib/commerce";
-import { CART_ITEMS_INCLUDE, toCartItemContexts } from "@/lib/cart-context";
+import { CART_ITEMS_INCLUDE, buyLines, toCartItemContexts } from "@/lib/cart-context";
 import { resolveCoverage } from "@/lib/coverage";
 import { cartRouteLines, deliveryGroupsFor } from "@/lib/cart-context";
 import { codAllowed, route } from "@/lib/routing";
@@ -181,6 +181,8 @@ export async function createOrder(raw: {
   /** The total the customer was shown, in rupees. */
   expectedTotal?: number;
   paymentMethod?: "ONLINE" | "COD";
+  /** "Buy now": order these lines (lib/cart-lines.ts) and leave the cart as it is. */
+  buy?: string;
 }) {
   const session = await auth();
   if (!session?.user?.id) throw new UserError("Not authenticated");
@@ -189,12 +191,17 @@ export async function createOrder(raw: {
 
   await refuseTooManyOrders(userId);
 
-  const cart = await prisma.cart.findUnique({
-    where: { userId },
-    include: { items: { include: CART_ITEMS_INCLUDE } },
-  });
+  const cart = data.buy
+    ? null
+    : await prisma.cart.findUnique({
+        where: { userId },
+        include: { items: { include: CART_ITEMS_INCLUDE } },
+      });
+  const orderLines = data.buy ? await buyLines(data.buy) : (cart?.items ?? []);
 
-  if (!cart || cart.items.length === 0) throw new UserError("Cart is empty");
+  if (orderLines.length === 0) {
+    throw new UserError(data.buy ? "That item is no longer available" : "Cart is empty");
+  }
 
   // Best-effort lazy sweep: return stock held by stale PENDING reservations
   // before we try to reserve more, so a busy item doesn't look falsely
@@ -238,11 +245,11 @@ export async function createOrder(raw: {
     resolveCoverage(address.pincode, lat, lng),
   ]);
 
-  const cartItems = await toCartItemContexts(cart.items, location.marketId);
+  const cartItems = await toCartItemContexts(orderLines, location.marketId);
 
   // Where each line comes from, decided once for the shipping address: the
   // deliveries priced below are the deliveries created and reserved.
-  const plan = await route(cartRouteLines(cart.items, cartItems), coverage);
+  const plan = await route(cartRouteLines(orderLines, cartItems), coverage);
   if (plan.unavailable.length > 0) {
     const first = plan.unavailable[0];
     throw new UserError(`${first.productName}: ${first.reason}. Remove it from your cart to place the order.`);
@@ -378,7 +385,7 @@ export async function createOrder(raw: {
           etaDaysMax: group.outlet.etaDaysMax,
         },
       });
-      const lines = cart.items.filter((item) => group.variantIds.includes(item.variantId));
+      const lines = orderLines.filter((item) => group.variantIds.includes(item.variantId));
       await tx.orderItem.createMany({
         data: lines.map((item) => {
           const pricing = itemPricingMap.get(item.variantId);
@@ -467,7 +474,7 @@ export async function createOrder(raw: {
     });
   });
 
-  await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+  if (cart) await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
 
   // The confirmation email goes when the order is confirmed (paid, or cash
   // on delivery), not here: an unpaid order may never be (announceConfirmedOrder).

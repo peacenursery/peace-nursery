@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { ExternalLink, LogOut } from "lucide-react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -80,6 +81,7 @@ export function WorkHeader({
   return (
     <header className="print:hidden sticky top-0 z-20 flex h-16 items-center gap-2 bg-pn-cream/95 px-4 backdrop-blur-md md:h-[4.5rem] md:gap-3 md:px-8">
       {sidebar && <SidebarTrigger className={cn("-ml-2 size-10 rounded-xl text-pn-neutral-700 hover:bg-pn-sage-100", palette?.outlet && "max-md:hidden")} />}
+      {!sidebar && <Image src="/assets/logo.png" alt="Peace Nursery" width={2400} height={1266} sizes="90px" priority className="h-10 w-auto" />}
       <p className={cn("min-w-0 truncate text-base font-bold tracking-tight", sidebar && "md:hidden")}>{title}</p>
       <div className="contents max-md:[&>*]:order-last">{palette && <CommandPalette pages={palette.pages} outlet={palette.outlet} />}</div>
       <div className="ml-auto flex shrink-0 items-center gap-1.5 md:gap-2.5">

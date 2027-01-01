@@ -5,12 +5,13 @@ import {
   Heading,
   Hr,
   Html,
+  Img,
   Link,
   Preview,
   Section,
   Text,
 } from "@react-email/components";
-import { SUPPORT_EMAIL } from "@/lib/constants";
+import { SITE_URL, SUPPORT_EMAIL } from "@/lib/constants";
 
 /**
  * Shared shell for every Peace Nursery transactional email.
@@ -98,7 +99,12 @@ export function EmailShell({
       <Preview>{preview}</Preview>
       <Body style={bodyStyle}>
         <Container style={containerStyle}>
-          <Text
+          {/* Styled like text: many mail apps block images and show the alt. */}
+          <Img
+            src={`${SITE_URL}/assets/logo-small.png`}
+            alt="Peace Nursery"
+            width="128"
+            height="67"
             style={{
               color: brand.botanicalGreen,
               fontFamily: "Fraunces, Georgia, serif",
@@ -106,9 +112,7 @@ export function EmailShell({
               fontWeight: 600,
               margin: "0 0 24px",
             }}
-          >
-            Peace Nursery
-          </Text>
+          />
 
           <Heading style={headingStyle}>{heading}</Heading>
           {children}

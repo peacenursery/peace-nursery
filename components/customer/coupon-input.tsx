@@ -24,12 +24,15 @@ export function CouponInput({
   appliedCoupon,
   rejected,
   offers = [],
+  buy,
 }: {
   appliedCoupon?: string;
   /** Why the coupon in the URL didn't apply, if it didn't. */
   rejected?: string;
   /** Coupons this cart qualifies for, to apply with one tap. */
   offers?: CouponOffer[];
+  /** "Buy now" or a visitor's cart: the lines being priced, kept in the URL. */
+  buy?: string;
 }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(rejected ?? null);
@@ -38,8 +41,10 @@ export function CouponInput({
   const pathname = usePathname();
 
   const applied = (appliedCoupon ?? "").split(",").filter(Boolean);
-  const go = (codes: string[]) =>
-    router.replace(codes.length ? `${pathname}?coupon=${encodeURIComponent(codes.join(","))}` : pathname, { scroll: false });
+  const go = (codes: string[]) => {
+    const query = new URLSearchParams({ ...(buy ? { buy } : {}), ...(codes.length ? { coupon: codes.join(",") } : {}) });
+    router.replace(query.size ? `${pathname}?${query}` : pathname, { scroll: false });
+  };
 
   function apply(raw: string) {
     const trimmed = raw.trim().toUpperCase();
@@ -56,7 +61,7 @@ export function CouponInput({
     startTransition(async () => {
       try {
         const next = [...applied, trimmed];
-        const result = await applyCoupon(next.join(","));
+        const result = await applyCoupon(next.join(","), buy);
         const dropped = result?.rejectedRules.find((r) => r.ruleType === "COUPON_RULE" && r.ruleName === `Coupon ${trimmed}`);
         if (result && result.couponDiscount > 0 && !dropped) {
           setCode("");

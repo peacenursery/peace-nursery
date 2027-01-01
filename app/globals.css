@@ -1308,9 +1308,13 @@
     line-height: 1.25;
     overflow: hidden;
   }
+  .pn-print-logo {
+    height: 8mm;
+    margin-bottom: 1mm;
+  }
   .pn-print-label svg {
-    width: 38mm;
-    height: 38mm;
+    width: 34mm;
+    height: 34mm;
   }
   .pn-print-name {
     font-size: 11pt;

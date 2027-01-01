@@ -5,6 +5,7 @@ import { createElement, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import { AddToCartButton } from "@/components/customer/add-to-cart-button";
+import { Button } from "@/components/ui/button";
 import { PriceDisplay } from "@/components/customer/price-display";
 import { WishlistButton } from "@/components/customer/wishlist-button";
 import { PlanterPicker, shapeFor } from "@/components/customer/planter-picker";
@@ -143,19 +144,17 @@ export function ProductActions({
       ? selectedStock.available
       : null;
 
-  const ctaLabel = unavailable ? (
-    unavailable
-  ) : addingPlanter ? (
-    "Add both to cart"
-  ) : isPlant ? (
-    <>
-      Add to cart
-      <span className="hidden font-normal opacity-85 sm:inline">
-        {" "}and bring it home
-      </span>
-    </>
-  ) : (
-    "Add to cart"
+  const ctaLabel = unavailable ?? (addingPlanter ? "Add both to cart" : "Add to cart");
+  // Straight to checkout with this alone; the cart stays as it is.
+  const buyNow = !unavailable && (
+    <Button size="lg" asChild>
+      <Link
+        href={`/checkout?buy=${[selected.id, ...(addingPlanter ? [offer.variant.id] : [])].map((id) => `${id}:${qty}`).join(",")}`}
+        prefetch={false}
+      >
+        {addingPlanter ? "Buy both now" : "Buy now"}
+      </Link>
+    </Button>
   );
 
   const stickyDetail = addingPlanter
@@ -287,18 +286,22 @@ export function ProductActions({
           ]}
         />
 
-        <div ref={buyRowRef} className="mt-4 flex items-center gap-2.5">
+        <div className="mt-4 flex items-center justify-between gap-2.5">
           <QuantityStepper value={qty} max={maxQuantity} onChange={setQuantity} />
+          <WishlistButton productId={productId} initialInWishlist={inWishlist} />
+        </div>
+        <div ref={buyRowRef} className="mt-2.5 grid auto-cols-fr grid-flow-col gap-2.5">
           <AddToCartButton
             variantId={selected.id}
             quantity={qty}
             addOnVariantId={addingPlanter ? offer.variant.id : undefined}
             disabled={unavailable !== null}
-            className="min-w-0 flex-1"
+            variant="outline"
+            className="px-3"
           >
             {ctaLabel}
           </AddToCartButton>
-          <WishlistButton productId={productId} initialInWishlist={inWishlist} />
+          {buyNow}
         </div>
       </div>
 
@@ -331,15 +334,20 @@ export function ProductActions({
           quantity={qty}
           addOnVariantId={addingPlanter ? offer.variant.id : undefined}
           disabled={unavailable !== null}
+          variant="outline"
+          className="px-3"
         >
-          {unavailable ?? (addingPlanter ? "Add both" : "Add to cart")}
+          {unavailable ?? (addingPlanter ? "Add both" : "Add")}
         </AddToCartButton>
+        {buyNow}
       </div>
 
       {/* Desktop bar, revealed on scroll. `translate-y` rather than a mount
           so it slides rather than snapping into the layout. */}
       <div
-        aria-hidden={!showStickyBar}
+        // Off screen, nothing in it can be reached: focus would disappear
+        // into a control nobody can see.
+        inert={!showStickyBar}
         className={cn(
           "fixed inset-x-0 bottom-0 z-30 hidden border-t border-border bg-pn-ivory/95 backdrop-blur-sm  duration-200 md:block",
           showStickyBar ? "translate-y-0" : "translate-y-full"
@@ -360,12 +368,11 @@ export function ProductActions({
             quantity={qty}
             addOnVariantId={addingPlanter ? offer.variant.id : undefined}
             disabled={unavailable !== null}
-            // Not reachable by Tab while the bar is off screen — otherwise
-            // focus disappears into a control nobody can see.
-            {...(showStickyBar ? {} : { className: "pointer-events-none" })}
+            variant="outline"
           >
-            {unavailable ?? (addingPlanter ? "Add both to cart" : "Add to cart")}
+            {ctaLabel}
           </AddToCartButton>
+          {buyNow}
         </div>
       </div>
     </div>

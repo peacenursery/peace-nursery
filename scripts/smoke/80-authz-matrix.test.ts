@@ -198,6 +198,7 @@ const SESSION_REQUIRED: Array<[string, string, unknown[]]> = [
   ["lib/actions/cart.ts", "updateCartItemQuantity", [BOGUS_ID, 2]],
   ["lib/actions/cart.ts", "removeFromCart", ID],
   ["lib/actions/cart.ts", "clearCart", NONE],
+  ["lib/actions/cart.ts", "mergeGuestCart", [`${BOGUS_ID}:1`]],
 
   ["lib/actions/commerce.ts", "calculateCartTotal", NONE],
   ["lib/actions/commerce.ts", "getEligibleCouponsForCart", NONE],

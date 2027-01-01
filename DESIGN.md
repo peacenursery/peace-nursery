@@ -253,10 +253,10 @@ Square Sage 50 image well (1.35rem radius), slow 1.04 scale on hover, rating chi
 Real reviews on ivory cards (28px radius, hairline): Sage 100 quote chip, Marigold stars, verified badge, reviewer avatar initial on Green 100. Catalogue photos in 3:4 tiles (32px radius), staggered on large screens, Forest Pine gradient caption on hover/focus.
 
 ### Hero seal
-A circular ivory seal with CMS words ("Grown in Hazaribagh · packed by hand ·") in tracked caps on a path around the logo mark, turning once a minute. Decorative and `aria-hidden`.
+A circular ivory seal with CMS words ("Grown in Hazaribagh · packed by hand ·") in tracked caps on a path around the full logo, turning once a minute. Decorative and `aria-hidden`.
 
 ### Staff navigation
-Grouped `WorkNav` on Green 900: sentence-case group labels, 40px items with 18px icons, and the current page as an ivory pill with dark text. Count badges are Marigold pills. `SidebarBrand`: logo mark tile + "Peace Nursery" in ivory. The account card at the bottom switches panels.
+Grouped `WorkNav` on Green 900: sentence-case group labels, 40px items with 18px icons, and the current page as an ivory pill with dark text. Count badges are Marigold pills. `SidebarBrand`: the reversed full logo with the panel name under it. The account card at the bottom switches panels.
 
 ### Staff panels, tiles and tables
 - **Panel:** ivory, 24px radius, no outline, 20px padding, flush table bodies aligned to the title.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
+import { setGuestLine } from "@/components/customer/guest-cart";
 import { updateCartItemQuantity, removeFromCart } from "@/lib/actions/cart";
 import { Button } from "@/components/ui/button";
 import { Minus, Plus, Trash2 } from "lucide-react";
@@ -8,19 +9,24 @@ import { Minus, Plus, Trash2 } from "lucide-react";
 export function CartItemControls({
   itemId,
   quantity,
+  guest = false,
 }: {
+  /** The cart line's id, or the size's for a visitor. */
   itemId: string;
   quantity: number;
+  guest?: boolean;
 }) {
   const [isPending, startTransition] = useTransition();
 
   function handleQuantity(newQty: number) {
+    if (guest) return setGuestLine(itemId, newQty);
     startTransition(async () => {
       await updateCartItemQuantity(itemId, newQty);
     });
   }
 
   function handleRemove() {
+    if (guest) return setGuestLine(itemId, 0);
     startTransition(async () => {
       await removeFromCart(itemId);
     });

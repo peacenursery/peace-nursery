@@ -71,6 +71,8 @@ export default async function OutletOrderPage(props: { params: Promise<{ slug: s
                 Call
               </a>
             )}
+            {/* eslint-disable-next-line @next/next/no-img-element -- only on the printed slip */}
+            <img src="/assets/logo-small.png" alt="" className="hidden h-14 w-auto print:block" />
             <PrintSlip />
           </>
         }

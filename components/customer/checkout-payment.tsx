@@ -11,6 +11,8 @@ import { ButtonSpinner, FullPageLoader } from "@/components/ui/loaders";
 interface CheckoutPaymentProps {
   addressId: string | null;
   couponCode?: string;
+  /** "Buy now": order this line, not the cart. */
+  buy?: string;
   /** Points the server confirmed can be spent on this cart. */
   redeemPoints?: number;
   /** Gift card code to put towards the bill. */
@@ -32,6 +34,7 @@ const formatter = new Intl.NumberFormat("en-IN", {
 export function CheckoutPayment({
   addressId,
   couponCode,
+  buy,
   redeemPoints,
   giftCardCode,
   disabled,
@@ -58,6 +61,7 @@ export function CheckoutPayment({
       const result = await initiatePayment({
         addressId,
         ...(couponCode ? { couponCode } : {}),
+        ...(buy ? { buy } : {}),
         ...(redeemPoints ? { redeemPoints } : {}),
         ...(giftCardCode ? { giftCardCode } : {}),
         ...(cod ? { paymentMethod } : {}),

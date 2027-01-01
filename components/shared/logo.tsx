@@ -5,8 +5,8 @@ import { cn } from "@/lib/utils";
 /**
  * The dove wordmark (2400×1266, transparent) is trimmed to its artwork, so it
  * renders whole with `object-contain` at header height. Its greens need a
- * light ground: there is no white-ink version, so on dark grounds it goes on a
- * cream plaque (Guide §28).
+ * light ground; on dark grounds use `logo-reverse.png`, or a cream plaque
+ * (Guide §28).
  */
 export function Logo({
   className,
@@ -39,22 +39,5 @@ export function Logo({
         )}
       />
     </Link>
-  );
-}
-
-/**
- * The dove alone, for tight spots (bottom nav, avatars, favicon-scale UI).
- * A separate 629×900 asset, so it needs no cropping.
- */
-export function LogoMark({ className }: { className?: string }) {
-  return (
-    <Image
-      src="/assets/logo-mark.png"
-      alt=""
-      width={629}
-      height={900}
-      aria-hidden
-      className={cn("size-6 object-contain", className)}
-    />
   );
 }

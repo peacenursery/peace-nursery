@@ -1002,7 +1002,20 @@ Better:
 
 # 28. Logo usage
 
-The dove wordmark (`public/assets/logo.png`, adopted 13 December 2026) is the identity anchor: a green dove carrying a leaf, its tail forming the stem of the "p" in "peace", over a wide-tracked "nursery". The dove alone (`logo-mark.png`) is the small mark and favicon.
+The dove wordmark (`public/assets/logo.png`, adopted 13 December 2026) is the identity anchor: a green dove carrying a leaf, its tail forming the stem of the "p" in "peace", over a wide-tracked "nursery". Use the full logo everywhere, icons included; the dove alone is never used in the product (owner's decision, 2 January 2027).
+
+Files in `public/assets/`:
+
+| File | For |
+|---|---|
+| `logo.png`, `logo-small.png` | Full logo, transparent. The small one is for emails and print |
+| `logo-white-bg.png`, `logo-cream-bg.png` | Full logo on a background |
+| `logo-reverse.png`, `logo-reverse-green-bg.png` | Ivory letters, for dark grounds |
+| `logo-mono.png` | One colour, for stamps and single-colour print |
+| `logo-square-white-bg.png`, `-cream-bg`, `-green-bg` | Square, whole inside a circle: WhatsApp, Instagram, Google |
+| `logo-text.png`, `logo-text-white-bg.png`, `logo-text-reverse.png` | Words only |
+| `logo-mark.png`, `logo-mark-white-bg.png` | Dove only, kept for outside use |
+| `app-icon.png`, `/favicon.png`, `/rider-icon-*.png` | Icons, all the full logo |
 
 Do not:
 
@@ -1020,7 +1033,7 @@ Preferred backgrounds:
 - Ivory
 - Cream
 - White
-- Forest Pine only for the dove mark in ivory (`app-icon.png`); the full wordmark has no white version yet, so on dark grounds it sits on a cream plaque
+- Forest Pine or Green 900 with `logo-reverse.png`, or the full-colour logo on a cream plaque
 
 Maintain clear space.
 

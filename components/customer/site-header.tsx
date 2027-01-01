@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Heart, LogIn, ShoppingBag } from "lucide-react";
+import { Heart, LogIn } from "lucide-react";
 import { Logo } from "@/components/shared/logo";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -7,7 +7,7 @@ import { DeliveryPromise } from "@/components/customer/delivery-promise";
 import { NotificationBell } from "@/components/customer/notification-bell";
 import { SearchCommand } from "@/components/customer/search-command";
 import { PromoMarquee } from "@/components/customer/promo-marquee";
-import { CartBadge } from "@/components/customer/cart-badge";
+import { HeaderCart } from "@/components/customer/guest-cart";
 import type { Session } from "@/lib/auth";
 
 type Notifications = React.ComponentProps<typeof NotificationBell>;
@@ -89,12 +89,7 @@ export function SiteHeader({
               </Button>
             )}
 
-            <Button variant="ghost" size="icon-lg" asChild>
-              <Link href="/cart" className="relative pn-icon-pop" aria-label={cartLabel(cartCount)}>
-                <ShoppingBag />
-                <CartBadge count={cartCount} className="top-1 right-1" />
-              </Link>
-            </Button>
+            <HeaderCart saved={cartCount} />
 
             {session?.user ? (
               <Link
@@ -150,11 +145,6 @@ export function SiteHeader({
       </div>
     </header>
   );
-}
-
-function cartLabel(count: number) {
-  if (count === 0) return "Cart, empty";
-  return `Cart, ${count} ${count === 1 ? "item" : "items"}`;
 }
 
 /**

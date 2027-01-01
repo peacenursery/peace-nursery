@@ -36,7 +36,7 @@ export function ProductPreview({
   images: string[]
 }) {
   // A variant with no price yet would show as ₹0.
-  const variants = prices.filter((p) => Number(p.price) > 0)
+  const variants = prices.filter((p) => Number(p.price) > 0).map((p) => ({ ...p, id: "preview" }))
   const title = `${seoTitle || name || "Product name"} | Peace Nursery`
   const description = seoDescription || shortDescription || "Add a short description; Google shows it under the title."
 
