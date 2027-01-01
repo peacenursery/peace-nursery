@@ -1,9 +1,9 @@
 import { Section, Text } from "@react-email/components";
-import { EmailShell, Muted, Paragraph, brand } from "./components";
+import { type EmailContact, EmailShell, Muted, Paragraph, brand } from "./components";
 
-export function SignInCodeEmail({ code }: { code: string }) {
+export function SignInCodeEmail({ code, contact }: { code: string; contact: EmailContact }) {
   return (
-    <EmailShell preview={`${code} is your sign-in code. It works for 5 minutes.`} heading="Your sign-in code">
+    <EmailShell contact={contact} preview={`${code} is your sign-in code. It works for 5 minutes.`} heading="Your sign-in code">
       <Paragraph>Type this on the sign-in page. It works for 5 minutes.</Paragraph>
       <Section style={{ backgroundColor: brand.sage, borderRadius: "14px", margin: "0 0 20px" }}>
         {/* Plain digits, no spaces between, so copying it pastes cleanly. */}

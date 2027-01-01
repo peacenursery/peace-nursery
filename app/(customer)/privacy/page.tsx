@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalDoc, LegalSection } from "@/components/customer/legal-doc";
-import { APP_NAME, SITE_URL, SUPPORT_EMAIL } from "@/lib/constants";
+import { APP_NAME, SITE_URL } from "@/lib/constants";
+import { getContactInfo } from "@/lib/contact-info";
 
 export const metadata: Metadata = {
   title: "Privacy policy",
@@ -9,7 +10,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy" },
 };
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  const contact = await getContactInfo();
   return (
     <LegalDoc
       title="Privacy policy"
@@ -224,8 +226,8 @@ export default function PrivacyPage() {
         <ol>
           <li>
             Email{" "}
-            <a href={`mailto:${SUPPORT_EMAIL}?subject=Delete%20my%20data`}>
-              {SUPPORT_EMAIL}
+            <a href={`mailto:${contact.email}?subject=Delete%20my%20data`}>
+              {contact.email}
             </a>{" "}
             with the subject “Delete my data”, or send the same request in the
             in-app chat while signed in.

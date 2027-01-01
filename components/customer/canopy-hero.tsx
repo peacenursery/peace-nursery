@@ -45,7 +45,7 @@ const rise = (ms: number) => ({ "--pn-delay": `${ms}ms` }) as CSSProperties;
  * (next.config.ts); anything else an admin pastes is shown as it is, so a
  * stray URL can never break the page.
  */
-function optimisable(url: string) {
+export function optimisable(url: string) {
   const cdn = process.env.R2_PUBLIC_URL?.replace(/\/$/, "");
   return url.startsWith("/") || (!!cdn && url.startsWith(`${cdn}/`));
 }
@@ -76,17 +76,18 @@ export function CanopyHero({ pincode, arrival, local, counts, spotlight, content
   const promises = [
     {
       icon: IconDeliveryTruck,
-      value: arrival ?? "Pan-India",
-      label: arrival ? `${local ? "from a nursery near" : "by courier to"} ${pincode}` : "courier from our own nursery",
+      value: arrival ?? content.courierValue,
+      label: arrival ? `${local ? "from a nursery near" : "by courier to"} ${pincode}` : content.courierLabel,
     },
     { icon: IconParcelLeaf, value: content.promiseValue, label: content.promiseLabel },
   ].filter((p) => p.value);
 
   const stats = [
-    { value: counts.products, label: counts.products === 1 ? "plant or pot to choose" : "plants, pots and care things" },
-    { value: counts.nurseries, label: counts.nurseries === 1 ? "nursery growing them" : "nurseries growing them" },
-    { value: counts.cities, label: counts.cities === 1 ? "city with local delivery" : "cities with local delivery" },
-  ].filter((s) => s.value > 0);
+    { value: counts.products, label: content.statProducts },
+    // One of them reads as one, as long as the words are still ours.
+    { value: counts.nurseries, label: counts.nurseries === 1 ? content.statNurseries.replace(/^nurseries\b/, "nursery") : content.statNurseries },
+    { value: counts.cities, label: counts.cities === 1 ? content.statCities.replace(/^cities\b/, "city") : content.statCities },
+  ].filter((s) => s.value > 0 && s.label);
 
   const seal = (content.seal || "Peace Nursery · ").repeat(content.seal && content.seal.length < 30 ? 2 : 1);
 
@@ -143,7 +144,7 @@ export function CanopyHero({ pincode, arrival, local, counts, spotlight, content
                   <span className="font-semibold">{arrival}</span> to {pincode}
                 </>
               ) : (
-                "Set your pincode for a delivery date"
+                content.pincodePrompt || "Set your pincode"
               )}
             </span>
           </LocationPicker>

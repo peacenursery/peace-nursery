@@ -12,7 +12,10 @@ import {
   Section,
   Text,
 } from "@react-email/components";
-import { SITE_URL, SUPPORT_EMAIL } from "@/lib/constants";
+import { SITE_URL } from "@/lib/constants";
+
+/** Where to reach us, from lib/contact-info.ts. */
+export type EmailContact = { email: string; address: string };
 
 /**
  * Shared shell for every Peace Nursery transactional email.
@@ -52,12 +55,14 @@ export function EmailShell({
   eyebrow,
   heading,
   internal,
+  contact,
   children,
 }: {
   preview: string;
   eyebrow?: string;
   heading: string;
   internal?: boolean;
+  contact: EmailContact;
   children: React.ReactNode;
 }) {
   return (
@@ -103,13 +108,13 @@ export function EmailShell({
                 </Text>
                 <Text style={{ ...mutedTextStyle, margin: "0 0 4px" }}>
                   Need help? Reply to this email or write to{" "}
-                  <Link href={`mailto:${SUPPORT_EMAIL}`} style={{ color: brand.botanicalGreen, textDecoration: "underline" }}>
-                    {SUPPORT_EMAIL}
+                  <Link href={`mailto:${contact.email}`} style={{ color: brand.botanicalGreen, textDecoration: "underline" }}>
+                    {contact.email}
                   </Link>
                 </Text>
               </>
             )}
-            <Text style={{ ...mutedTextStyle, margin: 0 }}>Peace Nursery, Hazaribag, Jharkhand</Text>
+            <Text style={{ ...mutedTextStyle, margin: 0 }}>Peace Nursery, {contact.address.replace(/\s*\n\s*/g, ", ")}</Text>
           </Section>
         </Container>
       </Body>

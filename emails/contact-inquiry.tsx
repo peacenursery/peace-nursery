@@ -1,16 +1,17 @@
 import { Section, Text } from "@react-email/components";
-import { EmailShell, Muted, Paragraph, brand } from "./components";
+import { type EmailContact, EmailShell, Muted, Paragraph, brand } from "./components";
 
 export type ContactInquiryProps = {
   name: string;
   email: string;
   subject: string;
   message: string;
+  contact: EmailContact;
 };
 
-export function ContactInquiryEmail({ name, email, subject, message }: ContactInquiryProps) {
+export function ContactInquiryEmail({ name, email, subject, message, contact }: ContactInquiryProps) {
   return (
-    <EmailShell internal preview={`${name}: ${message.slice(0, 90)}`} eyebrow="From the contact form" heading={subject}>
+    <EmailShell contact={contact} internal preview={`${name}: ${message.slice(0, 90)}`} eyebrow="From the contact form" heading={subject}>
       <Paragraph>
         <strong>{name}</strong> ({email}) wrote:
       </Paragraph>

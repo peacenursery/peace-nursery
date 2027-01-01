@@ -4,7 +4,8 @@ import { PaymentReceiptEmail } from "@/emails/payment-receipt";
 import { OrderStatusUpdateEmail } from "@/emails/order-status-update";
 import { ContactInquiryEmail } from "@/emails/contact-inquiry";
 import { SignInCodeEmail } from "@/emails/sign-in-code";
-import { SITE_URL, SUPPORT_EMAIL } from "@/lib/constants";
+import { SITE_URL } from "@/lib/constants";
+import { getContactInfo } from "@/lib/contact-info";
 
 /**
  * Transactional email.
@@ -22,9 +23,6 @@ import { SITE_URL, SUPPORT_EMAIL } from "@/lib/constants";
 
 const FROM =
   process.env.EMAIL_FROM ?? "Peace Nursery <contact@peacenursery.in>";
-
-/** Reply-To / contact destination. Prefer EMAIL_REPLY_TO when set separately. */
-const REPLY_TO = process.env.EMAIL_REPLY_TO ?? SUPPORT_EMAIL;
 
 let client: Resend | null = null;
 function resend(): Resend | null {
@@ -57,7 +55,7 @@ async function send({ to, subject, react, label }: SendArgs): Promise<void> {
     const { error } = await mailer.emails.send({
       from: FROM,
       to,
-      replyTo: REPLY_TO,
+      replyTo: (await getContactInfo()).email,
       subject,
       react,
     });
@@ -75,12 +73,12 @@ export async function sendOrderConfirmationEmail({
   to,
   orderId,
   ...order
-}: { to: string; orderId: string } & Omit<OrderConfirmationProps, "orderUrl">): Promise<void> {
+}: { to: string; orderId: string } & Omit<OrderConfirmationProps, "orderUrl" | "contact">): Promise<void> {
   await send({
     to,
     subject: `Order confirmed: ${order.orderNumber}`,
     label: "order-confirmation",
-    react: OrderConfirmationEmail({ ...order, orderUrl: `${SITE_URL}/account/orders/${orderId}` }),
+    react: OrderConfirmationEmail({ ...order, contact: await getContactInfo(), orderUrl: `${SITE_URL}/account/orders/${orderId}` }),
   });
 }
 
@@ -102,6 +100,7 @@ export async function sendPaymentReceiptEmail(args: {
       amount: args.amount,
       method: args.method,
       paidAt: new Date(),
+      contact: await getContactInfo(),
       orderUrl: `${SITE_URL}/account/orders/${args.orderId}`,
     }),
   });
@@ -126,6 +125,7 @@ export async function sendOrderStatusEmail(args: {
       statusLabel: args.statusLabel,
       message: args.message,
       steps: args.steps,
+      contact: await getContactInfo(),
       orderUrl: `${SITE_URL}/account/orders/${args.orderId}`,
     }),
   });
@@ -133,7 +133,7 @@ export async function sendOrderStatusEmail(args: {
 
 /**
  * Customer → nursery inquiry from /contact.
- * Delivered TO contact@; Reply-To is the customer so staff can answer in-thread.
+ * Delivered TO our contact address; Reply-To is the customer so staff can answer in-thread.
  * Returns false when Resend rejects or is unconfigured (caller shows a soft error).
  */
 export async function sendContactInquiryEmail(args: {
@@ -144,10 +144,11 @@ export async function sendContactInquiryEmail(args: {
 }): Promise<boolean> {
   const mailer = resend();
   const subject = `Contact: ${args.subject}`;
+  const contact = await getContactInfo();
 
   if (!mailer) {
     console.log(
-      `[EMAIL:dry-run] contact-inquiry -> ${REPLY_TO} | ${subject} | from=${args.email}`
+      `[EMAIL:dry-run] contact-inquiry -> ${contact.email} | ${subject} | from=${args.email}`
     );
     return true;
   }
@@ -155,10 +156,10 @@ export async function sendContactInquiryEmail(args: {
   try {
     const { error } = await mailer.emails.send({
       from: FROM,
-      to: REPLY_TO,
+      to: contact.email,
       replyTo: args.email,
       subject,
-      react: ContactInquiryEmail(args),
+      react: ContactInquiryEmail({ ...args, contact }),
     });
     if (error) {
       console.warn(`[EMAIL] contact-inquiry failed:`, error.message);
@@ -183,7 +184,7 @@ export async function sendSignInCodeEmail(to: string, code: string): Promise<voi
     from: FROM,
     to,
     subject: `${code} is your Peace Nursery code`,
-    react: SignInCodeEmail({ code }),
+    react: SignInCodeEmail({ code, contact: await getContactInfo() }),
     text: `${code} is your Peace Nursery sign-in code. It works for 5 minutes.\n\nIf you didn't ask for it, ignore this email.`,
   });
   if (error) throw new Error(`Could not send the code: ${error.message}`);

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ContactForm } from "@/components/customer/contact-form";
 import { Reveal } from "@/components/customer/reveal";
-import { SUPPORT_EMAIL, SUPPORT_PHONE } from "@/lib/constants";
+import { getContactInfo } from "@/lib/contact-info";
 
 export const metadata: Metadata = {
   title: "Contact us",
@@ -10,7 +10,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/contact" },
 };
 
-export default function ContactPage() {
+export default async function ContactPage() {
+  const contact = await getContactInfo();
   return (
     <>
       <Reveal>
@@ -24,25 +25,26 @@ export default function ContactPage() {
               Orders, plant care, delivery in Hazaribagh — send a note and we
               will get back to you. Prefer email?{" "}
               <a
-                href={`mailto:${SUPPORT_EMAIL}`}
+                href={`mailto:${contact.email}`}
                 className="underline underline-offset-2"
               >
-                {SUPPORT_EMAIL}
+                {contact.email}
               </a>
-              {SUPPORT_PHONE ? (
+              {contact.phone ? (
                 <>
                   {" "}
                   or call{" "}
                   <a
-                    href={`tel:${SUPPORT_PHONE.replace(/\s+/g, "")}`}
+                    href={`tel:${contact.phone.replace(/[\s-]+/g, "")}`}
                     className="whitespace-nowrap underline underline-offset-2"
                   >
-                    {SUPPORT_PHONE}
+                    {contact.phone}
                   </a>
                   .
                 </>
               ) : null}
             </p>
+            <address className="mx-auto mt-5 max-w-sm text-sm leading-relaxed whitespace-pre-line not-italic opacity-85">{contact.address}</address>
           </div>
         </section>
       </Reveal>
@@ -50,7 +52,7 @@ export default function ContactPage() {
       <Reveal>
         <section className="pn-section">
           <div className="pn-container max-w-xl">
-            <ContactForm />
+            <ContactForm contact={contact} />
           </div>
         </section>
       </Reveal>

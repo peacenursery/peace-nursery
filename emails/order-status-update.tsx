@@ -1,4 +1,4 @@
-import { EmailShell, Paragraph, ButtonLink, Steps } from "./components";
+import { type EmailContact, EmailShell, Paragraph, ButtonLink, Steps } from "./components";
 
 export type OrderStatusUpdateProps = {
   customerName?: string | null;
@@ -8,12 +8,13 @@ export type OrderStatusUpdateProps = {
   orderUrl: string;
   /** Left out once the order is off the usual path: cancelled, refunded. */
   steps?: { labels: string[]; done: number } | null;
+  contact: EmailContact;
 };
 
-export function OrderStatusUpdateEmail({ customerName, orderNumber, statusLabel, message, orderUrl, steps }: OrderStatusUpdateProps) {
+export function OrderStatusUpdateEmail({ customerName, orderNumber, statusLabel, message, orderUrl, steps, contact }: OrderStatusUpdateProps) {
   const first = customerName?.trim().split(/\s+/)[0];
   return (
-    <EmailShell preview={`Order ${orderNumber} ${message}`} eyebrow={`Order ${orderNumber}`} heading={`Your order is ${statusLabel}`}>
+    <EmailShell contact={contact} preview={`Order ${orderNumber} ${message}`} eyebrow={`Order ${orderNumber}`} heading={`Your order is ${statusLabel}`}>
       <Paragraph>
         {first ? `Hi ${first}, your` : "Your"} order {message}
       </Paragraph>

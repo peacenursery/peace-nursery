@@ -18,7 +18,7 @@ export function QuizBand({ content }: { content: HomeContent["quiz"] }) {
           <p className="pn-lede mt-4">{content.body}</p>
 
           <Button size="lg" className="group mt-8" asChild>
-            <Link href="/plant-match">
+            <Link href={content.ctaHref || "/plant-match"}>
               {content.ctaLabel}
               <ArrowRight
                 data-icon="inline-end"
@@ -52,7 +52,7 @@ export function QuizBand({ content }: { content: HomeContent["quiz"] }) {
 
           {!image && (
             <ul aria-hidden className="absolute top-6 left-6 hidden flex-col gap-2 sm:flex md:hidden xl:flex">
-              {["Bright, no direct sun", "Waters on weekends", "A cat lives here"].map((answer, i) => (
+              {content.answers.filter(Boolean).map((answer, i) => (
                 <li
                   key={answer}
                   className="pn-rise w-fit rounded-full bg-pn-ivory py-1.5 pr-3.5 pl-2 text-xs font-semibold text-pn-charcoal shadow-pn-sm"

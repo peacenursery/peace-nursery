@@ -1,55 +1,21 @@
 import Link from "next/link";
 import { Logo } from "@/components/shared/logo";
-import {
-  APP_NAME,
-  SUPPORT_EMAIL,
-  SUPPORT_PHONE,
-} from "@/lib/constants";
+import { APP_NAME } from "@/lib/constants";
+import type { ContactInfo } from "@/lib/contact-info";
+import type { HomeContent } from "@/lib/home-content";
 
 /**
- * Forest Pine is the footer's home (Guide §5). The logo cannot sit directly on
- * it — there is no transparent white-ink asset, and Guide §28 only allows the
- * logo on Pine with one. So it sits on a cream arch instead, which is the same
- * shape the rest of the site uses for image wells.
+ * Forest Pine is the footer's home (Guide §5). The logo sits on a cream arch,
+ * the same shape the rest of the site uses for image wells.
  *
- * Every link here resolves to a route that exists. Still no Blog: the content
- * hub does not exist yet, and a footer full of 404s is worse than a short
- * footer. Our story, Plant match and Dr. Green are listed because they are
- * now real pages.
+ * The words, links and contact details are home content, edited in the admin.
  */
-const COLUMNS = [
-  {
-    heading: "Shop",
-    links: [
-      { href: "/shop", label: "All plants & pots" },
-      { href: "/search", label: "Search" },
-    ],
-  },
-  {
-    heading: "Explore",
-    // Two rows tall on phones: the short Shop and Account columns stack
-    // beside it instead of Account sitting alone on a third row.
-    className: "row-span-2 sm:row-span-1",
-    links: [
-      { href: "/our-story", label: "Our story" },
-      { href: "/stores", label: "Our nurseries" },
-      { href: "/plant-match", label: "Plant match" },
-      { href: "/services/diagnosis", label: "Dr. Green diagnosis" },
-      { href: "/contact", label: "Contact us" },
-    ],
-  },
-  {
-    heading: "Your account",
-    links: [
-      { href: "/account/orders", label: "Orders" },
-      { href: "/account/wishlist", label: "Wishlist" },
-      { href: "/account/plants", label: "My plants" },
-      { href: "/account/points", label: "Peace Points" },
-    ],
-  },
-];
-
-export function SiteFooter() {
+export function SiteFooter({ footer, contact }: { footer: HomeContent["footer"]; contact: ContactInfo }) {
+  const columns = footer.columns
+    .map((c) => ({ ...c, links: c.links.filter((l) => l.label && l.href) }))
+    .filter((c) => c.links.length > 0);
+  // On phones the longest column stands two rows tall, with the short ones stacked beside it.
+  const longest = columns.reduce((best, c, i) => (c.links.length > columns[best].links.length ? i : best), 0);
   return (
     <footer className="pn-band-pine relative isolate overflow-x-clip">
       <div className="pn-container relative z-10 pt-12 pb-10 md:pt-16 md:pb-12">
@@ -59,23 +25,37 @@ export function SiteFooter() {
               <Logo />
             </span>
             <p className="pn-editorial mt-7 text-[length:var(--pn-text-h3)] leading-tight text-pn-cream">
-              Build your space with nature.
+              {footer.tagline}
             </p>
             <p className="mt-3 text-sm text-muted-foreground">
-              A working nursery in Hazaribagh, Jharkhand, delivering plants,
-              pots and the small things that make a room feel lived in.
+              {footer.blurb}
             </p>
+            <address className="mt-5 space-y-1 text-sm text-pn-cream/90 not-italic">
+              <p className="whitespace-pre-line">{contact.address}</p>
+              {contact.phone && (
+                <p>
+                  <a href={`tel:${contact.phone.replace(/[\s-]+/g, "")}`} className="inline-flex min-h-9 items-center underline-offset-2 hover:underline">
+                    {contact.phone}
+                  </a>
+                </p>
+              )}
+              <p>
+                <a href={`mailto:${contact.email}`} className="inline-flex min-h-9 items-center wrap-anywhere underline-offset-2 hover:underline">
+                  {contact.email}
+                </a>
+              </p>
+            </address>
           </div>
 
           <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 sm:gap-16">
-            {COLUMNS.map((column) => (
-              <nav key={column.heading} aria-label={column.heading} className={column.className}>
+            {columns.map((column, i) => (
+              <nav key={column.heading} aria-label={column.heading} className={i === longest && columns.length === 3 ? "row-span-2 sm:row-span-1" : undefined}>
                 <h2 className="pn-eyebrow text-pn-sage-300">
                   {column.heading}
                 </h2>
                 <ul className="mt-4 space-y-1">
                   {column.links.map((link) => (
-                    <li key={link.href}>
+                    <li key={`${link.href}-${link.label}`}>
                       <Link
                         href={link.href}
                         className="group -mx-2 flex min-h-11 items-center px-2 text-sm text-pn-cream/90"
@@ -94,7 +74,7 @@ export function SiteFooter() {
 
         <div className="mt-12 flex flex-col gap-3 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p>
-            &copy; {new Date().getFullYear()} {APP_NAME}. Hazaribagh, Jharkhand.
+            &copy; {new Date().getFullYear()} {APP_NAME}
           </p>
           <nav
             aria-label="Legal"
@@ -112,23 +92,9 @@ export function SiteFooter() {
             >
               Terms of service
             </Link>
-            <a
-              href={`mailto:${SUPPORT_EMAIL}`}
-              className="underline-offset-2 hover:text-pn-cream hover:underline"
-            >
-              {SUPPORT_EMAIL}
-            </a>
-            {SUPPORT_PHONE ? (
-              <a
-                href={`tel:${SUPPORT_PHONE.replace(/\s+/g, "")}`}
-                className="underline-offset-2 hover:text-pn-cream hover:underline"
-              >
-                {SUPPORT_PHONE}
-              </a>
-            ) : null}
             {/* Deliberately silent on tax: `calculateCheckout()` still returns a
                 hard-coded 0 and GST treatment is undecided (brief §14.4). */}
-            <span>All prices in Indian rupees.</span>
+            {footer.note && <span>{footer.note}</span>}
           </nav>
         </div>
       </div>

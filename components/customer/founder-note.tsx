@@ -79,9 +79,9 @@ export function FounderNote({
             ))}
           </dl>
 
-          {cta && (
+          {cta && content.ctaLabel && (
             <Button size="lg" className="group mt-9" asChild>
-              <Link href="/our-story">
+              <Link href={content.ctaHref || "/our-story"}>
                 {content.ctaLabel}
                 <ArrowRight
                   data-icon="inline-end"

@@ -15,6 +15,7 @@ export const HOME_SECTIONS = [
   "hero",
   "categories",
   "beginners",
+  "near",
   "gallery",
   "story",
   "vibes",
@@ -33,6 +34,7 @@ export const HOME_SECTION_LABELS: Record<HomeSection, string> = {
   vibes: "Shop by vibe",
   collections: "Curated collections",
   beginners: "Beginner picks",
+  near: "Near you",
   story: "Our story",
   reviews: "Customer reviews",
   quiz: "Plant match band",
@@ -51,6 +53,10 @@ const href = z
   .refine((v) => v === "" || v.startsWith("/") || /^https?:\/\//i.test(v), "Links must start with / or https://");
 const image = href;
 const titleBody = z.object({ title: text(120), body: text(600) });
+
+/** Parts of every page, not just this one: edited here, never hidden or moved. */
+export const SITE_PARTS = { contact: "Phone, email and address", footer: "Top line and footer", seo: "Google and shared links" } as const;
+export type SitePart = keyof typeof SITE_PARTS;
 
 export const homeContentSchema = z.object({
   order: z.array(z.enum(HOME_SECTIONS)).max(HOME_SECTIONS.length),
@@ -71,11 +77,34 @@ export const homeContentSchema = z.object({
     secondaryHref: href,
     promiseValue: text(30),
     promiseLabel: text(80),
+    /** In place of an arrival date, until a pincode is set. */
+    courierValue: text(30),
+    courierLabel: text(80),
+    pincodePrompt: text(80),
+    /** Words under the counted numbers. Empty hides that number. */
+    statProducts: text(60),
+    statNurseries: text(60),
+    statCities: text(60),
+    /** Slug of the product on the card; empty picks a featured one. */
+    spotlight: text(200),
   }),
-  categories: z.object({ title: text(120) }),
+  categories: z.object({
+    title: text(120),
+    /** Each keeps the drawing of its place in the row, unless it has an image. */
+    tiles: z.array(z.object({ label: text(40), href, image })).max(8),
+  }),
+  near: z.object({
+    title: text(120),
+    /** `{nurseries}` becomes the names of the ones near the visitor. */
+    localDescription: text(300),
+    description: text(300),
+    actionLabel: text(60),
+  }),
   vibes: z.object({
     title: text(120),
     description: text(300),
+    actionLabel: text(60),
+    tileLabel: text(30),
     tiles: z
       .array(z.object({ eyebrow: text(60), title: text(80), href, image }))
       .max(5),
@@ -97,12 +126,16 @@ export const homeContentSchema = z.object({
     body: text(2000),
     stats: z.array(z.object({ value: text(40), label: text(100) })).max(3),
     ctaLabel: text(60),
+    ctaHref: href,
   }),
   quiz: z.object({
     title: text(120),
     body: text(400),
     ctaLabel: text(60),
+    ctaHref: href,
     image,
+    /** The little answers over the drawing; gone once there's an image. */
+    answers: z.array(text(40)).max(3),
   }),
   care: z.object({
     eyebrow: text(60),
@@ -121,7 +154,28 @@ export const homeContentSchema = z.object({
   }),
   trust: z.object({ title: text(120), items: z.array(titleBody).max(3) }),
   reviews: z.object({ title: text(120), description: text(300) }),
-  gallery: z.object({ title: text(120), description: text(300), actionLabel: text(60) }),
+  gallery: z.object({
+    title: text(120),
+    description: text(300),
+    actionLabel: text(60),
+    /** Our own photos. With none, the newest products' photos show. */
+    photos: z.array(z.object({ image, caption: text(80), href })).max(6),
+  }),
+  contact: z.object({
+    email: z.union([z.literal(""), z.email("Enter a full email address").max(200)]),
+    phone: z.string().trim().regex(/^(\+?[\d\s-]{7,20})?$/, "Enter the phone number with digits only, like +91 98765 43210"),
+    address: text(300),
+  }),
+  footer: z.object({
+    topLine: text(60),
+    tagline: text(120),
+    blurb: text(300),
+    note: text(120),
+    columns: z
+      .array(z.object({ heading: text(40), links: z.array(z.object({ label: text(40), href })).max(8) }))
+      .max(3),
+  }),
+  seo: z.object({ title: text(80), description: text(200), image }),
 });
 
 export type HomeContent = z.infer<typeof homeContentSchema>;
@@ -149,11 +203,38 @@ export const HOME_DEFAULTS: HomeContent = {
     secondaryHref: "/plant-match",
     promiseValue: "Healthy",
     promiseLabel: "on arrival, or we replace it",
+    courierValue: "Pan-India",
+    courierLabel: "courier from our own nursery",
+    pincodePrompt: "Set your pincode for a delivery date",
+    statProducts: "plants, pots and care things",
+    statNurseries: "nurseries growing them",
+    statCities: "cities with local delivery",
+    spotlight: "",
   },
-  categories: { title: "What are you here for?" },
+  categories: {
+    title: "What are you here for?",
+    tiles: [
+      { label: "Indoor plants", href: "/shop?category=indoor-plants", image: "" },
+      { label: "Flowering", href: "/shop?category=flowering-plants", image: "" },
+      { label: "Succulents", href: "/shop?category=succulents", image: "" },
+      { label: "Outdoor", href: "/shop?category=outdoor-plants", image: "" },
+      { label: "Pots", href: "/shop?category=pots-planters", image: "" },
+      { label: "Ceramic", href: "/shop?category=ceramic-pots", image: "" },
+      { label: "Soil & feed", href: "/shop?category=plant-care", image: "" },
+      { label: "Tools", href: "/shop?category=gardening-supplies", image: "" },
+    ],
+  },
+  near: {
+    title: "Paas ki nursery se, *seedha ghar*.",
+    localDescription: "From {nurseries}, delivered by their own people.",
+    description: "Local nurseries deliver what they grow, usually within a day or two.",
+    actionLabel: "See all near you",
+  },
   vibes: {
     title: "Shop by vibe, not by botanical name",
     description: "Pick the corner you are trying to fix and we will name the plant.",
+    actionLabel: "See everything",
+    tileLabel: "Browse",
     tiles: [
       { eyebrow: "For the bedroom", title: "Quiet, leafy, low light", href: "/shop?collection=bedroom-plants", image: "" },
       { eyebrow: "First plant", title: "Hard to kill", href: "/shop?collection=beginner-picks", image: "" },
@@ -179,12 +260,15 @@ export const HOME_DEFAULTS: HomeContent = {
     body: STORY_BODY.join("\n\n"),
     stats: STORY_STATS.map((s) => ({ value: s.value, label: s.label })),
     ctaLabel: "Read our story",
+    ctaHref: "/our-story",
   },
   quiz: {
     title: "Plant lene aaye, confuse ho gaye?",
     body: "Three questions about your light, your routine and whether a cat shares the room. We turn the answers into a shortlist you can buy from — no email required.",
     ctaLabel: "Take the plant match",
+    ctaHref: "/plant-match",
     image: "",
+    answers: ["Bright, no direct sun", "Waters on weekends", "A cat lives here"],
   },
   care: {
     eyebrow: "Plant care",
@@ -215,6 +299,48 @@ export const HOME_DEFAULTS: HomeContent = {
     title: "A closer look at the *greenery*",
     description: "Straight from our catalogue, each one the way into its product page.",
     actionLabel: "Shop all plants",
+    photos: [],
+  },
+  // Empty: the address and numbers set for the whole site (lib/contact-info.ts).
+  contact: { email: "", phone: "", address: "" },
+  footer: {
+    topLine: "Grown in Hazaribagh",
+    tagline: "Build your space with nature.",
+    blurb: "A working nursery in Hazaribagh, Jharkhand, delivering plants, pots and the small things that make a room feel lived in.",
+    note: "All prices in Indian rupees.",
+    columns: [
+      {
+        heading: "Shop",
+        links: [
+          { href: "/shop", label: "All plants & pots" },
+          { href: "/search", label: "Search" },
+        ],
+      },
+      {
+        heading: "Explore",
+        links: [
+          { href: "/our-story", label: "Our story" },
+          { href: "/stores", label: "Our nurseries" },
+          { href: "/plant-match", label: "Plant match" },
+          { href: "/services/diagnosis", label: "Dr. Green diagnosis" },
+          { href: "/contact", label: "Contact us" },
+        ],
+      },
+      {
+        heading: "Your account",
+        links: [
+          { href: "/account/orders", label: "Orders" },
+          { href: "/account/wishlist", label: "Wishlist" },
+          { href: "/account/plants", label: "My plants" },
+          { href: "/account/points", label: "Peace Points" },
+        ],
+      },
+    ],
+  },
+  seo: {
+    title: "Peace Nursery — Modern Green Lifestyle",
+    description: "Plants, pots and little things that make home feel more like yours. From Hazaribagh to your doorstep.",
+    image: "",
   },
   trust: {
     title: "Order ke baad kya hota hai",

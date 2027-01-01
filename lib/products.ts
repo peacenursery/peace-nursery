@@ -66,6 +66,8 @@ export async function getProducts(params: PaginationParams & {
    */
   /** Only what the public site may show (SOLD_ONLINE). */
   online?: boolean;
+  /** Just this one, still within every other filter. */
+  slug?: string;
   withCategories?: boolean;
   /**
    * Run the matching COUNT(*) so `total` and `totalPages` are real. Rails that
@@ -96,6 +98,7 @@ export async function getProducts(params: PaginationParams & {
     difficulty,
     petSafe,
     online,
+    slug,
     withCategories = false,
     withTotal = true,
   } = params;
@@ -117,6 +120,7 @@ export async function getProducts(params: PaginationParams & {
   // Customer pages pass `online`: published, and not a shop-only product.
   if (online) Object.assign(where, SOLD_ONLINE);
   else if (status) where.status = status;
+  if (slug) where.slug = slug;
   if (featured) where.isFeatured = true;
   if (type) where.productType = { slug: type };
 

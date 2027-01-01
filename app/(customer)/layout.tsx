@@ -13,6 +13,8 @@ import { ChatWidget } from "@/components/customer/chat-widget";
 import { getUnreadSupportCount } from "@/lib/actions/support";
 import { getCategories } from "@/lib/actions/categories";
 import { SUPPORT_CHAT_ENABLED } from "@/lib/constants";
+import { getHomeContent } from "@/lib/actions/home-content";
+import { contactFrom } from "@/lib/contact-info";
 
 export default async function CustomerLayout({
   children,
@@ -26,6 +28,7 @@ export default async function CustomerLayout({
     unreadCount,
     unreadSupport,
     categories,
+    home,
   ] = await Promise.all([
     auth(),
     getCartItemCount(),
@@ -33,6 +36,7 @@ export default async function CustomerLayout({
     getUnreadNotificationCount(),
     SUPPORT_CHAT_ENABLED ? getUnreadSupportCount() : Promise.resolve(0),
     getCategories(),
+    getHomeContent(),
   ]);
 
   // An empty category is a dead end in the nav, so it is not offered. The
@@ -50,6 +54,7 @@ export default async function CustomerLayout({
         notifications={notifications}
         unreadCount={unreadCount}
         categories={navCategories}
+        topLine={home.footer.topLine}
       />
 
       {/* `overflow-x: clip` (not `hidden`) keeps decorative cutouts that bleed
@@ -59,7 +64,7 @@ export default async function CustomerLayout({
           fold and never rides up a short page (a profile, an empty cart). */}
       <main className="min-h-dvh flex-1 overflow-x-clip">{children}</main>
 
-      <SiteFooter />
+      <SiteFooter footer={home.footer} contact={contactFrom(home.contact)} />
 
       {/* The bottom nav is a 64px fixed overlay on phones. Without this spacer
           it sits on top of the last rows of the footer. A product page's

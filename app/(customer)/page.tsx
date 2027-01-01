@@ -38,14 +38,30 @@ import {
   type VisitorCatalogue,
 } from "@/lib/delivery-availability";
 import { withMarketPrices } from "@/lib/market-prices";
-import { formatArrival, SOLD_ONLINE } from "@/lib/constants";
+import { APP_NAME, formatArrival, SOLD_ONLINE } from "@/lib/constants";
+import { SiteFooter } from "@/components/customer/site-footer";
+import { contactFrom } from "@/lib/contact-info";
 import { CoverageNotice } from "@/components/customer/coverage-notice";
 import { ReviewsBand, NurseryGallery } from "@/components/customer/home-proof";
 import { prisma } from "@/lib/prisma";
 
-export const metadata: Metadata = {
-  alternates: { canonical: "/" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { title, description, image } = (await getHomeContent()).seo;
+  return {
+    // absolute: this one is the whole title, without "| Peace Nursery" after it.
+    ...(title && { title: { absolute: title } }),
+    ...(description && { description }),
+    alternates: { canonical: "/" },
+    openGraph: {
+      type: "website",
+      siteName: APP_NAME,
+      locale: "en_IN",
+      ...(title && { title }),
+      ...(description && { description }),
+      ...(image && { images: [image] }),
+    },
+  };
+}
 
 // Tile looks go by position; the words, links and photos are home content.
 const TILE_LOOKS = ["pine", "sage", "gold", "cream", "cream"] as const;
@@ -58,9 +74,11 @@ const TILE_TONES = {
 } as const;
 
 export default async function HomePage({ searchParams }: PageProps<"/">) {
-  // The admin home-page editor frames `/?preview=1` to show its unsaved copy.
-  const preview = (await searchParams).preview === "1" && (await can("content", "update"));
-  const contentLoad = preview ? getHomeDraftContent() : getHomeContent();
+  // The admin home-page editor frames this page: "saved" as visitors see it,
+  // "1" with the unsaved copy.
+  const asked = (await searchParams).preview;
+  const preview = (asked === "1" || asked === "saved") && (await can("content", "update"));
+  const contentLoad = preview && asked === "1" ? getHomeDraftContent() : getHomeContent();
 
   // Every rail shows only what the visitor's pincode can receive, at their
   // city's price — so the coverage comes first, and everything else after.
@@ -84,6 +102,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     nurseries,
     reviews,
     galleryListed,
+    chosen,
   ] = await Promise.all([
     getCollections(),
     getCategories(),
@@ -146,6 +165,12 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
       order: "desc",
       withTotal: false,
     }),
+    // The product picked for the hero's card, if this visitor can get it.
+    contentLoad.then((c) =>
+      c.hero.spotlight
+        ? getProducts({ slug: c.hero.spotlight, online: true, available, limit: 1, withTotal: false }).then(priced)
+        : []
+    ),
   ]);
   const counts = {
     products: catalogueCount,
@@ -153,15 +178,20 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     cities: new Set(nurseries.map((o) => o.city.trim().toLowerCase()).filter(Boolean)).size,
   };
   // Plants only: a bag of neem cake is a product, not a picture.
-  const gallery = galleryListed.data
+  const ownPhotos = content.gallery.photos
+    .filter((p) => p.image)
+    .map((p) => ({ href: p.href || "/shop", name: p.caption, image: p.image }));
+  const catalogue = galleryListed.data
     .filter((p) => p.media[0]?.url && p.productType?.slug === "plant")
     .slice(0, 6)
-    .map((p) => ({ slug: p.slug, name: p.name, image: p.media[0].url, alt: p.media[0].alt }));
+    .map((p) => ({ href: `/shop/${p.slug}`, name: p.name, image: p.media[0].url, alt: p.media[0].alt }));
+  const gallery = ownPhotos.length > 0 ? ownPhotos : catalogue;
   const beginnerPicks = { data: beginnerPicksListed };
   const featured = { data: featuredListed };
 
   // A plant first: the hero's care chip only has something to say for one.
   const spotlight =
+    chosen[0] ??
     featured.data.find((p) => p.productType?.slug === "plant" && p.wateringIntervalDays) ??
     featured.data[0] ??
     null;
@@ -258,7 +288,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
               {tile.title}
             </p>
             <span className="relative mt-3 inline-flex items-center gap-1 text-xs font-medium opacity-80">
-              Browse
+              {content.vibes.tileLabel}
               <ArrowRight
                 className="size-3.5 duration-300"
                 aria-hidden
@@ -283,7 +313,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
     ),
     categories: (
       <Reveal>
-        <CategoryRail available={stockedCategories} title={content.categories.title} />
+        <CategoryRail available={stockedCategories} content={content.categories} />
       </Reveal>
     ),
     vibes: tiles.length > 0 && (
@@ -292,7 +322,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
           <SectionHeading
             title={content.vibes.title}
             description={content.vibes.description || undefined}
-            action={{ href: "/shop", label: "See everything" }}
+            action={content.vibes.actionLabel ? { href: "/shop", label: content.vibes.actionLabel } : undefined}
           />
           {vibeTiles}
         </section>
@@ -313,9 +343,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
         </Reveal>
       </>
     ),
-    beginners: (beginnerPicks.data.length > 0 || visitor.status !== "UNSET") && (
-      <>
-        {beginnerPicks.data.length > 0 && (
+    beginners: beginnerPicks.data.length > 0 && (
           <Reveal>
             <section className="pn-section pn-container">
               <SectionHeading
@@ -339,14 +367,12 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
               </Stagger>
             </section>
           </Reveal>
-        )}
-        {/* What the nurseries near a set pincode hold, right under the picks. */}
-        {visitor.status !== "UNSET" && (
-          <Reveal>
-            <NearYouSection visitor={visitor} products={nearbyListed} ratings={ratings} />
-          </Reveal>
-        )}
-      </>
+    ),
+    // What the nurseries near a set pincode hold. The editor shows it without one.
+    near: (visitor.status !== "UNSET" || preview) && (
+      <Reveal>
+        <NearYouSection visitor={visitor} products={nearbyListed} ratings={ratings} content={content.near} />
+      </Reveal>
     ),
     story: (
       <Reveal>
@@ -378,7 +404,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
         <ReviewsBand content={content.reviews} reviews={reviews} />
       </Reveal>
     ),
-    gallery: gallery.length >= 3 && (
+    gallery: (ownPhotos.length > 0 || gallery.length >= 3) && (
       <Reveal>
         <NurseryGallery content={content.gallery} photos={gallery} />
       </Reveal>
@@ -389,7 +415,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   // under the hero pushed the products two screens down. Without a story
   // section they follow the product row, else the first section.
   const visible = content.order.filter((key) => !content.hidden.includes(key) && sections[key]);
-  const bannersAfter = (["story", "beginners"] as const).find((k) => visible.includes(k)) ?? visible[0];
+  const bannersAfter = (["story", "near", "beginners"] as const).find((k) => visible.includes(k)) ?? visible[0];
   return (
     <>
       {visible.map((key) => (
@@ -399,6 +425,13 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
           {key === bannersAfter && <ContentBlocks page="home" />}
         </Fragment>
       ))}
+      {/* The layout's footer can't know this is a preview, so the unsaved one stands in for it. */}
+      {preview && (
+        <div data-home-section="footer">
+          <style>{"main:has([data-home-section]) + footer { display: none }"}</style>
+          <SiteFooter footer={content.footer} contact={contactFrom(content.contact)} />
+        </div>
+      )}
     </>
   );
 }
@@ -412,8 +445,10 @@ function NearYouSection({
   visitor,
   products,
   ratings,
+  content,
 }: {
   visitor: VisitorCatalogue;
+  content: HomeContent["near"];
   products: (React.ComponentProps<typeof ProductCard>["product"] & { id: string })[];
   ratings: Record<string, { average: number; count: number }>;
 }) {
@@ -422,13 +457,13 @@ function NearYouSection({
     <section className="pn-section relative isolate overflow-x-clip pn-canopy-haze">
       <div className="pn-container">
         <SectionHeading
-          title="Paas ki nursery se, *seedha ghar*."
+          title={content.title}
           description={
-            visitor.status === "LOCAL"
-              ? `From ${nearby.join(" and ")}, delivered by their own people.`
-              : "Local nurseries deliver what they grow, usually within a day or two."
+            (visitor.status === "LOCAL"
+              ? content.localDescription.replaceAll("{nurseries}", nearby.join(" and "))
+              : content.description) || undefined
           }
-          action={products.length > 0 ? { href: "/shop", label: "See all near you" } : undefined}
+          action={products.length > 0 && content.actionLabel ? { href: "/shop", label: content.actionLabel } : undefined}
         />
 
         {products.length > 0 ? (

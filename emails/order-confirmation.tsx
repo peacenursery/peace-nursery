@@ -1,5 +1,5 @@
 import { Column, Img, Row, Text } from "@react-email/components";
-import { BillRow, Block, ButtonLink, EmailShell, Paragraph, Steps, brand, formatRupees } from "./components";
+import { type EmailContact, BillRow, Block, ButtonLink, EmailShell, Paragraph, Steps, brand, formatRupees } from "./components";
 
 export type OrderConfirmationProps = {
   customerName?: string | null;
@@ -20,12 +20,14 @@ export type OrderConfirmationProps = {
   pickupAt?: string | null;
   address?: { name: string; lines: string[] } | null;
   steps: { labels: string[]; done: number } | null;
+  contact: EmailContact;
 };
 
 export function OrderConfirmationEmail(o: OrderConfirmationProps) {
   const first = o.customerName?.trim().split(/\s+/)[0];
   return (
     <EmailShell
+      contact={o.contact}
       preview={o.cashDue > 0 ? `${formatRupees(o.cashDue)} to pay on delivery. Here's what you ordered.` : `${formatRupees(o.total)} paid. Here's what you ordered.`}
       eyebrow={`Order ${o.orderNumber}`}
       heading="Your order is in"

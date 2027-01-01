@@ -44,6 +44,7 @@ export function SiteHeader({
   notifications,
   unreadCount,
   categories,
+  topLine,
 }: {
   session: Session | null;
   cartCount: number;
@@ -51,6 +52,8 @@ export function SiteHeader({
   unreadCount: number;
   /** Top-level, active categories that actually hold products. */
   categories: { id: string; name: string; slug: string }[];
+  /** The short line beside the delivery promise. */
+  topLine: string;
 }) {
   return (
     <header className="sticky top-0 z-40">
@@ -60,7 +63,7 @@ export function SiteHeader({
         <div className="pn-container-header flex min-h-9 items-center justify-between gap-4 py-0.5">
           <DeliveryPromise />
           <p className="hidden shrink-0 text-xs text-muted-foreground md:block">
-            Grown in Hazaribagh
+            {topLine}
           </p>
         </div>
       </div>

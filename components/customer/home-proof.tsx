@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight, BadgeCheck, Quote, Star } from "lucide-react";
+import { optimisable } from "@/components/customer/canopy-hero";
 import { SectionHeading } from "@/components/customer/section-heading";
 import type { HomeContent } from "@/lib/home-content";
 
@@ -89,7 +90,7 @@ export function NurseryGallery({
   photos,
 }: {
   content: HomeContent["gallery"];
-  photos: Array<{ slug: string; name: string; image: string; alt?: string | null }>;
+  photos: Array<{ href: string; name: string; image: string; alt?: string | null }>;
 }) {
   return (
     <section className="pn-section overflow-x-clip">
@@ -104,16 +105,18 @@ export function NurseryGallery({
       <ul className="pn-heading-gap flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-[max(1rem,calc((100vw-var(--pn-container-wide))/2))] pb-2 [scrollbar-width:none] md:gap-4 [&::-webkit-scrollbar]:hidden">
         {photos.map((p, i) => (
           <li
-            key={p.slug}
+            key={p.image}
             className={`w-[62vw] shrink-0 snap-center sm:w-[15rem] lg:w-auto lg:flex-1 ${i % 2 === 1 ? "lg:mt-10" : ""}`}
           >
             <Link
-              href={`/shop/${p.slug}`}
+              href={p.href}
               className="group relative block aspect-[3/4] overflow-hidden rounded-[2rem] bg-pn-sage-100"
             >
               <Image
                 src={p.image}
-                alt={p.alt || p.name}
+                // Pasted from elsewhere, next/image would refuse it and break the page.
+                unoptimized={!optimisable(p.image)}
+                alt={p.alt || p.name || "Peace Nursery"}
                 fill
                 sizes="(max-width: 640px) 62vw, (max-width: 1024px) 240px, 17vw"
                 className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.05] motion-reduce:transition-none"

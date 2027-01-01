@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { rateLimit, clientKey } from "@/lib/rate-limit";
 import { sendContactInquiryEmail } from "@/lib/email";
-import { SUPPORT_EMAIL } from "@/lib/constants";
+import { getContactInfo } from "@/lib/contact-info";
 import {
   emailSchema,
   parseOrError,
@@ -59,7 +59,7 @@ const contactFormSchema = z
   .strip();
 
 /**
- * Public contact form. Delivers to contact@ via Resend.
+ * Public contact form. Delivers to our contact address via Resend.
  * Honeypot field `company` must stay empty — bots that fill it get a fake success.
  */
 export async function submitContactForm(
@@ -95,7 +95,7 @@ export async function submitContactForm(
   if (!sent) {
     return {
       ok: false,
-      error: `We could not send that just now. Email us directly at ${SUPPORT_EMAIL}.`,
+      error: `We could not send that just now. Email us directly at ${(await getContactInfo()).email}.`,
     };
   }
 

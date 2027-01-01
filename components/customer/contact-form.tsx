@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { submitContactForm, type ContactResult } from "@/lib/actions/contact";
-import { SUPPORT_EMAIL, SUPPORT_PHONE } from "@/lib/constants";
+import type { ContactInfo } from "@/lib/contact-info";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,7 +11,7 @@ import { ButtonSpinner } from "@/components/ui/loaders";
 
 const initial: ContactResult | null = null;
 
-export function ContactForm() {
+export function ContactForm({ contact }: { contact: ContactInfo }) {
   const [state, action, pending] = useActionState(submitContactForm, initial);
 
   if (state?.ok) {
@@ -25,20 +25,20 @@ export function ContactForm() {
           Thanks — we will reply to the email you gave us. For anything urgent,
           write to{" "}
           <a
-            href={`mailto:${SUPPORT_EMAIL}`}
+            href={`mailto:${contact.email}`}
             className="text-foreground underline underline-offset-2"
           >
-            {SUPPORT_EMAIL}
+            {contact.email}
           </a>
-          {SUPPORT_PHONE ? (
+          {contact.phone ? (
             <>
               {" "}
               or call{" "}
               <a
-                href={`tel:${SUPPORT_PHONE.replace(/\s+/g, "")}`}
+                href={`tel:${contact.phone.replace(/[\s-]+/g, "")}`}
                 className="text-foreground underline underline-offset-2"
               >
-                {SUPPORT_PHONE}
+                {contact.phone}
               </a>
             </>
           ) : null}
