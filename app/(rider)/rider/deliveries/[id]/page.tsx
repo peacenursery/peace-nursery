@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Banknote, CheckCircle2, Navigation, Phone, StickyNote, Store } from "lucide-react";
+import { Banknote, CheckCircle2, LifeBuoy, Navigation, Phone, StickyNote, Store } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { codDuePaise } from "@/lib/deliveries";
@@ -11,7 +11,9 @@ import { cn } from "@/lib/utils";
 import { Notice, PageHeader } from "@/components/admin/page-header";
 import { RiderActions } from "@/components/rider/rider-actions";
 import { RunMap } from "@/components/rider/run-map-loader";
+import { ActionDialog } from "@/components/shared/action-dialog";
 import { DeliveryChat } from "@/components/shared/delivery-chat";
+import { NewSupportTicket } from "@/components/shared/new-support-ticket";
 import { getDeliveryChatUnread } from "@/lib/actions/delivery-chat";
 import { DeliveryStatus, DropRow, chip, sheet } from "@/components/rider/delivery-bits";
 import { BagList } from "@/components/outlet/pack-order";
@@ -185,6 +187,17 @@ export default async function RiderDeliveryPage(props: { params: Promise<{ id: s
             phone={a ? telLink(a.phone) : null}
             bag={bag}
           />
+
+          <ActionDialog
+            label="Something wrong? Ask for help"
+            icon={<LifeBuoy data-icon="inline-start" />}
+            size="lg"
+            title={`Help with ${d.order.orderNumber}`}
+            description="Peace Nursery gets this with the order attached."
+            triggerClassName="h-12 w-full rounded-[0.875rem] font-bold"
+          >
+            <NewSupportTicket deliveryId={d.id} />
+          </ActionDialog>
 
           {next && (
             <section aria-labelledby="next-title" className="space-y-2.5">

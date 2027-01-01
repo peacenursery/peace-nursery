@@ -77,7 +77,7 @@ export function BoardCard({
             </span>
             <span className="block text-[0.8125rem] text-pn-neutral-650">
               {way}
-              {a ? ` · ${a.city}` : ""} · <span className="break-all">{d.order.orderNumber}</span>
+              {a ? ` · ${a.city}` : ""} · <span className="inline-block">{d.order.orderNumber}</span>
             </span>
           </span>
           <span className="shrink-0 text-lg font-extrabold tracking-tight tabular-nums">{inr(total)}</span>

@@ -67,7 +67,7 @@ export function ReturnRequestForm({ orderId, deliveryId, items }: ReturnRequestF
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-5">
           <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">Which items? *</legend>
+            <legend className="text-sm font-medium">Which items? <span className="text-destructive">*</span></legend>
             {items.map((item) => (
               <label key={item.id} className="flex items-center gap-2 text-sm">
                 <input
@@ -83,7 +83,8 @@ export function ReturnRequestForm({ orderId, deliveryId, items }: ReturnRequestF
           </fieldset>
 
           <ChoiceGroup
-            label="What would you like? *"
+            required
+            label="What would you like?"
             layout="cards"
             options={REQUEST_TYPES}
             value={type}
@@ -91,7 +92,8 @@ export function ReturnRequestForm({ orderId, deliveryId, items }: ReturnRequestF
           />
 
           <ChoiceGroup
-            label="What went wrong? *"
+            required
+            label="What went wrong?"
             options={COMPLAINT_REASONS.map((r) => ({ value: r, label: r }))}
             value={reason}
             onChange={setReason}
@@ -108,7 +110,7 @@ export function ReturnRequestForm({ orderId, deliveryId, items }: ReturnRequestF
           </div>
 
           <div className="space-y-2">
-            <Label>Photos *</Label>
+            <Label>Photos <span className="text-destructive">*</span></Label>
             <ImageUpload
               folder={MEDIA_FOLDERS.RETURNS}
               value={images}

@@ -153,55 +153,6 @@ export async function getTrendingSearches(limit = 5): Promise<string[]> {
 }
 
 /**
- * How long orders actually take.
- *
- * Measured from createdAt to deliveredAt. Only orders that reached DELIVERED
- * count: an order still in flight has no duration yet, and folding it in as
- * "0" or "now minus createdAt" would move the average for reasons that have
- * nothing to do with delivery performance.
- */
-export async function getDeliverySlaAnalytics(days = 30) {
-  await requirePermission("analytics", "read");
-  const startDate = new Date();
-  startDate.setDate(startDate.getDate() - days);
-
-  const delivered = await prisma.order.findMany({
-    where: { deliveredAt: { not: null, gte: startDate } },
-    select: {
-      createdAt: true,
-      deliveredAt: true,
-      estimatedDeliveryAt: true,
-    },
-  });
-
-  if (delivered.length === 0) return [];
-
-  const v = { count: 0, totalMinutes: 0, withPromise: 0, onTime: 0 };
-  for (const order of delivered) {
-    v.count += 1;
-    v.totalMinutes +=
-      (order.deliveredAt!.getTime() - order.createdAt.getTime()) / 60000;
-    if (order.estimatedDeliveryAt) {
-      v.withPromise += 1;
-      if (order.deliveredAt! <= order.estimatedDeliveryAt) v.onTime += 1;
-    }
-  }
-
-  // ponytail: one row for now; Phase 3 splits this by outlet once orders
-  // have per-outlet deliveries.
-  return [{
-    label: "All deliveries",
-    delivered: v.count,
-    averageMinutes: v.count > 0 ? Math.round(v.totalMinutes / v.count) : 0,
-    // Null, not 100%, when no delivered order carried a promise — there is
-    // nothing to be on time against, and showing 100% would invent a result.
-    onTimePercent:
-      v.withPromise > 0 ? Math.round((v.onTime / v.withPromise) * 100) : null,
-    measuredAgainstPromise: v.withPromise,
-  }];
-}
-
-/**
  * The storefront funnel (PRD §13): product views → cart additions →
  * checkouts started (beacons from app/api/events) → orders placed, which
  * are counted from the orders themselves: paid online, or cash on delivery.

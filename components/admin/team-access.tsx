@@ -169,7 +169,7 @@ function GrantForm({
       <div className="space-y-1.5">
         <Label>Role</Label>
         <Select items={Object.fromEntries(roles.map((r) => [r.slug, r.name]))} value={role} onValueChange={(v) => setRole(v ?? "")}>
-          <SelectTrigger aria-label="Role" className="w-full">
+          <SelectTrigger aria-required="true" aria-label="Role" className="w-full">
             <SelectValue placeholder="Choose a role" />
           </SelectTrigger>
           <SelectContent>
@@ -192,7 +192,7 @@ function GrantForm({
         <div className="space-y-1.5">
           <Label>Which shop</Label>
           <Select items={Object.fromEntries(outlets.map((o) => [o.id, o.name]))} value={outletId} onValueChange={(v) => setOutletId(v ?? "")}>
-            <SelectTrigger aria-label="Which shop" className="w-full">
+            <SelectTrigger aria-required="true" aria-label="Which shop" className="w-full">
               <SelectValue placeholder="Choose a shop" />
             </SelectTrigger>
             <SelectContent>

@@ -178,7 +178,7 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
 
             <div className="grid grid-cols-2 gap-3">
               <div className="grid gap-1.5">
-                <Label htmlFor="addr-name">Name *</Label>
+                <Label htmlFor="addr-name">Name</Label>
                 <Input
                   id="addr-name"
                   required
@@ -187,7 +187,7 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
                 />
               </div>
               <div className="grid gap-1.5">
-                <Label htmlFor="addr-phone">Phone *</Label>
+                <Label htmlFor="addr-phone">Phone</Label>
                 <Input
                   id="addr-phone"
                   required
@@ -198,9 +198,10 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
             </div>
 
             <div className="grid gap-1.5">
-              <Label htmlFor="addr-line1">Address Line 1 *</Label>
+              <Label htmlFor="addr-line1">Address Line 1</Label>
               <GooglePlacesInput
                 id="addr-line1"
+                required
                 value={form.addressLine1}
                 onChange={(v) => update("addressLine1", v)}
                 onSelect={(place) => {
@@ -243,7 +244,7 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
 
             <div className="grid grid-cols-3 gap-3">
               <div className="grid gap-1.5">
-                <Label htmlFor="addr-city">City *</Label>
+                <Label htmlFor="addr-city">City</Label>
                 <Input
                   id="addr-city"
                   required
@@ -252,7 +253,7 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
                 />
               </div>
               <div className="grid gap-1.5">
-                <Label htmlFor="addr-state">State *</Label>
+                <Label htmlFor="addr-state">State</Label>
                 <Input
                   id="addr-state"
                   required
@@ -261,7 +262,7 @@ export function AddressForm({ onSaved, initialData, trigger }: AddressFormProps)
                 />
               </div>
               <div className="grid gap-1.5">
-                <Label htmlFor="addr-pincode">Pincode *</Label>
+                <Label htmlFor="addr-pincode">Pincode</Label>
                 <Input
                   id="addr-pincode"
                   required

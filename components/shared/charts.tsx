@@ -48,6 +48,7 @@ export function DailyBars({
   split,
   hrefFor,
   selected,
+  axis = { per: "day", head: "Day", name: shortDate },
 }: {
   points: DayPoint[];
   /** What one bar is, for the accessible name: "Orders delivered". */
@@ -60,6 +61,8 @@ export function DailyBars({
   hrefFor?: (date: string) => string;
   /** The day that's picked; the rest step back. */
   selected?: string;
+  /** What a column is when it isn't a day (an hour, a weekday, a month): `name` turns its `date` into words. */
+  axis?: { per: string; head: string; name: (key: string) => string };
 }) {
   const format = (n: number) => `${money ? "₹" : ""}${Math.round(n).toLocaleString("en-IN")}`;
   const tick = (n: number) => `${money ? "₹" : ""}${compact.format(n)}`;
@@ -72,7 +75,7 @@ export function DailyBars({
   const ticks = [0, 0.5, 1].filter((f) => money || Number.isInteger(top * f));
   const first = points[0];
   const last = points[n - 1];
-  const summary = `${label} per day, ${shortDate(first.date)} to ${shortDate(last.date)}: ${format(total)} in all${max > 0 ? `, most on ${shortDate(points[peak].date)} (${format(max)})` : ""}.`;
+  const summary = `${label} per ${axis.per}, ${axis.name(first.date)} to ${axis.name(last.date)}: ${format(total)} in all${max > 0 ? `, most on ${axis.name(points[peak].date)} (${format(max)})` : ""}.`;
 
   return (
     <figure className="space-y-3">
@@ -129,7 +132,7 @@ export function DailyBars({
                     i < n / 3 ? "left-0" : i > (2 * n) / 3 ? "right-0" : "left-1/2 -translate-x-1/2"
                   }`}
                 >
-                  {shortDate(p.date)} · <span className="font-semibold tabular-nums">{format(p.value)}</span>
+                  {axis.name(p.date)} · <span className="font-semibold tabular-nums">{format(p.value)}</span>
                   {split && (
                     <span className="block text-muted-foreground tabular-nums">
                       {split.names[0]} {format(p.value - split.upper[i].value)}, {split.names[1]} {format(split.upper[i].value)}
@@ -139,7 +142,7 @@ export function DailyBars({
               </>
               );
               return hrefFor ? (
-                <Link key={p.date} href={hrefFor(p.date)} scroll={false} aria-label={`${shortDate(p.date)}: ${format(p.value)}`} aria-current={selected === p.date ? "true" : undefined} className={column}>
+                <Link key={p.date} href={hrefFor(p.date)} scroll={false} aria-label={`${axis.name(p.date)}: ${format(p.value)}`} aria-current={selected === p.date ? "true" : undefined} className={column}>
                   {body}
                 </Link>
               ) : (
@@ -152,17 +155,22 @@ export function DailyBars({
           </div>
         </div>
       </div>
-      <div aria-hidden className="ml-14 flex justify-between text-xs text-muted-foreground">
-        <span>{shortDate(first.date)}</span>
-        <span>{shortDate(points[Math.floor(n / 2)].date)}</span>
-        <span>{shortDate(last.date)}</span>
+      <div aria-hidden className="ml-14 flex justify-between gap-0.5 text-xs text-muted-foreground">
+        {/* A week fits every name under its own bar; longer runs keep the first, middle and last. */}
+        {n <= 7
+          ? points.map((p) => (
+              <span key={p.date} className="flex-1 text-center">
+                {axis.name(p.date)}
+              </span>
+            ))
+          : [first, points[Math.floor(n / 2)], last].map((p) => <span key={p.date}>{axis.name(p.date)}</span>)}
       </div>
       <details className="text-sm">
         <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Show as a table</summary>
         <table className="mt-2 w-full max-w-xs text-sm">
           <thead>
             <tr className="text-left text-xs text-muted-foreground">
-              <th className="py-1 font-medium">Day</th>
+              <th className="py-1 font-medium">{axis.head}</th>
               {split?.names.map((name) => (
                 <th key={name} className="py-1 text-right font-medium">{name}</th>
               ))}
@@ -172,7 +180,7 @@ export function DailyBars({
           <tbody>
             {points.map((p, i) => (
               <tr key={p.date} className="border-t border-border">
-                <td className="py-1">{shortDate(p.date)}</td>
+                <td className="py-1">{axis.name(p.date)}</td>
                 {split && (
                   <>
                     <td className="py-1 text-right tabular-nums">{format(p.value - split.upper[i].value)}</td>
@@ -287,10 +295,11 @@ export function DailyArea({
   const ticks = [0, 0.25, 0.5, 0.75, 1].filter((f) => money || Number.isInteger(top * f));
   const W = 1000;
   const H = 200;
-  const xs = points.map((_, i) => (n === 1 ? W / 2 : (i / (n - 1)) * W));
+  // Mid-column, so the line meets the dots, the hover columns and the dates under them.
+  const xs = points.map((_, i) => ((i + 0.5) / n) * W);
   const ys = points.map((p) => H - (p.value / top) * H);
   const line = monotonePath(xs, ys);
-  const area = `${line} L${W},${H} L0,${H} Z`;
+  const area = `${line} L${xs[n - 1]},${H} L${xs[0]},${H} Z`;
   const labelEvery = Math.max(1, Math.ceil(n / 6));
   const summary = `${label} per day, ${shortDate(points[0].date)} to ${shortDate(points[n - 1].date)}: ${format(total)} in all${max > 0 ? `, most on ${shortDate(points[peak].date)} (${format(max)})` : ""}.`;
 

@@ -21,7 +21,10 @@ export const viewport: Viewport = { themeColor: "#1c4b38", viewportFit: "cover" 
 export default async function RiderLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
   if (!session?.user?.id) redirect("/auth/login?next=%2Frider");
-  const open = await prisma.delivery.count({ where: { ...riderScope(session.user.id), status: { in: OPEN_STATUSES } } });
+  const [open, replies] = await Promise.all([
+    prisma.delivery.count({ where: { ...riderScope(session.user.id), status: { in: OPEN_STATUSES } } }),
+    prisma.supportTicket.count({ where: { userId: session.user.id, fromRider: true, messages: { some: { isStaff: true, readByUser: false } } } }),
+  ]);
 
   return (
     <div className="pn-admin pn-work pn-rider min-h-dvh bg-pn-cream">
@@ -30,7 +33,7 @@ export default async function RiderLayout({ children }: { children: React.ReactN
         sidebar={false}
         user={{ name: session.user.name, email: session.user.email, image: session.user.image }}
       />
-      <RiderNav active={open} />
+      <RiderNav active={open} replies={replies} />
       {/* Bottom padding clears the phone tab bar (64px + the home-indicator inset). */}
       <main className="mx-auto w-full max-w-6xl p-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-12 lg:pt-8">{children}</main>
     </div>

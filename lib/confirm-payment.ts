@@ -5,8 +5,9 @@ import { captureOrderInventory } from "@/lib/inventory-reservation";
 import { offerDeliveries } from "@/lib/deliveries";
 import { issueRefund } from "@/lib/refunds";
 import { cashfreeMode, createCashfreeOrder, terminateCashfreeOrder } from "@/lib/cashfree";
-import { RESERVATION_TIMEOUT_MINUTES } from "@/lib/constants";
+import { RESERVATION_TIMEOUT_MINUTES, SITE_URL } from "@/lib/constants";
 import { sendOrderConfirmationEmail } from "@/lib/email";
+import { orderSteps } from "@/lib/order-glance";
 
 export type ConfirmOutcome = "confirmed" | "already" | "late";
 
@@ -67,23 +68,51 @@ export async function confirmCheckoutPayment(
 export async function announceConfirmedOrder(orderId: string): Promise<void> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
-    include: { items: true, user: { select: { email: true, name: true } } },
+    include: {
+      items: { include: { variant: { select: { product: { select: { media: { where: { isPrimary: true }, take: 1, select: { url: true } } } } } } } },
+      user: { select: { email: true, name: true } },
+      address: true,
+      payments: { where: { method: "COD", status: "PENDING" }, select: { amount: true } },
+      deliveries: { select: { mode: true, outlet: { select: { name: true } } } },
+    },
   });
   if (!order?.user.email) return;
+  const pickup = order.deliveries.find((d) => d.mode === "PICKUP");
   await sendOrderConfirmationEmail({
     to: order.user.email,
     customerName: order.user.name,
     orderNumber: order.orderNumber,
     orderId: order.id,
-    total: Number(order.total),
+    subtotal: Number(order.subtotal),
+    discounts: [
+      { label: "Offer applied", amount: Number(order.promotionDiscount) },
+      { label: order.couponCode ? `Coupon ${order.couponCode}` : "Coupon", amount: Number(order.couponDiscount) },
+      { label: "Peace Points", amount: Number(order.pointsDiscount) },
+    ].filter((d) => d.amount > 0),
     deliveryFee: Number(order.deliveryFee),
-    discount: Number(order.promotionDiscount) + Number(order.couponDiscount),
-    items: order.items.map((item) => ({
-      name: item.name,
-      variantName: item.sku,
-      quantity: item.quantity,
-      lineTotal: Number(item.total),
-    })),
+    tax: Number(order.tax),
+    total: Number(order.total),
+    giftCard: Number(order.giftCardAmount),
+    cashDue: order.payments.reduce((sum, p) => sum + Number(p.amount), 0),
+    pickupAt: pickup && (pickup.outlet?.name ?? "the shop"),
+    address: pickup || !order.address ? null : {
+      name: order.address.name,
+      lines: [
+        [order.address.addressLine1, order.address.addressLine2].filter(Boolean).join(", "),
+        `${order.address.city}, ${order.address.state} ${order.address.pincode}`,
+      ],
+    },
+    steps: orderSteps(order),
+    items: order.items.map((item) => {
+      const url = item.variant.product.media[0]?.url;
+      return {
+        name: item.name,
+        quantity: item.quantity,
+        lineTotal: Number(item.effectivePrice) * item.quantity,
+        // A mail app has no site to resolve a relative address against.
+        image: url && new URL(url, SITE_URL).href,
+      };
+    }),
   });
 }
 

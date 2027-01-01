@@ -1,4 +1,4 @@
-import { EmailShell, Paragraph, Muted, ButtonLink, formatRupees } from "./components";
+import { BillRow, Block, ButtonLink, EmailShell, Paragraph, formatRupees } from "./components";
 
 export type PaymentReceiptProps = {
   customerName?: string | null;
@@ -9,40 +9,17 @@ export type PaymentReceiptProps = {
   orderUrl: string;
 };
 
-export function PaymentReceiptEmail({
-  customerName,
-  orderNumber,
-  amount,
-  method,
-  paidAt,
-  orderUrl,
-}: PaymentReceiptProps) {
+export function PaymentReceiptEmail({ customerName, orderNumber, amount, method, paidAt, orderUrl }: PaymentReceiptProps) {
+  const first = customerName?.trim().split(/\s+/)[0];
   return (
-    <EmailShell
-      preview={`Payment received for ${orderNumber}`}
-      heading="Payment received"
-    >
-      <Paragraph>
-        {customerName ? `Thanks, ${customerName}. ` : "Thanks. "}
-        We&apos;ve received {formatRupees(amount)} for order{" "}
-        <strong>{orderNumber}</strong>.
-      </Paragraph>
-
-      <Muted>Paid via {method ?? "online payment"}</Muted>
-      <Muted>
-        {paidAt.toLocaleString("en-IN", {
-          dateStyle: "medium",
-          timeStyle: "short",
-          timeZone: "Asia/Kolkata",
-        })}
-      </Muted>
-
-      <Paragraph>
-        Keep this as your receipt. Your order details are always available in
-        your account.
-      </Paragraph>
-
-      <ButtonLink href={orderUrl}>View order</ButtonLink>
+    <EmailShell preview={`${formatRupees(amount)} received for ${orderNumber}`} eyebrow={`Order ${orderNumber}`} heading="Payment received">
+      <Paragraph>{first ? `Thanks, ${first}. ` : "Thanks. "}Keep this as your receipt.</Paragraph>
+      <Block title="Receipt">
+        <BillRow label="Paid with" value={method ?? "Online payment"} />
+        <BillRow label="Date" value={paidAt.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })} />
+        <BillRow strong label="Amount" value={formatRupees(amount)} />
+      </Block>
+      <ButtonLink href={orderUrl}>See your order</ButtonLink>
     </EmailShell>
   );
 }

@@ -348,7 +348,7 @@ export function ProductForm({
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="name">Name</Label>
-                <Input id="name" aria-invalid={!!errors.name} {...register("name")} />
+                <Input id="name" aria-required="true" aria-invalid={!!errors.name} {...register("name")} />
                 {errors.name && (
                   <p className="text-sm text-destructive">
                     {errors.name.message}
@@ -357,7 +357,7 @@ export function ProductForm({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="slug">Slug</Label>
-                <Input id="slug" aria-invalid={!!errors.slug} {...register("slug")} />
+                <Input id="slug" aria-required="true" aria-invalid={!!errors.slug} {...register("slug")} />
                 {errors.slug && (
                   <p className="text-sm text-destructive">
                     {errors.slug.message}
@@ -704,9 +704,9 @@ export function ProductForm({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead>SKU</TableHead>
-                      <TableHead>{channel === "SHOP" ? "Shop price (₹)" : "Online price (₹)"}</TableHead>
+                      <TableHead>Name <span className="text-destructive">*</span></TableHead>
+                      <TableHead>SKU <span className="text-destructive">*</span></TableHead>
+                      <TableHead>{channel === "SHOP" ? "Shop price (₹)" : "Online price (₹)"} <span className="text-destructive">*</span></TableHead>
                       {channel === "BOTH" && <TableHead>Shop price (₹)</TableHead>}
                       {channel !== "SHOP" && <TableHead>Old price (₹)</TableHead>}
                       <TableHead className="w-[1%]" />
@@ -718,6 +718,7 @@ export function ProductForm({
                         <TableCell>
                           <Input
                             aria-label={`Variant ${index + 1} name`}
+                            aria-required="true"
                             {...register(`variants.${index}.name`)}
                             placeholder="Default"
                             aria-invalid={!!errors.variants?.[index]?.name}
@@ -727,6 +728,7 @@ export function ProductForm({
                         <TableCell>
                           <Input
                             aria-label={`Variant ${index + 1} SKU`}
+                            aria-required="true"
                             {...register(`variants.${index}.sku`)}
                             placeholder="SKU-001"
                             aria-invalid={!!errors.variants?.[index]?.sku}
@@ -736,6 +738,7 @@ export function ProductForm({
                         <TableCell>
                           <Input
                             aria-label={`Variant ${index + 1} price`}
+                            aria-required="true"
                             type="number"
                             step="0.01"
                             {...register(`variants.${index}.price`)}

@@ -108,6 +108,7 @@ export function SellingPanel({
       <Label htmlFor={`sell-${s.id}-${key}`}>{label}</Label>
       <Input
         id={`sell-${s.id}-${key}`}
+        aria-required={key === "price"}
         className="h-12"
         inputMode="decimal"
         autoComplete="off"

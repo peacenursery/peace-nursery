@@ -80,6 +80,7 @@ function LinkForm({ kind }: { kind: "email" | "phone" }) {
           <Label htmlFor="pn-link-code">6-digit code</Label>
           <Input
             id="pn-link-code"
+            aria-required="true"
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
@@ -107,6 +108,7 @@ function LinkForm({ kind }: { kind: "email" | "phone" }) {
           <Label htmlFor="pn-link-value">{kind === "email" ? "Email" : "Mobile number"}</Label>
           <Input
             id="pn-link-value"
+            aria-required="true"
             type={kind === "email" ? "email" : "tel"}
             autoComplete={kind === "email" ? "email" : "tel"}
             placeholder={kind === "email" ? "you@example.com" : "98765 43210"}

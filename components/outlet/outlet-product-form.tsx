@@ -190,7 +190,7 @@ export function OutletProductForm({
             value={content.platformCategoryId || null}
             onValueChange={(v) => v && set("platformCategoryId", v)}
           >
-            <SelectTrigger aria-labelledby="op-platform-cat" className="w-full">
+            <SelectTrigger aria-required="true" aria-labelledby="op-platform-cat" className="w-full">
               <SelectValue placeholder="Where shoppers find it" />
             </SelectTrigger>
             <SelectContent>

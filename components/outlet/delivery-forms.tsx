@@ -77,11 +77,11 @@ export function AreaRequestForm({
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
           <Label htmlFor={`${id}-min`}>Delivers in (days)</Label>
-          <Input id={`${id}-min`} inputMode="numeric" value={min} onChange={(e) => setMin(e.target.value.replace(/\D/g, ""))} />
+          <Input id={`${id}-min`} aria-required="true" inputMode="numeric" value={min} onChange={(e) => setMin(e.target.value.replace(/\D/g, ""))} />
         </div>
         <div className="space-y-2">
           <Label htmlFor={`${id}-max`}>to</Label>
-          <Input id={`${id}-max`} inputMode="numeric" value={max} onChange={(e) => setMax(e.target.value.replace(/\D/g, ""))} />
+          <Input id={`${id}-max`} aria-required="true" inputMode="numeric" value={max} onChange={(e) => setMax(e.target.value.replace(/\D/g, ""))} />
         </div>
       </div>
       <div className="sm:col-span-2">

@@ -281,6 +281,7 @@ export function RuleEditForm({
                   <Label htmlFor="name">Name</Label>
                   <Input
                     id="name"
+                    aria-required="true"
                     value={form.name}
                     onChange={(e) => patch({ name: e.target.value })}
                     placeholder="e.g. Summer Sale 20% Off"
@@ -366,6 +367,7 @@ export function RuleEditForm({
                     <Label htmlFor="actionValue">Value</Label>
                     <Input
                       id="actionValue"
+                      aria-required={/^(PERCENT|FLAT)/.test(form.action.type)}
                       type="number"
                       value={form.action.value || ""}
                       onChange={(e) =>
@@ -395,6 +397,7 @@ export function RuleEditForm({
                       <Label htmlFor="buyQty">Buy Quantity</Label>
                       <Input
                         id="buyQty"
+                        aria-required="true"
                         type="number"
                         value={form.action.buyQuantity || ""}
                         onChange={(e) =>
@@ -409,6 +412,7 @@ export function RuleEditForm({
                     <Label htmlFor="getQty">Get Quantity</Label>
                     <Input
                       id="getQty"
+                      aria-required="true"
                       type="number"
                       value={form.action.getQuantity || ""}
                       onChange={(e) =>
@@ -606,6 +610,7 @@ export function RuleEditForm({
                   <Label htmlFor="couponCode">Coupon Code</Label>
                   <Input
                     id="couponCode"
+                    aria-required="true"
                     value={form.couponCode}
                     onChange={(e) => patch({ couponCode: e.target.value.toUpperCase() })}
                     placeholder="e.g. SUMMER20"

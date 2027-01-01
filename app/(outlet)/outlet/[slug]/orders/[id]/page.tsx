@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 
 import { notFound } from "next/navigation";
-import { AlertTriangle, Clock, Phone, StickyNote } from "lucide-react";
+import { AlertTriangle, Clock, LifeBuoy, Phone, StickyNote } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { outletCan, outletRiders, requireOutletPage } from "@/lib/outlet-guard";
 import { codDuePaise } from "@/lib/deliveries";
@@ -11,6 +11,8 @@ import { StatusPill } from "@/components/shared/status-pill";
 import { deliveryStatusLabel, deliveryWay, formatArrival } from "@/lib/constants";
 import { OUTLET_DELIVERY_INCLUDE } from "@/components/outlet/delivery-row";
 import { PackOrder, PrintSlip } from "@/components/outlet/pack-order";
+import { ActionDialog } from "@/components/shared/action-dialog";
+import { NewSupportTicket } from "@/components/shared/new-support-ticket";
 
 const stamp = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 const short = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -74,6 +76,17 @@ export default async function OutletOrderPage(props: { params: Promise<{ slug: s
             {/* eslint-disable-next-line @next/next/no-img-element -- only on the printed slip */}
             <img src="/assets/logo-small.png" alt="" className="hidden h-14 w-auto print:block" />
             <PrintSlip />
+            {!access.viewer && (
+              <ActionDialog
+                label="Get help"
+                icon={<LifeBuoy data-icon="inline-start" />}
+                title={`Help with ${d.order.orderNumber}`}
+                description="Peace Nursery gets this with the order attached."
+                triggerClassName="h-11 rounded-xl px-4 font-bold print:hidden"
+              >
+                <NewSupportTicket slug={slug} deliveryId={d.id} />
+              </ActionDialog>
+            )}
           </>
         }
       />

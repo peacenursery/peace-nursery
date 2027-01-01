@@ -111,6 +111,7 @@ export function AddPlantForm({ purchased }: { purchased: AddablePlant[] }) {
               <Label htmlFor="plant-nickname">Plant name</Label>
               <Input
                 id="plant-nickname"
+                aria-required="true"
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
                 placeholder="The fern by the window"

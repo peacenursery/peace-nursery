@@ -15,10 +15,13 @@ import { Button } from "@/components/ui/button";
 import { EmptyRow, PageHeader, Panel, StatTile } from "@/components/admin/page-header";
 import { AdminPagination } from "@/components/admin/admin-pagination";
 import { ActivityTimeline, DetailTabs, Facts, TextLink, dateTime, inr } from "@/components/admin/detail-blocks";
+import { DailyBars } from "@/components/shared/charts";
+import { monthlySpend } from "@/lib/order-insights";
 import { StatusPill } from "@/components/shared/status-pill";
 import { formatDate } from "@/lib/utils";
 
 const ORDERS_PER_PAGE = 10;
+const monthName = (month: string) => new Date(`${month}-15T12:00:00+05:30`).toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 const TABS = ["overview", "orders", "reviews", "support", "activity"] as const;
 
 export default async function AdminCustomerPage(props: {
@@ -61,7 +64,7 @@ export default async function AdminCustomerPage(props: {
   const mine = { userId: user.id };
   const none = Promise.resolve([] as never[]);
 
-  const [points, spent, complaintCount, orders, recentOrders, events, reviews, complaints, tickets, giftCards, ledger, sessions, rider] =
+  const [points, spent, complaintCount, orders, recentOrders, events, reviews, complaints, tickets, giftCards, ledger, sessions, rider, months] =
     await Promise.all([
       getPointsBalance(user.id),
       canSeeOrders
@@ -138,6 +141,7 @@ export default async function AdminCustomerPage(props: {
         ? prisma.session.findMany({ where: mine, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, createdAt: true } })
         : none,
       prisma.membership.count({ where: { userId: user.id, role: RIDER_ROLE } }),
+      canSeeOrders && on("overview") ? monthlySpend(user.id) : none,
     ]);
   const name = await actorNames(events.map((e) => e.actorId));
   const who = user.name ?? user.email ?? "This customer";
@@ -296,6 +300,12 @@ export default async function AdminCustomerPage(props: {
               actions={user._count.orders > orders.length ? <TextLink href={`${self}?tab=orders`}>All {user._count.orders} orders</TextLink> : undefined}
             >
               {orders.length === 0 ? <EmptyRow message="No orders yet" /> : ordersTable}
+            </Panel>
+          )}
+
+          {tab === "overview" && months.some((m) => m.value > 0) && (
+            <Panel title="Spent per month" description="Last 12 months, by the day they ordered. Cancelled orders left out.">
+              <DailyBars label="Spent" money points={months} axis={{ per: "month", head: "Month", name: monthName }} />
             </Panel>
           )}
 

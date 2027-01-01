@@ -9,7 +9,9 @@ import { rateLimit, userKey } from "@/lib/rate-limit";
 import { ADMIN_ITEMS_PER_PAGE, MEDIA_FOLDERS, TICKET_STATUSES } from "@/lib/constants";
 import { invalidateSupport } from "@/lib/cache/invalidate";
 import { nudgeSupport } from "@/lib/realtime";
-import { requireOutletMember } from "@/lib/outlet-guard";
+import { RIDER_ROLE, requireOutletMember } from "@/lib/outlet-guard";
+import { riderScope } from "@/lib/rider-run";
+import { SUPPORT_VIEWS, type SupportKind, type SupportView } from "@/lib/support";
 import { idSchema, pageSlice, parseOrThrow, textSchema } from "@/lib/validation";
 import { UserError } from "@/lib/user-error";
 
@@ -49,7 +51,8 @@ const createTicketSchema = z
  * ticket pages: `?chat=<id>` opens the chat widget on that conversation, on
  * the order's page when the ticket is about an order.
  */
-function ticketLink(t: { id: string; orderId?: string | null; outlet?: { slug: string } | null }) {
+function ticketLink(t: { id: string; orderId?: string | null; fromRider?: boolean; outlet?: { slug: string } | null }) {
+  if (t.fromRider) return `/rider/help/${t.id}`;
   if (t.outlet) return `/outlet/${t.outlet.slug}/support/${t.id}`;
   return t.orderId ? `/account/orders/${t.orderId}?chat=${t.id}` : `/account?chat=${t.id}`;
 }
@@ -93,7 +96,9 @@ function writerTitle(t: {
   outlet?: { name: string } | null;
   order?: { orderNumber: string } | null;
   user?: { name: string | null } | null;
+  fromRider?: boolean;
 }) {
+  if (t.fromRider) return `Delivery: ${shortName(t.user?.name)} needs help${t.order ? ` with ${t.order.orderNumber}` : ""}`;
   if (t.outlet) return `${t.outlet.name}: ${t.subject}`;
   return `${shortName(t.user?.name)} wrote about ${t.order?.orderNumber ?? t.subject}`;
 }
@@ -101,6 +106,13 @@ function writerTitle(t: {
 const MESSAGE_LIMIT = 20;
 const MESSAGE_WINDOW_MS = 60_000;
 const MAX_BODY_LENGTH = 4000;
+
+/** New conversations per person: each one rings every agent. */
+function refuseTooManyTickets(userId: string) {
+  if (!rateLimit(`support-new:${userKey(userId)}`, 30, 10 * 60_000)) {
+    throw new UserError("You've started a lot of conversations. Please wait a few minutes and try again.");
+  }
+}
 
 /** A ticket about an order may leave the subject out: it becomes "Order <number>". */
 const customerTicketSchema = createTicketSchema.extend({
@@ -139,6 +151,7 @@ export async function createTicket(input: {
     subject ??= `Order ${owned.orderNumber}`;
   }
   if (!subject) throw new UserError("Subject is required");
+  refuseTooManyTickets(userId);
 
   const ticket = await prisma.supportTicket.create({
     data: {
@@ -170,8 +183,8 @@ export async function getMyTickets() {
   if (!session?.user?.id) return [];
 
   return prisma.supportTicket.findMany({
-    // Outlet conversations live in the outlet panel, not the shopper's widget.
-    where: { userId: session.user.id, outletId: null },
+    // A shop's and a delivery person's conversations live in their own panels.
+    where: { userId: session.user.id, outletId: null, fromRider: false },
     include: {
       messages: { orderBy: { createdAt: "asc" } },
       order: { select: { orderNumber: true } },
@@ -180,12 +193,44 @@ export async function getMyTickets() {
   });
 }
 
+/** The last few orders, for picking which one a new conversation is about. */
+export async function getMyOrdersToAskAbout() {
+  const session = await auth();
+  if (!session?.user?.id) return [];
+  const orders = await prisma.order.findMany({
+    where: { userId: session.user.id },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: 4,
+    select: {
+      id: true,
+      orderNumber: true,
+      status: true,
+      createdAt: true,
+      items: {
+        take: 1,
+        select: { name: true, variant: { select: { product: { select: { media: { where: { isPrimary: true }, take: 1, select: { url: true } } } } } } },
+      },
+      _count: { select: { items: true } },
+    },
+  });
+  return orders.map((o) => ({
+    id: o.id,
+    orderNumber: o.orderNumber,
+    status: o.status,
+    createdAt: o.createdAt,
+    title: `${o.items[0]?.name.split(" — ")[0] ?? "Order"}${o._count.items > 1 ? ` + ${o._count.items - 1} more` : ""}`,
+    image: o.items[0]?.variant.product.media[0]?.url ?? null,
+  }));
+}
+
 /**
  * One ticket with its messages. Scoped in the WHERE clause: a customer asking
  * for someone else's ticket gets null, not a permission error that would
- * confirm the id exists. Staff may read any ticket.
+ * confirm the id exists. Staff may read any ticket, except with
+ * `side: "asker"`: someone can be staff and the one asking, and there they
+ * read their own.
  */
-export async function getTicket(ticketId: string) {
+export async function getTicket(ticketId: string, side?: "asker") {
   const session = await auth();
   if (!session?.user?.id) return null;
 
@@ -193,11 +238,13 @@ export async function getTicket(ticketId: string) {
   // anyone's ticket or only their own. Narrowed from "is staff" to "may read
   // support" so a CATALOGUE_MANAGER cannot open a stranger's conversation.
   let isStaff = false;
-  try {
-    await requirePermission("support", "read");
-    isStaff = true;
-  } catch {
-    isStaff = false;
+  if (side !== "asker") {
+    try {
+      await requirePermission("support", "read");
+      isStaff = true;
+    } catch {
+      isStaff = false;
+    }
   }
 
   const ticket = await prisma.supportTicket.findFirst({
@@ -222,11 +269,17 @@ export async function getTicket(ticketId: string) {
   return ticket;
 }
 
-/** Post a message. Works for both sides; `isStaff` is derived, never trusted. */
+/**
+ * Post a message. Works for both sides; `isStaff` is derived, never trusted.
+ * `side: "asker"` can only take staff powers away: from the chat, the shop
+ * panel and the delivery app, a Super Admin who also runs a shop writes as
+ * the shop, and only into conversations that are theirs.
+ */
 export async function sendTicketMessage(input: {
   ticketId: string;
   body: string;
   images?: string[];
+  side?: "asker";
 }) {
   const session = await auth();
   if (!session?.user?.id) throw new UserError("Not authenticated");
@@ -242,11 +295,13 @@ export async function sendTicketMessage(input: {
   }
 
   let isStaff = false;
-  try {
-    await requirePermission("support", "reply");
-    isStaff = true;
-  } catch {
-    isStaff = false;
+  if (input.side !== "asker") {
+    try {
+      await requirePermission("support", "reply");
+      isStaff = true;
+    } catch {
+      isStaff = false;
+    }
   }
 
   // A customer may only post into their own ticket, an outlet member into
@@ -289,7 +344,7 @@ export async function sendTicketMessage(input: {
     data: {
       status: isStaff
         ? "WAITING_CUSTOMER"
-        : ticket.status === "WAITING_CUSTOMER"
+        : ticket.status === "WAITING_CUSTOMER" || ticket.status === "RESOLVED"
           ? "IN_PROGRESS"
           : ticket.status,
       updatedAt: new Date(),
@@ -338,7 +393,7 @@ export async function getUnreadSupportCount(): Promise<number> {
     where: {
       isStaff: true,
       readByUser: false,
-      ticket: { userId: session.user.id, outletId: null },
+      ticket: { userId: session.user.id, outletId: null, fromRider: false },
     },
   });
 }
@@ -367,14 +422,34 @@ function queueOrder(sort?: { key: string; dir: string }) {
 
 export async function getSupportQueue(
   status?: string,
-  opts: { search?: unknown; page?: unknown; mine?: unknown; unassigned?: unknown; sort?: { key: string; dir: string } } = {}
+  opts: {
+    search?: unknown;
+    page?: unknown;
+    mine?: unknown;
+    unassigned?: unknown;
+    /** One of SUPPORT_VIEWS, when no exact status is asked for. */
+    view?: SupportView;
+    from?: SupportKind;
+    sort?: { key: string; dir: string };
+  } = {}
 ) {
   const session = await requirePermission("support", "read");
   const at = pageSlice(opts.page, ADMIN_ITEMS_PER_PAGE);
   const q = typeof opts.search === "string" ? opts.search.trim().slice(0, 100) : "";
   const has = { contains: q, mode: "insensitive" as const };
   const where = {
-    ...(typeof status === "string" && status ? { status } : { status: { not: "CLOSED" } }),
+    ...(typeof status === "string" && status
+      ? { status }
+      : opts.view && Object.hasOwn(SUPPORT_VIEWS, opts.view)
+        ? { status: { in: [...SUPPORT_VIEWS[opts.view]] } }
+        : { status: { not: "CLOSED" } }),
+    ...(opts.from === "shop"
+      ? { outletId: { not: null } }
+      : opts.from === "rider"
+        ? { fromRider: true }
+        : opts.from === "customer"
+          ? { outletId: null, fromRider: false }
+          : {}),
     // "Mine": what's assigned to whoever is looking; "Unassigned": nobody's yet.
     ...(opts.mine === true ? { assignedTo: session.user!.id! } : opts.unassigned === true ? { assignedTo: null } : {}),
     ...(q && {
@@ -394,11 +469,9 @@ export async function getSupportQueue(
       user: { select: { name: true, email: true } },
       order: { select: { orderNumber: true } },
       outlet: { select: { name: true } },
-      _count: { select: { messages: true } },
-      messages: {
-        where: { isStaff: false, readByStaff: false },
-        select: { id: true },
-      },
+      _count: { select: { messages: { where: { isStaff: false, readByStaff: false } } } },
+      // The last thing said, for the preview.
+      messages: { orderBy: { createdAt: "desc" }, take: 1, select: { body: true, isStaff: true } },
     },
     orderBy: [queueOrder(opts.sort), { id: "desc" }],
     skip: at.skip,
@@ -421,17 +494,40 @@ export async function updateTicketStatus(ticketId: string, status: string) {
     include: { outlet: { select: { slug: true } } },
   });
 
-  await createNotification({
-    userId: ticket.userId,
-    type: "SYSTEM",
-    title: `Your support request is ${nextStatus.replace(/_/g, " ").toLowerCase()}`,
-    message: ticket.subject,
-    link: ticketLink(ticket),
-  });
+  // Who has it is our business; they hear only when it's over.
+  if (nextStatus === "RESOLVED" || nextStatus === "CLOSED") {
+    await createNotification({
+      userId: ticket.userId,
+      type: "SYSTEM",
+      title: nextStatus === "CLOSED" ? "We closed your conversation" : "Marked as sorted",
+      message: nextStatus === "CLOSED" ? ticket.subject : `${ticket.subject}. Not sorted? Just reply.`,
+      link: ticketLink(ticket),
+    });
+  }
   await nudgeSupport(ticket.userId);
 
   invalidateSupport(id);
   return ticket;
+}
+
+/** The person who asked says it's sorted. Only theirs, or their shop's. */
+export async function markMyTicketSorted(ticketId: string) {
+  const session = await auth();
+  if (!session?.user?.id) throw new UserError("Not authenticated");
+  const id = parseOrThrow(idSchema, ticketId);
+  const { count } = await prisma.supportTicket.updateMany({
+    where: {
+      id,
+      status: { notIn: ["RESOLVED", "CLOSED"] },
+      OR: [
+        { userId: session.user.id, outletId: null },
+        { outlet: { memberships: { some: { userId: session.user.id, role: { scope: "OUTLET", slug: { not: "RIDER" } } } } } },
+      ],
+    },
+    data: { status: "RESOLVED" },
+  });
+  if (count === 0) throw new UserError("Conversation not found");
+  invalidateSupport(id);
 }
 
 /**
@@ -464,20 +560,35 @@ export async function getAssignableStaff() {
 }
 
 export async function assignTicket(ticketId: string, adminUserId: string | null) {
-  await requirePermission("support", "reply");
+  const session = await requirePermission("support", "reply");
   const id = parseOrThrow(idSchema, ticketId);
   const assignee =
     adminUserId === null || adminUserId === undefined
       ? null
       : parseOrThrow(idSchema, adminUserId);
 
+  const before = await prisma.supportTicket.findUnique({ where: { id }, select: { status: true } });
+  if (!before) throw new UserError("Conversation not found");
   const ticket = await prisma.supportTicket.update({
     where: { id },
     data: {
       assignedTo: assignee,
-      status: assignee ? "ASSIGNED" : "OPEN",
+      // Handing it over doesn't change whose turn it is to write.
+      ...(assignee && before.status === "OPEN" ? { status: "ASSIGNED" } : {}),
+      ...(!assignee && before.status === "ASSIGNED" ? { status: "OPEN" } : {}),
     },
   });
+  if (assignee && assignee !== session.user!.id) {
+    const link = `/admin/support/${id}`;
+    await createNotification({
+      userId: assignee,
+      type: "MESSAGE",
+      title: "A conversation was given to you",
+      message: ticket.subject,
+      link,
+      actions: [{ label: "Open it", href: link }],
+    });
+  }
 
   invalidateSupport(id);
   return ticket;
@@ -489,16 +600,30 @@ export async function assignTicket(ticketId: string, adminUserId: string | null)
 // ticket belongs to the outlet, so any member (riders aside) can read and
 // answer it; staff see it in /admin/support tagged with the outlet's name.
 
-export async function createOutletTicket(slug: string, input: { subject: string; message: string }) {
+const panelTicketSchema = createTicketSchema.pick({ subject: true, message: true, images: true }).extend({
+  /** The delivery it's about, when asked from one. */
+  deliveryId: idSchema.optional(),
+});
+
+export async function createOutletTicket(
+  slug: string,
+  input: { subject: string; message: string; images?: string[]; deliveryId?: string }
+) {
   const access = await requireOutletMember(slug);
-  const fields = parseOrThrow(createTicketSchema.pick({ subject: true, message: true }), input);
+  const fields = parseOrThrow(panelTicketSchema, input);
+  const about = fields.deliveryId
+    ? await prisma.delivery.findFirst({ where: { id: fields.deliveryId, outletId: access.outlet.id }, select: { orderId: true } })
+    : null;
+  if (fields.deliveryId && !about) throw new UserError("Order not found");
+  refuseTooManyTickets(access.userId);
   const ticket = await prisma.supportTicket.create({
     data: {
       userId: access.userId,
       outletId: access.outlet.id,
+      orderId: about?.orderId,
       subject: fields.subject,
       status: "OPEN",
-      messages: { create: { senderId: access.userId, body: fields.message, images: [], readByUser: true } },
+      messages: { create: { senderId: access.userId, body: fields.message, images: fields.images ?? [], readByUser: true } },
     },
   });
   await notifySupportStaff(ticket, writerTitle({ ...ticket, outlet: access.outlet }), fields.message, access.userId);
@@ -530,7 +655,7 @@ export async function getOutletTicket(slug: string, ticketId: string) {
   const id = parseOrThrow(idSchema, ticketId);
   const ticket = await prisma.supportTicket.findFirst({
     where: { id, outletId: access.outlet.id },
-    include: { messages: { orderBy: { createdAt: "asc" } }, user: { select: { name: true } } },
+    include: { messages: { orderBy: { createdAt: "asc" } }, user: { select: { name: true } }, order: { select: { orderNumber: true } } },
   });
   if (!ticket) return null;
   await prisma.supportMessage.updateMany({
@@ -538,4 +663,34 @@ export async function getOutletTicket(slug: string, ticketId: string) {
     data: { readByUser: true },
   });
   return ticket;
+}
+
+// ─── Delivery person ↔ Peace Nursery ─────────
+
+/** A delivery person asks for help, about one of their deliveries or in general. */
+export async function createRiderTicket(input: { subject: string; message: string; images?: string[]; deliveryId?: string }) {
+  const session = await auth();
+  if (!session?.user?.id) throw new UserError("Not authenticated");
+  const userId = session.user.id;
+  if ((await prisma.membership.count({ where: { userId, role: RIDER_ROLE } })) === 0) throw new UserError("Unauthorized: for delivery people only");
+  const fields = parseOrThrow(panelTicketSchema, input);
+  const about = fields.deliveryId
+    ? await prisma.delivery.findFirst({ where: { id: fields.deliveryId, ...riderScope(userId) }, select: { orderId: true } })
+    : null;
+  if (fields.deliveryId && !about) throw new UserError("Delivery not found");
+  refuseTooManyTickets(userId);
+  const ticket = await prisma.supportTicket.create({
+    data: {
+      userId,
+      fromRider: true,
+      orderId: about?.orderId,
+      subject: fields.subject,
+      status: "OPEN",
+      messages: { create: { senderId: userId, body: fields.message, images: fields.images ?? [], readByUser: true } },
+    },
+    include: { order: { select: { orderNumber: true } }, user: { select: { name: true } } },
+  });
+  await notifySupportStaff(ticket, writerTitle(ticket), fields.message, userId);
+  invalidateSupport(ticket.id);
+  return ticket.id;
 }

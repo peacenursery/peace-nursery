@@ -43,7 +43,7 @@ export function PageHeader({
       {back && (
         <Link
           href={back.href}
-          className="-ml-2 inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-sm font-medium text-pn-neutral-650 transition-colors hover:bg-pn-sage-100 hover:text-foreground"
+          className="-ml-2 inline-flex min-h-9 items-center gap-1 rounded-lg px-2 pointer-coarse:min-h-11 text-sm font-medium text-pn-neutral-650 transition-colors hover:bg-pn-sage-100 hover:text-foreground"
         >
           <ChevronLeft className="size-4" aria-hidden />
           {back.label}
@@ -232,7 +232,7 @@ export function StatTile({
             {chipIcon}
           </span>
         )}
-        <p className={cn("min-w-0 text-sm font-semibold", hero ? "text-pn-green-100" : "text-pn-neutral-700", tone === "gold" && "text-pn-charcoal")}>{label}</p>
+        <p className={cn("min-w-0 text-sm font-semibold", href && "pr-4", hero ? "text-pn-green-100" : "text-pn-neutral-700", tone === "gold" && "text-pn-charcoal")}>{label}</p>
       </div>
       <p className={cn("mt-3 leading-none font-extrabold tracking-[-0.03em] tabular-nums", loud ? "text-[2rem] sm:text-[2.5rem]" : "text-2xl sm:text-[1.75rem]", hero ? "text-pn-neutral-0" : "text-pn-charcoal")}>{value}</p>
       {(delta || hint) && (

@@ -28,15 +28,17 @@ export type ChatMessage = {
 };
 
 const GROUP_GAP_MS = 5 * 60_000;
-const time = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" });
-const day = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short" });
+// Always India's clock: the server renders in UTC, and the two must agree.
+const IST = { timeZone: "Asia/Kolkata" } as const;
+const time = new Intl.DateTimeFormat("en-IN", { ...IST, hour: "numeric", minute: "2-digit" });
+const day = new Intl.DateTimeFormat("en-IN", { ...IST, weekday: "short", day: "numeric", month: "short" });
+const dayKey = new Intl.DateTimeFormat("en-CA", IST);
+const sameDay = (a: Date, b: Date) => dayKey.format(a) === dayKey.format(b);
 
 function dayLabel(d: Date): string {
-  const today = new Date();
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  if (d.toDateString() === today.toDateString()) return "Today";
-  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+  const now = new Date();
+  if (sameDay(d, now)) return "Today";
+  if (sameDay(d, new Date(now.getTime() - 86_400_000))) return "Yesterday";
   return day.format(d);
 }
 
@@ -77,20 +79,20 @@ export function ChatMessages({
         const next = messages[i + 1];
         const prevAt = prev && new Date(prev.createdAt);
         const nextAt = next && new Date(next.createdAt);
-        const newDay = !prevAt || prevAt.toDateString() !== at.toDateString();
+        const newDay = !prevAt || !sameDay(prevAt, at);
         const startsRun =
           newDay || !prev || prev.mine !== m.mine || prev.sender !== m.sender || at.getTime() - prevAt!.getTime() > GROUP_GAP_MS;
         const endsRun =
           !next ||
           next.mine !== m.mine ||
           next.sender !== m.sender ||
-          nextAt!.toDateString() !== at.toDateString() ||
+          !sameDay(nextAt!, at) ||
           nextAt!.getTime() - at.getTime() > GROUP_GAP_MS;
 
         return (
           <div key={m.id}>
             {newDay && (
-              <div className="my-3 flex items-center gap-3 text-[11px] font-medium text-muted-foreground" role="separator">
+              <div className="my-3 flex items-center gap-3 text-xs font-medium text-muted-foreground" role="separator">
                 <span className="h-px flex-1 bg-border" />
                 {dayLabel(at)}
                 <span className="h-px flex-1 bg-border" />
@@ -99,7 +101,7 @@ export function ChatMessages({
 
             <div className={cn("flex flex-col", m.mine ? "items-end" : "items-start", startsRun ? "mt-3" : "mt-0.5")}>
               {startsRun && !m.mine && m.sender && (
-                <span className="mb-1 px-1 text-[11px] font-medium text-muted-foreground">{m.sender}</span>
+                <span className="mb-1 px-1 text-xs font-medium text-muted-foreground">{m.sender}</span>
               )}
               <div
                 className={cn(
@@ -117,7 +119,7 @@ export function ChatMessages({
                 )}
               </div>
               {endsRun && (
-                <span className="mt-1 flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
+                <span className="mt-1 flex items-center gap-1 px-1 text-xs text-muted-foreground">
                   <time dateTime={at.toISOString()}>{time.format(at)}</time>
                   {m.mine && m.seen !== undefined && (
                     <>
@@ -150,6 +152,7 @@ export function ChatComposer({
   placeholder = "Write a message…",
   maxLength = 4000,
   quickReplies,
+  quickFill = false,
   leading,
   above,
   closed,
@@ -160,6 +163,8 @@ export function ChatComposer({
   maxLength?: number;
   /** One-tap phrases shown above the box. */
   quickReplies?: string[];
+  /** Put a tapped phrase in the box to finish, instead of sending it. */
+  quickFill?: boolean;
   /** Before the text box, e.g. an attach button. */
   leading?: ReactNode;
   /** Above the box, e.g. an attachment tray. */
@@ -184,14 +189,14 @@ export function ChatComposer({
   return (
     <div className="space-y-2 border-t border-border bg-card p-3">
       {quickReplies && quickReplies.length > 0 && (
-        <div className="flex flex-wrap gap-2 pb-1">
+        <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none]">
           {quickReplies.map((q) => (
             <button
               key={q}
               type="button"
               disabled={pending}
-              onClick={() => void send(q)}
-              className="rounded-full border border-border bg-background px-3 py-1.5 text-xs transition-colors hover:bg-pn-sage-100 disabled:opacity-50"
+              onClick={() => (quickFill ? setDraft((d) => (d.trim() ? `${d.trimEnd()} ${q}` : q)) : void send(q))}
+              className="min-h-11 shrink-0 rounded-full border border-border bg-background px-3.5 text-sm transition-colors md:min-h-9 hover:bg-pn-sage-100 disabled:opacity-50"
             >
               {q}
             </button>
@@ -220,12 +225,12 @@ export function ChatComposer({
           maxLength={maxLength}
           rows={1}
           aria-label="Message"
-          className="max-h-32 min-h-10 resize-none rounded-2xl bg-background py-2"
+          className="max-h-32 min-h-11 resize-none rounded-2xl bg-background px-3.5 py-2.5"
         />
         <Button
           type="submit"
           size="icon"
-          className="size-10 shrink-0 rounded-full"
+          className="size-11 shrink-0 rounded-full"
           disabled={pending || !draft.trim()}
           aria-label="Send"
           aria-busy={pending}

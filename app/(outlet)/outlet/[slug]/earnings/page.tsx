@@ -18,6 +18,7 @@ import { Notice, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
 import { CancelWithdrawalButton, WithdrawForm } from "@/components/outlet/withdraw-form";
 import { DailyBars, perDay } from "@/components/shared/charts";
+import { BusyTimesPanels, TopProductsPanel } from "@/components/shared/management-insights";
 import { OwnShopSales } from "@/components/outlet/own-shop-sales";
 import { cn } from "@/lib/utils";
 import { Ledger } from "@/components/shared/ledger";
@@ -166,6 +167,11 @@ export default async function OutletEarningsPage(props: {
       <Panel title="Earned, last 30 days" description="Your share of each delivered order, after commission, taxes and fees.">
         <DailyBars label="Earned" money points={perDay(earned.map((e) => ({ at: e.createdAt, value: e.amount / 100 })), 30)} />
       </Panel>
+
+      <TopProductsPanel outletId={outletId} href={(p) => `/outlet/${slug}/stock?search=${encodeURIComponent(p.name)}`} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <BusyTimesPanels outletId={outletId} />
+      </div>
 
       {requestCount > 0 && (
         <Panel title="Past withdrawals" bodyClassName="p-0">

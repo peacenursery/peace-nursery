@@ -1,144 +1,120 @@
 export const dynamic = "force-dynamic";
 
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { ChevronLeft } from "lucide-react";
+import { auth } from "@/lib/auth";
 import { getTicket, getAssignableStaff } from "@/lib/actions/support";
-import { TicketConversation, TicketStatusSelect } from "@/components/admin/ticket-conversation";
+import { SupportDesk } from "@/components/admin/support-desk";
+import { TicketActions, TicketConversation } from "@/components/admin/ticket-conversation";
 import { TicketAssign } from "@/components/admin/ticket-assign";
-import { PageHeader, Panel } from "@/components/admin/page-header";
-import { Facts, TextLink, dateTime, timeAgo } from "@/components/admin/detail-blocks";
+import { Facts, TextLink, dateTime } from "@/components/admin/detail-blocks";
 import { StatusPill } from "@/components/shared/status-pill";
-import { Label } from "@/components/ui/label";
-import { can } from "@/lib/auth-guard";
+import { can, requirePermissionOrRedirect } from "@/lib/auth-guard";
 import { SUPPORT_CHAT_ENABLED } from "@/lib/constants";
+import { STAFF_STATES, supportKind, supportView } from "@/lib/support";
+
+const KIND_LABEL = { customer: "Customer", shop: "Shop", rider: "Delivery person" };
 
 export default async function TicketPage(props: PageProps<"/admin/support/[id]">) {
   if (!SUPPORT_CHAT_ENABLED) redirect("/admin");
+  await requirePermissionOrRedirect("support", "read");
 
-  const { id } = await props.params;
-
-  // getTicket allows staff to read any ticket and scopes customers to their
-  // own — the authorisation lives in the action, not here.
-  const [ticket, staff, canSeeUsers, canSeeOrders, canSeeOutlets] = await Promise.all([
+  const [{ id }, searchParams, session] = await Promise.all([props.params, props.searchParams, auth()]);
+  const [ticket, staff, canReply, canSeeUsers, canSeeOrders, canSeeOutlets] = await Promise.all([
     getTicket(id),
     getAssignableStaff(),
+    can("support", "reply"),
     can("user", "read"),
     can("order", "read"),
     can("outlet", "read"),
   ]);
   if (!ticket) notFound();
 
-  const who = ticket.user.name ?? ticket.user.email ?? "Customer";
-  const otherLabel = ticket.outlet ? ticket.outlet.name : "Customer";
-  const last = ticket.messages.at(-1);
+  const me = session!.user!.id!;
+  const kind = supportKind(ticket);
+  const person = ticket.user.name ?? ticket.user.email ?? KIND_LABEL[kind];
+  const otherLabel = ticket.outlet?.name ?? person;
+  const state = STAFF_STATES[supportView(ticket.status)];
+  const view = typeof searchParams?.view === "string" ? `?view=${encodeURIComponent(searchParams.view)}` : "";
 
   return (
-    <>
-      <PageHeader
-        title={ticket.subject}
-        back={{ href: "/admin/support", label: "Support" }}
-        description={
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <StatusPill
-              status={ticket.status}
-              label={ticket.status === "WAITING_CUSTOMER" ? "Waiting on customer" : undefined}
-            />
-            <span>
-              {ticket.outlet ? `${ticket.outlet.name} (outlet) · ${who}` : who}
-              {ticket.order && (
-                <>
-                  {" · order "}
-                  <span className="font-mono">{ticket.order.orderNumber}</span>
-                </>
-              )}
-              {" · opened "}
-              {timeAgo(ticket.createdAt)}
-            </span>
-          </span>
-        }
-      />
-
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <Panel
-          title="Conversation"
-          description={`${ticket.messages.length} message${ticket.messages.length === 1 ? "" : "s"} with ${otherLabel}`}
-          bodyClassName="p-0"
-        >
-          <TicketConversation
-            className="rounded-none border-0 border-t"
-            messagesClassName="h-[min(36rem,calc(100dvh-22rem))] min-h-80"
-            statusControl={false}
-            ticketId={ticket.id}
-            status={ticket.status}
-            messages={ticket.messages}
-            otherLabel={otherLabel}
-          />
-        </Panel>
-
-        <div className="space-y-4 lg:sticky lg:top-20">
-          <Panel title="Handling">
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <Label className="text-muted-foreground">Status</Label>
-                <TicketStatusSelect ticketId={ticket.id} status={ticket.status} className="w-full" />
-              </div>
-              <TicketAssign ticketId={ticket.id} assignedTo={ticket.assignedTo} staff={staff} stacked />
-            </div>
-          </Panel>
-
-          <Panel title="Details">
-            <Facts
-              items={[
-                [
-                  ticket.outlet ? "Written by" : "Customer",
-                  <span key="who" className="block min-w-0">
-                    {canSeeUsers ? (
-                      <TextLink href={`/admin/customers/${ticket.userId}`} peek={{ kind: "customer", id: ticket.userId }}>
-                        {ticket.user.name ?? "No name given"}
-                      </TextLink>
-                    ) : (
-                      (ticket.user.name ?? "—")
-                    )}
-                    {ticket.user.email && (
-                      <span className="block truncate text-xs font-normal text-pn-neutral-650" title={ticket.user.email}>
-                        {ticket.user.email}
-                      </span>
-                    )}
-                  </span>,
-                ],
-                [
-                  "Shop",
-                  ticket.outlet && ticket.outletId ? (
-                    canSeeOutlets ? (
-                      <TextLink href={`/admin/outlets/${ticket.outletId}`} peek={{ kind: "outlet", id: ticket.outletId }}>
-                        {ticket.outlet.name}
-                      </TextLink>
-                    ) : (
-                      ticket.outlet.name
-                    )
-                  ) : null,
-                ],
-                [
-                  "Order",
-                  ticket.order && ticket.orderId ? (
-                    canSeeOrders ? (
-                      <TextLink href={`/admin/orders/${ticket.orderId}`} mono peek={{ kind: "order", id: ticket.orderId }}>
+    <SupportDesk searchParams={searchParams ?? {}} openId={ticket.id}>
+      <section aria-labelledby="ticket-title" className="flex min-h-0 flex-col overflow-hidden rounded-3xl bg-pn-ivory max-lg:h-[calc(100dvh-6.5rem)]">
+        <header className="space-y-3 border-b border-pn-neutral-200 p-4 sm:px-5">
+          <div className="flex items-start gap-2">
+            <Link href={`/admin/support${view}`} aria-label="All conversations" className="-ml-2 grid size-11 shrink-0 place-items-center rounded-xl hover:bg-pn-sage-100 lg:hidden">
+              <ChevronLeft className="size-5" aria-hidden />
+            </Link>
+            <div className="min-w-0 flex-1">
+              <h2 id="ticket-title" className="text-lg leading-snug font-bold [overflow-wrap:anywhere]">
+                {ticket.subject}
+              </h2>
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-pn-neutral-650">
+                <StatusPill status={ticket.status} label={state.label} tone={state.tone} />
+                <span>
+                  {KIND_LABEL[kind]}: <b className="font-semibold text-foreground">{otherLabel}</b>
+                </span>
+                {ticket.order && ticket.orderId && (
+                  <span>
+                    · order{" "}
+                    {canSeeOrders ? (
+                      <TextLink href={`/admin/orders/${ticket.orderId}`} peek={{ kind: "order", id: ticket.orderId }}>
                         {ticket.order.orderNumber}
                       </TextLink>
                     ) : (
-                      <span className="font-mono">{ticket.order.orderNumber}</span>
-                    )
-                  ) : (
-                    <span className="font-normal text-pn-neutral-650">None linked</span>
-                  ),
-                ],
-                ["Opened", dateTime(ticket.createdAt)],
-                ["Last message", last ? `${timeAgo(last.createdAt)} · ${last.isStaff ? "us" : otherLabel}` : null],
-                ["Closed", ticket.closedAt ? dateTime(ticket.closedAt) : null],
-              ]}
-            />
-          </Panel>
-        </div>
-      </div>
-    </>
+                      ticket.order.orderNumber
+                    )}
+                  </span>
+                )}
+              </p>
+            </div>
+            {canReply && (
+              <div className="max-md:hidden">
+                <TicketActions ticketId={ticket.id} status={ticket.status} mine={ticket.assignedTo === me} me={me} />
+              </div>
+            )}
+          </div>
+          {canReply && (
+            <div className="md:hidden">
+              <TicketActions ticketId={ticket.id} status={ticket.status} mine={ticket.assignedTo === me} me={me} />
+            </div>
+          )}
+          <details className="text-sm">
+            <summary className="inline-flex min-h-9 cursor-pointer items-center font-semibold text-pn-green-700 underline-offset-4 hover:underline">Details and who has it</summary>
+            <div className="grid gap-4 pt-2 sm:grid-cols-2">
+              <Facts
+                items={[
+                  [
+                    ticket.outlet ? "Written by" : KIND_LABEL[kind],
+                    canSeeUsers ? (
+                      <TextLink key="who" href={`/admin/customers/${ticket.userId}`} peek={{ kind: "customer", id: ticket.userId }}>
+                        {person}
+                      </TextLink>
+                    ) : (
+                      person
+                    ),
+                  ],
+                  [
+                    "Shop",
+                    ticket.outlet && ticket.outletId && canSeeOutlets ? (
+                      <TextLink key="shop" href={`/admin/outlets/${ticket.outletId}`} peek={{ kind: "outlet", id: ticket.outletId }}>
+                        {ticket.outlet.name}
+                      </TextLink>
+                    ) : (
+                      ticket.outlet?.name
+                    ),
+                  ],
+                  ["Started", dateTime(ticket.createdAt)],
+                  ["Closed", ticket.closedAt && dateTime(ticket.closedAt)],
+                ]}
+              />
+              {canReply && <TicketAssign ticketId={ticket.id} assignedTo={ticket.assignedTo} staff={staff} stacked />}
+            </div>
+          </details>
+        </header>
+        <TicketConversation className="flex-1" ticketId={ticket.id} status={ticket.status} messages={ticket.messages} side="staff" kind={kind} otherLabel={otherLabel} />
+      </section>
+    </SupportDesk>
   );
 }

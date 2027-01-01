@@ -102,7 +102,8 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                 <TableBody>
                   {result.data.map((order) => (
                     <TableRow key={order.id}>
-                      <TableCell>
+                      {/* Wraps on a phone, so the total stays on screen. */}
+                      <TableCell className="max-sm:whitespace-normal">
                         <span className="flex items-center gap-3">
                           <ItemThumb src={order.items[0]?.variant.product.media[0]?.url} className="max-sm:hidden" />
                           <span className="min-w-0">
@@ -120,7 +121,7 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                                 {order.orderNumber}
                               </TextLink>{" "}
                               · {order._count.items} item{order._count.items === 1 ? "" : "s"}
-                              <span className="md:hidden"> · {formatDate(order.createdAt)}</span>
+                              <span className="md:hidden"> · <span className="whitespace-nowrap">{formatDate(order.createdAt)}</span></span>
                             </span>
                             <StatusPill className="mt-1 sm:hidden" status={order.status} label={orderStatusLabel(order.status)} />
                           </span>
@@ -155,7 +156,7 @@ export default async function OrdersPage(props: PageProps<"/admin/orders">) {
                         {formatCurrency(Number(order.total))}
                         {order.payments.some((p) => p.method === "COD") && (
                           <span className="block text-xs font-medium text-pn-warning-ink">
-                            {order.payments.some((p) => p.method === "COD" && p.status === "PENDING") ? "Cash to collect" : "Cash on delivery"}
+                            {order.status !== "CANCELLED" && order.payments.some((p) => p.method === "COD" && p.status === "PENDING") ? "Cash to collect" : "Cash on delivery"}
                           </span>
                         )}
                       </TableCell>

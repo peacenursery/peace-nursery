@@ -1250,6 +1250,27 @@
   }
 }
 
+/* The red star on a required field's label, read from the field's own
+   `required` or `aria-required`, so the two can't disagree. Covers a label
+   right above its field, above a wrapper or a hint, or beside a link. */
+@layer components {
+  :is(label, p):not(:has(input, select, textarea)):is(
+      label:has(+ :is(:required, [aria-required="true"])),
+      label:has(+ * :is(:required, [aria-required="true"])),
+      label:has(+ :is(p, span) + :is(:required, [aria-required="true"])),
+      div:has(+ :is(:required, [aria-required="true"])) > label,
+      p:has(+ [role="radiogroup"][aria-required="true"])
+    )::after {
+    content: "*" / "";
+    margin-left: 0.25rem;
+    color: var(--destructive);
+  }
+  /* These labels are flex with a gap of their own. */
+  label[data-slot="label"]::after {
+    margin-left: -0.25rem !important;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

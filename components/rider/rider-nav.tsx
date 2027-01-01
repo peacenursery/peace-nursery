@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Banknote, House, ListChecks, Map as MapIcon } from "lucide-react";
+import { Banknote, House, LifeBuoy, ListChecks, Map as MapIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const TABS = [
@@ -10,15 +10,18 @@ const TABS = [
   { href: "/rider/deliveries", label: "Deliveries", icon: ListChecks },
   { href: "/rider/map", label: "Map", icon: MapIcon },
   { href: "/rider/cash", label: "Cash", icon: Banknote },
+  { href: "/rider/help", label: "Help", icon: LifeBuoy },
 ] as const;
 
 /**
- * The delivery app's four places. On a phone, a thumb-height tab bar pinned
+ * The delivery app's five places. On a phone, a thumb-height tab bar pinned
  * to the bottom (like any delivery app); from md up, tabs under the header.
- * `active` counts open drops so the Deliveries tab says when work is waiting.
+ * `active` counts open drops so the Deliveries tab says when work is waiting;
+ * `replies` does the same for answers on the Help tab.
  */
-export function RiderNav({ active }: { active: number }) {
+export function RiderNav({ active, replies = 0 }: { active: number; replies?: number }) {
   const pathname = usePathname();
+  const counts: Record<string, number> = { "/rider/deliveries": active, "/rider/help": replies };
   const current = (t: (typeof TABS)[number]) =>
     "exact" in t ? pathname === t.href : pathname === t.href || pathname.startsWith(`${t.href}/`);
 
@@ -38,8 +41,8 @@ export function RiderNav({ active }: { active: number }) {
               >
                 <t.icon className="size-4" aria-hidden />
                 {t.label}
-                {t.href === "/rider/deliveries" && active > 0 && (
-                  <span className="rounded-full bg-pn-green-700 px-1.5 text-xs font-semibold text-pn-neutral-0 tabular-nums">{active}</span>
+                {counts[t.href] > 0 && (
+                  <span className="rounded-full bg-pn-green-700 px-1.5 text-xs font-semibold text-pn-neutral-0 tabular-nums">{counts[t.href]}</span>
                 )}
                 {current(t) && <span aria-hidden className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-pn-green-700" />}
               </Link>
@@ -65,9 +68,9 @@ export function RiderNav({ active }: { active: number }) {
               >
                 <span className={cn("relative grid h-8 w-14 place-items-center rounded-full", current(t) && "bg-pn-green-100")}>
                   <t.icon className="size-5" strokeWidth={current(t) ? 2.25 : 1.75} aria-hidden />
-                  {t.href === "/rider/deliveries" && active > 0 && (
+                  {counts[t.href] > 0 && (
                     <span className="absolute -top-0.5 right-1 grid min-w-4.5 place-items-center rounded-full bg-pn-marigold px-1 text-[0.6875rem] leading-4.5 font-bold text-pn-charcoal tabular-nums">
-                      {active}
+                      {counts[t.href]}
                     </span>
                   )}
                 </span>

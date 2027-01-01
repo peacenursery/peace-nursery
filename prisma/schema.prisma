@@ -1816,6 +1816,9 @@ model SupportTicket {
   /// Set when an outlet's team writes to Peace Nursery; any member of that
   /// outlet can read and answer it. Null = a customer's ticket.
   outletId   String?
+  /// A delivery person asked, from the delivery app. Kept apart from what the
+  /// same person asks as a customer.
+  fromRider  Boolean   @default(false)
   subject    String
   status     String    @default("OPEN") // OPEN, ASSIGNED, IN_PROGRESS, WAITING_CUSTOMER, RESOLVED, CLOSED
   assignedTo String? // admin user id

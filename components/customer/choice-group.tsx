@@ -21,6 +21,7 @@ export function ChoiceGroup({
   onChange,
   layout = "chips",
   className,
+  required,
 }: {
   label: string;
   options: Choice[];
@@ -29,6 +30,7 @@ export function ChoiceGroup({
   /** `cards` gives each option room for its hint; `chips` wraps tightly. */
   layout?: "chips" | "cards";
   className?: string;
+  required?: boolean;
 }) {
   const labelId = useId();
   const current = options.findIndex((o) => o.value === value);
@@ -46,6 +48,7 @@ export function ChoiceGroup({
       <div
         role="radiogroup"
         aria-labelledby={labelId}
+        aria-required={required}
         className={cn(
           "mt-2",
           layout === "cards" ? "grid gap-2 sm:grid-cols-3" : "flex flex-wrap gap-2"

@@ -40,5 +40,6 @@ export function decimalToPaise(decimal: unknown): number {
 }
 
 export function formatINR(paise: number): string {
-  return `₹${toRupees(paise).toLocaleString("en-IN")}`;
+  // ₹120 or ₹120.50, never ₹120.5.
+  return `₹${toRupees(paise).toLocaleString("en-IN", { minimumFractionDigits: paise % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 }

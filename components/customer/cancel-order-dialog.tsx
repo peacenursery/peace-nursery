@@ -93,6 +93,7 @@ export function CancelOrderDialog({
 
         <div className="space-y-4">
           <ChoiceGroup
+            required
             label="Reason for cancellation"
             options={CANCEL_REASONS.map((r) => ({ value: r, label: r }))}
             value={reason}

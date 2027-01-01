@@ -43,6 +43,7 @@ export function CommissionFields({
           <Input
             id={`${idPrefix}-${f.key}`}
             inputMode="decimal"
+            aria-required={f.key === "percent"}
             value={value[f.key]}
             onChange={(e) => onChange({ ...value, [f.key]: e.target.value.replace(/[^\d.]/g, "") })}
           />

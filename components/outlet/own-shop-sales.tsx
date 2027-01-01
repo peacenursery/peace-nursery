@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PageHeader, Panel, StatTile } from "@/components/admin/page-header";
 import { DailyBars, perDay } from "@/components/shared/charts";
+import { BusyTimesPanels, TopProductsPanel } from "@/components/shared/management-insights";
 import { Button } from "@/components/ui/button";
 import { daysAgo } from "@/lib/outlet-products";
 import { shopSales, sumOf } from "@/lib/shop-sales";
@@ -38,6 +39,10 @@ export async function OwnShopSales({ outletId, slug }: { outletId: string; slug:
       <Panel title="Sales per day">
         <DailyBars label="Sales" money points={perDay([...online, ...counter], DAYS)} split={{ names: ["Online", "At the counter"], upper: perDay(counter, DAYS) }} />
       </Panel>
+      <TopProductsPanel outletId={outletId} days={DAYS} href={(p) => `/outlet/${slug}/stock?search=${encodeURIComponent(p.name)}`} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <BusyTimesPanels outletId={outletId} />
+      </div>
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { EmailShell, Paragraph, ButtonLink } from "./components";
+import { EmailShell, Paragraph, ButtonLink, Steps } from "./components";
 
 export type OrderStatusUpdateProps = {
   customerName?: string | null;
@@ -6,26 +6,19 @@ export type OrderStatusUpdateProps = {
   statusLabel: string;
   message: string;
   orderUrl: string;
+  /** Left out once the order is off the usual path: cancelled, refunded. */
+  steps?: { labels: string[]; done: number } | null;
 };
 
-export function OrderStatusUpdateEmail({
-  customerName,
-  orderNumber,
-  statusLabel,
-  message,
-  orderUrl,
-}: OrderStatusUpdateProps) {
+export function OrderStatusUpdateEmail({ customerName, orderNumber, statusLabel, message, orderUrl, steps }: OrderStatusUpdateProps) {
+  const first = customerName?.trim().split(/\s+/)[0];
   return (
-    <EmailShell
-      preview={`Order ${orderNumber} is ${statusLabel}`}
-      heading={`Your order is ${statusLabel}`}
-    >
+    <EmailShell preview={`Order ${orderNumber} ${message}`} eyebrow={`Order ${orderNumber}`} heading={`Your order is ${statusLabel}`}>
       <Paragraph>
-        {customerName ? `Hi ${customerName}, ` : ""}
-        order <strong>{orderNumber}</strong> {message}
+        {first ? `Hi ${first}, your` : "Your"} order {message}
       </Paragraph>
-
-      <ButtonLink href={orderUrl}>Track your order</ButtonLink>
+      {steps && <Steps {...steps} />}
+      <ButtonLink href={orderUrl}>See your order</ButtonLink>
     </EmailShell>
   );
 }

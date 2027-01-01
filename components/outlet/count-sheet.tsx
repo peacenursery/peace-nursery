@@ -33,6 +33,7 @@ export function CountSheet({ slug, variantId, label, available, held }: { slug: 
         <Label htmlFor={`count-${variantId}`}>How many are on the shelf now?</Label>
         <Input
           id={`count-${variantId}`}
+          aria-required="true"
           inputMode="numeric"
           autoFocus
           autoComplete="off"

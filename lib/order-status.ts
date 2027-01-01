@@ -4,6 +4,7 @@ import { ORDER_STATUSES } from "@/lib/constants";
 import { recordAudit } from "@/lib/audit";
 import { createNotification } from "@/lib/notify";
 import { sendOrderStatusEmail } from "@/lib/email";
+import { orderSteps } from "@/lib/order-glance";
 import { invalidateOrders } from "@/lib/cache/invalidate";
 import { awardPointsForOrder, reversePointsForOrder } from "@/lib/loyalty";
 import { refundGiftCardForOrder } from "@/lib/gift-cards";
@@ -155,6 +156,7 @@ export async function applyOrderStatus(orderId: string, nextStatus: string) {
       orderId: order.id,
       statusLabel,
       message: pickup?.message ?? ORDER_STATUS_MESSAGES[nextStatus] ?? `is now ${statusLabel}.`,
+      steps: orderSteps({ status: nextStatus, deliveries: previous.deliveries }),
     });
   }
 

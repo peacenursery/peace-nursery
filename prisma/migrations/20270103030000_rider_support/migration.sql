@@ -1,0 +1,1 @@
+ALTER TABLE "SupportTicket" ADD COLUMN "fromRider" BOOLEAN NOT NULL DEFAULT false;

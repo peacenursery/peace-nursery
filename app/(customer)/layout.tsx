@@ -78,9 +78,9 @@ export default async function CustomerLayout({
           SUPPORT_CHAT_ENABLED when ready (docs/MARKETPLACE_PLAN.md, Phase 6). */}
       {/* Suspense: the widget reads `?chat=` (useSearchParams) to open itself
           from notification and order-page links. */}
-      {SUPPORT_CHAT_ENABLED && session?.user && (
+      {SUPPORT_CHAT_ENABLED && (
         <Suspense fallback={null}>
-          <ChatWidget userId={session.user.id} unreadCount={unreadSupport} />
+          <ChatWidget signedIn={!!session?.user} unreadCount={unreadSupport} />
         </Suspense>
       )}
     </>

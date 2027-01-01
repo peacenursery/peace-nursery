@@ -809,12 +809,6 @@ describe("lib/actions/analytics.ts", () => {
     const r = await callAction(file, "getSearchAnalytics", [], { cookie: admin.cookie, ip: IP });
     assertOk(file, "getSearchAnalytics", r);
   }, TL);
-
-  test.skipIf(!hasAction(file, "getDeliverySlaAnalytics"))("getDeliverySlaAnalytics() admin", async () => {
-    const r = await callAction(file, "getDeliverySlaAnalytics", [], { cookie: admin.cookie, ip: IP });
-    assertOk(file, "getDeliverySlaAnalytics", r);
-    expect(Array.isArray(r.value), JSON.stringify(r.value)).toBe(true);
-  }, TL);
 });
 
 // ─────────────────────────────────────────────────────────────────────────

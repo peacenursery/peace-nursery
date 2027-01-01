@@ -51,12 +51,14 @@ export function GooglePlacesInput({
   onSelect,
   placeholder = "Start typing your address…",
   id,
+  required,
 }: {
   value: string;
   onChange: (value: string) => void;
   onSelect: (place: PlaceSelection) => void;
   placeholder?: string;
   id?: string;
+  required?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [ready, setReady] = useState(false);
@@ -150,6 +152,7 @@ export function GooglePlacesInput({
     <div className="space-y-1">
       <Input
         id={id}
+        required={required}
         ref={inputRef}
         value={value}
         onChange={(e) => onChange(e.target.value)}

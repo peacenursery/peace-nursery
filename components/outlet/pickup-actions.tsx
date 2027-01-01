@@ -109,6 +109,7 @@ export function PickupActions({
             <Label htmlFor={`pickup-${deliveryId}-code`}>Customer&apos;s code</Label>
             <Input
               id={`pickup-${deliveryId}-code`}
+              aria-required="true"
               inputMode="numeric"
               autoComplete="off"
               autoFocus
@@ -147,7 +148,7 @@ export function PickupActions({
           >
             <div className="space-y-2">
               <Label htmlFor={`pickup-${deliveryId}-why`}>Why, for the customer</Label>
-              <Input id={`pickup-${deliveryId}-why`} className="h-12" maxLength={200} value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. The plant was damaged" />
+              <Input id={`pickup-${deliveryId}-why`} aria-required="true" className="h-12" maxLength={200} value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. The plant was damaged" />
               {problem}
             </div>
             <Button type="submit" size="lg" variant="destructive" className="mt-auto h-12 w-full" disabled={pending || text.trim().length < 3} aria-busy={pending}>

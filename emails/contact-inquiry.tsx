@@ -1,5 +1,5 @@
-import { Text } from "@react-email/components";
-import { EmailShell, Paragraph, Muted } from "./components";
+import { Section, Text } from "@react-email/components";
+import { EmailShell, Muted, Paragraph, brand } from "./components";
 
 export type ContactInquiryProps = {
   name: string;
@@ -8,35 +8,16 @@ export type ContactInquiryProps = {
   message: string;
 };
 
-export function ContactInquiryEmail({
-  name,
-  email,
-  subject,
-  message,
-}: ContactInquiryProps) {
+export function ContactInquiryEmail({ name, email, subject, message }: ContactInquiryProps) {
   return (
-    <EmailShell
-      preview={`${name}: ${subject}`}
-      heading="New contact message"
-    >
+    <EmailShell internal preview={`${name}: ${message.slice(0, 90)}`} eyebrow="From the contact form" heading={subject}>
       <Paragraph>
-        <strong>{name}</strong> ({email}) wrote via the website contact form.
+        <strong>{name}</strong> ({email}) wrote:
       </Paragraph>
-      <Paragraph>
-        <strong>Subject:</strong> {subject}
-      </Paragraph>
-      <Text
-        style={{
-          color: "#202722",
-          fontSize: "15px",
-          lineHeight: "24px",
-          margin: "0 0 12px",
-          whiteSpace: "pre-wrap",
-        }}
-      >
-        {message}
-      </Text>
-      <Muted>Reply to this email to answer {name} directly.</Muted>
+      <Section style={{ backgroundColor: brand.sage, borderRadius: "14px", margin: "0 0 16px" }}>
+        <Text style={{ color: brand.charcoal, fontSize: "16px", lineHeight: "26px", margin: 0, padding: "16px 18px", whiteSpace: "pre-wrap" }}>{message}</Text>
+      </Section>
+      <Muted>Reply to this email and it goes straight to {name}.</Muted>
     </EmailShell>
   );
 }

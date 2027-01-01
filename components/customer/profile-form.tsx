@@ -80,6 +80,7 @@ export function ProfileForm({ name, phone }: { name: string | null; phone: strin
             <Label htmlFor="pn-profile-name">Name</Label>
             <Input
               id="pn-profile-name"
+              aria-required="true"
               value={draftName}
               onChange={(e) => setDraftName(e.target.value)}
               autoComplete="name"

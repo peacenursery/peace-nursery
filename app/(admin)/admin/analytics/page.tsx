@@ -1,11 +1,10 @@
 export const dynamic = "force-dynamic";
 
-import { MoneyMixPanels, OutletPerformancePanel, StockHealthPanels } from "@/components/shared/management-insights";
+import { BusyTimesPanels, MoneyMixPanels, OutletPerformancePanel, StockHealthPanels } from "@/components/shared/management-insights";
 import {
   getOrderAnalytics,
   getCouponAnalytics,
   getSearchAnalytics,
-  getDeliverySlaAnalytics,
   getFunnel,
 } from "@/lib/actions/analytics";
 import {
@@ -27,7 +26,8 @@ import {
 import { orderStatusLabel } from "@/lib/constants";
 import { can, requirePermissionOrRedirect } from "@/lib/auth-guard";
 import { istDayStart } from "@/lib/datetime";
-import { salesBetween, topProducts } from "@/lib/reports";
+import { newAndReturning, paymentMix, refundsBetween } from "@/lib/order-insights";
+import { salesBetween, salesByCategory, topProducts } from "@/lib/reports";
 import { soldByShop } from "@/lib/shop-sales";
 import { cn } from "@/lib/utils";
 import { FilterTabs } from "@/components/admin/admin-pagination";
@@ -74,16 +74,20 @@ export default async function AnalyticsPage(props: PageProps<"/admin/analytics">
     return `/admin/analytics${q.size ? `?${q}` : ""}`;
   };
 
-  const [orderAnalytics, couponAnalytics, searchAnalytics, deliverySla, sales, shops, funnel, canOutlets, canProducts] = await Promise.all([
+  const [orderAnalytics, couponAnalytics, searchAnalytics, sales, shops, funnel, payments, refunds, customers, canOutlets, canProducts, canCategories, canOrders] = await Promise.all([
     getOrderAnalytics(days),
     getCouponAnalytics(),
     getSearchAnalytics(days, 10),
-    getDeliverySlaAnalytics(days),
     salesBetween(since, end),
     soldByShop(from, until),
     getFunnel(days, day),
+    paymentMix(from, until),
+    refundsBetween(since, end),
+    newAndReturning(since, end),
     can("outlet", "read"),
     can("product", "read"),
+    can("category", "read"),
+    can("order", "read"),
   ]);
 
   const coupons = [...couponAnalytics].sort((a, b) => b.totalDiscount - a.totalDiscount);
@@ -112,7 +116,11 @@ export default async function AnalyticsPage(props: PageProps<"/admin/analytics">
     views: { label: "Product views", value: plain(sum(series.views)), note: "times a product page was opened" },
   };
   const counterPart = { money: perDay(sales.counter, days), sales: perDay(sales.counter.map((s) => ({ at: s.at })), days) };
-  const top = topProducts(sales.sold.filter((s) => s.at >= from && s.at < until));
+  const soldThen = sales.sold.filter((s) => s.at >= from && s.at < until);
+  const top = topProducts(soldThen);
+  const categories = salesByCategory(soldThen);
+  const refunded = refunds.paid.reduce((n, r) => n + r.value, 0);
+  const people = (n: number) => `${plain(n)} ${n === 1 ? "person" : "people"}`;
   const scope = day ? longDate(day) : `The last ${days} days`;
 
   return (
@@ -192,9 +200,25 @@ export default async function AnalyticsPage(props: PageProps<"/admin/analytics">
           <BarList rows={funnel.map((f) => ({ label: f.step, value: f.count }))} />
         </Panel>
       </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Panel title="Sold by category" description="A product counts once, under its main category." bodyClassName={categories.length ? undefined : "p-0"}>
+          {categories.length === 0 ? (
+            <EmptyRow message="Nothing sold" />
+          ) : (
+            <BarList format={formatCurrency} rows={categories.map((c) => ({ label: c.name, note: `${c.units}`, value: c.value, href: c.id && canCategories ? `/admin/categories/${c.id}` : undefined }))} />
+          )}
+        </Panel>
+        <Panel title="How people paid" description="Orders placed online, by payment method. Counter bills aren't here." bodyClassName={payments.length ? undefined : "p-0"}>
+          {payments.length === 0 ? (
+            <EmptyRow message="No orders" />
+          ) : (
+            <BarList format={(n) => `${plain(n)} ${n === 1 ? "order" : "orders"}`} rows={payments.map((p) => ({ label: p.label, note: formatCurrency(p.value), value: p.orders }))} />
+          )}
+        </Panel>
+      </div>
 
       <h2 className="pt-2 text-[1.5rem] font-semibold">Orders, offers and searches</h2>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Orders by status" description={`Placed in the last ${days} days.`} bodyClassName={byStatus.length ? "space-y-3 p-5" : "p-0"}>
           {byStatus.length === 0 ? (
             <EmptyRow message="No orders yet" />
@@ -202,7 +226,13 @@ export default async function AnalyticsPage(props: PageProps<"/admin/analytics">
             byStatus.map((item) => (
               <div key={item.status} className="space-y-1">
                 <div className="flex items-center justify-between text-sm">
-                  <span>{orderStatusLabel(item.status)}</span>
+                  {canOrders ? (
+                    <Link href={`/admin/orders?status=${item.status}`} className="font-medium underline-offset-4 hover:text-primary hover:underline">
+                      {orderStatusLabel(item.status)}
+                    </Link>
+                  ) : (
+                    <span>{orderStatusLabel(item.status)}</span>
+                  )}
                   <span className="text-muted-foreground tabular-nums">{item.count}</span>
                 </div>
                 <div className="h-2 w-full rounded-full bg-muted">
@@ -218,43 +248,31 @@ export default async function AnalyticsPage(props: PageProps<"/admin/analytics">
           )}
         </Panel>
 
-        <Panel title="Delivery performance" bodyClassName="p-0">
-          {deliverySla.length === 0 ? (
-            <EmptyRow message="No orders delivered yet" />
+        <Panel
+          title="New and returning customers"
+          description={`Orders placed in the last ${days} days by ${people(customers.people)}. ${customers.back} had ordered before.`}
+          bodyClassName={customers.people ? undefined : "p-0"}
+        >
+          {customers.people === 0 ? (
+            <EmptyRow message="No orders yet" />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Orders</TableHead>
-                  <TableHead className="text-right">Delivered</TableHead>
-                  <TableHead className="text-right">Avg time</TableHead>
-                  <TableHead className="text-right">On time</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {deliverySla.map((row) => (
-                  <TableRow key={row.label}>
-                    <TableCell>{row.label}</TableCell>
-                    <TableCell className="text-right tabular-nums">{row.delivered}</TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {row.averageMinutes < 90
-                        ? `${row.averageMinutes} min`
-                        : `${(row.averageMinutes / 60).toFixed(1)} h`}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {row.onTimePercent === null ? (
-                        <span className="text-muted-foreground">
-                          no promise set
-                        </span>
-                      ) : (
-                        `${row.onTimePercent}% of ${row.measuredAgainstPromise}`
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DailyBars
+              label="Orders"
+              points={perDay(customers.days.map((d) => ({ at: d.at, value: d.orders })), days)}
+              split={{ names: ["Ordered before", "First order"], upper: perDay(customers.days.map((d) => ({ at: d.at, value: d.first })), days) }}
+              selected={day}
+            />
           )}
+        </Panel>
+
+        <BusyTimesPanels />
+
+        <Panel
+          title="Money paid back"
+          description={`${formatCurrency(refunded)} in the last ${days} days.${refunds.failed ? ` ${refunds.failed} ${refunds.failed === 1 ? "refund" : "refunds"} didn't go through.` : ""}`}
+          bodyClassName={refunds.paid.length ? undefined : "p-0"}
+        >
+          {refunds.paid.length === 0 ? <EmptyRow message="Nothing paid back" /> : <DailyBars label="Paid back" money points={perDay(refunds.paid, days)} selected={day} />}
         </Panel>
 
         <Panel title="Coupons" description="Since you opened." bodyClassName="p-0">

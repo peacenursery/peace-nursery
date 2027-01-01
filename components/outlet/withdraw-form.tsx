@@ -68,6 +68,7 @@ export function WithdrawForm({
       <Label htmlFor={`wd-${key}`}>{label}</Label>
       <Input
         id={`wd-${key}`}
+        aria-required="true"
         className="h-12"
         autoComplete="off"
         value={f[key]}

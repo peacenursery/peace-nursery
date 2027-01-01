@@ -64,7 +64,6 @@ const ADMIN_GUARDED: Array<[string, string, unknown[]]> = [
   ["lib/actions/analytics.ts", "getSearchAnalytics", NONE],
   ["lib/actions/analytics.ts", "getFunnel", NONE],
   // getTrendingSearches is deliberately NOT here — see the block at the end.
-  ["lib/actions/analytics.ts", "getDeliverySlaAnalytics", NONE],
 
   ["lib/actions/audit.ts", "getAuditLogs", EMPTY],
   ["lib/actions/audit.ts", "createAuditLog", [{ action: `${NS}probe`, resource: "test" }]],
@@ -242,6 +241,9 @@ const SESSION_REQUIRED: Array<[string, string, unknown[]]> = [
   ["lib/actions/support.ts", "getTicket", ID],
   ["lib/actions/support.ts", "sendTicketMessage", [BOGUS_ID, "probe"]],
   ["lib/actions/support.ts", "getUnreadSupportCount", NONE],
+  ["lib/actions/support.ts", "getMyOrdersToAskAbout", NONE],
+  ["lib/actions/support.ts", "markMyTicketSorted", ID],
+  ["lib/actions/support.ts", "createRiderTicket", [{ subject: "x", message: "probe" }]],
 
   ["lib/actions/users.ts", "getCurrentUser", NONE],
   ["lib/actions/users.ts", "updateUserProfile", [{ name: testId("name") }]],

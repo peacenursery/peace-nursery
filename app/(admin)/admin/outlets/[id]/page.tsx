@@ -25,6 +25,7 @@ import { EmptyRow, PageHeader, Panel, StatTile } from "@/components/admin/page-h
 import { StatusPill } from "@/components/shared/status-pill";
 import { OutletFormDialog } from "@/components/admin/outlet-form-dialog";
 import { ServiceAreaDialog } from "@/components/admin/service-area-dialog";
+import { BusyTimesPanels, TopProductsPanel } from "@/components/shared/management-insights";
 import { AreasMapPanel } from "@/components/shared/areas-map-loader";
 
 /** Where the map opens when an outlet has no coordinates yet (Hazaribagh). */
@@ -350,6 +351,13 @@ export default async function OutletPage(props: {
                 ]}
               />
             </Panel>
+          )}
+
+          {tab === "overview" && canSeeFinance && <TopProductsPanel outletId={outlet.id} href={(p) => `/admin/products/${p.id}?tab=sales`} />}
+          {tab === "overview" && canSeeOrders && (
+            <div className="grid gap-4 md:grid-cols-2">
+              <BusyTimesPanels outletId={outlet.id} />
+            </div>
           )}
 
           {tab === "money" && (

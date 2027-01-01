@@ -1,19 +1,24 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ChevronLeft, MessageCircle, Package, Paperclip, Plus, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Leaf, MessageCircle, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ImageUpload } from "@/components/customer/image-upload";
+import { SortedQuestion } from "@/components/admin/ticket-conversation";
+import { ChoiceGroup } from "@/components/customer/choice-group";
+import { useChatPhotos } from "@/components/shared/chat-attach";
 import { ChatComposer, ChatMessages } from "@/components/shared/chat-thread";
-import { MEDIA_FOLDERS } from "@/lib/constants";
+import { ItemThumb } from "@/components/shared/item-thumb";
+import { SupportRowBody, supportRowClass } from "@/components/shared/support-list";
+import { orderStatusLabel } from "@/lib/constants";
+import { ASKER_STATES, SUPPORT_TOPICS, supportView } from "@/lib/support";
 import { useNudge } from "@/lib/use-nudge";
-import { createTicket, getMyTickets, getTicket, sendTicketMessage } from "@/lib/actions/support";
-import { cn } from "@/lib/utils";
+import { createTicket, getMyOrdersToAskAbout, getMyTickets, getTicket, sendTicketMessage } from "@/lib/actions/support";
 import { errorText } from "@/lib/user-error";
 
 type Ticket = Awaited<ReturnType<typeof getMyTickets>>[number];
+type OrderChoice = Awaited<ReturnType<typeof getMyOrdersToAskAbout>>[number];
 
 /**
  * What the panel shows: the list of conversations, one conversation, or a
@@ -32,12 +37,6 @@ function when(d: Date): string {
   return new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
-const STATUS_LABEL: Record<string, string> = {
-  WAITING_CUSTOMER: "Replied",
-  RESOLVED: "Resolved",
-  CLOSED: "Closed",
-};
-
 /**
  * Floating support chat: every conversation a customer has with Peace
  * Nursery, general or about one order.
@@ -51,17 +50,17 @@ const STATUS_LABEL: Record<string, string> = {
  * stream (lib/use-nudge.ts): when staff reply or change a ticket the server
  * rings it (lib/realtime.ts) and the widget refetches. The ring carries no
  * message data, so the stream is a doorbell, not a data path.
+ *
+ * Someone not signed in gets the same button, leading to the contact form.
  */
-// `userId` stays in the props for callers; realtime keys on the session now.
-export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: number }) {
+export function ChatWidget({ signedIn, unreadCount }: { signedIn: boolean; unreadCount: number }) {
   const [open, setOpen] = useState(false);
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [view, setView] = useState<View>({ kind: "list" });
-  const [subject, setSubject] = useState("");
+  const [topic, setTopic] = useState("");
+  const [orders, setOrders] = useState<OrderChoice[]>([]);
   const [error, setError] = useState<string | null>(null);
-  // Storage keys for the pending message's attachments, revealed on demand.
-  const [attachments, setAttachments] = useState<string[]>([]);
-  const [showAttach, setShowAttach] = useState(false);
+  const photos = useChatPhotos("A photo of the plant or the package helps us help you");
   const [pending, startTransition] = useTransition();
   const chatParam = useSearchParams().get("chat");
 
@@ -71,12 +70,19 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
   /** Reading a thread marks staff replies read (getTicket does that). */
   async function markRead(ticket: Ticket | undefined) {
     if (!ticket || unreadIn(ticket) === 0) return;
-    await getTicket(ticket.id);
+    await getTicket(ticket.id, "asker");
     setTickets((ts) =>
       ts?.map((t) =>
         t.id === ticket.id ? { ...t, messages: t.messages.map((m) => ({ ...m, readByUser: true })) } : t
       ) ?? ts
     );
+  }
+
+  /** An order's open conversation if there is one, else a new one about it. */
+  function askAbout(orderId: string) {
+    const existing = tickets?.find((t) => t.orderId === orderId && isOpen(t));
+    setView(existing ? { kind: "thread", id: existing.id } : { kind: "new", orderId });
+    void markRead(existing);
   }
 
   async function load(): Promise<Ticket[]> {
@@ -108,7 +114,7 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
   // Deep links. The state changes happen once the tickets arrive, so the
   // effect body itself only starts the fetch.
   useEffect(() => {
-    if (!chatParam) return;
+    if (!chatParam || !signedIn) return;
     let cancelled = false;
     void getMyTickets().then((mine) => {
       if (cancelled) return;
@@ -128,7 +134,7 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
     return () => {
       cancelled = true;
     };
-  }, [chatParam]);
+  }, [chatParam, signedIn]);
 
   // Live while the panel is open. Each (re)connect refetches too, covering
   // anything that landed while the stream was down.
@@ -143,6 +149,12 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
     open
   );
 
+  // For "About an order?": asked for once, the first time a new conversation opens.
+  const asking = open && view.kind === "new";
+  useEffect(() => {
+    if (asking) void getMyOrdersToAskAbout().then(setOrders);
+  }, [asking]);
+
   const [tucked, setTucked] = useState(false);
 
   function send(body: string): Promise<boolean> {
@@ -151,19 +163,19 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
       startTransition(async () => {
         try {
           if (active) {
-            await sendTicketMessage({ ticketId: active.id, body, images: attachments });
+            await sendTicketMessage({ ticketId: active.id, body, images: photos.keys, side: "asker" });
           } else if (view.kind === "new") {
             const created = await createTicket({
-              subject: view.orderId ? undefined : subject.trim() || body.slice(0, 60),
+              // "Something else" says nothing in a list, so their own first words do.
+              subject: view.orderId ? undefined : topic && topic !== "Something else" ? topic : body.split("\n")[0].slice(0, 60),
               message: body,
               orderId: view.orderId,
-              images: attachments,
+              images: photos.keys,
             });
-            setSubject("");
+            setTopic("");
             setView({ kind: "thread", id: created.id });
           }
-          setAttachments([]);
-          setShowAttach(false);
+          photos.clear();
           await load();
           resolve(true);
         } catch (e) {
@@ -188,12 +200,20 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  const bubble = `fixed right-4 bottom-[calc(var(--pn-mobile-nav-height)+var(--pn-buy-bar-height,0px)+1rem)] z-50 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:translate-y-0 md:bottom-4 md:translate-y-0 ${tucked ? "translate-y-48" : ""}`;
+  if (!signedIn) {
+    return (
+      <Link href="/contact" className={bubble} aria-label="Need help? Write to us" title="Need help? Write to us">
+        <MessageCircle className="size-5" aria-hidden />
+      </Link>
+    );
+  }
   if (!open) {
     return (
       <button
         type="button"
         onClick={() => openPanel()}
-        className={`fixed right-4 bottom-[calc(var(--pn-mobile-nav-height)+var(--pn-buy-bar-height,0px)+1rem)] z-50 flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:translate-y-0 md:bottom-4 md:translate-y-0 ${tucked ? "translate-y-48" : ""}`}
+        className={bubble}
         aria-label={badge > 0 ? `Support chat, ${badge} unread` : "Open support chat"}
       >
         <MessageCircle className="size-5" aria-hidden />
@@ -216,61 +236,24 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
         : "Help & support";
   const subtitle =
     view.kind === "thread" && active
-      ? (STATUS_LABEL[active.status] ?? "Open")
+      ? ASKER_STATES[supportView(active.status)].label
       : view.kind === "new"
         ? "We usually reply within a few hours"
         : "Questions about an order, a plant or anything else";
-
-  const attach = (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      className="relative size-10 shrink-0 rounded-full"
-      onClick={() => setShowAttach((v) => !v)}
-      aria-label={
-        attachments.length > 0
-          ? `${attachments.length} photo${attachments.length === 1 ? "" : "s"} attached — ${showAttach ? "hide" : "show"} attachments`
-          : "Attach a photo"
-      }
-      aria-expanded={showAttach}
-    >
-      <Paperclip />
-      {/* The count stays visible when the tray is collapsed, so a photo can't
-          be sent or forgotten without the sender seeing it. */}
-      {attachments.length > 0 && (
-        <span
-          aria-hidden
-          className="absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-pn-green-700 text-[10px] font-semibold text-pn-neutral-0 tabular-nums"
-        >
-          {attachments.length}
-        </span>
-      )}
-    </Button>
-  );
-  const tray = showAttach && (
-    <ImageUpload
-      folder={MEDIA_FOLDERS.SUPPORT}
-      value={attachments}
-      onChange={setAttachments}
-      max={3}
-      label="Add a photo"
-      hint="A photo of the plant or the package helps us help you"
-    />
-  );
 
   return (
     <div
       role="dialog"
       aria-label="Support chat"
-      className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-card sm:inset-auto sm:right-4 sm:bottom-4 sm:h-[36rem] sm:max-h-[calc(100dvh-2rem)] sm:w-[24rem] sm:rounded-card sm:border sm:shadow-xl"
+      onKeyDown={(e) => e.key === "Escape" && closePanel()}
+      className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-card pb-[env(safe-area-inset-bottom)] sm:inset-auto sm:right-4 sm:bottom-4 sm:h-[40rem] sm:max-h-[calc(100dvh-2rem)] sm:w-[25rem] sm:pb-0 sm:rounded-card sm:border sm:shadow-xl"
     >
       <header className="flex items-center gap-2 bg-pn-forest-pine px-3 py-3 text-pn-neutral-0">
         {view.kind !== "list" && (tickets?.length ?? 0) > 0 && (
           <Button
             variant="ghost"
-            size="icon-sm"
-            className="text-pn-neutral-0 hover:bg-pn-neutral-0/10 hover:text-pn-neutral-0"
+            size="icon"
+            className="size-11 text-pn-neutral-0 hover:bg-pn-neutral-0/10 hover:text-pn-neutral-0"
             onClick={() => {
               setView({ kind: "list" });
               setError(null);
@@ -281,13 +264,13 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
           </Button>
         )}
         <div className="min-w-0 flex-1 px-1">
-          <p className="truncate text-sm font-semibold">{title}</p>
-          <p className="truncate text-xs opacity-75">{subtitle}</p>
+          <p className="truncate text-base font-semibold">{title}</p>
+          <p className="truncate text-xs text-pn-green-100">{subtitle}</p>
         </div>
         <Button
           variant="ghost"
-          size="icon-sm"
-          className="text-pn-neutral-0 hover:bg-pn-neutral-0/10 hover:text-pn-neutral-0"
+          size="icon"
+          className="size-11 text-pn-neutral-0 hover:bg-pn-neutral-0/10 hover:text-pn-neutral-0"
           onClick={closePanel}
         >
           <X />
@@ -309,7 +292,6 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
             <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto border-t border-border">
               {tickets.map((t) => {
                 const last = t.messages.at(-1);
-                const unread = unreadIn(t);
                 return (
                   <li key={t.id}>
                     <button
@@ -318,40 +300,21 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
                         setView({ kind: "thread", id: t.id });
                         void markRead(t);
                       }}
-                      className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60"
+                      className={supportRowClass}
                     >
-                      <span
-                        className={cn(
-                          "mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full",
-                          t.orderId ? "bg-pn-sage-100 text-pn-green-700" : "bg-muted text-muted-foreground"
-                        )}
-                        aria-hidden
-                      >
-                        {t.orderId ? <Package className="size-4" /> : <MessageCircle className="size-4" />}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-baseline justify-between gap-2">
-                          <span className={cn("truncate text-sm", unread > 0 ? "font-semibold" : "font-medium")}>
-                            {t.subject}
-                          </span>
-                          <span className="shrink-0 text-[11px] text-muted-foreground">{when(t.updatedAt)}</span>
-                        </span>
-                        <span className="mt-0.5 flex items-center justify-between gap-2">
-                          <span className="truncate text-xs text-muted-foreground">
-                            {last ? `${last.isStaff ? "" : "You: "}${last.body}` : ""}
-                          </span>
-                          {unread > 0 ? (
-                            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-pn-marigold text-[10px] font-semibold text-pn-charcoal">
-                              {unread}
-                              <span className="sr-only"> unread</span>
-                            </span>
-                          ) : (
-                            STATUS_LABEL[t.status] && (
-                              <span className="shrink-0 text-[11px] text-muted-foreground">{STATUS_LABEL[t.status]}</span>
-                            )
-                          )}
-                        </span>
-                      </span>
+                      <SupportRowBody
+                        side="asker"
+                        row={{
+                          id: t.id,
+                          subject: t.subject,
+                          status: t.status,
+                          kind: "customer",
+                          aboutOrder: !!t.orderId,
+                          last: last && { body: last.body, mine: !last.isStaff },
+                          when: when(t.updatedAt),
+                          unread: unreadIn(t),
+                        }}
+                      />
                     </button>
                   </li>
                 );
@@ -376,11 +339,12 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
             }))}
           />
           {error && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{error}</p>}
+          {supportView(active.status) === "waiting" && <SortedQuestion ticketId={active.id} onDone={async () => void (await load())} />}
           <ChatComposer
             onSend={send}
             pending={pending}
-            leading={attach}
-            above={tray}
+            leading={photos.button}
+            above={photos.tray}
             closed={
               active.status === "CLOSED" && (
                 <>
@@ -401,24 +365,56 @@ export function ChatWidget({ unreadCount }: { userId?: string; unreadCount: numb
 
       {view.kind === "new" && (
         <>
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-            <p className="text-sm text-muted-foreground">
-              {view.orderId
-                ? "Tell us what's wrong with this order. We'll see the order details, so there's no need to repeat them."
-                : "Tell us what you need help with and we'll pick it up from here."}
-            </p>
-            {!view.orderId && (
-              <Input
-                placeholder="Subject (optional)"
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                aria-label="Subject"
-                maxLength={200}
-              />
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
+            {view.orderId ? (
+              <p className="text-sm text-muted-foreground">Tell us what&apos;s wrong. We can see the order, so there&apos;s no need to repeat its details.</p>
+            ) : (
+              <>
+                {orders.length > 0 && (
+                  <section aria-labelledby="chat-orders">
+                    <h3 id="chat-orders" className="text-sm font-semibold">
+                      About an order?
+                    </h3>
+                    <ul className="mt-2 divide-y divide-border overflow-hidden rounded-2xl border border-border">
+                      {orders.map((o) => (
+                        <li key={o.id}>
+                          <button type="button" onClick={() => askAbout(o.id)} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-pn-sage-50">
+                            <ItemThumb src={o.image ?? undefined} className="size-10" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-semibold">{o.title}</span>
+                              <span className="block truncate text-xs text-muted-foreground">
+                                {orderStatusLabel(o.status)} · {when(o.createdAt)}
+                              </span>
+                            </span>
+                            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                <ChoiceGroup
+                  label={orders.length > 0 ? "Or something else?" : "What's it about?"}
+                  value={topic}
+                  onChange={setTopic}
+                  options={SUPPORT_TOPICS.customer.map((t) => ({ value: t, label: t }))}
+                />
+                <Link href="/services/diagnosis" onClick={closePanel} className="flex min-h-12 items-center gap-3 rounded-2xl bg-pn-green-50 px-4 py-3 text-sm text-pn-green-700">
+                  <Leaf className="size-4 shrink-0" aria-hidden />
+                  <span className="flex-1">
+                    <b className="font-semibold">Plant looking unwell?</b> Dr. Green can tell you why.
+                  </span>
+                  <ChevronRight className="size-4 shrink-0" aria-hidden />
+                </Link>
+              </>
             )}
           </div>
-          {error && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{error}</p>}
-          <ChatComposer onSend={send} pending={pending} leading={attach} above={tray} placeholder="Describe the problem…" />
+          {error && (
+            <p role="alert" className="px-4 pb-2 text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <ChatComposer onSend={send} pending={pending} leading={photos.button} above={photos.tray} placeholder="What happened?" />
         </>
       )}
     </div>

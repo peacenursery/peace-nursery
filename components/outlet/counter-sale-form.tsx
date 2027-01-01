@@ -330,7 +330,7 @@ export function VoidSaleButton({ slug, saleId, number }: { slug: string; saleId:
         </DialogHeader>
         <div className="space-y-2">
           <Label htmlFor={`void-${saleId}`}>Why</Label>
-          <Input id={`void-${saleId}`} value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="e.g. entered twice" />
+          <Input id={`void-${saleId}`} aria-required="true" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="e.g. entered twice" />
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={() => setOpen(false)}>

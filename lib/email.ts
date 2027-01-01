@@ -1,8 +1,9 @@
 import { Resend } from "resend";
-import { OrderConfirmationEmail } from "@/emails/order-confirmation";
+import { OrderConfirmationEmail, type OrderConfirmationProps } from "@/emails/order-confirmation";
 import { PaymentReceiptEmail } from "@/emails/payment-receipt";
 import { OrderStatusUpdateEmail } from "@/emails/order-status-update";
 import { ContactInquiryEmail } from "@/emails/contact-inquiry";
+import { SignInCodeEmail } from "@/emails/sign-in-code";
 import { SITE_URL, SUPPORT_EMAIL } from "@/lib/constants";
 
 /**
@@ -70,36 +71,16 @@ async function send({ to, subject, react, label }: SendArgs): Promise<void> {
   }
 }
 
-export async function sendOrderConfirmationEmail(args: {
-  to: string;
-  customerName?: string | null;
-  orderNumber: string;
-  orderId: string;
-  total: number;
-  deliveryFee: number;
-  discount: number;
-  items: Array<{
-    name: string;
-    variantName: string;
-    quantity: number;
-    lineTotal: number;
-  }>;
-  estimatedDelivery?: string;
-}): Promise<void> {
+export async function sendOrderConfirmationEmail({
+  to,
+  orderId,
+  ...order
+}: { to: string; orderId: string } & Omit<OrderConfirmationProps, "orderUrl">): Promise<void> {
   await send({
-    to: args.to,
-    subject: `Order confirmed — ${args.orderNumber}`,
+    to,
+    subject: `Order confirmed: ${order.orderNumber}`,
     label: "order-confirmation",
-    react: OrderConfirmationEmail({
-      customerName: args.customerName,
-      orderNumber: args.orderNumber,
-      total: args.total,
-      items: args.items,
-      deliveryFee: args.deliveryFee,
-      discount: args.discount,
-      estimatedDelivery: args.estimatedDelivery,
-      orderUrl: `${SITE_URL}/account/orders/${args.orderId}`,
-    }),
+    react: OrderConfirmationEmail({ ...order, orderUrl: `${SITE_URL}/account/orders/${orderId}` }),
   });
 }
 
@@ -113,7 +94,7 @@ export async function sendPaymentReceiptEmail(args: {
 }): Promise<void> {
   await send({
     to: args.to,
-    subject: `Payment receipt — ${args.orderNumber}`,
+    subject: `Payment receipt: ${args.orderNumber}`,
     label: "payment-receipt",
     react: PaymentReceiptEmail({
       customerName: args.customerName,
@@ -133,6 +114,7 @@ export async function sendOrderStatusEmail(args: {
   orderId: string;
   statusLabel: string;
   message: string;
+  steps?: { labels: string[]; done: number } | null;
 }): Promise<void> {
   await send({
     to: args.to,
@@ -143,6 +125,7 @@ export async function sendOrderStatusEmail(args: {
       orderNumber: args.orderNumber,
       statusLabel: args.statusLabel,
       message: args.message,
+      steps: args.steps,
       orderUrl: `${SITE_URL}/account/orders/${args.orderId}`,
     }),
   });
@@ -200,6 +183,7 @@ export async function sendSignInCodeEmail(to: string, code: string): Promise<voi
     from: FROM,
     to,
     subject: `${code} is your Peace Nursery code`,
+    react: SignInCodeEmail({ code }),
     text: `${code} is your Peace Nursery sign-in code. It works for 5 minutes.\n\nIf you didn't ask for it, ignore this email.`,
   });
   if (error) throw new Error(`Could not send the code: ${error.message}`);

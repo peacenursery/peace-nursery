@@ -96,7 +96,7 @@ export function ListingForm({
             value={variantId || null}
             onValueChange={(v) => setVariantId(v ?? "")}
           >
-            <SelectTrigger aria-labelledby={`${idPrefix}-variant`} className="w-full">
+            <SelectTrigger aria-required="true" aria-labelledby={`${idPrefix}-variant`} className="w-full">
               <SelectValue placeholder="Choose what you'll stock" />
             </SelectTrigger>
             <SelectContent>

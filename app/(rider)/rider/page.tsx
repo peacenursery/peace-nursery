@@ -6,9 +6,11 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { istDayStart } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
-import { PageHeader } from "@/components/admin/page-header";
+import { PageHeader, Panel } from "@/components/admin/page-header";
+import { DailyBars, perDay } from "@/components/shared/charts";
 import { ItemThumb } from "@/components/shared/item-thumb";
 import { DropRow, MoneyBadge, sheet } from "@/components/rider/delivery-bits";
+import { riderWeek } from "@/lib/order-insights";
 import { STAGES, addressLine, dropName, itemCount, loadRun, mapsLink, paise, photoOf, rupees, telLink, type RunDelivery } from "@/lib/rider-run";
 
 /**
@@ -19,10 +21,11 @@ import { STAGES, addressLine, dropName, itemCount, loadRun, mapsLink, paise, pho
 export default async function RiderTodayPage() {
   const session = await auth();
   const riderId = session!.user!.id!;
-  const [{ run, due, numberOf }, held, doneToday] = await Promise.all([
+  const [{ run, due, numberOf }, held, doneToday, week] = await Promise.all([
     loadRun(riderId),
     prisma.cashCollection.aggregate({ where: { riderId, mode: "CASH", depositedAt: null }, _sum: { amount: true } }),
     prisma.delivery.count({ where: { riderId, status: "DELIVERED", deliveredAt: { gte: istDayStart() } } }),
+    riderWeek(riderId),
   ]);
   const toCollect = [...due.values()].reduce((a, b) => a + b, 0);
   const inHand = paise(held._sum.amount ?? 0);
@@ -85,11 +88,21 @@ export default async function RiderTodayPage() {
             All your deliveries
             <ArrowRight className="size-4" aria-hidden />
           </Link>
+          {week.firstTryRate !== null && (
+            <Panel
+              title="Your last 7 days"
+              description={`${week.delivered} delivered${week.failed ? `, ${week.failed} couldn’t be` : ""}. ${week.firstTryRate}% went through on the first try.`}
+            >
+              <DailyBars label="Deliveries" points={perDay(week.days, 7)} axis={{ per: "day", head: "Day", name: weekday }} />
+            </Panel>
+          )}
         </div>
       </div>
     </div>
   );
 }
+
+const weekday = (day: string) => new Date(`${day}T12:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "short", timeZone: "Asia/Kolkata" });
 
 /** The stop they're riding to (or the bag to fetch): name, where, money, and the way there. */
 function NextStop({ d, n, cod }: { d: RunDelivery; n: number; cod: number }) {

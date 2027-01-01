@@ -252,6 +252,7 @@ export async function outletPerformance(days = 30) {
       on_time: N;
       failed: N;
       median_accept_min: N;
+      median_deliver_hours: N;
       complaints: N;
     }>
   >`
@@ -262,10 +263,12 @@ export async function outletPerformance(days = 30) {
       COUNT(d.id) FILTER (WHERE d.status = 'DELIVERED') AS delivered,
       COUNT(d.id) FILTER (WHERE d.status = 'DELIVERED'
         AND d."deliveredAt" <= d."createdAt" + (d."etaDaysMax" + 1) * INTERVAL '1 day') AS on_time,
-      COALESCE(SUM(d.attempts) FILTER (WHERE d.attempts > 0 AND d.status <> 'DELIVERED'), 0)
-        + COUNT(d.id) FILTER (WHERE d.status = 'DELIVERED' AND d.attempts > 1) AS failed,
+      -- attempts counts each time it left the shop: the one that arrived, or is still out, didn't fail.
+      SUM(GREATEST(d.attempts - CASE WHEN d.status IN ('OUT_FOR_DELIVERY', 'SHIPPED', 'DELIVERED') THEN 1 ELSE 0 END, 0)) AS failed,
       PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM d."acceptedAt" - d."createdAt") / 60)
         FILTER (WHERE d."acceptedAt" IS NOT NULL) AS median_accept_min,
+      PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM d."deliveredAt" - d."createdAt") / 3600)
+        FILTER (WHERE d.status = 'DELIVERED') AS median_deliver_hours,
       (SELECT COUNT(*) FROM "ReturnRequest" r JOIN "Delivery" rd ON rd.id = r."deliveryId"
         WHERE rd."outletId" = o.id AND r."outletAtFault" = true AND r."createdAt" >= ${since}) AS complaints
     FROM "Outlet" o
@@ -285,6 +288,7 @@ export async function outletPerformance(days = 30) {
         passed: n(r.passed),
         medianAcceptMinutes: r.median_accept_min === null ? null : Math.round(n(r.median_accept_min)),
         delivered,
+        medianDeliverHours: r.median_deliver_hours === null ? null : n(r.median_deliver_hours),
         onTimeRate: delivered ? Math.round((n(r.on_time) / delivered) * 100) : null,
         failed: n(r.failed),
         complaints: n(r.complaints),
