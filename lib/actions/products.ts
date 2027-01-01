@@ -110,15 +110,17 @@ export async function updateProduct(
     buyingReasons?: string[];
     careTips?: string[];
     faqs?: { question: string; answer: string }[];
+    /** The complete list: one left out is removed. */
+    categoryIds?: string[];
   }
 ) {
   const session = await requirePermission("product", "update");
   const productId = parseOrThrow(idSchema, id);
-  const productData = parseUpdateProduct(raw ?? {});
+  const { categoryIds, ...productData } = parseUpdateProduct(raw ?? {});
 
   const before = await prisma.product.findUnique({
     where: { id: productId },
-    select: { name: true, status: true, kind: true, commissionPercent: true, ownerOutletId: true },
+    select: { name: true, status: true, kind: true, commissionPercent: true, ownerOutletId: true, categories: { where: { isPrimary: true }, select: { categoryId: true } } },
   });
   if (!before) throw new UserError("Product not found");
   if (productData.status === "PUBLISHED" && before.status !== "PUBLISHED") {
@@ -138,9 +140,21 @@ export async function updateProduct(
     throw new UserError("Reject outlet products on the Approvals page, with a note for the outlet");
   }
 
+  // The main category stays the main one while it's still ticked.
+  const main = categoryIds?.find((c) => c === before.categories[0]?.categoryId) ?? categoryIds?.[0];
   const product = await prisma.product.update({
     where: { id: productId },
-    data: productData,
+    data: {
+      ...productData,
+      ...(categoryIds
+        ? {
+            categories: {
+              deleteMany: {},
+              create: [...new Set(categoryIds)].map((categoryId) => ({ categoryId, isPrimary: categoryId === main })),
+            },
+          }
+        : {}),
+    },
     include: {
       variants: true,
       media: true,
@@ -167,7 +181,6 @@ export async function updateProduct(
   });
 
   invalidateProducts(product.slug);
-  return product;
 }
 
 export async function deleteProduct(id: string) {
@@ -202,9 +215,8 @@ export async function createVariant(raw: {
   const data = parseCreateVariant(raw);
   const product = await prisma.product.findUnique({ where: { id: data.productId }, select: { sellChannel: true } });
   if (!product) throw new UserError("Product not found");
-  const variant = await prisma.productVariant.create({ data: { ...data, ...pricesFor(product.sellChannel, data) } });
+  await prisma.productVariant.create({ data: { ...data, ...pricesFor(product.sellChannel, data) } });
   invalidateProducts();
-  return variant;
 }
 
 /** Where a product is sold and its prices, online and in the shop. */

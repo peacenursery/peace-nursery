@@ -171,7 +171,7 @@ export async function createRule(raw: unknown) {
     });
 
   invalidateRules(rule.id);
-  return rule;
+  return { id: rule.id };
 }
 
 export async function updateRule(id: string, raw: unknown) {
@@ -226,7 +226,7 @@ export async function updateRule(id: string, raw: unknown) {
     });
 
   invalidateRules(ruleId);
-  return rule;
+  return { id: rule.id };
 }
 
 export async function publishRule(id: string) {
@@ -276,7 +276,7 @@ export async function publishRule(id: string) {
     }
   }
 
-  const rule = await prisma.commerceRule.update({
+  await prisma.commerceRule.update({
     where: { id: ruleId },
     data: { status: "ACTIVE", updatedBy: actorId },
   });
@@ -284,7 +284,6 @@ export async function publishRule(id: string) {
   await logRule({ ruleId, action: "PUBLISHED", actor: actorId });
 
   invalidateRules(ruleId);
-  return rule;
 }
 
 export async function pauseRule(id: string) {
@@ -292,7 +291,7 @@ export async function pauseRule(id: string) {
   const actorId = session.user!.id!;
   const ruleId = guardInput(idSchema, id);
 
-  const rule = await prisma.commerceRule.update({
+  await prisma.commerceRule.update({
     where: { id: ruleId },
     data: { status: "PAUSED", updatedBy: actorId },
   });
@@ -300,7 +299,6 @@ export async function pauseRule(id: string) {
   await logRule({ ruleId, action: "PAUSED", actor: actorId });
 
   invalidateRules(ruleId);
-  return rule;
 }
 
 export async function archiveRule(id: string) {

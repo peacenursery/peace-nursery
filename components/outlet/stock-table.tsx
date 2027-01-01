@@ -19,6 +19,8 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { confirmAllStock, setOutletStock, setProductCod } from "@/lib/actions/outlet";
 import { SearchInput } from "@/components/admin/search-input";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { UnsavedGuard } from "@/components/shared/unsaved-guard";
 import { errorText } from "@/lib/user-error";
 
 type Line = {
@@ -66,9 +68,11 @@ export function StockTable({
   /** The outlet-wide COD switch: off, nothing here takes cash anyway. */
   outletCod: boolean;
 }) {
-  const [counts, setCounts] = useState(() => Object.fromEntries(lines.map((l) => [l.variantId, String(shelfOf(l))])));
+  // Only what was typed: a line that changes on the server meanwhile isn't an edit.
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const countOf = (l: Line) => typed[l.variantId] ?? String(shelfOf(l));
   const [busy, setBusy] = useState<string | null>(null);
-  const dirty = lines.filter((l) => counts[l.variantId] !== String(shelfOf(l)) && counts[l.variantId] !== "");
+  const dirty = lines.filter((l) => countOf(l) !== String(shelfOf(l)) && countOf(l) !== "");
   const shown = lines;
 
   function saveAll() {
@@ -79,8 +83,9 @@ export function StockTable({
       const short: string[] = [];
       for (const l of dirty) {
         try {
-          const r = await setOutletStock(slug, l.variantId, Number(counts[l.variantId]), l.available);
+          const r = await setOutletStock(slug, l.variantId, Number(countOf(l)), l.available);
           saved++;
+          setTyped(({ [l.variantId]: _, ...rest }) => rest);
           if (r.short) short.push(`${l.label}: ${r.short} short of what's held for orders`);
         } catch (error) {
           failed.push(`${l.label}: ${errorText(error, "not saved")}`);
@@ -113,6 +118,7 @@ export function StockTable({
 
   return (
     <div>
+      <UnsavedGuard dirty={dirty.length > 0} />
       <div className="flex flex-wrap items-center gap-2 border-b px-5 py-3">
         {searchable && <SearchInput placeholder="Find a plant, size or SKU" label="Find a stock line" className="w-full sm:w-72" />}
         <span className="ml-auto text-sm text-muted-foreground" aria-live="polite">
@@ -123,14 +129,14 @@ export function StockTable({
             variant="ghost"
             className="h-11 md:h-8"
             disabled={busy !== null}
-            onClick={() => setCounts(Object.fromEntries(lines.map((l) => [l.variantId, String(shelfOf(l))])))}
+            onClick={() => setTyped({})}
           >
             Undo
           </Button>
         )}
         <Button className="h-11 md:h-8" disabled={busy !== null || dirty.length === 0} onClick={saveAll}>
           <ButtonSpinner pending={busy === "all"} />
-          Save changes
+          {dirty.length > 1 ? `Save ${dirty.length} counts` : "Save count"}
         </Button>
       </div>
       <div className="overflow-x-auto">
@@ -155,18 +161,18 @@ export function StockTable({
           )}
           {shown.map((l) => {
             const held = heldOf(l);
-            const changed = counts[l.variantId] !== String(shelfOf(l));
+            const changed = countOf(l) !== String(shelfOf(l));
             const shelf = (
               <span className="inline-flex items-center gap-2">
                 <Input
                   aria-label={`${l.label} on the shelf`}
                   inputMode="numeric"
                   className={changed ? "w-24 border-pn-green-700 ring-1 ring-pn-green-700/30" : "w-24"}
-                  value={counts[l.variantId]}
-                  onChange={(e) => setCounts((c) => ({ ...c, [l.variantId]: e.target.value.replace(/\D/g, "") }))}
+                  value={countOf(l)}
+                  onChange={(e) => setTyped((c) => ({ ...c, [l.variantId]: e.target.value.replace(/\D/g, "") }))}
                 />
-                {changed && counts[l.variantId] !== "" && (
-                  <span className="text-xs text-muted-foreground">{Math.max(0, Number(counts[l.variantId]) - held)} free to sell</span>
+                {changed && countOf(l) !== "" && (
+                  <span className="text-xs text-muted-foreground">{Math.max(0, Number(countOf(l)) - held)} free to sell</span>
                 )}
               </span>
             );
@@ -237,27 +243,25 @@ export function StockTable({
 
 /** The whole shelf matches: the page's main action, in the page header like every other. */
 export function ConfirmAllStockButton({ slug }: { slug: string }) {
-  const [pending, startTransition] = useTransition();
   const router = useRouter();
   return (
-    <Button
-      variant="outline"
-      className="h-11 md:h-8"
-      disabled={pending}
-      onClick={() =>
-        startTransition(async () => {
-          try {
-            await confirmAllStock(slug);
-            toast.success("Every line confirmed");
-            router.refresh();
-          } catch (error) {
-            toast.error(errorText(error, "Could not save"));
-          }
-        })
+    <ConfirmDialog
+      trigger={
+        <Button variant="outline" className="h-11 md:h-8">
+          <CheckCheck data-icon="inline-start" />
+          The shelf matches — confirm all
+        </Button>
       }
+      title="Does every count match the shelf?"
+      confirm="Yes, confirm every line"
+      cancel="Not yet"
+      onConfirm={async () => {
+        await confirmAllStock(slug);
+        toast.success("Every line confirmed");
+        router.refresh();
+      }}
     >
-      {pending ? <ButtonSpinner pending /> : <CheckCheck data-icon="inline-start" />}
-      The shelf matches — confirm all
-    </Button>
+      Every plant and size is marked as counted today, with the numbers shown here. Customers can order up to those numbers.
+    </ConfirmDialog>
   );
 }

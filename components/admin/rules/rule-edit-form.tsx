@@ -29,6 +29,8 @@ import {
   type RuleFormOptions,
 } from "@/lib/admin/rule-form-options"
 import { toast } from "sonner"
+import { UnsavedGuard } from "@/components/shared/unsaved-guard"
+import { errorText } from "@/lib/user-error"
 import { Plus, Save, Rocket, X } from "lucide-react"
 import { ButtonSpinner } from "@/components/ui/loaders"
 
@@ -126,7 +128,9 @@ export function RuleEditForm({
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
 
-  const [form, setForm] = useState<RuleFormData>({
+  const [tab, setTab] = useState("basic")
+  const [error, setError] = useState<string | null>(null)
+  const start: RuleFormData = {
     name: initialData?.name ?? "",
     type: initialData?.type ?? "PRICE_RULE",
     description: initialData?.description ?? "",
@@ -146,9 +150,12 @@ export function RuleEditForm({
     usageLimit: initialData?.usageLimit ?? 0,
     perUserLimit: initialData?.perUserLimit ?? 0,
     maximumDiscount: initialData?.maximumDiscount ?? 0,
-  })
+  }
+  const [form, setForm] = useState(start)
+  const dirty = JSON.stringify(form) !== JSON.stringify(start)
 
   function patch(updates: Partial<RuleFormData>) {
+    setError(null)
     setForm((prev) => ({ ...prev, ...updates }))
   }
 
@@ -182,52 +189,78 @@ export function RuleEditForm({
     })
   }
 
+  /** The first thing stopping this rule from being saved, and the tab it's on. */
+  function problem(): [tab: string, message: string] | null {
+    const { type, value, buyQuantity, getQuantity } = form.action
+    if (!form.name.trim()) return ["basic", "Give the rule a name"]
+    if (type.startsWith("PERCENT") && !(value > 0 && value <= 100)) return ["action", "Enter a percentage from 1 to 100"]
+    if (type.startsWith("FLAT") && !(value > 0)) return ["action", "Enter how many rupees to take off"]
+    if (type === "BUY_X_GET_Y" && !(buyQuantity && getQuantity)) return ["action", "Enter how many to buy and how many are free"]
+    if (type === "FREE_ITEM" && !getQuantity) return ["action", "Enter how many items are free"]
+    // Dropping an empty row would quietly make the rule apply to everything.
+    const empty = form.scopes.findIndex((s) => !s.scopeId)
+    if (empty >= 0) return ["scope", `Choose what row ${empty + 1} in Scope is for, or remove it`]
+    if (form.startAt && form.endAt && form.startAt >= form.endAt) return ["schedule", "The end has to be after the start"]
+    if (form.type === "COUPON_RULE" && !form.couponCode.trim()) return ["coupon", "Enter the coupon code"]
+    return null
+  }
+
   function handleSubmit(publish: boolean) {
+    const wrong = problem()
+    setError(wrong?.[1] ?? null)
+    if (wrong) return setTab(wrong[0])
+    // On an edit, an emptied field has to be sent as empty or the old value stays.
+    const none = mode === "edit" ? null : undefined
     startTransition(async () => {
       try {
         const payload = {
           name: form.name,
           type: form.type,
-          description: form.description || undefined,
+          description: form.description,
           conditions: form.conditions,
           actions: form.action,
           priority: form.priority,
           stackingStrategy: form.stackingStrategy,
 
           visibility: form.visibility,
-          maximumDiscount: form.maximumDiscount || undefined,
-          usageLimit: form.usageLimit || undefined,
-          perUserLimit: form.perUserLimit || undefined,
-          startAt: fromDatetimeLocal(form.startAt) ?? undefined,
-          endAt: fromDatetimeLocal(form.endAt) ?? undefined,
-          daysOfWeek: form.daysOfWeek.length > 0 ? form.daysOfWeek : undefined,
-          startTime: form.startTime || undefined,
-          endTime: form.endTime || undefined,
-          scopes: form.scopes.filter((s) => s.scopeId),
+          maximumDiscount: form.maximumDiscount || none,
+          usageLimit: form.usageLimit || none,
+          perUserLimit: form.perUserLimit || none,
+          startAt: fromDatetimeLocal(form.startAt),
+          endAt: fromDatetimeLocal(form.endAt),
+          daysOfWeek: form.daysOfWeek,
+          startTime: form.startTime || null,
+          endTime: form.endTime || null,
+          scopes: form.scopes,
           couponCode: form.type === "COUPON_RULE" ? form.couponCode || undefined : undefined,
         }
 
-        if (mode === "edit" && ruleId) {
-          await updateRule(ruleId, payload)
-          if (publish) await publishRule(ruleId)
-          toast.success(publish ? "Rule updated & published" : "Rule updated")
-        } else {
-          const created = await createRule(payload)
-          if (publish) await publishRule(created.id)
-          toast.success(publish ? "Rule created & published" : "Rule saved as draft")
+        const { id } = mode === "edit" && ruleId ? await updateRule(ruleId, payload) : await createRule(payload)
+        if (publish) {
+          try {
+            await publishRule(id)
+          } catch (e) {
+            // It is saved: only going live was refused. Its own page has the way on (approval).
+            toast.warning(`Saved, but not live: ${errorText(e, "it couldn't be published")}`)
+            router.push(`/admin/rules/${id}`)
+            router.refresh()
+            return
+          }
         }
+        toast.success(publish ? "Rule saved and live" : mode === "edit" ? "Rule saved" : "Rule saved as draft")
         router.push("/admin/rules")
         router.refresh()
-      } catch {
-        toast.error("Failed to save rule")
+      } catch (e) {
+        setError(errorText(e, "Couldn't save the rule. Nothing was changed."))
       }
     })
   }
 
   return (
     <div className="space-y-6">
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-      <Tabs defaultValue="basic">
+      <UnsavedGuard dirty={dirty && !isPending} />
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
         <TabsList variant="line" className="-ml-2.5 h-auto max-w-full flex-wrap justify-start gap-y-2 group-data-horizontal/tabs:h-auto md:group-data-horizontal/tabs:h-auto [&>[data-slot=tabs-trigger]]:h-11 md:[&>[data-slot=tabs-trigger]]:h-8 [&>[data-slot=tabs-trigger]]:flex-none">
           <TabsTrigger value="basic">Basic</TabsTrigger>
           <TabsTrigger value="conditions">Conditions</TabsTrigger>
@@ -255,7 +288,7 @@ export function RuleEditForm({
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="type">Rule Type</Label>
-                  <Select value={form.type} onValueChange={(v) => v && patch({ type: v })}>
+                  <Select items={RULE_TYPES} value={form.type} onValueChange={(v) => v && patch({ type: v })}>
                     <SelectTrigger className="w-full" id="type">
                       <SelectValue />
                     </SelectTrigger>
@@ -280,7 +313,7 @@ export function RuleEditForm({
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="visibility">Visibility</Label>
-                  <Select value={form.visibility} onValueChange={(v) => v && patch({ visibility: v })}>
+                  <Select items={VISIBILITY_OPTIONS} value={form.visibility} onValueChange={(v) => v && patch({ visibility: v })}>
                     <SelectTrigger className="w-full" id="visibility">
                       <SelectValue />
                     </SelectTrigger>
@@ -313,6 +346,7 @@ export function RuleEditForm({
                 <div className="space-y-2">
                   <Label htmlFor="actionType">Action Type</Label>
                   <Select
+                    items={ACTION_TYPES}
                     value={form.action.type}
                     onValueChange={(v) =>
                       v && patch({ action: { ...form.action, type: v as RuleAction["type"] } })
@@ -328,12 +362,6 @@ export function RuleEditForm({
                     </SelectContent>
                   </Select>
                 </div>
-                {form.action.type === "ADJUST_PRICE" ? (
-                  <AdjustPriceValueField
-                    value={form.action.value}
-                    onChange={(value) => patch({ action: { ...form.action, value } })}
-                  />
-                ) : (
                   <div className="space-y-2">
                     <Label htmlFor="actionValue">Value</Label>
                     <Input
@@ -346,7 +374,6 @@ export function RuleEditForm({
                       placeholder="e.g. 20 for 20%"
                     />
                   </div>
-                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="maxDiscount">Maximum Discount (₹)</Label>
@@ -407,6 +434,7 @@ export function RuleEditForm({
               {form.scopes.map((scope, index) => (
                 <div key={index} className="flex flex-wrap items-center gap-2 rounded-md border p-2">
                   <Select
+                    items={SCOPE_TYPES}
                     value={scope.scopeType}
                     onValueChange={(v) => v && updateScope(index, { scopeType: v })}
                   >
@@ -552,6 +580,7 @@ export function RuleEditForm({
                 <div className="space-y-2">
                   <Label htmlFor="stacking">Stacking Strategy</Label>
                   <Select
+                    items={STACKING_STRATEGIES}
                     value={form.stackingStrategy}
                     onValueChange={(v) => v && patch({ stackingStrategy: v })}
                   >
@@ -625,12 +654,17 @@ export function RuleEditForm({
       </aside>
       </div>
 
+      {error && (
+        <p role="alert" className="rounded-xl bg-pn-danger-tint px-4 py-3 text-sm font-medium text-pn-danger-ink">
+          {error}
+        </p>
+      )}
       {/* Same place and order as the product form: right-aligned, the
           primary action last. */}
       <div className="flex flex-wrap items-center justify-end gap-2" aria-busy={isPending}>
         <Button
           variant="outline"
-          disabled={isPending || !form.name}
+          disabled={isPending}
           onClick={() => handleSubmit(true)}
         >
           <ButtonSpinner pending={isPending}>
@@ -639,7 +673,7 @@ export function RuleEditForm({
           {mode === "edit" ? "Save & publish" : "Create & publish"}
         </Button>
         <Button
-          disabled={isPending || !form.name}
+          disabled={isPending}
           onClick={() => handleSubmit(false)}
         >
           <ButtonSpinner pending={isPending}>
@@ -653,73 +687,6 @@ export function RuleEditForm({
           </span>
         )}
       </div>
-    </div>
-  )
-}
-
-/**
- * ADJUST_PRICE encodes its direction in the sign of `value` (negative adds
- * to the price, positive subtracts from it — lib/commerce/pricing.ts does
- * `effectivePrice -= discountAmount`). That is exactly the kind of thing an
- * admin "corrects" by flipping the sign, silently turning a surcharge into
- * a giveaway. This field makes the direction an explicit choice instead of
- * a number an admin has to interpret, and computes the signed value itself.
- */
-function AdjustPriceValueField({
-  value,
-  onChange,
-}: {
-  value: number
-  onChange: (value: number) => void
-}) {
-  const direction = value < 0 ? "SURCHARGE" : "DISCOUNT"
-  const magnitude = Math.abs(value || 0)
-
-  function setDirection(next: string | null) {
-    if (!next) return
-    onChange(next === "SURCHARGE" ? -magnitude : magnitude)
-  }
-
-  function setMagnitude(next: number) {
-    const abs = Math.abs(next)
-    onChange(direction === "SURCHARGE" ? -abs : abs)
-  }
-
-  return (
-    <div className="space-y-2 sm:col-span-2">
-      <Label id="rule-price-adjustment">Price adjustment</Label>
-      <div className="flex items-center gap-2">
-        <Select value={direction} onValueChange={setDirection}>
-          <SelectTrigger
-            className="w-[180px]"
-            aria-labelledby="rule-price-adjustment"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="SURCHARGE">Surcharge (adds to price)</SelectItem>
-            <SelectItem value="DISCOUNT">Discount (reduces price)</SelectItem>
-          </SelectContent>
-        </Select>
-        <div className="relative w-[140px]">
-          <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
-            ₹
-          </span>
-          <Input
-            type="number"
-            min={0}
-            className="pl-6"
-            value={magnitude || ""}
-            onChange={(e) => setMagnitude(Number(e.target.value))}
-          />
-        </div>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {direction === "SURCHARGE"
-          ? `Adds ₹${magnitude || 0} to the item's price.`
-          : `Reduces the item's price by ₹${magnitude || 0}.`}{" "}
-        Stored as <span className="font-mono">{value || 0}</span>.
-      </p>
     </div>
   )
 }

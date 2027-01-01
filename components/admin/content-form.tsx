@@ -32,6 +32,7 @@ import { Announcement, Band } from "@/components/customer/content-block-views"
 import { Plus } from "lucide-react"
 import { CONTENT_TYPE_LABELS } from "@/lib/constants"
 import { toast } from "sonner"
+import { errorText } from "@/lib/user-error"
 
 const TYPE_HINTS: Record<string, string> = {
   ANNOUNCEMENT: "a one-line strip",
@@ -88,6 +89,7 @@ export function ContentForm({
   const isEdit = !!initialData?.id
   const [open, setOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const router = useRouter()
 
   const [type, setType] = useState(initialData?.type ?? "BANNER")
@@ -116,7 +118,7 @@ export function ContentForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!title) return
+    setError(null)
     setSubmitting(true)
 
     const data = {
@@ -143,8 +145,8 @@ export function ContentForm({
       }
       setOpen(false)
       router.refresh()
-    } catch {
-      toast.error(isEdit ? "Failed to update" : "Failed to create")
+    } catch (e) {
+      setError(errorText(e, "Couldn't save the block. Try again."))
     } finally {
       setSubmitting(false)
     }
@@ -276,6 +278,11 @@ export function ContentForm({
             {notLive && <p className="rounded-lg bg-muted px-3 py-2 text-sm">{notLive}</p>}
           </div>
 
+          {error && (
+            <p role="alert" className="text-sm font-medium text-destructive md:col-span-2">
+              {error}
+            </p>
+          )}
           <DialogFooter className="md:col-span-2">
             <Button type="submit" disabled={submitting}>
               {submitting ? "Saving…" : isEdit ? "Save changes" : "Create block"}

@@ -69,7 +69,7 @@ export function RulePreview({
       words = `The ${action.getQuantity || "?"} cheapest matching items are free`
       break
     case "ADJUST_PRICE":
-      words = v < 0 ? `Matching items cost ${inr(-v)} less` : `Matching items cost ${inr(v)} more`
+      words = v < 0 ? `Matching items cost ${inr(-v)} more` : `Matching items cost ${inr(v)} less`
       break
     default:
       words = action.type.replace(/_/g, " ").toLowerCase()

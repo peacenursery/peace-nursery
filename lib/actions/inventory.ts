@@ -197,7 +197,6 @@ export async function adjustInventory(
   }
 
   invalidateStock();
-  return updated;
 }
 
 // ─── Outlets ────────────────────────────────────

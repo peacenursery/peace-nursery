@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { outletCan, requireOutletPage } from "@/lib/outlet-guard";
 import { EmptyRow, PageHeader, Panel } from "@/components/admin/page-header";
 import { StatusPill } from "@/components/shared/status-pill";
-import { AreaRequestForm, CodSwitch, DeliveryFeesForm } from "@/components/outlet/delivery-forms";
+import { AreaRequestForm, CodSwitch, DeliveryFees } from "@/components/outlet/delivery-forms";
 import { AreasMapPanel } from "@/components/shared/areas-map-loader";
 import { AutoAcceptSwitch } from "@/components/outlet/auto-accept-switch";
 import { AdminPagination } from "@/components/admin/admin-pagination";
@@ -67,7 +67,7 @@ export default async function OutletDeliveryPage(props: {
       </Panel>
 
       <Panel title="Delivery fee">
-        <DeliveryFeesForm slug={slug} fee={fee} freeAbove={freeAbove} />
+        <DeliveryFees slug={slug} fee={fee} freeAbove={freeAbove} />
       </Panel>
 
       <Panel

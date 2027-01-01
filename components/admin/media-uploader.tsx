@@ -10,6 +10,8 @@ import { Upload, X, Star, ImageIcon } from "lucide-react"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "sonner"
 import { MEDIA_FOLDERS } from "@/lib/constants"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { errorText } from "@/lib/user-error"
 import {
   addProductMedia,
   deleteProductMedia,
@@ -95,13 +97,13 @@ export function MediaUploader({ productId, existingMedia = [] }: MediaUploaderPr
               p.file === file ? { ...p, state: "done" as UploadState } : p
             )
           )
-        } catch {
+        } catch (error) {
           setPending((prev) =>
             prev.map((p) =>
               p.file === file ? { ...p, state: "error" as UploadState } : p
             )
           )
-          toast.error(`Failed to upload ${file.name}`)
+          toast.error(`${file.name}: ${errorText(error, "couldn't be uploaded")}`)
         }
       }
 
@@ -124,14 +126,17 @@ export function MediaUploader({ productId, existingMedia = [] }: MediaUploaderPr
   // fired and the UI reported success. Server actions instead: they carry
   // the admin guard and actually persist.
   async function handleDelete(mediaId: string) {
-    try {
-      await deleteProductMedia(mediaId)
-      setMedia((prev) => prev.filter((m) => m.id !== mediaId))
-      router.refresh()
-      toast.success("Media removed")
-    } catch {
-      toast.error("Failed to remove media")
-    }
+    await deleteProductMedia(mediaId)
+    setMedia((prev) => {
+      const left = prev.filter((m) => m.id !== mediaId)
+      if (left.some((m) => m.isPrimary)) return left
+      // The server makes the first remaining photo the main one.
+      const first = Math.min(...left.map((m) => m.sortOrder))
+      const next = left.find((m) => m.sortOrder === first)
+      return left.map((m) => ({ ...m, isPrimary: m === next }))
+    })
+    router.refresh()
+    toast.success("Photo deleted")
   }
 
   async function handleSetPrimary(mediaId: string) {
@@ -141,9 +146,9 @@ export function MediaUploader({ productId, existingMedia = [] }: MediaUploaderPr
         prev.map((m) => ({ ...m, isPrimary: m.id === mediaId }))
       )
       router.refresh()
-      toast.success("Primary image updated")
-    } catch {
-      toast.error("Failed to set primary")
+      toast.success("Main photo changed")
+    } catch (error) {
+      toast.error(errorText(error, "Couldn't change the main photo"))
     }
   }
 
@@ -160,7 +165,7 @@ export function MediaUploader({ productId, existingMedia = [] }: MediaUploaderPr
           Drag & drop images or videos, or click to browse
         </p>
         <p className="text-xs text-muted-foreground">
-          Accepts image/* and video/*
+          Photos and videos
         </p>
         <input
           ref={inputRef}
@@ -190,30 +195,37 @@ export function MediaUploader({ productId, existingMedia = [] }: MediaUploaderPr
                     </div>
                   )}
                   {item.isPrimary && (
-                    <Badge className="absolute top-1 left-1 text-[10px]">Primary</Badge>
+                    <Badge className="absolute top-1 left-1 ">Main photo</Badge>
                   )}
                   {/* `focus-within` matters as much as `hover` here: these
                       controls only appeared on mouse-over, so a keyboard user
                       could tab to them and never see what was focused. */}
-                  <div className="absolute inset-0 flex items-center justify-center gap-2 bg-pn-charcoal/50 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                  <div className="absolute inset-0 flex items-center justify-center gap-2 bg-pn-charcoal/50 transition-opacity group-hover:opacity-100 focus-within:opacity-100 max-md:inset-auto max-md:right-1 max-md:bottom-1 max-md:bg-transparent md:opacity-0">
                     {!item.isPrimary && (
                       <Button
                         size="icon"
                         variant="secondary"
+                        className="max-md:size-11"
                         onClick={() => handleSetPrimary(item.id)}
                         aria-label={`Make image ${index + 1} the main one`}
                       >
                         <Star className="size-4" aria-hidden />
                       </Button>
                     )}
-                    <Button
-                      size="icon"
-                      variant="destructive"
-                      onClick={() => handleDelete(item.id)}
-                      aria-label={`Delete image ${index + 1}`}
+                    <ConfirmDialog
+                      trigger={
+                        <Button size="icon" variant="destructive" className="bg-pn-neutral-0 hover:bg-pn-danger-tint max-md:size-11" aria-label={`Delete image ${index + 1}`}>
+                          <X className="size-4" aria-hidden />
+                        </Button>
+                      }
+                      title="Delete this photo?"
+                      confirm="Delete photo"
+                      destructive
+                      onConfirm={() => handleDelete(item.id)}
                     >
-                      <X className="size-4" aria-hidden />
-                    </Button>
+                      It comes off the product page straight away and can&apos;t be brought back.
+                      {item.isPrimary && " It's the main photo, so another one takes its place."}
+                    </ConfirmDialog>
                   </div>
                 </div>
               </CardContent>

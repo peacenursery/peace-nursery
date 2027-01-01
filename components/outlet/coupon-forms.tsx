@@ -220,28 +220,26 @@ export function NewCouponForm({
 
 /** Pause a coupon or switch it back on; `toggle` is the bound server action. */
 export function CouponStatusButton({ toggle, active }: { toggle: () => Promise<unknown>; active: boolean }) {
-  const [pending, startTransition] = useTransition();
   const router = useRouter();
   return (
-    <Button
-      variant="outline"
-      className="h-11 md:h-8"
-      disabled={pending}
-      onClick={() =>
-        startTransition(async () => {
-          try {
-            await toggle();
-            toast.success(active ? "Coupon paused" : "Coupon switched back on");
-            router.refresh();
-          } catch (error) {
-            toast.error(errorText(error, "Could not update"));
-          }
-        })
+    <ConfirmDialog
+      trigger={
+        <Button variant="outline" className="h-11 md:h-8">
+          {active ? "Pause" : "Switch on"}
+        </Button>
       }
+      title={active ? "Pause this coupon?" : "Switch this coupon on?"}
+      confirm={active ? "Pause coupon" : "Switch it on"}
+      onConfirm={async () => {
+        await toggle();
+        toast.success(active ? "Coupon paused" : "Coupon switched back on");
+        router.refresh();
+      }}
     >
-      <ButtonSpinner pending={pending} />
-      {active ? "Pause" : "Switch on"}
-    </Button>
+      {active
+        ? "Customers can't use the code until you switch it back on. Orders already placed keep their discount."
+        : "Customers can use the code straight away."}
+    </ConfirmDialog>
   );
 }
 

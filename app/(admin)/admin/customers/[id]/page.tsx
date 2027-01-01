@@ -98,7 +98,7 @@ export default async function AdminCustomerPage(props: {
             where: mine,
             orderBy: { createdAt: "desc" },
             take: 20,
-            select: { id: true, rating: true, title: true, isApproved: true, createdAt: true, product: { select: { id: true, name: true } } },
+            select: { id: true, rating: true, title: true, isApproved: true, rejectedAt: true, createdAt: true, product: { select: { id: true, name: true } } },
           })
         : none,
       canSeeOrders && on("reviews", "activity")
@@ -410,7 +410,7 @@ export default async function AdminCustomerPage(props: {
                           {r.rating} out of 5{r.title && ` · ${r.title}`} · {formatDate(r.createdAt)}
                         </span>
                       </span>
-                      <StatusPill status={r.isApproved ? "APPROVED" : "PENDING"} label={r.isApproved ? "Published" : "Waiting"} />
+                      <StatusPill status={r.isApproved ? "APPROVED" : r.rejectedAt ? "REJECTED" : "PENDING"} label={r.isApproved ? "Published" : r.rejectedAt ? "Rejected" : "Waiting"} />
                     </li>
                   ))}
                 </ul>

@@ -2,15 +2,17 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { ButtonSpinner } from "@/components/ui/loaders";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { EditSheet } from "@/components/shared/edit-sheet";
 import { setProductCharges, setProductCommission } from "@/lib/actions/products";
 import { Switch } from "@/components/ui/switch";
 import { GATEWAY_FEE_RATE, GST_ON_COMMISSION_RATE, TCS_RATE } from "@/lib/constants";
-import { draftOf, termsOf, type CommissionDraft, type ProductCharges } from "@/lib/commission";
+import { termsOf, type CommissionDraft, type ProductCharges } from "@/lib/commission";
 import { errorText } from "@/lib/user-error";
 
 
@@ -32,7 +34,7 @@ export function CommissionFields({
   idPrefix: string;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3">
       {FIELDS.map((f) => (
         <div key={f.key} className="space-y-1">
           <Label htmlFor={`${idPrefix}-${f.key}`} className="text-xs">
@@ -64,39 +66,53 @@ export function ProductCommissionForm({
   initial: CommissionDraft;
 }) {
   const [draft, setDraft] = useState(initial);
-  const [pending, start] = useTransition();
   const router = useRouter();
 
-  function save(clear = false) {
-    start(async () => {
-      try {
-        await setProductCommission(productId, clear ? null : termsOf(draft));
-        if (clear) setDraft(draftOf(null));
-        toast.success(clear ? "Back on supply price for partners" : "Commission saved. New orders use it.");
-        router.refresh();
-      } catch (error) {
-        toast.error(errorText(error, "Could not save the commission"));
-      }
-    });
-  }
-
   return (
-    <div className="space-y-4 p-5">
+    <div className="space-y-4 px-5 pb-5">
       <p className="text-sm text-muted-foreground">
         {kind === "PLATFORM"
-          ? "Leave empty to pay partner nurseries their supply price for this product. With a commission, they keep the sale and Peace Nursery takes this cut."
+          ? "With no commission set, partner nurseries are paid their supply price for this product. With one, they keep the sale and Peace Nursery takes this cut."
           : "What Peace Nursery keeps when the outlet sells this. Orders already placed keep the terms they were placed under."}
       </p>
-      <CommissionFields value={draft} onChange={setDraft} idPrefix={`commission-${productId}`} />
       <div className="flex flex-wrap gap-2">
-        <Button onClick={() => save()} disabled={pending || draft.percent === ""} aria-busy={pending}>
-          <ButtonSpinner pending={pending} />
-          Save commission
-        </Button>
+        <EditSheet
+          trigger={
+            <Button variant="outline" className="h-11 md:h-9">
+              <Pencil data-icon="inline-start" aria-hidden />
+              {initial.percent === "" ? "Set a commission" : "Edit commission"}
+            </Button>
+          }
+          title="Commission on this product"
+          description="New orders use it. Orders already placed keep the terms they were placed under."
+          dirty={JSON.stringify(draft) !== JSON.stringify(initial)}
+          disabled={draft.percent === ""}
+          reset={() => setDraft(initial)}
+          label="Save commission"
+          save={async () => {
+            await setProductCommission(productId, termsOf(draft));
+            return "Commission saved. New orders use it.";
+          }}
+        >
+          <CommissionFields value={draft} onChange={setDraft} idPrefix={`commission-${productId}`} />
+        </EditSheet>
         {kind === "PLATFORM" && initial.percent !== "" && (
-          <Button variant="outline" onClick={() => save(true)} disabled={pending}>
-            Use supply price instead
-          </Button>
+          <ConfirmDialog
+            trigger={
+              <Button variant="ghost" className="h-11 md:h-9">
+                Use supply price instead
+              </Button>
+            }
+            title="Go back to supply price?"
+            confirm="Use supply price"
+            onConfirm={async () => {
+              await setProductCommission(productId, null);
+              toast.success("Back on supply price for partners");
+              router.refresh();
+            }}
+          >
+            The commission is removed. On new orders, partner nurseries are paid their supply price for this product.
+          </ConfirmDialog>
         )}
       </div>
     </div>

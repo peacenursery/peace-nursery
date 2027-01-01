@@ -25,6 +25,7 @@ import {
   createOutletProduct,
   updateOutletProduct,
 } from "@/lib/actions/outlet";
+import { UnsavedGuard } from "@/components/shared/unsaved-guard";
 import { errorText } from "@/lib/user-error";
 
 type Option = { id: string; name: string };
@@ -82,6 +83,7 @@ export function OutletProductForm({
       images: [],
     }
   );
+  const [saved, setSaved] = useState(content);
   const [variants, setVariants] = useState<NewVariant[]>([BLANK]);
   const [channel, setChannel] = useState<React.ComponentProps<typeof ChannelPicker>["value"]>("BOTH");
   const [commission, setCommission] = useState(String(defaultCommission));
@@ -117,6 +119,7 @@ export function OutletProductForm({
       try {
         if (productId) {
           await updateOutletProduct(slug, productId, content);
+          setSaved(content);
           toast.success("Sent to the catalogue team for review");
           router.refresh();
         } else {
@@ -144,6 +147,7 @@ export function OutletProductForm({
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
     <form onSubmit={submit} className="space-y-6">
+      <UnsavedGuard dirty={!pending && JSON.stringify([content, variants]) !== JSON.stringify([saved, [BLANK]])} />
       <Panel title="Details" bodyClassName="space-y-4 p-5">
         <div className="space-y-2">
           <Label htmlFor="op-name">Name</Label>

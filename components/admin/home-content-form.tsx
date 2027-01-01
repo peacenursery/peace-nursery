@@ -14,6 +14,7 @@ import {
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { UnsavedGuard } from "@/components/shared/unsaved-guard"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -120,13 +121,6 @@ export function HomeContentForm({ initial }: { initial: HomeContent }) {
     }, PREVIEW_DELAY_MS)
     return () => clearTimeout(timer)
   }, [content])
-
-  useEffect(() => {
-    if (!dirty) return
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener("beforeunload", warn)
-    return () => window.removeEventListener("beforeunload", warn)
-  }, [dirty])
 
   // The stage's size, to scale the desktop preview into it.
   useEffect(() => {
@@ -350,6 +344,7 @@ export function HomeContentForm({ initial }: { initial: HomeContent }) {
 
   return (
     <div className="grid h-[calc(100dvh-14rem)] min-h-[560px] gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]">
+      <UnsavedGuard dirty={dirty} />
       {/* Editing column */}
       <aside className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card">
         <div className="min-h-0 flex-1 overflow-y-auto">

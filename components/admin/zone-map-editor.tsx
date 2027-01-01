@@ -10,6 +10,7 @@ import { ButtonSpinner } from "@/components/ui/loaders";
 import { Badge } from "@/components/ui/badge";
 import { saveAreaCoverage } from "@/lib/actions/inventory";
 import "leaflet/dist/leaflet.css";
+import { UnsavedGuard } from "@/components/shared/unsaved-guard";
 import { errorText } from "@/lib/user-error";
 
 const RESOLUTION = 8;
@@ -181,6 +182,7 @@ export function ZoneMapEditor({
 
   return (
     <div className="space-y-3">
+      <UnsavedGuard dirty={dirty} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Badge variant="secondary">{selected.size} cells</Badge>

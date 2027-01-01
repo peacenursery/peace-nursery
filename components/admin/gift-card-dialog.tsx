@@ -16,6 +16,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { issueGiftCard, setGiftCardStatus } from "@/lib/actions/gift-cards";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { errorText } from "@/lib/user-error";
 
 /**
@@ -30,14 +31,14 @@ export function IssueGiftCardDialog() {
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
   const [issued, setIssued] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const value = Number(amount);
+  const valid = Number.isFinite(value) && value > 0;
 
-  function submit() {
-    const value = Number(amount);
-    if (!Number.isFinite(value) || value <= 0) {
-      toast.error("Enter a positive amount");
-      return;
-    }
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
     startTransition(async () => {
       try {
         const card = await issueGiftCard({
@@ -49,7 +50,7 @@ export function IssueGiftCardDialog() {
         toast.success("Gift card issued");
         router.refresh();
       } catch (e) {
-        toast.error(errorText(e, "Could not issue that"));
+        setError(errorText(e, "Couldn't issue the card. Nothing was created."));
       }
     });
   }
@@ -58,9 +59,12 @@ export function IssueGiftCardDialog() {
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (pending) return;
         setOpen(next);
         if (!next) {
           setIssued(null);
+          setAmount("500");
+          setError(null);
           setEmail("");
           setNote("");
         }
@@ -93,16 +97,16 @@ export function IssueGiftCardDialog() {
             </Button>
           </div>
         ) : (
-          <div className="space-y-3">
+          <form onSubmit={submit} className="space-y-3">
             <div className="space-y-1.5">
               <Label htmlFor="gc-amount">Amount (₹)</Label>
               <Input
                 id="gc-amount"
-                type="number"
-                inputMode="numeric"
-                min={1}
+                inputMode="decimal"
+                autoComplete="off"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
+                required
               />
             </div>
             <div className="space-y-1.5">
@@ -124,16 +128,22 @@ export function IssueGiftCardDialog() {
                 placeholder="Diwali hamper, replacement for PN1234…"
               />
             </div>
+            {error && (
+              <p role="alert" className="text-sm font-medium text-destructive">
+                {error}
+              </p>
+            )}
             <Button
+              type="submit"
+              size="lg"
               className="w-full"
-              onClick={submit}
-              disabled={pending}
+              disabled={pending || !valid}
               aria-busy={pending}
             >
               <ButtonSpinner pending={pending} />
-              {pending ? "Issuing…" : "Issue"}
+              {pending ? "Issuing…" : valid ? `Issue ₹${value.toLocaleString("en-IN")} gift card` : "Enter an amount"}
             </Button>
-          </div>
+          </form>
         )}
       </DialogContent>
     </Dialog>
@@ -148,37 +158,28 @@ export function GiftCardRowActions({
   status: string;
 }) {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
-
-  function toggle() {
-    startTransition(async () => {
-      try {
-        await setGiftCardStatus(id, status === "ACTIVE" ? "DISABLED" : "ACTIVE");
-        toast.success(status === "ACTIVE" ? "Card disabled" : "Card re-enabled");
-        router.refresh();
-      } catch (e) {
-        toast.error(errorText(e, "Could not update"));
-      }
-    });
-  }
-
+  const active = status === "ACTIVE";
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={toggle}
-      disabled={pending}
-      aria-busy={pending}
+    <ConfirmDialog
+      trigger={
+        <Button variant="outline" className="h-11 md:h-8">
+          {active ? <Ban data-icon="inline-start" /> : <RotateCcw data-icon="inline-start" />}
+          {active ? "Disable" : "Enable"}
+        </Button>
+      }
+      title={active ? "Disable this gift card?" : "Enable this gift card?"}
+      confirm={active ? "Disable card" : "Enable card"}
+      destructive={active}
+      onConfirm={async () => {
+        await setGiftCardStatus(id, active ? "DISABLED" : "ACTIVE");
+        toast.success(active ? "Card disabled" : "Card enabled");
+        router.refresh();
+      }}
     >
-      <ButtonSpinner pending={pending}>
-        {status === "ACTIVE" ? (
-          <Ban data-icon="inline-start" />
-        ) : (
-          <RotateCcw data-icon="inline-start" />
-        )}
-      </ButtonSpinner>
-      {status === "ACTIVE" ? "Disable" : "Enable"}
-    </Button>
+      {active
+        ? "Nobody can pay with it until you enable it again. Its balance stays."
+        : "Anyone with the code can spend its balance again."}
+    </ConfirmDialog>
   );
 }
 

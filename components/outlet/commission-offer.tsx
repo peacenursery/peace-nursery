@@ -1,18 +1,16 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
+import { useState } from "react";
+import { Pencil } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { ButtonSpinner } from "@/components/ui/loaders";
+import { EditSheet } from "@/components/shared/edit-sheet";
 import { proposeOutletCommission } from "@/lib/actions/outlet";
 import { CommissionPreview } from "@/components/outlet/outlet-product-form";
-import { errorText } from "@/lib/user-error";
 
 /**
- * The agreed commission on an outlet product, and a box to offer another.
+ * The agreed commission on an outlet product, and a panel to offer another.
  * On a live product the offer waits for the catalogue team; until then the
  * agreed rate keeps applying.
  */
@@ -35,25 +33,10 @@ export function CommissionOffer({
   /** First size's price, for the preview. */
   price: number;
 }) {
-  const [value, setValue] = useState(String(pendingOffer ?? offered ?? ""));
-  const [pending, start] = useTransition();
-  const router = useRouter();
-
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    start(async () => {
-      try {
-        await proposeOutletCommission(slug, productId, Number(value));
-        toast.success(agreed ? "Offer sent. The current rate applies until it's approved." : "Offer updated");
-        router.refresh();
-      } catch (error) {
-        toast.error(errorText(error, "Could not send the offer"));
-      }
-    });
-  }
-
+  const start = String(pendingOffer ?? offered ?? "");
+  const [value, setValue] = useState(start);
   return (
-    <form onSubmit={submit} className="space-y-4 p-5">
+    <div className="space-y-4 px-5 pb-5">
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
         <div>
           <dt className="text-muted-foreground">Agreed commission</dt>
@@ -66,24 +49,38 @@ export function CommissionOffer({
           </div>
         )}
       </dl>
-      <div className="flex flex-wrap items-end gap-4">
+      <EditSheet
+        trigger={
+          <Button variant="outline" className="h-11 md:h-9">
+            <Pencil data-icon="inline-start" aria-hidden />
+            {agreed ? "Offer a different rate" : "Change your offer"}
+          </Button>
+        }
+        title={agreed ? "Offer a different rate" : "Change your offer"}
+        description={agreed ? `You keep selling at ${agreed} until the catalogue team approves this.` : "The catalogue team agrees it when they review the product."}
+        dirty={value !== start}
+        disabled={!value || value === start}
+        reset={() => setValue(start)}
+        label={value ? `Offer ${value}%` : "Enter a rate"}
+        save={async () => {
+          await proposeOutletCommission(slug, productId, Number(value));
+          return agreed ? "Offer sent. The current rate applies until it's approved." : "Offer updated";
+        }}
+      >
         <div className="space-y-2">
-          <Label htmlFor="commission-offer">{agreed ? "Offer a different rate (%)" : "Change your offer (%)"}</Label>
+          <Label htmlFor="commission-offer">Commission (%)</Label>
           <Input
             id="commission-offer"
-            className="w-32"
+            className="h-12 text-lg font-semibold tabular-nums"
             inputMode="decimal"
+            autoComplete="off"
             value={value}
             onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, ""))}
             required
           />
         </div>
-        <Button type="submit" variant="outline" disabled={pending || !value} aria-busy={pending}>
-          <ButtonSpinner pending={pending} />
-          {agreed ? "Send offer for review" : "Update offer"}
-        </Button>
         <CommissionPreview percent={value ? Number(value) : NaN} price={price} />
-      </div>
-    </form>
+      </EditSheet>
+    </div>
   );
 }

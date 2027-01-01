@@ -174,7 +174,7 @@ export async function moderateReview(reviewId: string, approved: boolean) {
 
     const review = await prisma.review.update({
       where: { id: idParsed.data },
-      data: { isApproved: approvedParsed.data },
+      data: { isApproved: approvedParsed.data, rejectedAt: approvedParsed.data ? null : new Date() },
     });
     await recordAudit({ action: approvedParsed.data ? "APPROVED" : "HIDDEN", resource: "review", resourceId: review.productId });
 
@@ -190,7 +190,7 @@ export async function getPendingReviews(page = 1, limit = 20) {
   await requirePermission("product", "read");
   const [data, total] = await Promise.all([
     prisma.review.findMany({
-      where: { isApproved: false },
+      where: { isApproved: false, rejectedAt: null },
       include: {
         user: { select: { id: true, name: true, email: true, image: true } },
         product: {
@@ -201,7 +201,7 @@ export async function getPendingReviews(page = 1, limit = 20) {
       skip: (page - 1) * limit,
       take: limit,
     }),
-    prisma.review.count({ where: { isApproved: false } }),
+    prisma.review.count({ where: { isApproved: false, rejectedAt: null } }),
   ]);
 
   return {

@@ -117,7 +117,7 @@ export function Notice({
         {title && <p className="font-semibold">{title}</p>}
         {children && <div className="text-foreground/80">{children}</div>}
       </div>
-      {action && <div className="shrink-0 self-center">{action}</div>}
+      {action && <div className="shrink-0 self-center max-sm:w-full max-sm:pl-8">{action}</div>}
     </div>
   );
 }

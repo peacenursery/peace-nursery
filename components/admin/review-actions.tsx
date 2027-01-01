@@ -1,52 +1,52 @@
 "use client"
 
-import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { moderateReview } from "@/lib/actions/reviews"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { UserError } from "@/lib/user-error"
 import { Check, X } from "lucide-react"
 import { toast } from "sonner"
 
 export function ReviewActions({ reviewId }: { reviewId: string }) {
-  const [loading, setLoading] = useState<"approve" | "reject" | null>(null)
   const router = useRouter()
 
-  async function handle(approved: boolean) {
-    const action = approved ? "approve" : "reject"
-    setLoading(action as "approve" | "reject")
-    try {
-      await moderateReview(reviewId, approved)
-      router.refresh()
-      toast.success(`Review ${approved ? "approved" : "rejected"}`)
-    } catch {
-      toast.error(`Failed to ${action} review`)
-    } finally {
-      setLoading(null)
-    }
+  async function decide(approved: boolean) {
+    const result = await moderateReview(reviewId, approved)
+    if (!result.success) throw new UserError(result.error ?? "Couldn't save that")
+    toast.success(approved ? "Review is on the product page" : "Review kept off the product page")
+    router.refresh()
   }
 
   return (
-    // Words, not two coloured icons. Approving and rejecting a customer's
-    // review are not reversible from this screen, and a bare tick and cross
-    // with no accessible name is a coin flip for anyone using a screen reader.
     <div className="flex items-center gap-2">
-      <Button
-        size="sm"
-        disabled={loading !== null}
-        onClick={() => handle(true)}
+      <ConfirmDialog
+        trigger={
+          <Button className="h-11 md:h-8">
+            <Check data-icon="inline-start" />
+            Approve
+          </Button>
+        }
+        title="Show this review to shoppers?"
+        confirm="Approve review"
+        onConfirm={() => decide(true)}
       >
-        <Check data-icon="inline-start" />
-        {loading === "approve" ? "Approving…" : "Approve"}
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={loading !== null}
-        onClick={() => handle(false)}
+        It appears on the product page and counts towards its star rating.
+      </ConfirmDialog>
+      <ConfirmDialog
+        trigger={
+          <Button variant="outline" className="h-11 md:h-8">
+            <X data-icon="inline-start" />
+            Reject
+          </Button>
+        }
+        title="Reject this review?"
+        confirm="Reject review"
+        destructive
+        onConfirm={() => decide(false)}
       >
-        <X data-icon="inline-start" />
-        {loading === "reject" ? "Rejecting…" : "Reject"}
-      </Button>
+        Shoppers won&apos;t see it, and it won&apos;t count towards the star rating.
+      </ConfirmDialog>
     </div>
   )
 }

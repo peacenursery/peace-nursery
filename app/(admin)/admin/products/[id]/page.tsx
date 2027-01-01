@@ -19,6 +19,9 @@ import { FilterTabs } from "@/components/admin/admin-pagination";
 import { AdminSales } from "@/components/shared/sales-insights";
 import { can } from "@/lib/auth-guard";
 
+/** The form doesn't use these, and a Prisma Decimal can't cross into the browser. */
+const NO_DECIMALS = { commissionPercent: null, commissionFlat: null, commissionMin: null, commissionMax: null, proposedCommissionPercent: null }
+
 export default async function EditProductPage(
   props: PageProps<"/admin/products/[id]">
 ) {
@@ -109,6 +112,7 @@ export default async function EditProductPage(
         // and a category's commissionRate are Prisma Decimals.
         initialData={{
           ...product,
+          ...NO_DECIMALS,
           variants: product.variants.map((v) => ({
             id: v.id,
             name: v.name,

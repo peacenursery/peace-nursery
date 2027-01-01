@@ -110,7 +110,7 @@ export async function setGiftCardStatus(id: string, status: "ACTIVE" | "DISABLED
   const cardId = parseOrThrow(idSchema, id);
   const nextStatus = parseOrThrow(giftCardStatusSchema, status);
 
-  const card = await prisma.giftCard.update({
+  await prisma.giftCard.update({
     where: { id: cardId },
     data: { status: nextStatus },
   });
@@ -123,7 +123,6 @@ export async function setGiftCardStatus(id: string, status: "ACTIVE" | "DISABLED
   });
 
   invalidateGiftCards();
-  return card;
 }
 
 /**

@@ -15,6 +15,7 @@ import { MEDIA_FOLDERS } from "@/lib/constants";
 import { hourLabel } from "@/lib/datetime";
 import { ScaledPreview } from "@/components/admin/scaled-preview";
 import { StoreHeader } from "@/components/customer/store-header";
+import { UnsavedGuard } from "@/components/shared/unsaved-guard";
 import { errorText } from "@/lib/user-error";
 
 type Profile = {
@@ -43,6 +44,7 @@ export function OutletProfileForm({
   place: { city: string; state: string; own: boolean };
 }) {
   const [p, setP] = useState(initial);
+  const [saved, setSaved] = useState(initial);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
   const set = <K extends keyof Profile>(k: K, v: Profile[K]) => setP((s) => ({ ...s, [k]: v }));
@@ -52,6 +54,7 @@ export function OutletProfileForm({
     startTransition(async () => {
       try {
         await updateOutletProfile(slug, p);
+        setSaved(p);
         toast.success("Store profile saved");
         router.refresh();
       } catch (error) {
@@ -74,6 +77,7 @@ export function OutletProfileForm({
 
   return (
     <form onSubmit={submit} className="space-y-6">
+      <UnsavedGuard dirty={JSON.stringify(p) !== JSON.stringify(saved)} />
       {/* The top of the store page, as it will look with these details. */}
       <Panel title="Your store page" description="How the top of your store page looks to shoppers, as you edit." bodyClassName="p-5">
         <ScaledPreview width={1100}>

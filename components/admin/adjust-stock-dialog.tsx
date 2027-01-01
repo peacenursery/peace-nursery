@@ -1,22 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
-import {
-  Dialog,
-  DialogTrigger,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { useState } from "react";
+import { ChoiceGroup } from "@/components/customer/choice-group";
 import { Button } from "@/components/ui/button";
-import { ButtonSpinner } from "@/components/ui/loaders";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { adjustInventory } from "@/lib/actions/inventory";
-import { errorText } from "@/lib/user-error";
+import { EditSheet } from "@/components/shared/edit-sheet";
+import { UserError } from "@/lib/user-error";
 
 export function AdjustStockDialog({
   variantId,
@@ -29,85 +20,77 @@ export function AdjustStockDialog({
   available: number;
   label: string;
 }) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [delta, setDelta] = useState("");
+  const [way, setWay] = useState("add");
+  const [count, setCount] = useState("");
   const [reason, setReason] = useState("");
-  const [pending, startTransition] = useTransition();
-
-  function submit() {
-    const adjustment = Number(delta);
-    if (!Number.isInteger(adjustment) || adjustment === 0) {
-      toast.error("Enter a non-zero whole number");
-      return;
-    }
-    // A convenience pre-check only. `available` is whatever the page rendered
-    // with, so it can be stale — the authority is adjustInventory's own
-    // below-zero throw on the server, surfaced in the catch below. Never
-    // treat this branch as the thing that protects stock integrity.
-    if (available + adjustment < 0) {
-      toast.error(`Cannot reduce below zero — only ${available} available`);
-      return;
-    }
-
-    startTransition(async () => {
-      try {
-        await adjustInventory(variantId, outletId, adjustment, reason);
-        toast.success(`Stock adjusted by ${adjustment > 0 ? "+" : ""}${adjustment}`);
-        setOpen(false);
-        setDelta("");
-        setReason("");
-        // Pull fresh counts so a second adjustment on the same row is checked
-        // against the new number rather than the one this dialog opened with.
-        router.refresh();
-      } catch (error) {
-        toast.error(errorText(error, "Adjustment failed"));
-      }
-    });
-  }
+  const n = Number(count) || 0;
+  const after = available + (way === "add" ? n : -n);
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button variant="outline" size="sm">Adjust</Button>} />
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Adjust stock</DialogTitle>
-          <DialogDescription>
-            {label} — {available} available
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="delta">Adjustment</Label>
-            <Input
-              id="delta"
-              inputMode="numeric"
-              placeholder="e.g. 10 to add, -3 to remove"
-              value={delta}
-              onChange={(e) => setDelta(e.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="reason">Reason</Label>
-            <Input
-              id="reason"
-              placeholder="Restock, damage, recount…"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={submit} disabled={pending} aria-busy={pending}>
-              <ButtonSpinner pending={pending} />
-              {pending ? "Saving…" : "Apply"}
-            </Button>
-          </div>
+    <EditSheet
+      trigger={
+        <Button variant="outline" className="h-11 md:h-8" aria-label={`Adjust stock of ${label}`}>
+          Adjust
+        </Button>
+      }
+      title="Adjust stock"
+      description={label}
+      dirty={!!(count || reason)}
+      disabled={n === 0}
+      reset={() => {
+        setWay("add");
+        setCount("");
+        setReason("");
+      }}
+      label={n === 0 ? "Enter how many" : way === "add" ? `Add ${n}` : `Take off ${n}`}
+      save={async () => {
+        // The server checks this again against the live count.
+        if (after < 0) throw new UserError(`Only ${available} free to sell, so you can't take off ${n}`);
+        await adjustInventory(variantId, outletId, way === "add" ? n : -n, reason);
+        return `${n} ${way === "add" ? "added" : "taken off"}. Now ${after} free to sell.`;
+      }}
+    >
+      <ChoiceGroup
+        label="What happened?"
+        value={way}
+        onChange={setWay}
+        options={[
+          { value: "add", label: "Stock came in" },
+          { value: "take", label: "Stock went out" },
+        ]}
+      />
+      <div className="space-y-2">
+        <Label htmlFor={`adjust-${variantId}-${outletId}`}>How many</Label>
+        <Input
+          id={`adjust-${variantId}-${outletId}`}
+          className="h-12 text-lg font-semibold tabular-nums"
+          inputMode="numeric"
+          autoComplete="off"
+          value={count}
+          onChange={(e) => setCount(e.target.value.replace(/\D/g, ""))}
+          required
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={`adjust-why-${variantId}-${outletId}`}>Why</Label>
+        <Input
+          id={`adjust-why-${variantId}-${outletId}`}
+          className="h-12"
+          placeholder="Restock, damage, recount…"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </div>
+      <dl className="space-y-2 rounded-2xl bg-pn-sage-50 p-4 text-sm tabular-nums" aria-live="polite">
+        <div className="flex justify-between">
+          <dt className="text-pn-neutral-650">Free to sell now</dt>
+          <dd>{available}</dd>
         </div>
-      </DialogContent>
-    </Dialog>
+        <div className="flex justify-between border-t border-pn-neutral-300 pt-2 text-base font-semibold">
+          <dt>After this</dt>
+          <dd>{n === 0 ? "—" : after}</dd>
+        </div>
+      </dl>
+    </EditSheet>
   );
 }

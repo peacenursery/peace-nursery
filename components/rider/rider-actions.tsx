@@ -10,6 +10,7 @@ import { ButtonSpinner } from "@/components/ui/loaders";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChoiceGroup } from "@/components/customer/choice-group";
 import { ImageUpload } from "@/components/customer/image-upload";
+import { EditSheet } from "@/components/shared/edit-sheet";
 import {
   checkCodOnlinePaid,
   completeRiderDelivery,
@@ -56,7 +57,6 @@ export function RiderActions({
   codDue: number;
   codLinkUrl: string | null;
 }) {
-  const [mode, setMode] = useState<"otp" | "photo" | "fail">("otp");
   const [otp, setOtp] = useState("");
   const [photo, setPhoto] = useState<string[]>([]);
   const [proofReason, setProofReason] = useState<string>(DELIVERY_PROOF_REASONS[0]);
@@ -90,41 +90,17 @@ export function RiderActions({
   }
   if (status !== "OUT_FOR_DELIVERY") return null;
 
-  if (mode === "fail") {
-    return (
-      <div className="space-y-2">
-        <ReasonSelect label="Why" reasons={DELIVERY_FAIL_REASONS} value={failReason} onChange={setFailReason} />
-        <div className="flex gap-2">
-          <Button
-            variant="destructive"
-            className="h-14 flex-1 text-base"
-            disabled={pending}
-            onClick={() => run(() => failRiderDelivery(deliveryId, { reason: failReason }), "Reported. Take it back to the nursery.")}
-          >
-            <ButtonSpinner pending={pending} />
-            Couldn&apos;t deliver
-          </Button>
-          <Button variant="ghost" className="h-14 px-5 text-base" onClick={() => setMode("otp")}>
-            Back
-          </Button>
-        </div>
-      </div>
-    );
-  }
+  // Online: the server re-checks with Cashfree anyway; this just stops a tap
+  // before the money shows up.
+  const unpaid = codDue > 0 && cod === "UPI" && !paidOnline;
+  const doneLabel = codDue > 0 ? (cod === "CASH" ? "Cash collected, delivered" : "Paid online, delivered") : "Delivered";
 
   return (
     <form
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
-        run(
-          () =>
-            completeRiderDelivery(deliveryId, {
-              ...(mode === "otp" ? { otp } : { proofPhoto: photo[0], proofReason }),
-              ...(codDue > 0 ? { cod } : {}),
-            }),
-          "Delivered"
-        );
+        run(() => completeRiderDelivery(deliveryId, { otp, ...(codDue > 0 ? { cod } : {}) }), "Delivered");
       }}
     >
       {codDue > 0 && (
@@ -146,62 +122,104 @@ export function RiderActions({
         </div>
       )}
 
-      {mode === "otp" ? (
-        <div className="space-y-2">
-          {/* Right above the box it's about (it used to sit above the payment choice). */}
-          <label htmlFor={otpId} className="flex gap-2 text-sm text-muted-foreground">
-            <KeyRound className="mt-0.5 size-4 shrink-0" aria-hidden />
-            Ask for their 4-digit delivery OTP. It came on WhatsApp with their order, and it&apos;s on their order page.
-          </label>
-          <Input
-            id={otpId}
-            placeholder="OTP from the customer"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="\d{4}"
-            maxLength={4}
-            className="h-14 bg-pn-neutral-0 text-center text-2xl tracking-[0.5em] placeholder:text-base placeholder:tracking-normal md:h-14 md:text-2xl md:[body:has(.pn-admin)_&]:h-14"
-            value={otp}
-            onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-            required
-          />
-          <button
-            type="button"
-            disabled={pending}
-            className="min-h-11 px-1 text-sm font-medium text-primary underline underline-offset-4 disabled:opacity-50"
-            onClick={() => run(() => resendRiderDeliveryCode(deliveryId), "Code sent to their WhatsApp")}
-          >
-            They can&apos;t find it? Resend the code
-          </button>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          <ImageUpload folder={MEDIA_FOLDERS.PROOFS} value={photo} onChange={setPhoto} max={1} label="Photo at the door" />
-          <ReasonSelect label="Why no OTP" reasons={DELIVERY_PROOF_REASONS} value={proofReason} onChange={setProofReason} />
-        </div>
-      )}
+      <div className="space-y-2">
+        {/* Right above the box it's about (it used to sit above the payment choice). */}
+        <label htmlFor={otpId} className="flex gap-2 text-sm text-muted-foreground">
+          <KeyRound className="mt-0.5 size-4 shrink-0" aria-hidden />
+          Ask for their 4-digit delivery OTP. It came on WhatsApp with their order, and it&apos;s on their order page.
+        </label>
+        <Input
+          id={otpId}
+          placeholder="OTP from the customer"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="\d{4}"
+          maxLength={4}
+          className="h-14 bg-pn-neutral-0 text-center text-2xl tracking-[0.5em] placeholder:text-base placeholder:tracking-normal md:h-14 md:text-2xl md:[body:has(.pn-admin)_&]:h-14"
+          value={otp}
+          onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+          required
+        />
+        <button
+          type="button"
+          disabled={pending}
+          className="min-h-11 px-1 text-sm font-medium text-primary underline underline-offset-4 disabled:opacity-50"
+          onClick={() => run(() => resendRiderDeliveryCode(deliveryId), "Code sent to their WhatsApp")}
+        >
+          They can&apos;t find it? Resend the code
+        </button>
+      </div>
 
       <Button
         type="submit"
         className={PRIMARY}
-        disabled={
-          pending ||
-          (mode === "otp" ? otp.length !== 4 : photo.length === 0) ||
-          // Online: the server re-checks with Cashfree anyway; this just
-          // stops a tap before the money shows up.
-          (codDue > 0 && cod === "UPI" && !paidOnline)
-        }
+        disabled={pending || otp.length !== 4 || unpaid}
       >
         <ButtonSpinner pending={pending} />
-        {codDue > 0 ? (cod === "CASH" ? "Cash collected, delivered" : "Paid online, delivered") : "Delivered"}
+        {doneLabel}
       </Button>
       <div className="flex justify-between text-sm">
-        <button type="button" className="min-h-11 px-1 font-medium text-primary underline underline-offset-4" onClick={() => setMode(mode === "otp" ? "photo" : "otp")}>
-          {mode === "otp" ? "Can't get the OTP?" : "Use the OTP instead"}
-        </button>
-        <button type="button" className="min-h-11 px-1 text-muted-foreground underline underline-offset-4" onClick={() => setMode("fail")}>
-          Couldn&apos;t deliver
-        </button>
+        <EditSheet
+          trigger={
+            <button type="button" className="min-h-11 px-1 font-medium text-primary underline underline-offset-4">
+              Can&apos;t get the OTP?
+            </button>
+          }
+          title="Deliver with a photo instead"
+          description="Take a photo of the order at the door. It's kept as proof."
+          dirty={photo.length > 0}
+          disabled={photo.length === 0 || unpaid}
+          reset={() => {
+            setPhoto([]);
+            setProofReason(DELIVERY_PROOF_REASONS[0]);
+          }}
+          label={photo.length === 0 ? "Add the photo first" : unpaid ? "Waiting for the online payment" : doneLabel}
+          save={async () => {
+            await completeRiderDelivery(deliveryId, { proofPhoto: photo[0], proofReason, ...(codDue > 0 ? { cod } : {}) });
+            return "Delivered";
+          }}
+        >
+          <ImageUpload folder={MEDIA_FOLDERS.PROOFS} value={photo} onChange={setPhoto} max={1} label="Photo at the door" />
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Why no OTP?</p>
+            <ReasonSelect label="Why no OTP" reasons={DELIVERY_PROOF_REASONS} value={proofReason} onChange={setProofReason} />
+          </div>
+          {codDue > 0 && (
+            <p className="rounded-xl bg-pn-sage-100 px-4 py-3 text-sm">
+              {cod === "CASH" ? (
+                <>
+                  Collect <strong>{rupees(codDue)}</strong> in cash before you leave.
+                </>
+              ) : (
+                <>
+                  {rupees(codDue)} {paidOnline ? "is paid online." : "has to come in online first. Close this to show the QR code."}
+                </>
+              )}
+            </p>
+          )}
+        </EditSheet>
+        <EditSheet
+          trigger={
+            <button type="button" className="min-h-11 px-1 text-muted-foreground underline underline-offset-4">
+              Couldn&apos;t deliver
+            </button>
+          }
+          title="Couldn't deliver?"
+          description="Take the order back to the nursery. They decide whether to send it again."
+          dirty={false}
+          reset={() => setFailReason(DELIVERY_FAIL_REASONS[0])}
+          label="Report: couldn't deliver"
+          destructive
+          save={async () => {
+            await failRiderDelivery(deliveryId, { reason: failReason });
+            return "Reported. Take it back to the nursery.";
+          }}
+        >
+          <div className="space-y-2">
+            <p className="text-sm font-medium">What happened?</p>
+            <ReasonSelect label="What happened" reasons={DELIVERY_FAIL_REASONS} value={failReason} onChange={setFailReason} />
+          </div>
+        </EditSheet>
       </div>
     </form>
   );

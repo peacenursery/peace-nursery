@@ -2,7 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Pencil } from "lucide-react";
 import { toast } from "sonner";
+import { EditSheet } from "@/components/shared/edit-sheet";
 import { useCloseDialog } from "@/components/shared/action-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -93,41 +95,54 @@ export function AreaRequestForm({
 }
 
 /** The outlet's own local delivery fee and free-delivery threshold. */
-export function DeliveryFeesForm({ slug, fee, freeAbove }: { slug: string; fee: number | null; freeAbove: number | null }) {
-  const [feeValue, setFee] = useState(fee?.toString() ?? "");
-  const [free, setFree] = useState(freeAbove?.toString() ?? "");
-  const [pending, startTransition] = useTransition();
-  const router = useRouter();
-
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    startTransition(async () => {
-      try {
-        await setDeliveryFees(slug, { fee: Number(feeValue || 0), freeAbove: free ? Number(free) : null });
-        toast.success("Delivery fees saved");
-        router.refresh();
-      } catch (error) {
-        toast.error(errorText(error, "Could not save the fees"));
-      }
-    });
-  }
-
+export function DeliveryFees({ slug, fee, freeAbove }: { slug: string; fee: number | null; freeAbove: number | null }) {
+  const [feeValue, setFee] = useState("");
+  const [free, setFree] = useState("");
+  const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+  const start = { fee: fee?.toString() ?? "", free: freeAbove?.toString() ?? "" };
   return (
-    // Fields size the column, not their labels, so the button sits right after them.
-    <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-      <div className="w-full space-y-2 sm:w-36">
-        <Label htmlFor="fee">Delivery fee (₹)</Label>
-        <Input id="fee" inputMode="decimal" value={feeValue} onChange={(e) => setFee(e.target.value)} required />
-      </div>
-      <div className="w-full space-y-2 sm:w-44">
-        <Label htmlFor="free">Free delivery above (₹)</Label>
-        <Input id="free" inputMode="decimal" placeholder="Never" value={free} onChange={(e) => setFree(e.target.value)} />
-      </div>
-      <Button type="submit" className="h-11 md:h-8" disabled={pending} aria-busy={pending}>
-        <ButtonSpinner pending={pending} />
-        Save fees
-      </Button>
-    </form>
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <dl className="flex flex-wrap gap-x-10 gap-y-3 text-sm">
+        <div>
+          <dt className="text-pn-neutral-650">Delivery fee</dt>
+          <dd className="text-base font-semibold tabular-nums">{fee === null ? "Not set" : fee === 0 ? "Free" : inr(fee)}</dd>
+        </div>
+        <div>
+          <dt className="text-pn-neutral-650">Free delivery above</dt>
+          <dd className="text-base font-semibold tabular-nums">{freeAbove === null ? "Never" : inr(freeAbove)}</dd>
+        </div>
+      </dl>
+      <EditSheet
+        trigger={
+          <Button variant="outline" className="h-11 md:h-9">
+            <Pencil data-icon="inline-start" aria-hidden />
+            Edit fees
+          </Button>
+        }
+        title="Delivery fees"
+        description="New orders pay these straight away."
+        dirty={feeValue !== start.fee || free !== start.free}
+        reset={() => {
+          setFee(start.fee);
+          setFree(start.free);
+        }}
+        label="Save fees"
+        save={async () => {
+          await setDeliveryFees(slug, { fee: Number(feeValue || 0), freeAbove: free ? Number(free) : null });
+          return "Delivery fees saved";
+        }}
+      >
+        <div className="space-y-2">
+          <Label htmlFor="fee">Delivery fee (₹)</Label>
+          <Input id="fee" className="h-12" inputMode="decimal" autoComplete="off" value={feeValue} onChange={(e) => setFee(e.target.value.replace(/[^\d.]/g, ""))} required />
+          <p className="text-sm text-pn-neutral-650">0 delivers every order free.</p>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="free">Free delivery above (₹)</Label>
+          <Input id="free" className="h-12" inputMode="decimal" autoComplete="off" placeholder="Never" value={free} onChange={(e) => setFree(e.target.value.replace(/[^\d.]/g, ""))} />
+        </div>
+      </EditSheet>
+    </div>
   );
 }
 

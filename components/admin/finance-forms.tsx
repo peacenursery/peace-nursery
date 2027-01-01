@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ButtonSpinner } from "@/components/ui/loaders";
 import { SideSheet } from "@/components/shared/side-sheet";
+import { EditSheet } from "@/components/shared/edit-sheet";
 import { Textarea } from "@/components/ui/textarea";
 import {
   adjustOutletBalance,
@@ -199,40 +200,51 @@ const FormError = ({ children }: { children: React.ReactNode }) => (
   </p>
 );
 
-/** Commission percent on outlet products in one platform category; blank is the default. */
-export function CommissionInput({
+/** Edit the commission percent on outlet products in one platform category; empty is the default. */
+export function CategoryCommissionSheet({
   categoryId,
+  name,
   percent,
   fallback,
 }: {
   categoryId: string;
+  name: string;
   percent: number | null;
   fallback: number;
 }) {
-  const [value, setValue] = useState(percent === null ? "" : String(percent));
-  const { pending, save } = useSave();
-  const next = value.trim() === "" ? null : Number(value);
+  const start = percent === null ? "" : String(percent);
+  const [value, setValue] = useState(start);
   return (
-    <form
-      className="flex items-center gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save(() => setCategoryCommission({ categoryId, percent: next }), "Commission saved");
+    <EditSheet
+      trigger={
+        <Button variant="outline" className="h-11 md:h-8" aria-label={`Edit commission for ${name}`}>
+          Edit
+        </Button>
+      }
+      title={`Commission: ${name}`}
+      description={`Leave it empty to use ${fallback}%. Orders already placed keep their terms.`}
+      dirty={value !== start}
+      disabled={value === start}
+      reset={() => setValue(start)}
+      label={value ? `Save ${value}%` : `Use ${fallback}%`}
+      save={async () => {
+        await setCategoryCommission({ categoryId, percent: value === "" ? null : Number(value) });
+        return `${name}: commission saved`;
       }}
     >
-      <Input
-        aria-label="Commission percent"
-        placeholder={`${fallback} (default)`}
-        inputMode="decimal"
-        className="h-8 w-28"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-      />
-      <Button type="submit" variant="outline" disabled={pending || next === percent || Number.isNaN(next)}>
-        <ButtonSpinner pending={pending} />
-        Save
-      </Button>
-    </form>
+      <div className="space-y-2">
+        <Label htmlFor={`cat-rate-${categoryId}`}>Commission (%)</Label>
+        <Input
+          id={`cat-rate-${categoryId}`}
+          className="h-12 text-lg font-semibold tabular-nums"
+          placeholder={String(fallback)}
+          inputMode="decimal"
+          autoComplete="off"
+          value={value}
+          onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, ""))}
+        />
+      </div>
+    </EditSheet>
   );
 }
 

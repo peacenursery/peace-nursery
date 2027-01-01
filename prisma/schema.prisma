@@ -1645,6 +1645,8 @@ model Review {
   images     String[] // Storage keys (private bucket), signed on read — not URLs
   isVerified Boolean  @default(false)
   isApproved Boolean  @default(false)
+  /// Turned down by a moderator: not shown, and no longer waiting.
+  rejectedAt DateTime?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

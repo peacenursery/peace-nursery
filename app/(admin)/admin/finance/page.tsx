@@ -21,7 +21,7 @@ import { EmptyRow, PageHeader, Panel, StatTile } from "@/components/admin/page-h
 import { StatusPill } from "@/components/shared/status-pill";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { AdjustForm, CommissionInput, WithdrawalSheet } from "@/components/admin/finance-forms";
+import { AdjustForm, CategoryCommissionSheet, WithdrawalSheet } from "@/components/admin/finance-forms";
 
 // Paise in, rupees out: two decimals only when there are any.
 const rupees = (paise: number) =>
@@ -384,15 +384,19 @@ export default async function FinancePage(props: PageProps<"/admin/finance">) {
             ]).map((c) => (
               <li key={c.id} className="flex items-center justify-between gap-3 px-5 py-2">
                 <span className={c.depth ? "pl-5 text-muted-foreground" : "font-medium"}>{c.name}</span>
-                {canEdit ? (
-                  <CommissionInput
-                    categoryId={c.id}
-                    percent={c.commissionRate === null ? null : Number(c.commissionRate)}
-                    fallback={c.inherited}
-                  />
-                ) : (
-                  <span>{c.commissionRate === null ? `${c.inherited}%` : `${Number(c.commissionRate)}%`}</span>
-                )}
+                <span className="flex items-center gap-4">
+                  <span className="tabular-nums">
+                    {c.commissionRate === null ? <span className="text-pn-neutral-650">{c.inherited}% (default)</span> : `${Number(c.commissionRate)}%`}
+                  </span>
+                  {canEdit && (
+                    <CategoryCommissionSheet
+                      categoryId={c.id}
+                      name={c.name}
+                      percent={c.commissionRate === null ? null : Number(c.commissionRate)}
+                      fallback={c.inherited}
+                    />
+                  )}
+                </span>
               </li>
             ))}
           </ul>

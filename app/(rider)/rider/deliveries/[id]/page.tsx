@@ -144,7 +144,7 @@ export default async function RiderDeliveryPage(props: { params: Promise<{ id: s
           )}
 
           {/* Money first: it's the one thing that can't be fixed afterwards. */}
-          {open && (
+          {open && d.status !== "DELIVERY_FAILED" && (
             <div className={cn(sheet, "flex flex-wrap items-center justify-between gap-3 p-4")}>
               <div>
                 <p className="font-semibold">{cod > 0 ? `Collect ${rupees(cod)} at the door` : "Don’t collect any money"}</p>
@@ -239,10 +239,10 @@ export default async function RiderDeliveryPage(props: { params: Promise<{ id: s
             </section>
           )}
 
-          {open && !packing && (
+          {(d.status === "READY" || d.status === "OUT_FOR_DELIVERY") && (
             <section className={cn(sheet, "space-y-3 p-4")} aria-labelledby="step-title">
               <h2 id="step-title" className="flex flex-wrap items-center gap-2 text-base font-semibold">
-                {d.status === "OUT_FOR_DELIVERY" ? "Delivery OTP" : d.status === "READY" ? "Pick up" : "Next step"}
+                {d.status === "OUT_FOR_DELIVERY" ? "Delivery OTP" : "Pick up"}
                 {d.status === "OUT_FOR_DELIVERY" && d.otpTries > 0 && (
                   <span className="ml-auto text-xs font-normal text-pn-warning-ink">
                     {Math.max(0, DELIVERY_OTP_MAX_TRIES - d.otpTries)} of {DELIVERY_OTP_MAX_TRIES} tries left
@@ -304,7 +304,7 @@ export default async function RiderDeliveryPage(props: { params: Promise<{ id: s
                   <dd className="tabular-nums">{rupees(paise(p.amount))}</dd>
                 </div>
               ))}
-              {open && (
+              {open && d.status !== "DELIVERY_FAILED" && (
                 <div className="flex justify-between gap-3 px-4 py-2.5">
                   <dt className="font-medium">To collect at the door</dt>
                   <dd className={cn("font-semibold tabular-nums", cod > 0 && "text-pn-warning-ink")}>{cod > 0 ? rupees(cod) : "Nothing"}</dd>

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useForm, useFieldArray, Controller } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -11,7 +12,10 @@ import { EmptyRow, Notice, Panel } from "@/components/admin/page-header"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
+import { UnsavedGuard } from "@/components/shared/unsaved-guard"
+import { errorText } from "@/lib/user-error"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Select,
@@ -90,9 +94,9 @@ const productSchema = z.object({
   categoryIds: z.array(z.string()),
   variants: z.array(
     z.object({
-      name: z.string().min(1, "Variant name required"),
-      sku: z.string().min(1, "SKU required"),
-      price: z.string().min(1, "Price required"),
+      name: z.string().min(1, "Name this size"),
+      sku: z.string().min(1, "Enter a SKU"),
+      price: z.string().refine((v) => Number(v) > 0, "Enter a price"),
       comparePrice: z.string().optional(),
       shopPrice: z.string().optional(),
     })
@@ -165,6 +169,8 @@ export function ProductForm({
 }: ProductFormProps) {
   const router = useRouter()
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [tab, setTab] = useState("general")
+  const [error, setError] = useState<string | null>(null)
 
   const {
     register,
@@ -172,7 +178,7 @@ export function ProductForm({
     handleSubmit,
     watch,
     setValue,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<ProductFormValues>({
     resolver: zodResolver(productSchema),
     defaultValues: {
@@ -231,6 +237,7 @@ export function ProductForm({
 
   async function onSubmit(values: ProductFormValues) {
     setIsSubmitting(true)
+    setError(null)
     try {
       const { variants, categoryIds, ...productData } = values
 
@@ -251,11 +258,6 @@ export function ProductForm({
       const cleanData = {
         ...productData,
         productTypeId: productData.productTypeId || undefined,
-        description: productData.description || undefined,
-        shortDescription: productData.shortDescription || undefined,
-        careGuide: productData.careGuide || undefined,
-        seoTitle: productData.seoTitle || undefined,
-        seoDescription: productData.seoDescription || undefined,
         wateringIntervalDays: Number.isFinite(days) && days > 0 ? days : null,
         lightNeed: orNull(productData.lightNeed),
         waterNeed: orNull(productData.waterNeed),
@@ -273,39 +275,39 @@ export function ProductForm({
             answer: faq.answer.trim(),
           }))
           .filter((faq) => faq.question && faq.answer),
-        categoryIds: categoryIds.length > 0 ? categoryIds : undefined,
+        categoryIds,
       }
 
-      if (initialData) {
-        await updateProduct(initialData.id, cleanData)
+      const saved = initialData ?? (await createProduct(cleanData))
+      if (initialData) await updateProduct(initialData.id, cleanData)
+      try {
         for (const v of variants) {
           await createVariant({
-            productId: initialData.id,
+            productId: saved.id,
             name: v.name,
             sku: v.sku,
             price: parseFloat(v.price),
             comparePrice: v.comparePrice ? parseFloat(v.comparePrice) : undefined,
             shopPrice: v.shopPrice ? parseFloat(v.shopPrice) : undefined,
           })
+          // Saved: off the list, so trying again doesn't add it twice.
+          removeVariant(0)
         }
-        toast.success("Product updated")
-      } else {
-        const product = await createProduct(cleanData)
-        for (const v of variants) {
-          await createVariant({
-            productId: product.id,
-            name: v.name,
-            sku: v.sku,
-            price: parseFloat(v.price),
-            comparePrice: v.comparePrice ? parseFloat(v.comparePrice) : undefined,
-            shopPrice: v.shopPrice ? parseFloat(v.shopPrice) : undefined,
-          })
-        }
-        toast.success("Product created")
+      } catch (e) {
+        setTab("variants")
+        const why = errorText(e, "a size couldn't be added")
+        // The product exists now: carry on there instead of creating it again.
+        if (!initialData) {
+          toast.error(`The product is created, but ${why}. Add the size here.`)
+          router.replace(`/admin/products/${saved.id}`)
+        } else setError(`The details are saved, but this size isn't: ${why}`)
+        return
       }
+      toast.success(initialData ? "Product saved" : "Product created")
       router.push("/admin/products")
-    } catch {
-      toast.error("Failed to save product")
+      router.refresh()
+    } catch (e) {
+      setError(errorText(e, "Couldn't save the product. Nothing was changed."))
     } finally {
       setIsSubmitting(false)
     }
@@ -314,9 +316,19 @@ export function ProductForm({
   const v = watch()
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
-      <Tabs defaultValue="general">
+    <form
+      onSubmit={handleSubmit(onSubmit, (wrong) => {
+        // Go to the tab the problem is on: it may not be the one showing.
+        setTab(wrong.name || wrong.slug ? "general" : "variants")
+        setError("Some details are missing or wrong. They're marked above.")
+        // The form focuses the field itself; this brings it into view once its tab is drawn.
+        setTimeout(() => document.querySelector<HTMLElement>('form [aria-invalid="true"]')?.scrollIntoView({ block: "center" }), 100)
+      })}
+      className="space-y-6"
+    >
+      <UnsavedGuard dirty={isDirty && !isSubmitting} />
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
+      <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
         <TabsList>
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="variants">Variants</TabsTrigger>
@@ -336,7 +348,7 @@ export function ProductForm({
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="name">Name</Label>
-                <Input id="name" {...register("name")} />
+                <Input id="name" aria-invalid={!!errors.name} {...register("name")} />
                 {errors.name && (
                   <p className="text-sm text-destructive">
                     {errors.name.message}
@@ -345,7 +357,7 @@ export function ProductForm({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="slug">Slug</Label>
-                <Input id="slug" {...register("slug")} />
+                <Input id="slug" aria-invalid={!!errors.slug} {...register("slug")} />
                 {errors.slug && (
                   <p className="text-sm text-destructive">
                     {errors.slug.message}
@@ -649,7 +661,7 @@ export function ProductForm({
               <Checkbox
                 checked={watch("isFeatured")}
                 onCheckedChange={(checked: boolean) =>
-                  setValue("isFeatured", checked)
+                  setValue("isFeatured", checked, { shouldDirty: true })
                 }
               />
               Featured
@@ -660,7 +672,7 @@ export function ProductForm({
         <TabsContent value="variants" className="space-y-6 pt-4">
           {!initialData && (
             <Panel bodyClassName="p-5">
-              <ChannelPicker value={channel} onChange={(c) => setValue("sellChannel", c)} />
+              <ChannelPicker value={channel} onChange={(c) => setValue("sellChannel", c, { shouldDirty: true })} />
             </Panel>
           )}
 
@@ -708,14 +720,18 @@ export function ProductForm({
                             aria-label={`Variant ${index + 1} name`}
                             {...register(`variants.${index}.name`)}
                             placeholder="Default"
+                            aria-invalid={!!errors.variants?.[index]?.name}
                           />
+                          <RowError>{errors.variants?.[index]?.name?.message}</RowError>
                         </TableCell>
                         <TableCell>
                           <Input
                             aria-label={`Variant ${index + 1} SKU`}
                             {...register(`variants.${index}.sku`)}
                             placeholder="SKU-001"
+                            aria-invalid={!!errors.variants?.[index]?.sku}
                           />
+                          <RowError>{errors.variants?.[index]?.sku?.message}</RowError>
                         </TableCell>
                         <TableCell>
                           <Input
@@ -724,7 +740,9 @@ export function ProductForm({
                             step="0.01"
                             {...register(`variants.${index}.price`)}
                             placeholder="0"
+                            aria-invalid={!!errors.variants?.[index]?.price}
                           />
+                          <RowError>{errors.variants?.[index]?.price?.message}</RowError>
                         </TableCell>
                         {channel === "BOTH" && (
                           <TableCell>
@@ -829,11 +847,16 @@ export function ProductForm({
       </aside>
       </div>
 
+      {error && (
+        <p role="alert" className="rounded-xl bg-pn-danger-tint px-4 py-3 text-sm font-medium text-pn-danger-ink">
+          {error}
+        </p>
+      )}
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={() => router.back()}>
+        <Link href="/admin/products" className={cn(buttonVariants({ variant: "outline" }), "h-11 md:h-9")}>
           Cancel
-        </Button>
-        <Button type="submit" disabled={isSubmitting} aria-busy={isSubmitting}>
+        </Link>
+        <Button type="submit" className="h-11 md:h-9" disabled={isSubmitting} aria-busy={isSubmitting}>
           {isSubmitting
             ? "Saving…"
             : initialData
@@ -844,3 +867,6 @@ export function ProductForm({
     </form>
   )
 }
+
+const RowError = ({ children }: { children?: string }) =>
+  children ? <p className="mt-1 text-xs font-medium text-destructive">{children}</p> : null
