@@ -338,6 +338,7 @@ Setup:
    - **Utility** templates for order updates, with the variables listed in `lib/order-updates.ts`.
    - **Rotate the token** shared in a chat on 26 Nov 2026 (System Users → Generate new token).
    - Set `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_OTP_TEMPLATE`, `WHATSAPP_DELIVERY_TEMPLATE`, `WHATSAPP_TPL_*`, and `WHATSAPP_OTP_LANGUAGE` (`en_US` for English (US)).
+   - **Delivery reports:** app dashboard → WhatsApp → Configuration: callback `https://<domain>/api/whatsapp/webhook`, verify token `peace-nursery`, subscribe to `messages`. Set `WHATSAPP_APP_SECRET`. Meta accepts a message first and may drop it later; the reason lands in the app log and `MessageLog`.
    - Without these, dev prints codes to the server log (`[auth:dry-run]`), and production refuses phone sign-in.
    - `WHATSAPP_OTP_TEXT` (default `login`) fills the sign-in template's `{{2}}`.
    - **Testing switches.** Keep both empty in production:
